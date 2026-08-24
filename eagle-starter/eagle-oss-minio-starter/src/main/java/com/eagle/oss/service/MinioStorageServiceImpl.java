@@ -4,10 +4,10 @@ import com.eagle.common.exception.codes.FileErrorCode;
 import com.eagle.oss.properties.StorageProperties;
 import io.minio.GetObjectArgs;
 import io.minio.GetPresignedObjectUrlArgs;
+import io.minio.Http;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
 import io.minio.RemoveObjectArgs;
-import io.minio.http.Method;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -32,7 +32,7 @@ public class MinioStorageServiceImpl implements StorageService {
             minioClient.putObject(PutObjectArgs.builder()
                     .bucket(bucket)
                     .object(path)
-                    .stream(input, size, -1)
+                    .stream(input, size, -1L)
                     .contentType(mimeType)
                     .build());
             log.debug("Uploaded to MinIO: {}/{}", bucket, path);
@@ -73,7 +73,7 @@ public class MinioStorageServiceImpl implements StorageService {
             return minioClient.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
                     .bucket(bucket)
                     .object(path)
-                    .method(Method.GET)
+                    .method(Http.Method.GET)
                     .expiry(7, TimeUnit.DAYS)
                     .build());
         } catch (Exception e) {

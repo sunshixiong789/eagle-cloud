@@ -5,7 +5,7 @@
 ## 项目基线
 
 - 架构：DDD、六边形架构、Spring Modulith 模块化单体，保留未来微服务拆分能力。
-- 技术：Java 25、Gradle 8.x（Groovy DSL）、Spring Boot 4.0.6、Spring Cloud 2025.1.1、Spring Modulith 2.0.5、Hibernate 7.2.6。
+- 技术：Java 25、Gradle 9.x（Groovy DSL）、Spring Boot 4.1.1、Spring Cloud 2025.1.3、Spring Modulith 2.1.0、Hibernate 7.4.5。
 - `eagle-services/` 放置服务应用；业务模块遵循 `interfaces / application / domain / infrastructure` 分层。
 - `eagle-starter/` 放置可复用 Spring Boot Starter；`eagle-bom` 负责依赖版本对齐。
 

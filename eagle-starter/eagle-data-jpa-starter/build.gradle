@@ -11,5 +11,5 @@ dependencies {
     runtimeOnly 'com.h2database:h2'
 
     // Druid 连接池（可选，消费方引入后自动生效）
-    compileOnly 'com.alibaba:druid-spring-boot-3-starter'
+    compileOnly 'com.alibaba:druid-spring-boot-4-starter'
 }

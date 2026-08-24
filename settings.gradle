@@ -1,14 +1,30 @@
+pluginManagement {
+    repositories {
+        maven { url = uri('https://maven.aliyun.com/repository/gradle-plugin') }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+// Gradle 10 起父项目方法隐式查找会报错；提前按该语义解析，避免 hibernate {} 之类扩展配到根项目
+enableFeaturePreview('NO_IMPLICIT_LOOKUP_IN_PARENT_PROJECTS')
+
+dependencyResolutionManagement {
+    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+    repositories {
+        maven { url = uri('https://maven.aliyun.com/repository/public') }
+        mavenCentral()
+    }
+}
+
 rootProject.name = 'eagle-cloud'
 
-// 依赖版本管理 BOM
 include 'eagle-bom'
 
-// 基础服务模块
 include 'eagle-services:eagle-gateway-service'
 include 'eagle-services:eagle-system-service'
 include 'eagle-services:eagle-auth-service'
 
-// Starter 模块
 include 'eagle-starter:eagle-common-starter'
 include 'eagle-starter:eagle-data-jpa-starter'
 include 'eagle-starter:eagle-data-r2dbc-starter'
@@ -25,9 +41,6 @@ include 'eagle-starter:eagle-sharding-starter'
 include 'eagle-starter:eagle-resilience-starter'
 include 'eagle-starter:eagle-encrypt-starter'
 include 'eagle-starter:eagle-audit-log-starter'
-
-// 高并发电商扩展 Starter
 include 'eagle-starter:eagle-idempotency-starter'
 include 'eagle-starter:eagle-id-generator-starter'
 include 'eagle-starter:eagle-websocket-starter'
-

@@ -37,8 +37,8 @@
 | 类别 | 技术 | 版本 |
 |---|---|---|
 | 语言 | Java | 25 |
-| 框架 | Spring Boot | 4.1.0 |
-| 微服务 | Spring Cloud | 2025.1.2 |
+| 框架 | Spring Boot | 4.1.1 |
+| 微服务 | Spring Cloud | 2025.1.3 |
 | 模块治理 | Spring Modulith | 2.1.0 |
 | ORM | Hibernate | 7.x（跟随 Boot） |
 | 数据库 | PostgreSQL | 16 |
@@ -47,12 +47,12 @@
 | 网关 | Spring Cloud Gateway | — |
 | 注册 / 配置中心 | Consul | 1.20 |
 | 消息队列 | RabbitMQ / Spring AMQP | 4.2 |
-| 定时任务 | XXL-JOB | 3.4.0 |
-| 对象存储 | MinIO | 8.5.17 |
+| 定时任务 | XXL-JOB | 3.4.2 |
+| 对象存储 | MinIO | 9.0.3 |
 | 实时推送 | STOMP WebSocket + SSE | — |
 | 分库分表 | Apache ShardingSphere | 5.5.3 |
 | 容错弹性 | Resilience4J | 2.4.0 |
-| API 文档 | SpringDoc OpenAPI | 3.0.3 |
+| API 文档 | SpringDoc OpenAPI | 3.1.0 |
 | 构建 | Gradle（Groovy DSL，无 Wrapper） | 9.x |
 
 ## 项目结构

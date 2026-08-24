@@ -7,43 +7,22 @@ dependencies {
     implementation project(':eagle-starter:eagle-openapi-starter')
     implementation project(':eagle-starter:eagle-audit-log-starter')
     implementation project(':eagle-starter:eagle-encrypt-starter')
-    // Servlet 栈：用 RestClient 调下游（同步阻塞）
     implementation project(':eagle-starter:eagle-restclient-starter')
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
     implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-authorization-server'
 
-    // PostgreSQL JDBC 驱动（Flyway 暂未引入，DDL 由 JPA 自动管理；上线前补 Flyway 脚本）
     runtimeOnly 'org.postgresql:postgresql'
 
-    // Nacos 服务注册与发现
     implementation 'org.springframework.cloud:spring-cloud-starter-consul-discovery'
-    // Consul 配置中心(KV)。由 application.yml 的 spring.config.import=optional:consul: 触发,
-    // 启动期把 config/{application,auth}[,profile]/data 的 YAML 注入 Environment。
     implementation 'org.springframework.cloud:spring-cloud-starter-consul-config'
 
-    // 微信小程序登录只用 sns/jscode2session 一个接口，已改为 RestClient 直调
-    // （WechatMiniProgramServiceImpl），与 WechatWebServiceImpl 走同一套手写实现，
-    // 不再引 weixin-java-miniapp —— 那条链净带 5.1 MB（含 bcpkix/bcutil-jdk18on + xstream）。
-    //
-    // 一键登录的阿里云 dypnsapi / 腾讯云 SDK 依赖已移除（功能未上线，见
-    // PhoneOneClickProperties 的说明）。阿里云那条链净带 8.6 MB，其中 7 MB 是它自带的
-    // bcprov/bcpkix/bcutil-jdk15on:1.70（与其他依赖的 jdk18on 包名重叠，属重复类隐患），
-    // 还夹带一个 org.jacoco.agent-runtime。要接真实 provider 时再按需引回。
+    implementation 'com.github.ben-manes.caffeine:caffeine'
 
-    implementation "com.github.ben-manes.caffeine:caffeine"
+    runtimeOnly 'me.paulschwarz:spring-dotenv'
 
-    // 淘宝登录（TaobaoServiceImpl）只用 taobao.openuid.get / taobao.top.auth.token.create
-    // 两个接口，已改为 RestClient 直调 + 手写 TOP 签名算法，不再依赖官方 TOP SDK 本地 jar
-    // （无 Nexus/Maven 坐标，728KB）——与下面微信小程序登录同一套取舍。
-
-    // 本地开发：自动加载 .env.prod 到 Spring Environment
-    runtimeOnly 'me.paulschwarz:spring-dotenv:5.1.0'
-
-    // Spring Modulith：@ApplicationModule / @Modulithic 注解（编译期可见即可）
     compileOnly 'org.springframework.modulith:spring-modulith-core'
     testImplementation 'org.springframework.modulith:spring-modulith-starter-test'
-    // LayeredArchitectureTest：模块内部的 DDD 分层约束（Modulith 只管模块之间）
     testImplementation 'com.tngtech.archunit:archunit-junit5'
 }

@@ -1,6 +1,6 @@
 # Spring Boot 4 / Java 25 陷阱
 
-本仓库是 **Spring Boot 4.0.6 + Java 25 + Hibernate 7 + Jackson 3**。主流语料以 Spring Boot 3 / Jackson 2 为主，以下写法**凭直觉写必然出错**，写代码前先对照本表。
+本仓库是 **Spring Boot 4.1.1 + Java 25 + Hibernate 7 + Jackson 3**。主流语料以 Spring Boot 3 / Jackson 2 为主，以下写法**凭直觉写必然出错**，写代码前先对照本表。
 
 ## Jackson 3：包名一分为二（最高频错误）
 
@@ -143,14 +143,14 @@ http.csrf().disable().and().authorizeRequests()...
 | 项 | 本仓库 |
 |---|---|
 | Java | **25**（Gradle `JavaLanguageVersion.of(25)`） |
-| Spring Boot | 4.0.6 |
-| Spring Cloud / Alibaba | 2025.1.1 / 2025.1.0.0 |
-| Spring Modulith | 2.0.5 |
-| Hibernate | 7.2.6（`jakarta.persistence.*`，不是 `javax.*`） |
+| Spring Boot | 4.1.1 |
+| Spring Cloud | 2025.1.3 |
+| Spring Modulith | 2.1.0 |
+| Hibernate | 7.4.5（`jakarta.persistence.*`，不是 `javax.*`） |
 | 校验注解 | `jakarta.validation.*` |
 
-- 所有模块的 AOT 任务（`processAot` / `processTestAot`）**已禁用**
-- Hibernate 字节码增强已启用（`enableAssociationManagement`）
+- AOT 任务仅在 `nativeCompile` / `processAot` 时启用，日常 `gradle build` 不跑
+- Hibernate 7.4 已弃用双向关联字节码增强，不再启用 `enableAssociationManagement`
 - Mockito 以 JVM Agent 方式加载（规避 JDK 21+ 动态 Agent 警告）
 
 ## 不确定时
