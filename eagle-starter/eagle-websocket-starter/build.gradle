@@ -1,3 +1,7 @@
+plugins {
+    id 'eagle.java-conventions'
+}
+
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
     api 'org.springframework.boot:spring-boot-starter-websocket'
@@ -8,10 +12,5 @@ dependencies {
     // SseEmitterManager 字段直接持有 ObjectMapper，类加载时即需要 jackson-databind，必须 api 暴露
     api 'tools.jackson.core:jackson-databind'
 
-    compileOnly 'org.projectlombok:lombok'
-    annotationProcessor 'org.projectlombok:lombok'
-
-    testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-actuator'
-    testImplementation 'org.mockito:mockito-core'
 }

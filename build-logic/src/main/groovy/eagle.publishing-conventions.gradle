@@ -1,0 +1,31 @@
+plugins {
+    id 'maven-publish'
+}
+
+group = rootProject.group
+version = rootProject.version
+
+def nexusValue = { String propertyName, String environmentName ->
+    providers.gradleProperty(propertyName)
+            .orElse(providers.environmentVariable(environmentName) as Provider<? extends String>)
+            .getOrElse('')
+}
+
+publishing {
+    repositories {
+        maven {
+            name = 'nexus'
+            def repositoryUrl = version.toString().endsWith('SNAPSHOT')
+                    ? nexusValue('nexusSnapshotUrl', 'NEXUS_SNAPSHOT_URL')
+                    : nexusValue('nexusReleaseUrl', 'NEXUS_RELEASE_URL')
+            if (repositoryUrl) {
+                url = uri(repositoryUrl)
+                allowInsecureProtocol = repositoryUrl.startsWith('http://')
+            }
+            credentials {
+                username = nexusValue('nexusUsername', 'NEXUS_USERNAME')
+                password = nexusValue('nexusPassword', 'NEXUS_PASSWORD')
+            }
+        }
+    }
+}

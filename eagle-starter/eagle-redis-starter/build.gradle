@@ -1,3 +1,7 @@
+plugins {
+    id 'eagle.java-conventions'
+}
+
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
     api 'org.springframework.boot:spring-boot-starter-data-redis'
@@ -8,6 +12,5 @@ dependencies {
     compileOnly 'tools.jackson.core:jackson-databind'
     compileOnly 'com.fasterxml.jackson.core:jackson-annotations'
 
-    testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'tools.jackson.core:jackson-databind'
 }

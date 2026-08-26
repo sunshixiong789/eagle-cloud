@@ -1,10 +1,11 @@
+plugins {
+    id 'eagle.java-conventions'
+}
+
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
     api 'org.springframework.boot:spring-boot-starter-actuator'
     api 'io.micrometer:micrometer-tracing-bridge-brave'
     api 'io.zipkin.reporter2:zipkin-reporter-brave'
     api 'io.zipkin.reporter2:zipkin-sender-okhttp3'
-
-    compileOnly 'org.projectlombok:lombok'
-    annotationProcessor 'org.projectlombok:lombok'
 }

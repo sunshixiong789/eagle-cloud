@@ -1,0 +1,22 @@
+pluginManagement {
+    repositories {
+        maven { url = uri('https://maven.aliyun.com/repository/gradle-plugin') }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+    versionCatalogs {
+        create('libs') {
+            from(files('../gradle/libs.versions.toml'))
+        }
+    }
+    repositories {
+        maven { url = uri('https://maven.aliyun.com/repository/public') }
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'eagle-build-logic'

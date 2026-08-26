@@ -1,0 +1,110 @@
+plugins {
+    id 'java-library'
+    id 'jacoco'
+    id 'eagle.publishing-conventions'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+jacoco {
+    toolVersion = '0.8.15'
+}
+
+configurations {
+    compileOnly.extendsFrom annotationProcessor
+    mockitoAgent
+}
+
+def bom = dependencies.platform(dependencies.project(path: ':eagle-bom'))
+[
+        'implementation', 'compileOnly', 'runtimeOnly', 'annotationProcessor',
+        'testImplementation', 'testCompileOnly',
+        'testRuntimeOnly', 'testAnnotationProcessor', 'mockitoAgent',
+].each { dependencies.add(it, bom) }
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter'
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    mockitoAgent('org.mockito:mockito-core') { transitive = false }
+}
+
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            from components.java
+        }
+    }
+}
+
+// Starter 不应用 Boot 插件，显式保留 Spring 按参数名注入所需的元数据。
+tasks.named('compileJava') {
+    options.compilerArgs += ['-parameters', '-Xlint:all,-processing']
+}
+
+tasks.withType(Javadoc).configureEach {
+    options {
+        encoding = 'UTF-8'
+        charSet = 'UTF-8'
+        docEncoding = 'UTF-8'
+        addStringOption('Xdoclint:none', '-quiet')
+    }
+    failOnError = false
+}
+
+def mockitoAgentClasspath = configurations.named('mockitoAgent')
+tasks.named('test') {
+    useJUnitPlatform()
+    jvmArgumentProviders.add({
+        ["-javaagent:${mockitoAgentClasspath.get().asPath}", '-Xshare:off']
+    } as CommandLineArgumentProvider)
+    timeout = Duration.ofMinutes(5)
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        showStandardStreams = true
+    }
+    finalizedBy tasks.named('jacocoTestReport')
+}
+
+tasks.named('jacocoTestReport', JacocoReport) {
+    dependsOn tasks.named('test')
+    reports {
+        xml.required = true
+        html.required = true
+        csv.required = false
+    }
+}
+
+// 棘轮门禁，只防倒退。必须跑完整 test：`--tests` 过滤会让 jacoco 统计为 0。
+tasks.named('jacocoTestCoverageVerification', JacocoCoverageVerification) {
+    violationRules {
+        rule {
+            element = 'BUNDLE'
+            limit {
+                counter = 'INSTRUCTION'
+                minimum = 0.45
+            }
+        }
+        rule {
+            element = 'PACKAGE'
+            includes = ['*.domain.model']
+            limit {
+                counter = 'BRANCH'
+                minimum = 0.60
+            }
+        }
+    }
+}
+
+tasks.withType(JavaExec).configureEach {
+    jvmArgs += '-XX:+AllowRedefinitionToAddDeleteMethods'
+}
+
+tasks.withType(Jar).configureEach {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}

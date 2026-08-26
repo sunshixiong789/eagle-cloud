@@ -1,3 +1,7 @@
+plugins {
+    id 'eagle.service-conventions'
+}
+
 dependencies {
     implementation project(':eagle-starter:eagle-common-starter')
     implementation project(':eagle-starter:eagle-tracing-starter')
@@ -8,6 +12,4 @@ dependencies {
     implementation 'org.springframework.cloud:spring-cloud-starter-consul-config'
     // RequestRateLimiter 的 Redis 令牌桶，集群级限流
     implementation 'org.springframework.boot:spring-boot-starter-data-redis-reactive'
-
-    testImplementation 'org.springframework.boot:spring-boot-starter-test'
 }

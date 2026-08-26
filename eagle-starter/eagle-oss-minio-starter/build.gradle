@@ -1,7 +1,8 @@
+plugins {
+    id 'eagle.java-conventions'
+}
+
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
     api 'io.minio:minio'
-
-    compileOnly 'org.projectlombok:lombok'
-    annotationProcessor 'org.projectlombok:lombok'
 }

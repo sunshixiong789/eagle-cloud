@@ -1,3 +1,7 @@
+plugins {
+    id 'eagle.java-conventions'
+}
+
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
     api 'org.springframework.boot:spring-boot-restclient'
@@ -15,7 +19,6 @@ dependencies {
     // 可选：Seata 分布式事务 XID 透传（seata-spring-boot-starter 引入时生效）
     compileOnly 'org.apache.seata:seata-spring-boot-starter'
 
-    testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'tools.jackson.core:jackson-databind'
     testImplementation 'jakarta.servlet:jakarta.servlet-api'
 }

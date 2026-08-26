@@ -1,0 +1,40 @@
+plugins {
+    id 'eagle.java-conventions'
+    id 'org.springframework.boot'
+    id 'org.graalvm.buildtools.native'
+}
+
+dependencies {
+    add('developmentOnly', platform(project(path: ':eagle-bom')))
+    add('developmentOnly', 'org.springframework.boot:spring-boot-devtools')
+}
+
+def nativeRequested = gradle.startParameter.taskNames.any {
+    def taskName = it.tokenize(':').last().toLowerCase()
+    taskName.startsWith('native') || taskName.contains('aot')
+}
+
+// Native 插件会把 AOT 任务挂进日常构建，仅在显式请求 native / AOT 时启用。
+if (!nativeRequested) {
+    ['processAot', 'processTestAot', 'collectReachabilityMetadata'].each {
+        tasks.named(it) { enabled = false }
+    }
+}
+
+def javaToolchains = extensions.getByType(JavaToolchainService)
+graalvmNative {
+    binaries.named('main') {
+        javaLauncher = javaToolchains.launcherFor {
+            languageVersion = JavaLanguageVersion.of(25)
+            vendor = JvmVendorSpec.GRAAL_VM
+        }
+    }
+}
+
+// 三个服务运行时只连接 PostgreSQL，排除 starter 提供的其他驱动与未使用的 QUIC codec。
+configurations.named('runtimeClasspath') {
+    exclude group: 'io.netty', module: 'netty-codec-native-quic'
+    exclude group: 'io.netty', module: 'netty-codec-classes-quic'
+    exclude group: 'com.mysql', module: 'mysql-connector-j'
+    exclude group: 'com.h2database', module: 'h2'
+}

@@ -1,0 +1,8 @@
+plugins {
+    id 'groovy-gradle-plugin'
+}
+
+dependencies {
+    implementation "org.springframework.boot:spring-boot-gradle-plugin:${libs.versions.springBoot.get()}"
+    implementation "org.graalvm.buildtools:native-gradle-plugin:${libs.versions.graalvmNativePlugin.get()}"
+}

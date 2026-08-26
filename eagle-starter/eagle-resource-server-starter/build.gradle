@@ -1,3 +1,7 @@
+plugins {
+    id 'eagle.java-conventions'
+}
+
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
     api project(':eagle-starter:eagle-redis-starter')
@@ -8,9 +12,6 @@ dependencies {
     // CacheConfig 用 ObjectMapper 配置缓存序列化
     compileOnly 'tools.jackson.core:jackson-databind'
     compileOnly 'org.springdoc:springdoc-openapi-starter-common'
-
-    compileOnly 'org.projectlombok:lombok'
-    annotationProcessor 'org.projectlombok:lombok'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'

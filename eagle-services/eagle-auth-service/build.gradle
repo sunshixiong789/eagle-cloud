@@ -1,3 +1,7 @@
+plugins {
+    id 'eagle.service-conventions'
+}
+
 dependencies {
     implementation project(':eagle-starter:eagle-data-jpa-starter')
     implementation project(':eagle-starter:eagle-resource-server-starter')

@@ -1,3 +1,7 @@
+plugins {
+    id 'eagle.java-conventions'
+}
+
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
 
@@ -26,7 +30,6 @@ dependencies {
     // OpenAPI 注解（消费方启用 controller 时,Swagger 文档生效）
     compileOnly 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
 
-    testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.security:spring-security-core'
     testImplementation 'org.springframework.security:spring-security-oauth2-jose'
     testImplementation 'org.springframework.security:spring-security-oauth2-resource-server'

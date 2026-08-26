@@ -1,3 +1,7 @@
+plugins {
+    id 'eagle.java-conventions'
+}
+
 dependencies {
     api 'org.springframework.boot:spring-boot-autoconfigure'
     api 'com.github.f4b6a3:uuid-creator'
@@ -9,16 +13,14 @@ dependencies {
     compileOnly 'org.springframework:spring-webmvc'
     compileOnly 'org.springframework:spring-webflux'
     compileOnly 'org.springframework.data:spring-data-commons'
-    compileOnly 'tools.jackson.core:jackson-databind'
+    compileOnlyApi 'tools.jackson.core:jackson-databind'
     compileOnly 'org.apache.tomcat.embed:tomcat-embed-core'
     compileOnly 'io.micrometer:micrometer-core'
 
-    testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.security:spring-security-core'
     testImplementation 'org.springframework:spring-webmvc'
     testImplementation 'org.springframework:spring-webflux'
     testImplementation 'tools.jackson.core:jackson-databind'
     testImplementation 'org.apache.tomcat.embed:tomcat-embed-core'
     testImplementation 'io.micrometer:micrometer-core'
-    testImplementation 'org.mockito:mockito-core'
 }
