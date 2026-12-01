@@ -52,7 +52,7 @@ public class AuthWebSecurityConfig {
             "/css/**", "/js/**", "/images/**", "/static/**", "/favicon.ico",
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
             "/swagger-resources/**", "/webjars/**",
-            "/actuator/health"
+            "/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness"
     };
     /**
      * 跨服务内部 API 路径,供同集群其他服务直连。本服务侧仅 permitAll;

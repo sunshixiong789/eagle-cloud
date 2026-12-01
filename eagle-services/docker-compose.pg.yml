@@ -16,10 +16,8 @@
 #   docker compose -f docker-compose.prod.yml       --env-file .env.prod.prod up -d
 #
 # ── 多库初始化 ──
-#   首次启动（postgres-data 卷为空）时执行 ./postgres-init/*.sh：
+#   首次启动（postgres-data 卷为空）时执行 01-create-auth-db.sh。
 #     01-create-auth-db.sh → 建 eagle_auth 库（主库 eagle_system 由 POSTGRES_DB 自动建）
-#   需要 payment 等附属库时，在 postgres-init/ 加对应脚本（读 PAYMENT_DB_NAME 等变量）。
-#   重建库：docker compose -f docker-compose.pg.yml down -v（⚠️ 删卷=删数据，慎用）
 #
 # ── 端口 ──
 #   默认只绑 127.0.0.1；同 docker 网络的应用走 postgres:5432 直连，不需要该映射。
@@ -49,7 +47,6 @@ services:
       - POSTGRES_PASSWORD=${DB_PASSWORD:-W2kL9@mZ5&nR4*bJ6^y}
       # 由 postgres-init/01-create-auth-db.sh 读取，建附属库
       - AUTH_DB_NAME=${AUTH_DB_NAME:-eagle_auth}
-      - PAYMENT_DB_NAME=${PAYMENT_DB_NAME:-eagle_payment}
       - TZ=${TZ:-Asia/Shanghai}
     # ── PostgreSQL 调优（8G 独占机基线）──
     # 换 16G 机：shared_buffers=4GB / effective_cache_size=12GB / maintenance_work_mem=1GB /
@@ -84,7 +81,7 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
       # 多库初始化脚本（仅 postgres-data 卷为空时触发）
-      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+      - ./postgres-init/01-create-auth-db.sh:/docker-entrypoint-initdb.d/01-create-auth-db.sh:ro
     # 8G 独占机：mem_limit 7g（留 ~1g 给 OS）；16G 机改 14g
     mem_limit: 7168m
     mem_reservation: 3072m

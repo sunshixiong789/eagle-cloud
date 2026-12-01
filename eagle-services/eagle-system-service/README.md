@@ -44,7 +44,7 @@ spring-cloud-starter-consul-discovery
 spring-cloud-starter-consul-config
 ```
 
-PostgreSQL 驱动由 `eagle-data-jpa-starter` 传递引入。Schema 暂由 Hibernate `ddl-auto` 同步，尚未引入 Flyway。
+PostgreSQL 驱动由 `eagle-data-jpa-starter` 提供。Flyway 执行 `db/migration` 中的脚本，Hibernate 校验映射。
 
 ## 启动
 
@@ -53,7 +53,7 @@ PostgreSQL 驱动由 `eagle-data-jpa-starter` 传递引入。Schema 暂由 Hiber
 # compose 见 ../docker-compose.yml
 
 export CONSUL_TOKEN=<service-token>
-gradle :eagle-services:eagle-system-service:bootRun --args='--spring.profiles.active=local'
+./gradlew :eagle-services:eagle-system-service:bootRun --args='--spring.profiles.active=local'
 ```
 
 | 端点 | 默认地址（compose） | 说明 |
@@ -100,24 +100,24 @@ auth-service                         system-service
 
 | Profile | 行为 |
 |---|---|
-| `local` | Consul KV 开、discovery 关；地址覆盖为开发机公网（可用 `LOCAL_*` 改回 localhost）；`ddl-auto=update` |
+| `local` | Consul KV 开、discovery 关。可用 `LOCAL_*` 指向本机中间件 |
 | `dev` | 注册到 Consul，连容器网络内的 postgres / redis / rabbitmq |
 | `prod` | `ddl-auto=validate`，Swagger 关闭 |
 
-`local` 连的是开发环境真库时，实体改动会直接改 dev 表。保护表结构请设 `LOCAL_DDL_AUTO=validate`。
+`local` 连接共享开发库时，可设置 `SPRING_FLYWAY_ENABLED=false`，仅校验已应用的表结构。
 
 ## 测试
 
 ```bash
-gradle :eagle-services:eagle-system-service:test
-gradle :eagle-services:eagle-system-service:test --tests "*ModulithArchitectureTest"
-gradle :eagle-services:eagle-system-service:test --tests "*LayeredArchitectureTest"
+./gradlew :eagle-services:eagle-system-service:test
+./gradlew :eagle-services:eagle-system-service:test --tests "*ModulithArchitectureTest"
+./gradlew :eagle-services:eagle-system-service:test --tests "*LayeredArchitectureTest"
 ```
 
 ## 容器化
 
 ```bash
-gradle :eagle-services:eagle-system-service:bootJar
+./gradlew :eagle-services:eagle-system-service:stageBootJar
 docker build -t eagle/system-service:1.9.0 eagle-services/eagle-system-service
 ```
 

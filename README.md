@@ -25,7 +25,6 @@
 - **流量治理** — 网关 Redis 限流（集群级）+ `eagle-resilience-starter` 的 `@RateLimit`（单实例）
 - **跨服务一致性** — 本地事务 + AFTER_COMMIT 发 AMQP（`publish()` 等 broker confirm，nack / 不可路由抛失败）+ 关键路径 HTTP 降级 + 消费方幂等；**没有 Seata / outbox**
 - **实时推送** — STOMP WebSocket + SSE，离线消息存储
-- **分库分表** — Apache ShardingSphere YAML 驱动
 - **容错弹性** — Resilience4J 熔断 / 重试 / 超时
 - **字段级加密** — AES-256 JPA `AttributeConverter`，`@Convert` 渐进迁移
 - **操作审计** — `@AuditLog`，AOP + 异步落表
@@ -37,23 +36,22 @@
 | 类别 | 技术 | 版本 |
 |---|---|---|
 | 语言 | Java | 25 |
-| 框架 | Spring Boot | 4.1.1 |
-| 微服务 | Spring Cloud | 2025.1.3 |
-| 模块治理 | Spring Modulith | 2.1.0 |
+| 框架 | Spring Boot | 4.1.3 |
+| 微服务 | Spring Cloud | 2025.1.5 |
+| 模块治理 | Spring Modulith | 2.1.3 |
 | ORM | Hibernate | 7.x（跟随 Boot） |
 | 数据库 | PostgreSQL | 16 |
-| 缓存 | Redis (Redisson) + Caffeine | 4.7.0 / 3.2.4 |
+| 缓存 | Redis (Redisson) + Caffeine | 4.8.0 / 3.2.4 |
 | 安全 | Spring Security + OAuth2 Authorization Server | — |
 | 网关 | Spring Cloud Gateway | — |
 | 注册 / 配置中心 | Consul | 1.20 |
 | 消息队列 | RabbitMQ / Spring AMQP | 4.2 |
-| 定时任务 | XXL-JOB | 3.4.2 |
-| 对象存储 | MinIO | 9.0.3 |
+| 定时任务 | XXL-JOB | 3.5.0 |
+| 对象存储 | MinIO | 9.0.4 |
 | 实时推送 | STOMP WebSocket + SSE | — |
-| 分库分表 | Apache ShardingSphere | 5.5.3 |
 | 容错弹性 | Resilience4J | 2.4.0 |
-| API 文档 | SpringDoc OpenAPI | 3.1.0 |
-| 构建 | Gradle（Groovy DSL，无 Wrapper） | 9.x |
+| API 文档 | SpringDoc OpenAPI | 3.1.1 |
+| 构建 | Gradle Wrapper（Groovy DSL） | 9.7.1 |
 
 ## 项目结构
 
@@ -75,21 +73,18 @@ eagle-cloud/
 │   ├── docker-compose.middleware.yml   # 生产中间件（Redis / Consul / RabbitMQ）
 │   └── docker-compose.pg.yml           # 自托管 PostgreSQL
 │
-└── eagle-starter/                      # 可复用 Starter（共 19 个）
+└── eagle-starter/                      # 可复用 Starter（共 16 个）
     │
     │   # ── 基础能力 ──
     ├── eagle-common-starter/           # 基类、异常、领域事件、i18n、压测标记
-    ├── eagle-data-jpa-starter/         # JPA / Hibernate（审计、多数据库方言）
+    ├── eagle-data-jpa-starter/         # JPA / Hibernate（审计、PostgreSQL）
     ├── eagle-redis-starter/            # Redis + Caffeine（穿透 / 击穿 / 雪崩）
     ├── eagle-resource-server-starter/  # OAuth2 资源服务器 JWT 验证
     ├── eagle-restclient-starter/       # 同步 RestClient + @HttpExchange
-    ├── eagle-webclient-starter/        # 反应式 WebClient + @HttpExchange
     ├── eagle-tracing-starter/          # Brave / Zipkin 链路追踪
     ├── eagle-openapi-starter/          # SpringDoc OpenAPI
     │
     │   # ── 数据访问 ──
-    ├── eagle-data-r2dbc-starter/       # WebFlux 响应式 R2DBC
-    ├── eagle-sharding-starter/         # ShardingSphere YAML 分库分表
     │
     │   # ── 消息与任务 ──
     ├── eagle-amqp-starter/             # RabbitMQ（领域事件 / 重试 / DLQ）
@@ -109,7 +104,7 @@ eagle-cloud/
 
 Starter 场景速查与推荐组合见 [`docs/EagleStarter集中索引.md`](docs/EagleStarter集中索引.md)。
 
-> 以下 starter **已清空并移出构建**，不要再引用：`tenant` / `rocketmq` / `dynamic-datasource` / `elasticsearch` / `excel` / `notification` / `seata` / `sentinel` / `ai`。
+> 已移除的 Starter 见 [Starter 集中索引](docs/EagleStarter集中索引.md#已移除不要再引用)。
 
 ### Spring Modulith 模块划分
 
@@ -209,7 +204,7 @@ es.addEventListener('ORDER_UPDATE', e => console.log(JSON.parse(e.data)));
 ### 环境要求
 
 - **Java 25**（推荐 [SDKMAN](https://sdkman.io/) 或 [Eclipse Temurin](https://adoptium.net/)）
-- **Gradle 9.x**（仓库不含 Gradle Wrapper，需本机安装）
+- 仓库通过 **Gradle Wrapper** 固定构建版本
 - 开发联调还需要能访问 **Consul**（配置中心已开 ACL，启动必须带 `CONSUL_TOKEN`）
 
 仓库里**没有** `.env` 文件。中间件地址、库凭据、短信密钥等在 Consul KV；compose 只保留引导参数（Consul 地址、profile、端口、库名）。详见 [`eagle-services/docs/consul-config.md`](eagle-services/docs/consul-config.md)。
@@ -219,6 +214,7 @@ es.addEventListener('ORDER_UPDATE', e => console.log(JSON.parse(e.data)));
 在 `eagle-services/` 下启动 PostgreSQL + Redis + Consul + RabbitMQ + 三个应用：
 
 ```bash
+./gradlew stageBootJar
 cd eagle-services
 read -rs CONSUL_TOKEN && export CONSUL_TOKEN
 docker compose -f docker-compose.yml up -d --build
@@ -252,9 +248,9 @@ docker compose -f docker-compose.yml up -d --build
 
 ```bash
 export CONSUL_TOKEN=<只读 config/ 前缀的 service token>
-gradle :eagle-services:eagle-auth-service:bootRun --args='--spring.profiles.active=local'
-gradle :eagle-services:eagle-system-service:bootRun --args='--spring.profiles.active=local'
-gradle :eagle-services:eagle-gateway-service:bootRun --args='--spring.profiles.active=local'
+./gradlew :eagle-services:eagle-auth-service:bootRun --args='--spring.profiles.active=local'
+./gradlew :eagle-services:eagle-system-service:bootRun --args='--spring.profiles.active=local'
+./gradlew :eagle-services:eagle-gateway-service:bootRun --args='--spring.profiles.active=local'
 ```
 
 未提供 token 时 `optional:consul:` 会静默跳过，auth 会在缺 `EAGLE_ADMIN_PASSWORD` 时启动失败。
@@ -265,7 +261,7 @@ gradle :eagle-services:eagle-gateway-service:bootRun --args='--spring.profiles.a
 export LOCAL_DB_HOST=localhost LOCAL_REDIS_HOST=localhost LOCAL_RABBITMQ_HOST=localhost
 ```
 
-> `local` 连的是开发环境真库时，`ddl-auto=update` 会改 dev 表结构。改实体前确认影响，或设 `LOCAL_DDL_AUTO=validate`。
+> `local` 若连接共享开发库，可设置 `SPRING_FLYWAY_ENABLED=false`，仅校验已应用的表结构。
 
 ### 方式三：只起中间件，本机跑应用
 
@@ -287,7 +283,11 @@ docker compose -f docker-compose.yml up -d postgres redis consul rabbitmq
 
 基线 `application.yml` 的安全默认是生产口径（`validate` / 不打 SQL / health 不暴露细节）。`dev` / `local` 再显式打开调试便利。
 
-Schema 当前由 Hibernate 同步，**尚未引入 Flyway**。生产禁止 `ddl-auto: update`。
+## PostgreSQL 空库初始化
+
+开发 Compose 在首次初始化 PostgreSQL 数据卷时创建 `eagle_system` 和 `eagle_auth`。使用独立 PostgreSQL 时，可用具备建库权限的账号运行 [建库脚本](eagle-services/postgres-init/init-databases-dev.sql)，或为两个服务分别创建空库并配置连接。
+
+Auth 和 System 启动时从各自的 `db/migration` 目录执行 Flyway 迁移，Hibernate 随后通过 `ddl-auto: validate` 校验映射。Auth 的 OAuth2 表也在迁移内。基线面向空库，历史库需单独评估迁移。
 
 ## OAuth2 认证
 
@@ -319,30 +319,38 @@ Schema 当前由 Hibernate 同步，**尚未引入 Flyway**。生产禁止 `ddl-
 
 ```bash
 # 构建
-gradle build
-gradle clean build
+./gradlew build
+./gradlew clean build
+
+# CI 构建与各模块覆盖率门禁
+./gradlew build jacocoTestCoverageVerification stageBootJar
 
 # 测试
-gradle test
-gradle :eagle-services:eagle-system-service:test
-gradle :eagle-services:eagle-auth-service:test
-gradle :eagle-services:eagle-gateway-service:test
+./gradlew test
+./gradlew :eagle-services:eagle-system-service:test
+./gradlew :eagle-services:eagle-auth-service:test
+./gradlew :eagle-services:eagle-gateway-service:test
 
 # 架构验证（PR 前必须通过）
-gradle :eagle-services:eagle-system-service:test --tests "*ModulithArchitectureTest"
-gradle :eagle-services:eagle-auth-service:test --tests "*ModulithArchitectureTest"
+./gradlew :eagle-services:eagle-system-service:test --tests "*ModulithArchitectureTest"
+./gradlew :eagle-services:eagle-auth-service:test --tests "*ModulithArchitectureTest"
+
+# 刷新事件契约样例
+./gradlew :eagle-services:eagle-auth-service:updateEventContracts
 
 # 运行服务
-gradle :eagle-services:eagle-auth-service:bootRun
-gradle :eagle-services:eagle-system-service:bootRun
-gradle :eagle-services:eagle-gateway-service:bootRun
+./gradlew :eagle-services:eagle-auth-service:bootRun
+./gradlew :eagle-services:eagle-system-service:bootRun
+./gradlew :eagle-services:eagle-gateway-service:bootRun
 
 # 发布 starter / BOM 到本机 Maven
-gradle publishToMavenLocal
+./gradlew publishToMavenLocal
 
 # GraalVM Native Image（会启用 processAot）
-gradle :eagle-services:eagle-auth-service:nativeCompile
+./gradlew :eagle-services:eagle-auth-service:nativeCompile
 ```
+
+[CI 工作流](.github/workflows/ci.yml) 使用独立的 PostgreSQL、Redis 和 RabbitMQ，先启动 System，再启动 Auth，并检查两个服务在生产 profile 下的健康与就绪端点。Dockerfile 从 `build/docker/application.jar` 取本次 `stageBootJar` 生成的可执行包。
 
 ## API 网关
 
@@ -393,7 +401,6 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
     implementation 'com.eagle:eagle-openapi-starter'
     implementation 'org.springdoc:springdoc-openapi-starter-webflux-ui'
-    implementation 'com.eagle:eagle-data-r2dbc-starter'
     implementation 'com.eagle:eagle-redis-starter'
     implementation 'com.eagle:eagle-tracing-starter'
 }

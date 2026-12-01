@@ -9,35 +9,30 @@ javaPlatform {
 
 ext {
     springBootVersion = libs.versions.springBoot.get()
-    springCloudVersion = '2025.1.3'
-    springModulithVersion = '2.1.0'
-    archunitVersion = '1.5.0'
+    springCloudVersion = '2025.1.5'
+    springModulithVersion = '2.1.3'
+    archunitVersion = '1.5.1'
 
-    // 与 Boot 4.1.1 BOM 对齐；官方 26.7.0 是年号新线，Boot 尚未跟进
-    mysqlConnectorVersion = '9.7.0'
-    postgresqlVersion = '42.7.13'
-    druidVersion = '1.2.28'
+    postgresqlVersion = '42.7.15'
 
     // 4.6.0 起才带 redisson-spring-data-41。更早的 -40 在 Spring Data Redis 4.1 上
     // 覆盖不到 set(byte[], byte[], SetCondition, Expiration)，TTL set 会 StackOverflowError。
-    redissonVersion = '4.7.0'
+    redissonVersion = '4.8.0'
 
     uuidCreatorVersion = '6.1.1'
     tsidCreatorVersion = '5.2.6'
-    caffeineVersion = '3.2.4'
-    springdocVersion = '3.1.0'
-    minioVersion = '9.0.3'
-    xxlJobVersion = '3.4.2'
-    seataVersion = '2.6.0'
-    shardingSphereVersion = '5.5.3'
+    springdocVersion = '3.1.1'
+    minioVersion = '9.0.4'
+    xxlJobVersion = '3.5.0'
     resilience4jVersion = '2.4.0'
-    contextPropagationVersion = '1.2.1'
-    poiVersion = '5.5.1'
+    poiVersion = '6.0.0'
     dotenvVersion = '5.1.0'
 }
 
 dependencies {
     api platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}")
+    // Spring Cloud 2025.1 管理 2.3.x，Eagle 使用提供 Boot 4 Starter 的 2.4.x。
+    api platform("io.github.resilience4j:resilience4j-bom:${resilience4jVersion}")
     api platform("org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}")
     api platform("org.springframework.modulith:spring-modulith-bom:${springModulithVersion}")
 
@@ -45,39 +40,29 @@ dependencies {
     constraints {
         add('api', "com.tngtech.archunit:archunit-junit5:${archunitVersion}")
 
-        add('api', "com.mysql:mysql-connector-j:${mysqlConnectorVersion}")
         add('api', "org.postgresql:postgresql:${postgresqlVersion}")
-        add('api', "com.alibaba:druid-spring-boot-4-starter:${druidVersion}")
 
         add('api', "org.redisson:redisson-spring-boot-starter:${redissonVersion}")
 
         add('api', "com.github.f4b6a3:uuid-creator:${uuidCreatorVersion}")
         add('api', "com.github.f4b6a3:tsid-creator:${tsidCreatorVersion}")
-        add('api', "com.github.ben-manes.caffeine:caffeine:${caffeineVersion}")
 
         add('api', "org.springdoc:springdoc-openapi-starter-common:${springdocVersion}")
         add('api', "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springdocVersion}")
         add('api', "org.springdoc:springdoc-openapi-starter-webflux-ui:${springdocVersion}")
 
-        add('api', "io.micrometer:context-propagation:${contextPropagationVersion}")
         add('api', "org.apache.poi:poi-ooxml:${poiVersion}")
         add('api', "io.minio:minio:${minioVersion}")
         add('api', "com.xuxueli:xxl-job-core:${xxlJobVersion}")
-        add('api', "org.apache.seata:seata-spring-boot-starter:${seataVersion}")
-        add('api', "org.apache.shardingsphere:shardingsphere-jdbc:${shardingSphereVersion}")
         add('api', "me.paulschwarz:spring-dotenv:${dotenvVersion}")
 
+        // Resilience4j 2.4.0 的 BOM 未声明 Boot 4 Starter。
         add('api', "io.github.resilience4j:resilience4j-spring-boot4:${resilience4jVersion}")
-        add('api', "io.github.resilience4j:resilience4j-micrometer:${resilience4jVersion}")
-        add('api', "io.github.resilience4j:resilience4j-circuitbreaker:${resilience4jVersion}")
-        add('api', "io.github.resilience4j:resilience4j-timelimiter:${resilience4jVersion}")
 
         [
                 'eagle-common-starter',
                 'eagle-data-jpa-starter',
-                'eagle-data-r2dbc-starter',
                 'eagle-restclient-starter',
-                'eagle-webclient-starter',
                 'eagle-openapi-starter',
                 'eagle-redis-starter',
                 'eagle-resource-server-starter',
@@ -85,7 +70,6 @@ dependencies {
                 'eagle-amqp-starter',
                 'eagle-oss-minio-starter',
                 'eagle-scheduler-starter',
-                'eagle-sharding-starter',
                 'eagle-resilience-starter',
                 'eagle-encrypt-starter',
                 'eagle-audit-log-starter',

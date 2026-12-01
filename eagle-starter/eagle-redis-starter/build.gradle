@@ -1,5 +1,5 @@
 plugins {
-    id 'eagle.java-conventions'
+    id 'eagle.starter-conventions'
 }
 
 dependencies {

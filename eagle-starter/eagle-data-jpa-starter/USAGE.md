@@ -14,13 +14,12 @@
 
 ```gradle
 implementation project(':eagle-starter:eagle-data-jpa-starter')
-runtimeOnly 'mysql:mysql-connector-j'
 ```
 
 ```yaml
 spring.datasource:
-  url: ${DB_URL:jdbc:mysql://localhost:3306/eagle?useUnicode=true&characterEncoding=utf8mb4}
-  username: ${DB_USER:root}
+  url: ${DB_URL:jdbc:postgresql://localhost:5432/eagle}
+  username: ${DB_USER:postgres}
   password: ${DB_PASSWORD:}
 
 spring.jpa:

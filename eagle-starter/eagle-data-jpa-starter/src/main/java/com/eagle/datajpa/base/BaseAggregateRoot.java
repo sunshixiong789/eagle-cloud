@@ -31,9 +31,6 @@ import java.time.LocalDateTime;
  *   <li>跨聚合引用只存 ID，禁止 JPA 关联注解跨聚合边界</li>
  * </ul>
  *
- * <p>R2DBC 场景请改用 {@code com.eagle.r2dbc.base.BaseR2dbcAggregateRoot}
- * （注解包不同，不能混用，详见 {@code eagle-data-r2dbc-starter}）。
- *
  * @param <T> 聚合根自身类型
  * @author sunshixiong
  */

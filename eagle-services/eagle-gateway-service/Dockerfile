@@ -2,7 +2,7 @@
 #
 # eagle-gateway-service 运行镜像 —— 单阶段，直接跑 bootJar。
 #
-# 前置：宿主机先执行 `gradle :eagle-services:eagle-gateway-service:bootJar`。
+# 前置：宿主机先执行 `./gradlew :eagle-services:eagle-gateway-service:stageBootJar`。
 #      ⚠️ 别在 gradle 还在写 jar 的时候起 docker build —— 半成品 jar 会以
 #         "Invalid or corrupt jarfile" 形式在容器里炸。等 gradle 退出再构建。
 #
@@ -29,8 +29,8 @@ RUN apk add --no-cache tzdata \
 
 WORKDIR /usr/app
 
-# 通配 *-SNAPSHOT.jar 以兼容版本变更；-plain.jar 不会被匹配
-ARG JAR_FILE=build/libs/eagle-gateway-service-*-SNAPSHOT.jar
+# Gradle 将本次构建的可执行 JAR 暂存到固定路径。
+ARG JAR_FILE=build/docker/application.jar
 COPY --chown=spring:spring ${JAR_FILE} application.jar
 
 VOLUME /usr/app/config

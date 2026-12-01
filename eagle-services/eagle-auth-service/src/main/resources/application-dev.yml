@@ -9,7 +9,6 @@
 # 键位清单与改配置流程见 docs/consul-config.md。
 #
 # 基线默认值已适用于 dev,故不重复覆盖:
-#   - ddl-auto=update(基线即 update,Flyway 引入前由 Hibernate 同步 schema)
 #   - eagle.amqp.exchange-prefix=dev_
 #   - org.springframework.security=DEBUG / ...oauth2.server.authorization=TRACE
 #     (排查 /oauth2/token 400 用,prod 已覆盖为 WARN)

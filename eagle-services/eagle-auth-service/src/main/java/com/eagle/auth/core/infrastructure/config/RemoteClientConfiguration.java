@@ -9,8 +9,7 @@ import org.springframework.context.annotation.Configuration;
 /**
  * 注册 auth-service 对 system-service 的同步 HTTP 客户端代理。
  * <p>
- * 服务 ID {@code eagle-system-service} 通过 Nacos 服务发现解析,
- * restclient-starter 自动注入负载均衡 + Authorization / X-Tenant-Id / TX_XID 透传。
+ * 通过 Consul 发现 {@code system} 服务，RestClient Starter 提供负载均衡和请求头透传。
  */
 @Configuration(proxyBeanMethods = false)
 class RemoteClientConfiguration {

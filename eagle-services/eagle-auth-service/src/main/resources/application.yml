@@ -107,23 +107,13 @@ spring:
       auto-commit: true
       connection-test-query: SELECT 1
 
-  # ---- Spring Authorization Server 原生 schema（裸 JDBC，不走 JPA）----
-  # JdbcOAuth2AuthorizationService / JdbcOAuth2AuthorizationConsentService 用裸 JdbcTemplate，
-  # 不是 JPA 实体，因此 ddl-auto=update 不会建对应的 oauth2_authorization /
-  # oauth2_authorization_consent 表。这里通过 spring.sql.init 在启动时按需创建（IF NOT EXISTS 幂等）。
-  sql:
-    init:
-      mode: always
-      schema-locations: classpath:db/oauth2-schema-postgresql.sql
-      continue-on-error: false
-
-  # ---- JPA：Flyway 引入前由 Hibernate 自动同步 schema（update）；上线前切回 validate ----
+  # Flyway 先迁移业务表和 OAuth2 表，Hibernate 随后校验映射。
   jpa:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     show-sql: false
     open-in-view: false
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     properties:
       hibernate:
         format_sql: false
@@ -188,12 +178,6 @@ eagle:
     name: ${EAGLE_ADMIN_NAME:系统管理员}
     email: ${EAGLE_ADMIN_EMAIL:admin@eagle.com}
     phone: ${EAGLE_ADMIN_PHONE:}
-  # ----- Resource Server -----
-  # K8s liveness/readiness 探针:/actuator/health/liveness、/actuator/health/readiness
-  # starter DEFAULT_PERMIT_PATHS 仅放行 /actuator/health,需追加 /** 覆盖子路径
-  resource-server:
-    permit-paths:
-      - /actuator/health/**
   # ----- 审计日志(eagle-audit-log-starter) -----
   # 启用 GET /audit-logs 查询接口(admin 角色),写入路径在 @AuditLog 注解的业务方法
   audit-log:

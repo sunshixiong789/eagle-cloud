@@ -23,16 +23,11 @@ public class EagleRestClientCustomizer implements RestClientCustomizer {
 
     private final List<? extends ClientHttpRequestInterceptor> baseInterceptors;
 
-    private final List<? extends ClientHttpRequestInterceptor> seataInterceptors;
-
     private final EagleResponseErrorHandler errorHandler;
 
     @Override
     public void customize(RestClient.Builder builder) {
-        builder.requestInterceptors(interceptors -> {
-            interceptors.addAll(baseInterceptors);
-            interceptors.addAll(seataInterceptors);
-        });
+        builder.requestInterceptors(interceptors -> interceptors.addAll(baseInterceptors));
 
         if (properties.isErrorHandlerEnabled()) {
             builder.defaultStatusHandler(errorHandler);

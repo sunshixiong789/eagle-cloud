@@ -52,13 +52,12 @@ spring-boot-starter-data-redis-reactive   # RequestRateLimiter 后端
 | `GatewayRateLimitConfig` | Redis 令牌桶的 KeyResolver（默认客户端 IP，只信任最后一跳 XFF） |
 | `GatewayOpenApiConfig` + `OpenApiRouteLocator` | 按 Consul metadata `spring-doc` 聚合文档，并生成 `/v3/api-docs/{alias}` 转发路由 |
 | `GatewayCorsConfig` | 唯一 CORS 处理点 |
-| `SeataXidFilter` | 若上游带了 `TX_XID` 头则原样透传（Seata starter 已移除，仅兼容遗留调用方） |
 
 ## 启动
 
 ```bash
 export CONSUL_TOKEN=<service-token>   # local / 连远程 Consul 时必填
-gradle :eagle-services:eagle-gateway-service:bootRun
+./gradlew :eagle-services:eagle-gateway-service:bootRun
 ```
 
 | 端点 | 默认地址 | 说明 |
@@ -127,10 +126,9 @@ Client ──→ Gateway
             │       ├─ 提取真实 IP → X-Real-IP
             │       └─ 响应 beforeCommit：set X-Request-Id
             ├─ 2. InternalPathBlockingGlobalFilter（拦截 /internal/**）
-            ├─ 3. SeataXidFilter（若有 TX_XID 则透传）
-            ├─ 4. RequestRateLimiter（Redis 令牌桶）
-            ├─ 5. NettyRoutingFilter（lb:// 或 lb:ws://）
-            ├─ 6. RequestLoggingGlobalFilter
+            ├─ 3. RequestRateLimiter（Redis 令牌桶）
+            ├─ 4. NettyRoutingFilter（lb:// 或 lb:ws://）
+            ├─ 5. RequestLoggingGlobalFilter
             └─→ 下游
                     ├─ RequestIdMdcFilter 读 X-Request-Id → MDC
                     └─ eagle-resource-server-starter 校验 JWT
@@ -160,7 +158,7 @@ Client ──→ Gateway
 ## 容器化
 
 ```bash
-gradle :eagle-services:eagle-gateway-service:bootJar
+./gradlew :eagle-services:eagle-gateway-service:stageBootJar
 docker build -t eagle/gateway-service:1.9.0 eagle-services/eagle-gateway-service
 ```
 

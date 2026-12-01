@@ -3,7 +3,6 @@ package com.eagle.http.client.config;
 import com.eagle.common.http.HttpClientProperties;
 import com.eagle.http.client.error.EagleResponseErrorHandler;
 import com.eagle.http.client.interceptor.PropagatingHeadersClientHttpRequestInterceptor;
-import com.eagle.http.client.interceptor.SeataXidClientHttpRequestInterceptor;
 import com.eagle.http.client.support.EagleRestClientCustomizer;
 import com.eagle.http.client.support.EagleRestServiceClientFactory;
 import tools.jackson.databind.ObjectMapper;
@@ -32,16 +31,15 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory;
  * <p>提供：
  * <ul>
  *   <li>统一错误转换 {@link EagleResponseErrorHandler}</li>
- *   <li>入站 Header / 压测标记 / 租户 ID / Seata XID 透传拦截器</li>
+ *   <li>入站 Header 与压测标记透传拦截器</li>
  *   <li>{@link RestClient.Builder} 与 LoadBalancer 版本</li>
  *   <li>声明式接口工厂 {@link EagleRestServiceClientFactory}</li>
  * </ul>
  *
- * <p>反应式（WebFlux）场景请使用 {@code eagle-webclient-starter}。
+ * <p>WebFlux 场景使用 Spring {@code WebClient}。
  *
  * @author eagle
  */
-@Slf4j
 @AutoConfiguration(after = RestClientAutoConfiguration.class)
 @ConditionalOnClass(RestClient.class)
 @EnableConfigurationProperties(HttpClientProperties.class)
@@ -59,12 +57,10 @@ public class EagleRestClientAutoConfiguration {
     public EagleRestClientCustomizer eagleRestClientCustomizer(
             HttpClientProperties properties,
             ObjectProvider<PropagatingHeadersClientHttpRequestInterceptor> propagatingHeadersInterceptor,
-            ObjectProvider<SeataXidClientHttpRequestInterceptor> seataInterceptor,
             EagleResponseErrorHandler errorHandler) {
         return new EagleRestClientCustomizer(
                 properties,
                 propagatingHeadersInterceptor.stream().<ClientHttpRequestInterceptor>map(i -> i).toList(),
-                seataInterceptor.stream().toList(),
                 errorHandler);
     }
 
@@ -120,21 +116,4 @@ public class EagleRestClientAutoConfiguration {
             return configurer.configure(RestClient.builder());
         }
     }
-
-    /**
-     * Seata XID 透传（仅在 seata-spring-boot-starter 存在于类路径时注册）。
-     */
-    @Slf4j
-    @Configuration(proxyBeanMethods = false)
-    @ConditionalOnClass(name = "org.apache.seata.core.context.RootContext")
-    static class SeataConfiguration {
-
-        @Bean
-        @ConditionalOnMissingBean
-        public SeataXidClientHttpRequestInterceptor seataXidClientHttpRequestInterceptor() {
-            log.info("RestClient Seata XID propagation enabled");
-            return new SeataXidClientHttpRequestInterceptor();
-        }
-    }
-
 }

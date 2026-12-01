@@ -10,10 +10,6 @@ import java.util.List;
 /**
  * Eagle HTTP 客户端共享配置属性。
  *
- * <p>同时被 {@code eagle-restclient-starter}（同步阻塞 RestClient 路径）和
- * {@code eagle-webclient-starter}（反应式 WebClient 路径）使用，确保同一服务下
- * 两种客户端共享一份配置。
- *
  * <p>配置前缀：{@code eagle.http-client.*}
  *
  * @author eagle

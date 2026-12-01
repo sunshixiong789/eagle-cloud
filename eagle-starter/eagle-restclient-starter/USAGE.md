@@ -4,7 +4,7 @@
 
 - 服务间同步 RPC：使用 Spring HTTP Service Interface 声明式客户端
 - 调用外部 HTTP API：使用自动配置后的 `RestClient.Builder`
-- 需要自动透传当前用户 Token、语言、压测标记、租户 ID、Seata XID
+- 需要自动透传当前用户 Token、语言和压测标记
 - 需要将下游 `ErrorResult` 自动转换为 `AppException` 体系
 - 需要统一连接超时、读取超时、服务发现负载均衡
 
@@ -38,8 +38,6 @@ eagle:
 |-----------|-------------------------------------------------------------------|
 | Header 透传 | 从当前 Servlet 请求透传 `Authorization`、`Accept-Language` 等配置项           |
 | 压测标记      | `PressureTestContext` 标记存在时透传 `X-Eagle-Gray: true`                |
-| 租户透传      | 类路径存在 `eagle-tenant-starter` 时透传 `X-Tenant-Id`                    |
-| Seata 透传  | 类路径存在 Seata 时透传 `TX_XID`                                          |
 | 错误转换      | 4xx / 5xx 转为项目 `AppException`，提取下游 `ErrorResult.message`          |
 | 服务发现      | 自动提供 `loadBalancedRestClientBuilder` 与 `createLoadBalancedClient` |
 | 观测链路      | 复用 Spring Boot RestClient / Micrometer Observation 自动配置           |
@@ -128,10 +126,10 @@ RestClient wechatRestClient(RestClient.Builder builder) {
 - 文件上传：使用 `RestClient` + `MultipartBodyBuilder`，不要塞进通用 RPC 接口。
 - 流式下载：使用 `RestClient.exchange(...)` 自行处理响应流。
 - 异步任务 / 定时任务：没有入站 Servlet 请求时不会透传用户 Token，按业务使用服务账号 Token。
-- 事务边界：不要在远程客户端接口上加 `@Transactional`；跨服务强一致用 Seata，最终一致用领域事件 / MQ。
+- 本地事务负责本地状态变更，跨服务通过领域事件和消息队列实现最终一致性。
 - 降级策略：失败默认上抛，降级由调用方应用服务按业务语义处理。
 
 ## 关联规则
 
 - `.claude/rules/06-boot4.md` — HTTP Client 位置 / 错误处理 / `RestClient` 取代 `RestTemplate`
-- `.claude/rules/05-security.md` — JWT 透传 / 租户透传
+- `.claude/rules/05-security.md` — JWT 透传

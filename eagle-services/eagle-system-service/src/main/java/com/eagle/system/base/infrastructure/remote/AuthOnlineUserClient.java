@@ -13,8 +13,7 @@ import java.util.List;
  * <p>
  * 由 {@code RemoteClientConfiguration} 通过
  * {@code EagleRestServiceClientFactory.createLoadBalancedClient(...,"auth")}
- * 创建代理 bean。Authorization / X-Tenant-Id / Seata XID 由 restclient-starter
- * 自动透传。
+ * 创建代理 Bean，由 RestClient Starter 透传已配置的请求头。
  */
 @HttpExchange("/internal/online-users")
 public interface AuthOnlineUserClient {

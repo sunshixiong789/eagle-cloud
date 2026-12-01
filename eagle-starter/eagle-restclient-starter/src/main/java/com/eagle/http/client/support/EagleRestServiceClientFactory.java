@@ -18,8 +18,7 @@ import java.util.Objects;
  * }
  * }</pre>
  *
- * <p>反应式（WebFlux）路径请使用 {@code eagle-webclient-starter} 提供的
- * {@code EagleReactiveServiceClientFactory}。
+ * <p>WebFlux 场景使用 Spring {@code WebClient}。
  *
  * @author eagle
  */

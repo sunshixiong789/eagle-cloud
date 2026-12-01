@@ -4,13 +4,13 @@
 
 ## 一、发布体系总览
 
-### 可发布产物
+### 构建与发布产物
 
 | 模块                 | 类型                    | groupId     | artifactId             | 用途                           |
 |--------------------|-----------------------|-------------|------------------------|------------------------------|
 | `eagle-bom`        | BOM (`java-platform`) | `com.eagle` | `eagle-bom`            | 统一管理项目所有依赖版本                 |
 | `eagle-starter:*`  | 库 (`jar`)             | `com.eagle` | `eagle-{name}-starter` | Spring Boot Starter，供业务方按需引入 |
-| `eagle-services:*` | 可执行应用 (`bootJar`)     | `com.eagle` | `eagle-{name}-service` | 通常不发布到仓库，由 Docker 镜像分发       |
+| `eagle-services:*` | 可执行应用 (`bootJar`)     | `com.eagle` | `eagle-{name}-service` | 通过 Docker 镜像分发                 |
 
 ### 版本管理
 
@@ -38,7 +38,7 @@ gradle :eagle-bom:publishToMavenLocal
 # 发布单个 starter
 gradle :eagle-starter:eagle-redis-starter:publishToMavenLocal
 
-# 全量发布所有模块
+# 发布 BOM 和所有 Starter
 gradle publishToMavenLocal
 ```
 
@@ -116,11 +116,11 @@ gradle :eagle-bom:publishBomPublicationToNexusRepository
 # 发布单个 starter 到 Nexus
 gradle :eagle-starter:eagle-redis-starter:publishMavenJavaPublicationToNexusRepository
 
-# 一键发布所有模块到 Nexus
+# 发布 BOM 和所有 Starter 到 Nexus
 gradle publishAllPublicationsToNexusRepository
 ```
 
-简写形式（同时发到所有已注册仓库，含 mavenLocal 和 nexus）：
+可以用以下命令将 BOM 和 Starter 发布到所有已注册的发布仓库。发布到本机 Maven 缓存使用 `publishToMavenLocal`。
 
 ```bash
 gradle publish
@@ -274,7 +274,7 @@ rootProject.name = 'my-business-app'
 ```groovy
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '4.1.1'
+    id 'org.springframework.boot' version '4.1.3'
 }
 
 group = 'com.example'
@@ -312,7 +312,7 @@ dependencies {
     // 任何 BOM 管理过的第三方依赖也无需版本
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'cn.hutool:hutool-all'
-    runtimeOnly 'com.mysql:mysql-connector-j'
+    runtimeOnly 'org.postgresql:postgresql'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
 }
@@ -335,16 +335,20 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.redisson:redisson-spring-boot-starter'
     implementation 'cn.hutool:hutool-all'
-    runtimeOnly 'com.mysql:mysql-connector-j'
+    runtimeOnly 'org.postgresql:postgresql'
 }
 ```
 
 ### 场景 3：在 Eagle 主仓库内新建子模块
 
-直接享受根 `build.gradle` 的统一配置，子模块 `build.gradle` 极简：
+Starter 在子模块的 `build.gradle` 中应用 `eagle.starter-conventions`，继承通用 Java 配置并注册 Maven 发布。
 
 ```groovy
 // eagle-starter/eagle-newfeature-starter/build.gradle
+plugins {
+    id 'eagle.starter-conventions'
+}
+
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
     api 'org.springframework.boot:spring-boot-starter-web'   // 无版本，BOM 已管
@@ -458,7 +462,7 @@ gradle :eagle-bom:generatePomFileForBomPublication
 cat eagle-bom/build/publications/bom/pom-default.xml
 
 # 查看依赖解析路径
-gradle :eagle-services:eagle-system-service:dependencyInsight --dependency mysql-connector-j
+gradle :eagle-services:eagle-system-service:dependencyInsight --dependency postgresql --configuration runtimeClasspath
 
 # 查看 BOM 当前管理了哪些版本
 cat eagle-bom/build.gradle | grep -E "Version|version"

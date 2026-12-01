@@ -2,6 +2,22 @@ plugins {
     id 'eagle.service-conventions'
 }
 
+def eventContractsDirectory = rootProject.layout.projectDirectory.dir('docs/contracts')
+
+tasks.named('processTestResources', ProcessResources) {
+    from(eventContractsDirectory) {
+        into 'event-contracts'
+    }
+}
+
+tasks.register('updateEventContracts', JavaExec) {
+    group = 'verification'
+    description = 'Updates the committed integration event samples.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.eagle.auth.contract.IntegrationEventContractSamples'
+    args(eventContractsDirectory.asFile.absolutePath)
+}
+
 dependencies {
     implementation project(':eagle-starter:eagle-data-jpa-starter')
     implementation project(':eagle-starter:eagle-resource-server-starter')
@@ -18,6 +34,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-authorization-server'
 
     runtimeOnly 'org.postgresql:postgresql'
+    runtimeOnly 'org.springframework.boot:spring-boot-starter-flyway'
+    runtimeOnly 'org.flywaydb:flyway-database-postgresql'
 
     implementation 'org.springframework.cloud:spring-cloud-starter-consul-discovery'
     implementation 'org.springframework.cloud:spring-cloud-starter-consul-config'

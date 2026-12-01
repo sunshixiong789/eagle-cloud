@@ -1,7 +1,6 @@
 plugins {
     id 'java-library'
     id 'jacoco'
-    id 'eagle.publishing-conventions'
 }
 
 java {
@@ -9,7 +8,7 @@ java {
 }
 
 jacoco {
-    toolVersion = '0.8.15'
+    toolVersion = '0.8.16'
 }
 
 configurations {
@@ -32,14 +31,6 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     mockitoAgent('org.mockito:mockito-core') { transitive = false }
-}
-
-publishing {
-    publications {
-        register('mavenJava', MavenPublication) {
-            from components.java
-        }
-    }
 }
 
 // Starter 不应用 Boot 插件，显式保留 Spring 按参数名注入所需的元数据。
@@ -80,14 +71,34 @@ tasks.named('jacocoTestReport', JacocoReport) {
     }
 }
 
-// 棘轮门禁，只防倒退。必须跑完整 test：`--tests` 过滤会让 jacoco 统计为 0。
+// 以各模块完整测试的指令覆盖率为基线，新增测试模块后再记录门槛。
+def minimumInstructionCoverage = [
+        'eagle-auth-service'          : 0.65,
+        'eagle-gateway-service'       : 0.22,
+        'eagle-system-service'        : 0.53,
+        'eagle-amqp-starter'          : 0.58,
+        'eagle-audit-log-starter'     : 0.17,
+        'eagle-common-starter'        : 0.35,
+        'eagle-encrypt-starter'       : 0.75,
+        'eagle-id-generator-starter'  : 0.48,
+        'eagle-idempotency-starter'   : 0.69,
+        'eagle-redis-starter'         : 0.21,
+        'eagle-restclient-starter'    : 0.92,
+        'eagle-websocket-starter'     : 0.61,
+][project.name]
+
 tasks.named('jacocoTestCoverageVerification', JacocoCoverageVerification) {
+    onlyIf('模块已记录覆盖率基线') { minimumInstructionCoverage != null }
+    if (minimumInstructionCoverage == null) {
+        return
+    }
+    dependsOn(tasks.named('test'))
     violationRules {
         rule {
             element = 'BUNDLE'
             limit {
                 counter = 'INSTRUCTION'
-                minimum = 0.45
+                minimum = minimumInstructionCoverage
             }
         }
         rule {

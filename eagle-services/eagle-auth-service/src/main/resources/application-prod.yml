@@ -6,19 +6,10 @@
 #   - Actuator 仅暴露 health/info/prometheus
 #   - 日志 root=WARN, com.eagle=INFO
 #
-# 【schema 策略】当前阶段:
-#   - ddl-auto=update —— Flyway 尚未引入,生产表结构仍由 Hibernate 启动期同步。
-#     ⚠️ 与 system-service 口径不一致(那边 prod 是 validate,要求上线前先手动跑 DDL)。
-#     两者待 Flyway 接管全部 DDL 后一并收敛为 validate。
-#   - JdbcOAuth2AuthorizationService 所需 oauth2_* 表仍由 spring.sql.init 的
-#     IF NOT EXISTS 脚本幂等创建。
+# 表结构沿用基线配置，由 Flyway 迁移，Hibernate 校验。
 # ===========================================
 
 spring:
-  jpa:
-    hibernate:
-      ddl-auto: update
-
   datasource:
     hikari:
       connection-timeout: 5000

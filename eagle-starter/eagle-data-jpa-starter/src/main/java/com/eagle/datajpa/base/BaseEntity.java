@@ -29,8 +29,6 @@ import java.time.LocalDateTime;
  *   <li>子实体可暴露 setter，由聚合根调用，但禁止在聚合根外部直接修改子实体状态</li>
  * </ul>
  *
- * <p>R2DBC 场景请改用 {@code com.eagle.r2dbc.base.BaseR2dbcEntity}。
- *
  * @author sunshixiong
  */
 @MappedSuperclass

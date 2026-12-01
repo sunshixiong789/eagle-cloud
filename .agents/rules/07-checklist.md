@@ -16,7 +16,7 @@
 | 8 | 数据权限 | 无 `@DataPermission` / `DataPermissionProvider`。只剩 `Role` 上的业务枚举 `DataScope`：`ALL` / `SELF` / `DEPT` / `DEPT_AND_CHILD` / `CUSTOM`（**没有** `DEPT_ONLY` / `SELF_ONLY`），需手写过滤 |
 | 9 | AMQP 消费者 | 继承 `AbstractAmqpListener<T>` 实现 `getTopic()` / `getEventClass()` / `handle(T)`，**不用** `@RabbitListener`（exchange 名运行时才定，注解常量表达不了）；**必须手写构造器显式 `super(amqpProperties)`，禁用 `@RequiredArgsConstructor`**（`AbstractDlqListener` 同理）。容器由 `AmqpListenerRegistrar` 启动期注册 |
 | 10 | AMQP 通配 routing key | 用 `#`（零或多个单词），**不是** RocketMQ 的 `*` —— AMQP 里 `*` 只匹配**恰好一个**单词，照搬会静默收不到消息。常量 `ExchangeNaming.MATCH_ALL_ROUTING_KEY` |
-| 11 | 读写分离 / 分库分表 | `eagle-dynamic-datasource-starter` **已移除**，无 `@ReadOnly` / `DataSourceContextHolder`。分库分表用 `eagle-sharding-starter`（`eagle.sharding.*`） |
+| 11 | 业务数据库 | Auth 和 System 通过 `eagle-data-jpa-starter` 连接各自的 PostgreSQL 数据库 |
 | 12 | 脱敏 | **无 `@Sensitive` 注解**；日志用 `LogMask.phone/email/idCard/token`，响应体无统一机制 |
 | 13 | 审计表名 | `eagle_audit_log`（**不是** `t_audit_log`） |
 | 14 | Token 撤销 key | `token:blacklist:{jti}` + `account:online:{accountId}` |
@@ -28,7 +28,7 @@
 | 20 | starter 里的 util 类 | 只标 `@Component` 业务服务扫不到（跨根包），必须在 `@AutoConfiguration` 里显式 `@Bean` 注册（见 `06-boot4.md`） |
 | 21 | starter 装配开关 | **不存在** `eagle.xxx.enabled` 总开关，引入依赖即生效；条件注解只用于「选实现」而非「要不要装」 |
 | 22 | dom4j 传递依赖 | `dom4j 2.1.3` 会传递 `pull-parser:2`（含 `org.gjt.xpp.*`），曾导致启动期 SAX 解析器冲突崩溃，引入 dom4j 的服务必须 `exclude group: 'pull-parser'` |
-| 23 | **9 个 starter 已移除** | `tenant` / `rocketmq`（→ `amqp`）/ `dynamic-datasource` / `elasticsearch` / `excel` / `notification` / `seata` / `sentinel` / `ai` —— 目录还在但 `src` 已清空且不在 `settings.gradle`。**不要 import 这些包，也不要照抄它们的 skill 文档** |
+| 23 | 已移除的 Starter | 模块清单见 [Starter 集中索引](../../docs/EagleStarter集中索引.md#已移除不要再引用)，当前依赖以 `settings.gradle` 为准 |
 | 24 | 注册中心是 Consul | `spring-cloud-starter-consul-discovery`，**不是 Nacos**。配置走 `spring.cloud.consul.*` |
 
 ---

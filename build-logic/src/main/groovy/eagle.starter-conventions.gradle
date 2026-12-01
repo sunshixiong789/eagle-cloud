@@ -1,0 +1,12 @@
+plugins {
+    id 'eagle.java-conventions'
+    id 'eagle.publishing-conventions'
+}
+
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            from components.java
+        }
+    }
+}

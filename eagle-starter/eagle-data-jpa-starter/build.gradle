@@ -1,5 +1,5 @@
 plugins {
-    id 'eagle.java-conventions'
+    id 'eagle.starter-conventions'
 }
 
 dependencies {
@@ -9,11 +9,6 @@ dependencies {
     // JpaConfig 通过 SecurityContextHolder 取审计用户；消费方启用 security 时该 Bean 才生效
     compileOnly 'org.springframework.security:spring-security-core'
 
-    // 数据库驱动（runtimeOnly：运行时按 profile 加载，不暴露给消费方）
-    runtimeOnly 'com.mysql:mysql-connector-j'
+    // PostgreSQL 驱动随 Starter 进入消费方的运行时类路径。
     runtimeOnly 'org.postgresql:postgresql'
-    runtimeOnly 'com.h2database:h2'
-
-    // Druid 连接池（可选，消费方引入后自动生效）
-    compileOnly 'com.alibaba:druid-spring-boot-4-starter'
 }

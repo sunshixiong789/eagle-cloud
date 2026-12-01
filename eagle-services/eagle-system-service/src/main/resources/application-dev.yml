@@ -1,7 +1,6 @@
 # ===========================================
 # 开发/测试差异(system-service)
 # 与基线相比的覆盖:
-#   - ddl-auto=update,由 Hibernate 自动同步 schema(无 Flyway 期间)
 #   - Actuator 暴露调试端点 + details=always
 #   - 日志 com.eagle=DEBUG,SQL=DEBUG,参数绑定=TRACE
 # 数据源 / Redis 连接信息使用基线 + 环境变量注入。
@@ -14,8 +13,6 @@ eagle:
 spring:
   jpa:
     show-sql: false
-    hibernate:
-      ddl-auto: update
 
 management:
   endpoints:

@@ -8,7 +8,6 @@
 # 与基线相比的覆盖:
 #   - Consul 指向 118.24.138.189;config 开(取凭据) / discovery 关(不注册进 dev)
 #   - 数据源 / Redis / RabbitMQ 地址覆盖为 118.24.138.189
-#   - ddl-auto=update:基线是生产安全的 validate
 #   - RabbitMQ 消费组加 _local 后缀,避免与 dev 的 system 抢同一条队列
 #   - Actuator 暴露调试端点 + details=always
 #   - 日志 com.eagle=DEBUG,SQL=DEBUG,参数绑定=TRACE
@@ -20,8 +19,7 @@
 #    启动前务必:
 #      export CONSUL_TOKEN=<service token>   # 权限只需只读 config/ 前缀
 #
-# ⚠️【连的是开发环境的真库】ddl-auto=update 意味着本机的实体改动会直接改 dev 的表结构,
-#    本地写入的数据也进 dev 库。改实体前先确认影响,或把 LOCAL_DDL_AUTO 设成 validate。
+# local 若连接共享开发库，可设置 SPRING_FLYWAY_ENABLED=false，仅校验已应用的表结构。
 #
 # 【不想用 token】把 KV 关掉,凭据自己给(值同 config/system,dev/data):
 #   CONSUL_CONFIG_ENABLED=false DB_USERNAME=eagle DB_PASSWORD=... REDIS_PASSWORD=...
@@ -65,11 +63,8 @@ spring:
     host: ${LOCAL_RABBITMQ_HOST:118.24.138.189}
 
   # 基线是 validate(生产安全默认),本地开发需要 Hibernate 同步 schema;
-  # 连的是 dev 的真库,要保护 dev 表结构就把 LOCAL_DDL_AUTO 设成 validate
   jpa:
     show-sql: false
-    hibernate:
-      ddl-auto: ${LOCAL_DDL_AUTO:update}
 
 eagle:
   amqp:

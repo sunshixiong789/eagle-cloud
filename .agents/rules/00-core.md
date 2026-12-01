@@ -110,9 +110,7 @@ class OrderApplicationServiceTest {
 - **禁止业务 PR 夹带依赖升级**（独立 PR + 独立评审）
 - starter 依赖范围：核心用 `api`，可选用 `compileOnly`（配 `@ConditionalOnClass`）
 - **禁止**业务模块自行集成 Redisson / RabbitMQ Client / MinIO Client —— 收敛到对应 starter
-- 当前 **19 个 starter** 在 `settings.gradle` 中；`tenant` / `rocketmq` / `dynamic-datasource` /
-  `elasticsearch` / `excel` / `notification` / `seata` / `sentinel` / `ai` 这 9 个**已清空并移出构建**
-  （目录空壳仍在），不要 import 也不要引用它们的 skill 文档
+- 已启用的 Starter 以 `settings.gradle` 为准。已移除的模块见 [Starter 集中索引](../../docs/EagleStarter集中索引.md#已移除不要再引用)。
 
 ## Git
 

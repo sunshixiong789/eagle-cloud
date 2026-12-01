@@ -58,14 +58,12 @@ services:
       - POSTGRES_PASSWORD=${DB_PASSWORD:-eagle123456}
       # AUTH_DB_NAME 由 postgres-init/01-create-auth-db.sh 读取，用于创建附属库
       - AUTH_DB_NAME=${AUTH_DB_NAME:-eagle_auth}
-      # PAYMENT_DB_NAME 由 postgres-init/02-create-payment-db.sh 读取，用于创建附属库
-      - PAYMENT_DB_NAME=${PAYMENT_DB_NAME:-eagle_payment}
       - TZ=${TZ:-Asia/Shanghai}
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      # 多库初始化：首次启动时执行 ./postgres-init/*.sh 创建 eagle_auth 等附属库
+      # 首次启动创建 Auth 空库，服务各自通过 Flyway 建表
       # 仅在 postgres-data 卷为空时触发；若需要重建：docker compose down -v
-      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+      - ./postgres-init/01-create-auth-db.sh:/docker-entrypoint-initdb.d/01-create-auth-db.sh:ro
     # 开发本地最低配:三库(eagle_system/eagle_auth/eagle_payment)+ shared_buffers 默认 128m,512m 足够
     mem_limit: 512m
     mem_reservation: 256m

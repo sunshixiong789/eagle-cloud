@@ -21,6 +21,8 @@ dependencies {
     implementation 'com.github.ben-manes.caffeine:caffeine'
     implementation 'org.apache.poi:poi-ooxml'
 
+    runtimeOnly 'org.springframework.boot:spring-boot-starter-flyway'
+    runtimeOnly 'org.flywaydb:flyway-database-postgresql'
     runtimeOnly 'me.paulschwarz:spring-dotenv'
 
     compileOnly 'org.springframework.modulith:spring-modulith-core'
@@ -28,12 +30,8 @@ dependencies {
     testImplementation 'com.tngtech.archunit:archunit-junit5'
 }
 
-// 契约由 auth-service 生成；声明为测试输入，避免文件变了仍 UP-TO-DATE
-tasks.named('test', Test) {
-    def contractsDir = rootProject.file('docs/contracts')
-    if (contractsDir.exists()) {
-        inputs.dir(contractsDir)
-                .withPropertyName('integrationEventContracts')
-                .withPathSensitivity(PathSensitivity.RELATIVE)
+tasks.named('processTestResources', ProcessResources) {
+    from(rootProject.layout.projectDirectory.dir('docs/contracts')) {
+        into 'event-contracts'
     }
 }

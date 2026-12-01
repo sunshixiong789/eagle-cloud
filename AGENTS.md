@@ -58,7 +58,7 @@
 
 统一 Skill 真源位于 `.agents/skills/eagle-cloud/SKILL.md`；Claude 通过 `.claude/skills/eagle-cloud` 兼容链接发现同一 Skill。
 
-涉及 Eagle Cloud Starter、基础设施或端到端开发流程时，先读取统一 `SKILL.md`，再按其路由表只读取实际需要的 `references/*.md`。不要预加载全部 20 份 reference。
+涉及 Eagle Cloud Starter、基础设施或端到端开发流程时，先读取统一 `SKILL.md`，再按其路由表只读取实际需要的 `references/*.md`。不要预加载全部 reference。
 
 ## Git 与安全
 

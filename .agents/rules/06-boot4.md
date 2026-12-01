@@ -105,7 +105,7 @@ public CacheProtectionUtil cacheProtectionUtil(RedisTemplate<String, Object> red
 
 ## HTTP 客户端：`RestTemplate` 已退场
 
-本仓库 `RestTemplate` 使用数为 **0**。同步调用统一用 `RestClient` + `@HttpExchange` HTTP Service Interface（`eagle-restclient-starter`），响应式用 `WebClient`（`eagle-webclient-starter`）。
+本仓库 `RestTemplate` 使用数为 **0**。同步调用统一用 `RestClient` + `@HttpExchange` HTTP Service Interface（`eagle-restclient-starter`）。WebFlux 的非阻塞链路使用 Spring `WebClient`。
 
 ```java
 @HttpExchange("/api/v1/inventory")
@@ -117,7 +117,7 @@ public interface InventoryClient {
 
 客户端接口放调用方 `infrastructure/remote/`，Bean 由 `EagleRestServiceClientFactory` 创建。下游 HTTP 错误由 `EagleResponseErrorHandler` 自动转成项目异常体系（400→`DomainException`、404→`NotFoundException`、409→`ConflictException`、其余→`ServiceException`），**调用方无需 try-catch**。
 
-JWT 由拦截器自动透传，**禁止手动拼装** `Authorization` 头（租户 ID 与 Seata XID 的透传已随对应 starter 移除）。
+拦截器按 `eagle.http-client.propagated-headers` 透传入站请求头，默认含 `Authorization`。调用方使用自动透传，禁止手动拼装该请求头。
 
 ## Spring Security 7：只有 lambda DSL
 

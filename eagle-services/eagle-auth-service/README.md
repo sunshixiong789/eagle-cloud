@@ -48,7 +48,7 @@ spring-cloud-starter-consul-config
 
 ```bash
 export CONSUL_TOKEN=<service-token>
-gradle :eagle-services:eagle-auth-service:bootRun --args='--spring.profiles.active=local'
+./gradlew :eagle-services:eagle-auth-service:bootRun --args='--spring.profiles.active=local'
 ```
 
 未提供 token 时 KV 静默跳过，启动会在缺 `EAGLE_ADMIN_PASSWORD` 时失败。
@@ -64,7 +64,7 @@ gradle :eagle-services:eagle-auth-service:bootRun --args='--spring.profiles.acti
 | 短信 / 账号自助 | `/sms/**` `/accounts/**` | 网关透传 |
 | 内部 API | `/internal/online-users/**` `/internal/account-blacklist/**` | 仅集群内 |
 
-OAuth2 表（`oauth2_authorization` / `oauth2_authorization_consent`）不是 JPA 实体，启动时由 `spring.sql.init` 执行 `db/oauth2-schema-postgresql.sql`（`IF NOT EXISTS`，幂等）。业务表仍由 Hibernate 同步。
+业务表和 OAuth2 表从 `db/migration` 迁移到 PostgreSQL。Flyway 先应用迁移，Hibernate 随后校验 JPA 映射。
 
 ## 默认客户端
 
@@ -153,16 +153,16 @@ Token 撤销与在线态走 Redis：`token:blacklist:{jti}`、`account:online:{a
 ## 测试
 
 ```bash
-gradle :eagle-services:eagle-auth-service:test
-gradle :eagle-services:eagle-auth-service:test --tests "*ModulithArchitectureTest"
-gradle :eagle-services:eagle-auth-service:test --tests "*LayeredArchitectureTest"
-gradle :eagle-services:eagle-auth-service:test --tests "*IntegrationEventContractTest"
+./gradlew :eagle-services:eagle-auth-service:test
+./gradlew :eagle-services:eagle-auth-service:test --tests "*ModulithArchitectureTest"
+./gradlew :eagle-services:eagle-auth-service:test --tests "*LayeredArchitectureTest"
+./gradlew :eagle-services:eagle-auth-service:test --tests "*IntegrationEventContractTest"
 ```
 
 ## 容器化
 
 ```bash
-gradle :eagle-services:eagle-auth-service:bootJar
+./gradlew :eagle-services:eagle-auth-service:stageBootJar
 docker build -t eagle/auth-service:1.9.0 eagle-services/eagle-auth-service
 ```
 

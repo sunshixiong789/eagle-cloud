@@ -4,6 +4,18 @@ plugins {
     id 'org.graalvm.buildtools.native'
 }
 
+def bootJar = tasks.named('bootJar')
+tasks.register('stageBootJar', Sync) {
+    group = 'distribution'
+    description = 'Stages the executable JAR for the Docker build.'
+    from(bootJar.flatMap { it.archiveFile })
+    into(layout.buildDirectory.dir('docker'))
+    rename { 'application.jar' }
+}
+
+group = rootProject.group
+version = rootProject.version
+
 dependencies {
     add('developmentOnly', platform(project(path: ':eagle-bom')))
     add('developmentOnly', 'org.springframework.boot:spring-boot-devtools')
@@ -24,17 +36,15 @@ if (!nativeRequested) {
 def javaToolchains = extensions.getByType(JavaToolchainService)
 graalvmNative {
     binaries.named('main') {
-        javaLauncher = javaToolchains.launcherFor {
+        javaLauncher.set(javaToolchains.launcherFor {
             languageVersion = JavaLanguageVersion.of(25)
             vendor = JvmVendorSpec.GRAAL_VM
-        }
+        })
     }
 }
 
-// 三个服务运行时只连接 PostgreSQL，排除 starter 提供的其他驱动与未使用的 QUIC codec。
+// 服务未使用 Netty QUIC codec。
 configurations.named('runtimeClasspath') {
     exclude group: 'io.netty', module: 'netty-codec-native-quic'
     exclude group: 'io.netty', module: 'netty-codec-classes-quic'
-    exclude group: 'com.mysql', module: 'mysql-connector-j'
-    exclude group: 'com.h2database', module: 'h2'
 }

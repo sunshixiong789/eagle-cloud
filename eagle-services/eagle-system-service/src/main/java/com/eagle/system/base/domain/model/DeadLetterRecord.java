@@ -17,9 +17,6 @@ import java.time.LocalDateTime;
  * <p>本聚合根有意"宽容":即便 event payload 反序列化异常或字段大小超预期,
  * 也要尽量记录 raw body + 元信息 + 异常文本,告警链路与落库链路独立失败不互相影响。
  *
- * <p>建表策略:当前 system-service 走 {@code ddl-auto=update}(dev) / 运维 DDL(prod),
- * 引入 Flyway 后由迁移脚本接管。
- *
  * @author sunshixiong
  */
 @Entity

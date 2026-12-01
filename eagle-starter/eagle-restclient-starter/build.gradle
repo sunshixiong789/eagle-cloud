@@ -1,5 +1,5 @@
 plugins {
-    id 'eagle.java-conventions'
+    id 'eagle.starter-conventions'
 }
 
 dependencies {
@@ -15,9 +15,6 @@ dependencies {
     // PropagatingHeadersClientHttpRequestInterceptor 仅在 servlet 环境装配；
     // 类编译需要 HttpServletRequest 符号，运行时由 servlet web 服务自身提供
     compileOnly 'jakarta.servlet:jakarta.servlet-api'
-
-    // 可选：Seata 分布式事务 XID 透传（seata-spring-boot-starter 引入时生效）
-    compileOnly 'org.apache.seata:seata-spring-boot-starter'
 
     testImplementation 'tools.jackson.core:jackson-databind'
     testImplementation 'jakarta.servlet:jakarta.servlet-api'

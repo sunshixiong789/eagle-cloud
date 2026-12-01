@@ -108,7 +108,6 @@ spring:
           - spring-doc=system
 
   # ---- 数据源:PostgreSQL(环境变量驱动连接信息) ----
-  # 注:Schema 当前由 Hibernate ddl-auto=update 同步;Flyway 后期统一引入。
   datasource:
     driver-class-name: org.postgresql.Driver
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:eagle_system}
@@ -124,7 +123,7 @@ spring:
       auto-commit: true
       connection-test-query: SELECT 1
 
-  # ---- JPA:生产 ddl-auto=validate(prod profile 覆盖);dev/local profile 用 update ----
+  # Flyway 先迁移表结构，Hibernate 随后校验映射。
   jpa:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     show-sql: false
