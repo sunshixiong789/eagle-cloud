@@ -14,6 +14,7 @@ class AppleAuthenticationConfigTest {
     @Test
     void validatesAppleIssuerAudienceAndTimestamp() {
         AppleAuthenticationProperties properties = new AppleAuthenticationProperties();
+        properties.setClientId("com.example.app");
         Instant now = Instant.now();
         Jwt valid = token(properties.getIssuer(), List.of(properties.getClientId()), now, now.plusSeconds(300));
         Jwt wrongAudience = token(properties.getIssuer(), List.of("other.app"), now, now.plusSeconds(300));
@@ -22,6 +23,21 @@ class AppleAuthenticationConfigTest {
 
         assertFalse(validator.validate(valid).hasErrors());
         assertTrue(validator.validate(wrongAudience).hasErrors());
+    }
+
+    @Test
+    void requiresClientIdWhenAppleSignInIsEnabled() {
+        AppleAuthenticationProperties properties = new AppleAuthenticationProperties();
+        properties.setTeamId("team");
+        properties.setKeyId("key");
+        properties.setPrivateKey("fixture");
+        assertTrue(properties.isServerCredentialComplete());
+
+        properties.setEnabled(true);
+        assertFalse(properties.isServerCredentialComplete());
+
+        properties.setClientId("com.example.app");
+        assertTrue(properties.isServerCredentialComplete());
     }
 
     private Jwt token(String issuer, List<String> audience, Instant issuedAt, Instant expiresAt) {

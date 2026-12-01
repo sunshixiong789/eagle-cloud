@@ -16,8 +16,7 @@ import java.util.Optional;
  * 微信用户应用服务。
  *
  * <p>提供四渠道（小程序 / App / PC 扫码 / H5）统一的微信账号查找：
- * 本渠道 openid 优先，unionid 归并兜底（同一微信主体已在别的渠道完成过
- * 手机号验证时，补绑本渠道 openid 直登，不重复验手机号）。
+ * 本渠道 openid 优先，已验证的 unionid 用于识别同一微信主体。
  * 通过 {@link AccountRepository} 直接操作 auth 域的 Account 聚合根。
  *
  * @author sunshixiong
@@ -37,7 +36,7 @@ public class WechatWebUserApplicationService {
      * <ol>
      *   <li>本渠道 openid 命中 → 返回（附带 unionid 时补写）</li>
      *   <li>unionid 命中 → 补绑本渠道 openid 后返回（跨渠道归并直登）</li>
-     *   <li>都未命中 → empty（由调用方走 binding_required 流程）</li>
+     *   <li>都未命中 → empty</li>
      * </ol>
      *
      * @param channel 微信渠道
@@ -73,27 +72,21 @@ public class WechatWebUserApplicationService {
         return Optional.empty();
     }
 
-    /**
-     * 查找或创建微信开放平台账号（网页扫码 / H5 浏览器 session 流程专用）。
-     *
-     * <p>token 端点的四个 grant 已改为 binding_required + social_bind，
-     * 不再调用本方法的创建分支；web/H5 保留「先建账号 + 引导绑手机 + 归并」路径。
-     *
-     * @param info 微信用户信息
-     * @return Account 实体
-     */
     @Transactional(rollbackFor = Exception.class)
     public Account findOrCreateWechatWebAccount(WechatWebUserInfo info) {
-        WechatChannel channel = webChannelOf(info.channel());
-        Optional<Account> found = findWechatAccount(channel, info.openid(), info.unionid());
-        if (found.isPresent()) {
-            return found.get();
-        }
+        return findOrCreateWechatAccount(
+                webChannelOf(info.channel()), info.openid(), info.unionid(), info.nickname(), info.avatar());
+    }
 
-        Account saved = accountRepository.save(createWechatWebAccount(info));
-        log.info("微信 Web 登录:自动注册新账号, username: {}, channel: {}",
-                saved.getUsername(), info.channel());
-        return saved;
+    @Transactional(rollbackFor = Exception.class)
+    public Account findOrCreateWechatAccount(WechatChannel channel, String openid, String unionid,
+                                            String nickname, String avatar) {
+        return findWechatAccount(channel, openid, unionid).orElseGet(() -> accountRepository.save(
+                switch (channel) {
+                    case MINI_PROGRAM -> Account.createFromWechat(openid, unionid);
+                    case APP, PC -> Account.createFromWechatWeb(openid, unionid, nickname, avatar);
+                    case H5 -> Account.createFromWechatH5(openid, unionid, nickname, avatar);
+                }));
     }
 
     /**
@@ -122,14 +115,5 @@ public class WechatWebUserApplicationService {
             case APP, PC -> account.bindWechatWeb(openid, unionid);
             case H5 -> account.bindWechatH5(openid, unionid);
         }
-    }
-
-    private Account createWechatWebAccount(WechatWebUserInfo info) {
-        if (webChannelOf(info.channel()).isOpenPlatform()) {
-            return Account.createFromWechatWeb(
-                    info.openid(), info.unionid(), info.nickname(), info.avatar());
-        }
-        return Account.createFromWechatH5(
-                info.openid(), info.unionid(), info.nickname(), info.avatar());
     }
 }

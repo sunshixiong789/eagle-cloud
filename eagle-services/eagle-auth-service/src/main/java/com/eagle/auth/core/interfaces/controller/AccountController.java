@@ -79,15 +79,15 @@ public class AccountController {
     }
 
     @Operation(summary = "绑定手机号",
-            description = "手机号已属其他主账号且当前为影子账号时自动归并，"
-                    + "响应 merged=true，客户端应引导重新登录（当前 token 已失效）")
+            description = "验证手机号后绑定到当前账号，手机号已被其他账号使用时返回冲突")
     @PostMapping("/{accountId}/phone")
     @PreAuthorize("#accountId == authentication.principal.id")
     public Map<String, Boolean> bindPhone(
             @Parameter(description = "账号ID") @PathVariable Long accountId,
             @Valid @RequestBody BindPhoneRequest request) {
-        return Map.of("merged", accountApplicationService.bindPhone(
-                accountId, request.phone(), request.code()).merged());
+        accountApplicationService.bindPhone(accountId, request.phone(), request.code());
+        // 旧客户端仍读取 merged 字段。
+        return Map.of("merged", false);
     }
 
     @Operation(summary = "修改手机号")

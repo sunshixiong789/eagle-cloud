@@ -12,7 +12,6 @@ import com.eagle.auth.core.domain.model.enums.FreezeReason;
 import com.eagle.auth.core.domain.model.valueobject.AccountFreeze;
 import com.eagle.auth.core.domain.model.valueobject.AppleBinding;
 import com.eagle.auth.core.domain.model.valueobject.ProfileHints;
-import com.eagle.auth.core.domain.model.valueobject.TaobaoBinding;
 import com.eagle.auth.core.domain.model.valueobject.WechatBinding;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
@@ -53,7 +52,6 @@ import java.util.HexFormat;
         @Index(name = "idx_account_unionid", columnList = "unionid", unique = true),
         @Index(name = "idx_account_web_openid", columnList = "web_openid", unique = true),
         @Index(name = "idx_account_mp_openid", columnList = "mp_openid", unique = true),
-        @Index(name = "idx_account_taobao_open_uid", columnList = "taobao_open_uid", unique = true),
         @Index(name = "idx_account_apple_subject", columnList = "apple_subject", unique = true)
 })
 public class Account extends BaseAggregateRoot<Account> {
@@ -62,7 +60,7 @@ public class Account extends BaseAggregateRoot<Account> {
      * 未启用密码登录的占位 BCrypt 哈希（格式合法但原文未知，{@code BCryptPasswordEncoder.matches}
      * 对任意输入都返回 false，且不会打印 "Encoded password does not look like BCrypt" 警告）。
      *
-     * <p>微信 / 短信 / 一键登录创建的账号使用此占位，DAO 表单密码登录路径自然失败；
+     * <p>通过第三方身份创建的账号使用此占位，DAO 表单密码登录路径自然失败；
      * 自定义 grant 路径不走密码比对，不受影响。
      */
     public static final String DISABLED_PASSWORD =
@@ -93,6 +91,9 @@ public class Account extends BaseAggregateRoot<Account> {
     @Column(nullable = false, length = 20, comment = "账号状态")
     private AccountStatus status = AccountStatus.ACTIVE;
 
+    @Column(nullable = false, comment = "是否为初始化管理员")
+    private boolean bootstrapAdmin;
+
     /**
      * 冻结信息（status=FROZEN 时非 null）
      */
@@ -104,12 +105,6 @@ public class Account extends BaseAggregateRoot<Account> {
      */
     @Embedded
     private WechatBinding wechatBinding;
-
-    /**
-     * 淘宝绑定信息
-     */
-    @Embedded
-    private TaobaoBinding taobaoBinding;
 
     /** Apple Sign In 绑定信息。 */
     @Embedded
@@ -123,6 +118,10 @@ public class Account extends BaseAggregateRoot<Account> {
      */
     @Transient
     private ProfileHints profileHints;
+
+    public void markBootstrapAdmin() {
+        this.bootstrapAdmin = true;
+    }
 
     // ==================== 工厂方法 ====================
 
@@ -161,52 +160,6 @@ public class Account extends BaseAggregateRoot<Account> {
         account.password = DISABLED_PASSWORD;
         account.status = AccountStatus.ACTIVE;
         account.wechatBinding = WechatBinding.create(openid, unionid);
-        account.profileHints = ProfileHints.EMPTY;
-        return account;
-    }
-
-    /**
-     * 通过手机号创建账号（短信验证码登录）。
-     *
-     * <p>username 使用手机号的稳定哈希，避免换绑后旧手机号仍被 username 唯一索引占用。
-     * 手机登录的账号识别以 {@code phone} 字段为准；密码占位 {@link #DISABLED_PASSWORD}。
-     */
-    public static Account createFromPhone(String phone) {
-        return createFromPhone(phone, ProfileHints.EMPTY);
-    }
-
-    /**
-     * 通过手机号创建账号，携带 profile 提示（social_bind 首绑场景：
-     * 第三方昵称 / 头像 / 邮箱随注册事件传给 system 域）。
-     */
-    public static Account createFromPhone(String phone, ProfileHints profileHints) {
-        if (phone == null || phone.isBlank()) {
-            throw AuthErrorCode.PHONE_REQUIRED.toDomainException();
-        }
-        Account account = new Account();
-        account.username = "phone_" + shortHash(phone);
-        account.password = DISABLED_PASSWORD;
-        account.phone = phone;
-        account.status = AccountStatus.ACTIVE;
-        account.profileHints = profileHints == null ? ProfileHints.EMPTY : profileHints;
-        return account;
-    }
-
-    /**
-     * 通过淘宝 openUid 创建账号（淘宝一键登录，新用户直登，无需手机号）。
-     *
-     * <p>username 用 openUid 的 SHA-256 哈希前 16 字符（小写 hex），与 {@link #createFromWechat} 同规则。
-     * 密码占位为 {@link #DISABLED_PASSWORD}，不可通过表单密码登录。
-     */
-    public static Account createFromTaobao(String openUid) {
-        if (openUid == null || openUid.isBlank()) {
-            throw AuthErrorCode.TAOBAO_AUTH_REQUIRED.toDomainException();
-        }
-        Account account = new Account();
-        account.username = "tb_" + shortHash(openUid);
-        account.password = DISABLED_PASSWORD;
-        account.status = AccountStatus.ACTIVE;
-        account.taobaoBinding = TaobaoBinding.create(openUid);
         account.profileHints = ProfileHints.EMPTY;
         return account;
     }
@@ -333,17 +286,6 @@ public class Account extends BaseAggregateRoot<Account> {
      */
     public boolean isPasswordLoginDisabled() {
         return DISABLED_PASSWORD.equals(this.password);
-    }
-
-    /**
-     * 是否为「影子账号」：第三方直登自动创建、无密码且未绑手机号的账号。
-     *
-     * <p>手机号为主账号体系下，影子账号补绑手机号时若手机号已有主账号，
-     * 允许自动归并（绑定迁移 + 注销影子账号）。
-     */
-    public boolean isShadowAccount() {
-        return DISABLED_PASSWORD.equals(this.password)
-                && (this.phone == null || this.phone.isBlank());
     }
 
     /**
@@ -516,7 +458,7 @@ public class Account extends BaseAggregateRoot<Account> {
     // ==================== Apple 绑定 ====================
 
     /**
-     * 绑定 Apple 身份（social_bind 挂接到手机号主账号场景）。
+     * 绑定 Apple 身份。
      *
      * <p>已绑相同 subject 幂等并轮换 refresh token 密文；
      * 已绑不同 subject 抛 {@code APPLE_ALREADY_BOUND}。
@@ -533,23 +475,5 @@ public class Account extends BaseAggregateRoot<Account> {
             return;
         }
         this.appleBinding = AppleBinding.create(subject, encryptedRefreshToken);
-    }
-
-    // ==================== 淘宝绑定 ====================
-
-    /**
-     * 绑定淘宝账号（淘宝登录补绑手机号后挂接）。
-     *
-     * <p>已绑相同 openUid 幂等返回；绑不同 openUid 抛 {@code TAOBAO_ALREADY_BOUND}。
-     */
-    public void bindTaobao(String openUid) {
-        if (openUid == null || openUid.isBlank()) {
-            throw AuthErrorCode.TAOBAO_AUTH_REQUIRED.toDomainException();
-        }
-        if (this.taobaoBinding != null && this.taobaoBinding.getOpenUid() != null
-                && !this.taobaoBinding.getOpenUid().equals(openUid)) {
-            throw AuthErrorCode.TAOBAO_ALREADY_BOUND.toDomainException();
-        }
-        this.taobaoBinding = TaobaoBinding.create(openUid);
     }
 }

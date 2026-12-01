@@ -52,7 +52,7 @@ class AbstractCachedSmsServiceTest {
     @DisplayName("验证未命中")
     void verifyMiss() {
         sms.sendCode("13800138000");
-        assertFalse(sms.verifyCode("13800138000", "000000"));
+        assertFalse(sms.verifyCode("13800138000", "wrong"));
         assertFalse(sms.verifyCode("13900139000", sms.lastCode));
     }
 
@@ -71,19 +71,10 @@ class AbstractCachedSmsServiceTest {
         volatile String lastCode;
 
         @Override
-        protected boolean isConfigured() {
-            return true;
-        }
-
-        @Override
         protected void doSend(String phone, String code) {
             sendCount.incrementAndGet();
             this.lastCode = code;
         }
 
-        @Override
-        protected String providerName() {
-            return "test";
-        }
     }
 }

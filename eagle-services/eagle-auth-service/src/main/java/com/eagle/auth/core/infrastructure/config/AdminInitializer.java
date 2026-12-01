@@ -18,13 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>
  * 应用启动时自动创建初始管理员账号:
  * <ul>
- *   <li>检查管理员账号是否已存在,防止重复创建</li>
- *   <li>使用配置文件中的管理员信息创建 Account</li>
- *   <li>发布 AccountRegisteredEvent 事件,触发 system 域创建 User</li>
- *   <li>密码从环境变量 EAGLE_ADMIN_PASSWORD 读取,默认为 123456</li>
+ *   <li>使用配置的管理员信息创建账号</li>
+ *   <li>升级已有账号时，通过初始化密码确认其管理员身份</li>
  * </ul>
- * <p>
- * 安全提示: 生产环境务必通过环境变量修改默认密码
  *
  * @author sunshixiong
  */
@@ -43,13 +39,11 @@ public class AdminInitializer implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         String username = adminProperties.getUsername();
 
-        // 幂等性检查:防止重复创建管理员账号
-        if (accountRepository.findByUsername(username).isPresent()) {
-            log.debug("管理员账号已存在,跳过初始化, username: {}", username);
-            return;
-        }
+        accountRepository.findByUsername(username).ifPresentOrElse(
+                this::recognizeExistingAdmin, () -> createAdmin(username));
+    }
 
-        // 加密密码
+    private void createAdmin(String username) {
         String encodedPassword = passwordEncoder.encode(adminProperties.getPassword());
         String phone = adminProperties.getPhone();
 
@@ -62,8 +56,17 @@ public class AdminInitializer implements ApplicationRunner {
         Account account = Account.create(
                 username, encodedPassword,
                 phone.isBlank() ? null : phone, hints);
+        account.markBootstrapAdmin();
 
         Account saved = accountRepository.save(account);
         log.info("管理员账号初始化成功, username: {}, accountId: {}", username, saved.getId());
+    }
+
+    private void recognizeExistingAdmin(Account account) {
+        if (!account.isBootstrapAdmin() && !account.isPasswordLoginDisabled()
+                && passwordEncoder.matches(adminProperties.getPassword(), account.getPassword())) {
+            account.markBootstrapAdmin();
+            accountRepository.save(account);
+        }
     }
 }

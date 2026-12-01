@@ -158,5 +158,18 @@ class OAuthClientTest {
             client.enable();
             assertTrue(client.getEnabled());
         }
+
+        @Test
+        @DisplayName("清理掉唯一授权类型后须补充授权类型才能重新启用")
+        void shouldRejectEnableWhenNoGrantTypesRemain() {
+            OAuthClient client = newClient();
+            client.disable();
+            client.updateInfo(null, null, null, "", null, null);
+
+            AppException ex = assertThrows(DomainException.class, client::enable);
+
+            assertEquals(AuthErrorCode.CLIENT_GRANT_TYPE_REQ, ex.getErrorCode());
+            assertFalse(client.getEnabled());
+        }
     }
 }

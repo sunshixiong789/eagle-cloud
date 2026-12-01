@@ -4,6 +4,7 @@ import com.eagle.datajpa.base.BaseAggregateRoot;
 import com.eagle.auth.core.domain.event.BlacklistAddedEvent;
 import com.eagle.auth.core.domain.event.BlacklistRemovedEvent;
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
+import com.eagle.common.exception.codes.CommonErrorCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -19,7 +20,7 @@ import java.time.LocalDateTime;
 /**
  * 身份黑名单聚合根（全局，不区分租户）。
  *
- * <p>支持 PHONE / EMAIL / IP / ACCOUNT_ID / OPENID 五种黑名单类型，
+ * <p>支持 PHONE / EMAIL / IP / ACCOUNT_ID / OPENID / APPLE_SUBJECT，
  * 全局 {@code (type, value)} 唯一。过期时间为 {@code null} 表示永久生效。
  *
  * @author sunshixiong
@@ -67,6 +68,9 @@ public class Blacklist extends BaseAggregateRoot<Blacklist> {
      */
     public static Blacklist create(BlacklistType type, String value, String reason,
                                    LocalDateTime expiresAt, Long operatorId, String operatorName) {
+        if (type == BlacklistType.TAOBAO_OPENID) {
+            throw CommonErrorCode.INVALID_PARAMETER.toDomainException();
+        }
         Blacklist b = new Blacklist();
         b.type = type;
         b.value = value;

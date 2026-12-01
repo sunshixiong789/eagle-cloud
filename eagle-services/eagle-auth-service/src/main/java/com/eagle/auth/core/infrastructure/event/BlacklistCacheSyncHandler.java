@@ -83,11 +83,9 @@ public class BlacklistCacheSyncHandler {
                     .or(() -> accountRepository.findByWechatBindingWebOpenid(value))
                     .or(() -> accountRepository.findByWechatBindingMpOpenid(value))
                     .map(Account::getId).orElse(null);
-            case TAOBAO_OPENID -> accountRepository.findByTaobaoBindingOpenUid(value)
-                    .map(Account::getId).orElse(null);
             case APPLE_SUBJECT -> accountRepository.findByAppleBindingSubject(value)
                     .map(Account::getId).orElse(null);
-            case EMAIL, IP -> null;
+            case EMAIL, IP, TAOBAO_OPENID -> null;
         };
     }
 

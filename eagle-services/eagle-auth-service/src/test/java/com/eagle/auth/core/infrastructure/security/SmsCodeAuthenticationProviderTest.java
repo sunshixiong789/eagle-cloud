@@ -38,6 +38,7 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -157,7 +158,7 @@ class SmsCodeAuthenticationProviderTest {
 
             when(smsService.verifyCode("13800138000", "123456")).thenReturn(true);
             Account account = activeAccount();
-            when(accountApplicationService.findOrCreateByPhone("13800138000")).thenReturn(account);
+            when(accountApplicationService.findByPhone("13800138000")).thenReturn(Optional.of(account));
             when(userDetailsService.loadUserByUsername(account.getUsername())).thenReturn(eagleUser());
             when(tokenGenerator.generate(any())).thenReturn(stubJwt());
 
@@ -181,7 +182,7 @@ class SmsCodeAuthenticationProviderTest {
 
             when(smsService.verifyCode("13800138000", "123456")).thenReturn(true);
             Account account = activeAccount();
-            when(accountApplicationService.findOrCreateByPhone("13800138000")).thenReturn(account);
+            when(accountApplicationService.findByPhone("13800138000")).thenReturn(Optional.of(account));
             EagleUser user = eagleUser();
             when(userDetailsService.loadUserByUsername(account.getUsername())).thenReturn(user);
             when(tokenGenerator.generate(any())).thenReturn(stubJwt());
@@ -223,7 +224,23 @@ class SmsCodeAuthenticationProviderTest {
             OAuth2AuthenticationException ex = assertThrows(OAuth2AuthenticationException.class,
                     () -> provider.authenticate(authToken));
             assertEquals("invalid_grant", ex.getError().getErrorCode());
-            verify(accountApplicationService, never()).findOrCreateByPhone(any());
+            verify(accountApplicationService, never()).findByPhone(any());
+        }
+
+        @Test
+        @DisplayName("验证码正确但手机号未绑定时不签发令牌")
+        void shouldRejectUnboundPhone() {
+            RegisteredClient client = clientWithGrants(SmsCodeAuthenticationToken.SMS_CODE);
+            SmsCodeAuthenticationToken authToken = new SmsCodeAuthenticationToken(
+                    "13800138000", "123456", authedClient(client), Map.of());
+            when(smsService.verifyCode("13800138000", "123456")).thenReturn(true);
+            when(accountApplicationService.findByPhone("13800138000")).thenReturn(Optional.empty());
+
+            OAuth2AuthenticationException ex = assertThrows(OAuth2AuthenticationException.class,
+                    () -> provider.authenticate(authToken));
+
+            assertEquals("invalid_grant", ex.getError().getErrorCode());
+            verify(authorizationService, never()).save(any());
         }
 
         @Test
@@ -236,7 +253,7 @@ class SmsCodeAuthenticationProviderTest {
             when(smsService.verifyCode("13800138000", "123456")).thenReturn(true);
             Account frozen = activeAccount();
             frozen.freezeByAdmin(99L, "admin", FreezeReason.OTHER, null, "test");
-            when(accountApplicationService.findOrCreateByPhone("13800138000")).thenReturn(frozen);
+            when(accountApplicationService.findByPhone("13800138000")).thenReturn(Optional.of(frozen));
 
             OAuth2AuthenticationException ex = assertThrows(OAuth2AuthenticationException.class,
                     () -> provider.authenticate(authToken));

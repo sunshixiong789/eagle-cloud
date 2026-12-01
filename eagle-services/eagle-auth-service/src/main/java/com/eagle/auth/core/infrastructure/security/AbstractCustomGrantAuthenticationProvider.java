@@ -39,7 +39,7 @@ import java.util.Map;
 /**
  * 自定义 grant_type Provider 的共享骨架。
  *
- * <p>提取自原先 4 个 Provider（短信 / 微信 App / 微信小程序 / 手机号一键登录）的大段重复代码：
+ * <p>提取自原先 4 个 Provider（短信、微信和 Apple）的大段重复代码：
  * <ul>
  *   <li>客户端认证校验 + grant_type 白名单</li>
  *   <li>access_token / refresh_token / OIDC id_token 生成</li>
@@ -91,7 +91,7 @@ public abstract class AbstractCustomGrantAuthenticationProvider
     protected abstract Class<? extends Authentication> authenticationTokenClass();
 
     /**
-     * 校验该 grant 自身的凭据（短信码 / OAuth code / 一键 access_token），
+     * 校验该 grant 自身的凭据（短信验证码或第三方登录凭据），
      * 执行黑名单前置检查，返回查到 / 新建的账号。
      */
     protected abstract Account authenticateGrant(Authentication authentication);

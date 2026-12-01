@@ -24,7 +24,6 @@ class AccountTest {
     private static final String PHONE = "13800138000";
     private static final String OPENID = "wx_openid_abcdef0123456789longer";
     private static final String UNIONID = "wx_unionid_xyz";
-    private static final String TAOBAO_OPEN_UID = "tb_open_uid_abcdef0123456789";
     private static final ProfileHints HINTS = new ProfileHints("Alice", "https://avatar.example/a.png", "alice@example.com");
 
     @Nested
@@ -66,33 +65,6 @@ class AccountTest {
     }
 
     @Nested
-    @DisplayName("createFromPhone")
-    class CreateFromPhone {
-
-        @Test
-        @DisplayName("应创建手机号账号")
-        void shouldCreatePhoneAccount() {
-            Account account = Account.createFromPhone(PHONE);
-
-            assertNotEquals(PHONE, account.getUsername());
-            assertEquals(16 + "phone_".length(), account.getUsername().length());
-            assertTrue(account.getUsername().startsWith("phone_"));
-            assertEquals(PHONE, account.getPhone());
-            assertEquals(Account.DISABLED_PASSWORD, account.getPassword());
-            assertEquals(AccountStatus.ACTIVE, account.getStatus());
-            assertSame(ProfileHints.EMPTY, account.getProfileHints());
-        }
-
-        @Test
-        @DisplayName("手机号空白时应抛出")
-        void shouldThrowWhenPhoneBlank() {
-            AppException ex = assertThrows(DomainException.class,
-                    () -> Account.createFromPhone(""));
-            assertEquals(AuthErrorCode.PHONE_REQUIRED, ex.getErrorCode());
-        }
-    }
-
-    @Nested
     @DisplayName("createFromWechat")
     class CreateFromWechat {
 
@@ -115,35 +87,6 @@ class AccountTest {
             AppException ex = assertThrows(DomainException.class,
                     () -> Account.createFromWechat(" ", UNIONID));
             assertEquals(AuthErrorCode.OPENID_REQUIRED, ex.getErrorCode());
-        }
-    }
-
-    @Nested
-    @DisplayName("createFromTaobao")
-    class CreateFromTaobao {
-
-        @Test
-        @DisplayName("应创建淘宝账号，无需手机号")
-        void shouldCreateTaobaoAccount() {
-            Account account = Account.createFromTaobao(TAOBAO_OPEN_UID);
-
-            // SHA-256 短哈希前 16 hex 字符，与 createFromWechat 同规则
-            assertEquals(16 + "tb_".length(), account.getUsername().length());
-            assertTrue(account.getUsername().startsWith("tb_"));
-            assertEquals(Account.DISABLED_PASSWORD, account.getPassword());
-            assertEquals(AccountStatus.ACTIVE, account.getStatus());
-            assertNull(account.getPhone());
-            assertNotNull(account.getTaobaoBinding());
-            assertEquals(TAOBAO_OPEN_UID, account.getTaobaoBinding().getOpenUid());
-            assertSame(ProfileHints.EMPTY, account.getProfileHints());
-        }
-
-        @Test
-        @DisplayName("openUid空白时应抛出")
-        void shouldThrowWhenOpenUidBlank() {
-            AppException ex = assertThrows(DomainException.class,
-                    () -> Account.createFromTaobao(" "));
-            assertEquals(AuthErrorCode.TAOBAO_AUTH_REQUIRED, ex.getErrorCode());
         }
     }
 
@@ -296,7 +239,7 @@ class AccountTest {
         @Test
         @DisplayName("绑定微信创建Binding")
         void bindWechatCreatesBinding() {
-            Account account = Account.createFromPhone(PHONE);
+            Account account = Account.create("phone-user", Account.DISABLED_PASSWORD, PHONE, ProfileHints.EMPTY);
             account.bindWechat(OPENID, UNIONID);
             assertEquals(OPENID, account.getWechatBinding().getOpenid());
         }
@@ -304,7 +247,7 @@ class AccountTest {
         @Test
         @DisplayName("绑定微信抛出当空白")
         void bindWechatThrowsWhenBlank() {
-            Account account = Account.createFromPhone(PHONE);
+            Account account = Account.create("phone-user", Account.DISABLED_PASSWORD, PHONE, ProfileHints.EMPTY);
             AppException ex = assertThrows(DomainException.class,
                     () -> account.bindWechat(null, UNIONID));
             assertEquals(AuthErrorCode.OPENID_REQUIRED, ex.getErrorCode());

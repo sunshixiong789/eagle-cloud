@@ -25,7 +25,7 @@ class AccountRegisteredConsumerTest {
     @BeforeEach
     void setUp() {
         // Consumer 基类构造器必须调 super(props),不能用 @InjectMocks(Mockito 不调 super);
-        // 也不能让 Consumer 子类用 @RequiredArgsConstructor(详见 CLAUDE.md 高频陷阱)。
+        // 也不能让 Consumer 子类用 @RequiredArgsConstructor（见 .agents/rules/07-checklist.md）。
         consumer = new AccountRegisteredConsumer(new AmqpProperties(), accountEventService);
     }
 

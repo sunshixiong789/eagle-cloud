@@ -16,6 +16,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
 /**
@@ -60,7 +61,8 @@ public class AppleAuthenticationConfig {
         OAuth2TokenValidator<Jwt> issuerAndTimestamp =
                 JwtValidators.createDefaultWithIssuer(properties.getIssuer());
         OAuth2TokenValidator<Jwt> audience = jwt -> {
-            if (jwt.getAudience().contains(properties.getClientId())) {
+            if (StringUtils.hasText(properties.getClientId())
+                    && jwt.getAudience().contains(properties.getClientId())) {
                 return OAuth2TokenValidatorResult.success();
             }
             return OAuth2TokenValidatorResult.failure(new OAuth2Error(

@@ -30,7 +30,7 @@ class AppleTokenClientTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().contentType(MediaType.APPLICATION_FORM_URLENCODED))
                 .andExpect(content().string(
-                        "client_id=com.shengxinfast.app&client_secret=client-secret"
+                        "client_id=com.example.app&client_secret=client-secret"
                                 + "&grant_type=authorization_code&code=apple-auth-code"))
                 .andRespond(withSuccess(
                         "{\"id_token\":\"server-jwt\",\"refresh_token\":\"refresh-token\"}",
@@ -55,7 +55,7 @@ class AppleTokenClientTest {
         server.expect(requestTo("https://appleid.apple.com/auth/revoke"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(content().string(
-                        "client_id=com.shengxinfast.app&client_secret=client-secret"
+                        "client_id=com.example.app&client_secret=client-secret"
                                 + "&token=refresh-token&token_type_hint=refresh_token"))
                 .andRespond(withSuccess());
 
@@ -66,7 +66,7 @@ class AppleTokenClientTest {
 
     private AppleAuthenticationProperties properties() {
         AppleAuthenticationProperties properties = new AppleAuthenticationProperties();
-        properties.setClientId("com.shengxinfast.app");
+        properties.setClientId("com.example.app");
         return properties;
     }
 }

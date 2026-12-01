@@ -15,12 +15,10 @@ import java.util.Optional;
 /**
  * Eagle 认证服务入口（Servlet 栈）。
  *
- * <p>承载 OAuth2 Authorization Server、Thymeleaf 表单登录、自定义 grant（SMS / WeChat /
- * Phone One-Click）、JWT 签发与黑名单、账户聚合根与 WebSocket STOMP CONNECT 鉴权。
+ * <p>承载 OAuth2 授权服务、表单登录、短信和第三方登录、JWT 签发与黑名单、
+ * 账号生命周期管理与 WebSocket 鉴权。
  *
- * <p>与 {@code eagle-system-service}（WebFlux）通过 RocketMQ JSON 事件 + 自建 RestClient
- * 解耦：本服务对外发布 {@code eagle_auth_events} 事件，并暴露 {@code /internal/**}
- * 同步 API；下游服务自行维护事件 POJO 与客户端 DTO。
+ * <p>通过 RabbitMQ 发布账号事件，按部署配置接入 System 授权查询和账号同步。
  *
  * <p>主类必须放在 {@code com.eagle.auth} 包内，避免与其他 starter 的
  * {@code AutoConfigurationPackages} 注册产生祖先/子包重叠（例如

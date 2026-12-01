@@ -203,6 +203,9 @@ public class OAuthClient extends BaseAggregateRoot<OAuthClient> {
      * 启用客户端
      */
     public void enable() {
+        if (authorizationGrantTypes == null || authorizationGrantTypes.isBlank()) {
+            throw AuthErrorCode.CLIENT_GRANT_TYPE_REQ.toDomainException();
+        }
         this.enabled = true;
     }
 

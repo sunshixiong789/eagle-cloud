@@ -11,6 +11,7 @@ import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
@@ -40,6 +41,7 @@ import java.util.Set;
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(prefix = "eagle.authorization.system", name = "enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class RemoteAuthorizationAdapter implements AuthorizationPort {
 

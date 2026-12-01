@@ -4,15 +4,17 @@ import com.eagle.auth.core.domain.event.AccountPhoneChangedEvent;
 import com.eagle.auth.core.infrastructure.event.integration.AccountPhoneChangedIntegrationEvent;
 import com.eagle.auth.core.infrastructure.remote.SystemUserSyncClient;
 import com.eagle.amqp.publisher.DomainEventPublisher;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.eagle.auth.core.domain.event.AccountDeletedEvent;
 import com.eagle.amqp.exception.AmqpErrorCode;
+
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -27,8 +29,12 @@ class AuthIntegrationEventPublisherTest {
     private DomainEventPublisher publisher;
     @Mock
     private SystemUserSyncClient systemUserSyncClient;
-    @InjectMocks
     private AuthIntegrationEventPublisher bridge;
+
+    @BeforeEach
+    void setUp() {
+        bridge = new AuthIntegrationEventPublisher(publisher, Optional.of(systemUserSyncClient));
+    }
 
     @Test
     void shouldPublishPhoneChangedWithCorrectTopicTagPayload() {

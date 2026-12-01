@@ -8,7 +8,7 @@ Eagle 平台**认证服务**：OAuth2 授权服务器、账号聚合根、第三
 
 - **OAuth2 Authorization Server**（Spring Authorization Server）
 - **账号生命周期**：注册、改密、换绑手机、冻结、注销
-- **登录方式**：授权码 + PKCE、刷新令牌、微信小程序 / App / PC / H5、短信验证码、淘宝 App、Apple、社交账号绑定
+- **登录方式**：授权码 + PKCE、刷新令牌、微信小程序 / App / PC / H5、短信验证码、Apple
 - **内部 API**：在线用户、账号快照、黑名单，供 system 管理端调用
 - **集成事件**：账号注册 / 删除 / 换绑手机，经 RabbitMQ 发给 system 等消费方
 
@@ -42,16 +42,15 @@ spring-cloud-starter-consul-discovery
 spring-cloud-starter-consul-config
 ```
 
-微信 / 淘宝 SDK 已去掉，改为 RestClient 直调官方接口。一键登录的阿里云 / 腾讯云 SDK 也已移除。
+微信通过 RestClient 调用官方接口。
 
 ## 启动
 
 ```bash
-export CONSUL_TOKEN=<service-token>
 ./gradlew :eagle-services:eagle-auth-service:bootRun --args='--spring.profiles.active=local'
 ```
 
-未提供 token 时 KV 静默跳过，启动会在缺 `EAGLE_ADMIN_PASSWORD` 时失败。
+本机默认连接本地 PostgreSQL、Redis 和 RabbitMQ。通过环境变量提供数据库和签名密钥等凭据。启用 Consul KV 时设置 `CONSUL_CONFIG_ENABLED=true`，并按部署的 ACL 配置提供 `CONSUL_TOKEN`。
 
 | 端点 | 默认地址 | 说明 |
 |---|---|---|
@@ -59,20 +58,21 @@ export CONSUL_TOKEN=<service-token>
 | Token | http://localhost:9090/oauth2/token | 网关按原路径透传 |
 | Authorize | http://localhost:9090/oauth2/authorize | 授权码 |
 | JWK Set | http://localhost:9090/oauth2/jwks | 资源服务器拉公钥 |
-| OIDC Discovery | `/.well-known/openid-configuration` | issuer 由 `X-Forwarded-*` 派生为网关 URL |
+| OIDC Discovery | `/.well-known/openid-configuration` | issuer 由 `eagle.oauth.issuer` 指定 |
 | 登录页 | http://localhost:9090/login | Thymeleaf |
 | 短信 / 账号自助 | `/sms/**` `/accounts/**` | 网关透传 |
 | 内部 API | `/internal/online-users/**` `/internal/account-blacklist/**` | 仅集群内 |
 
 业务表和 OAuth2 表从 `db/migration` 迁移到 PostgreSQL。Flyway 先应用迁移，Hibernate 随后校验 JPA 映射。
 
+已下线的 `taobao_app`、`phone_one_click` 和 `social_bind` 由迁移从客户端授权列表清理。清理后没有其他授权类型的客户端会被禁用。历史账号、已有身份绑定及授权记录保留。若部署环境覆盖了客户端授权列表，需同步更新覆盖值。
+
 ## 默认客户端
 
 | 客户端 | Client ID | 授权类型 | 认证方式 |
 |---|---|---|---|
 | Web | `eagleWeb` | `authorization_code`、`refresh_token`、`wechat_mini_program`、`sms_code` | 无（公开客户端，必须 PKCE） |
-| App | `eagleApp` | `refresh_token`、`sms_code`、`wechat_app`、`wechat_mini_program`、`taobao_app`、`apple_app`、`social_bind` | 无 |
-| 运营 | `shengxinOps` | `client_credentials` | `client_secret_basic`，默认关闭 |
+| App | `eagleApp` | `refresh_token`、`sms_code`、`wechat_app`、`wechat_mini_program`、`apple_app` | 无 |
 
 | 项 | 值 |
 |---|---|
@@ -80,13 +80,7 @@ export CONSUL_TOKEN=<service-token>
 | Refresh Token | 30 天 |
 | Scopes | `openid`、`profile`、`email`、`address`、`phone` |
 
-`phone_one_click` 已从默认授权类型中移除。原因：唯一实现 `MockPhoneOneClickProvider` 把 access_token 当手机号返回，公开客户端下等于知道手机号即可登录。三道锁：
-
-1. `eagle.auth.one-click.enabled` 默认 `false`
-2. Mock provider 仅 `@Profile("dev")`
-3. grant 已从客户端默认名单去掉（`syncMode=OVERWRITE`，重启即改库）
-
-接入真实运营商后再逐一打开，并补集成验证。
+机器客户端通过 `/oauth-clients` 登记，使用 `client_credentials`。资源服务通过 `SCOPE_<scope>` 鉴权。
 
 ## 登录 grant_type
 
@@ -97,9 +91,9 @@ export CONSUL_TOKEN=<service-token>
 | `sms_code` | 短信验证码 | `phone` / `code` |
 | `wechat_mini_program` | 微信小程序 | `js_code` |
 | `wechat_app` | 微信 App | 微信授权码 |
-| `taobao_app` | 淘宝 App | 淘宝授权码 |
-| `apple_app` | Sign in with Apple | Apple authorization code |
-| `social_bind` | 已登录用户绑定社交账号 | — |
+| `apple_app` | Sign in with Apple | `identity_token` / `authorization_code` / `nonce` |
+
+微信和 Apple 首次验证成功后创建独立账号，已绑定的第三方身份继续登录原账号。短信登录只查找已有手机号。绑定手机号时，已被其他账号使用的号码返回冲突。旧客户端可以继续读取绑定响应中的 `merged: false`。
 
 短信验证码示例：
 
@@ -112,12 +106,14 @@ grant_type=sms_code&phone=13800001234&code=123456&client_id=eagleWeb
 
 ## 与 system-service 的集成
 
+`EAGLE_AUTHORIZATION_SYSTEM_ENABLED=true` 启用 System 授权查询和账号事件失败时的 HTTP 同步。仓库的联合部署 Compose 默认启用，独立运行默认关闭。独立运行时，初始化管理员具有本地管理权限。已有环境首次切换为独立运行时，使用现有管理员密码完成身份确认。
+
 ```
 本服务发布 AMQP 集成事件（消费方各自声明 Message 类）：
   account.registered / account.deleted / account.phone_changed
   契约：docs/contracts/*.json
 
-本服务调用：
+启用 System 集成时调用：
   GET lb://system/internal/authorization/{accountId}   → JWT 姓名 + 角色码
 
 本服务暴露：
@@ -139,14 +135,17 @@ Token 撤销与在线态走 Redis：`token:blacklist:{jti}`、`account:online:{a
 | `eagle.remember-me.key` | `EAGLE_REMEMBER_ME_KEY`，集群必须一致 |
 | `eagle.amqp.consumer-group` | 默认 `auth_consumer`；`local` 加 `_local` 后缀 |
 | `spring.cloud.consul.*` | KV：`config/auth,<profile>/data` |
+| `APPLE_CLIENT_ID` | 启用 Apple 登录时必填 |
+| `SMS_WEBHOOK_URL` | 通用短信网关地址，认证服务以 HTTP POST 发送 `{"phone":"...","code":"..."}` |
+| `SMS_WEBHOOK_TOKEN` | 可选 Bearer Token |
 
-第三方登录与短信账号全部进 Consul KV，不要写进 compose。
+短信网关返回 HTTP 2xx 表示接受请求。未配置网关时，短信发送返回错误。
 
 ## Profile
 
 | Profile | 行为 |
 |---|---|
-| `local` | KV 开、discovery 关；连开发机中间件（可用 `LOCAL_*` 改 localhost）；本机 issuer |
+| `local` | 默认关闭 Consul KV 和发现，连接本地中间件，使用本机 issuer |
 | `dev` | 注册到 Consul，连容器网络 |
 | `prod` | `ddl-auto=validate`，Swagger 关闭 |
 

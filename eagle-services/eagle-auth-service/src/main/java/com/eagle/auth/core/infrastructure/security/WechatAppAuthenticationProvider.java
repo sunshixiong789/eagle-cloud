@@ -2,10 +2,7 @@ package com.eagle.auth.core.infrastructure.security;
 
 import com.eagle.auth.core.application.service.WechatWebUserApplicationService;
 import com.eagle.auth.core.domain.model.Account;
-import com.eagle.auth.core.domain.model.enums.SocialProvider;
 import com.eagle.auth.core.domain.model.enums.WechatChannel;
-import com.eagle.auth.core.domain.port.BindTicket;
-import com.eagle.auth.core.domain.port.BindTicketStore;
 import com.eagle.auth.core.domain.service.WechatWebService;
 import com.eagle.auth.core.domain.service.WechatWebService.WechatWebUserInfo;
 import org.springframework.security.core.Authentication;
@@ -19,9 +16,7 @@ import org.springframework.stereotype.Component;
 /**
  * 微信 App 登录认证提供者（grant_type = wechat_app）。
  *
- * <p>openid / unionid 命中 → 直登（unionid 命中补绑本渠道 openid）；
- * 未命中 → 发放 BindTicket 抛 {@code binding_required}，
- * 客户端走 {@code social_bind} 挂靠到手机号主账号。
+ * <p>首次登录根据已校验的第三方身份创建独立账号。
  *
  * @author sunshixiong
  */
@@ -31,7 +26,6 @@ public class WechatAppAuthenticationProvider
 
     private final WechatWebService wechatWebService;
     private final WechatWebUserApplicationService wechatWebUserApplicationService;
-    private final BindTicketStore bindTicketStore;
     private final BlacklistChecker blacklistChecker;
 
     public WechatAppAuthenticationProvider(
@@ -40,12 +34,10 @@ public class WechatAppAuthenticationProvider
             UserDetailsService userDetailsService,
             WechatWebService wechatWebService,
             WechatWebUserApplicationService wechatWebUserApplicationService,
-            BindTicketStore bindTicketStore,
             BlacklistChecker blacklistChecker) {
         super(authorizationService, tokenGenerator, userDetailsService);
         this.wechatWebService = wechatWebService;
         this.wechatWebUserApplicationService = wechatWebUserApplicationService;
-        this.bindTicketStore = bindTicketStore;
         this.blacklistChecker = blacklistChecker;
     }
 
@@ -64,12 +56,7 @@ public class WechatAppAuthenticationProvider
         WechatAppAuthenticationToken authToken = (WechatAppAuthenticationToken) authentication;
         WechatWebUserInfo info = wechatWebService.exchangeAppCode(authToken.getCode());
         blacklistChecker.checkWechat(info.openid(), ClientIpHolder.get());
-        return wechatWebUserApplicationService.findWechatAccount(
-                        WechatChannel.APP, info.openid(), info.unionid())
-                .orElseThrow(() -> new SocialBindingRequiredException(
-                        bindTicketStore.save(BindTicket.ofWechat(
-                                WechatChannel.APP, info.openid(), info.unionid(),
-                                info.nickname(), info.avatar())),
-                        SocialProvider.WECHAT));
+        return wechatWebUserApplicationService.findOrCreateWechatAccount(
+                WechatChannel.APP, info.openid(), info.unionid(), info.nickname(), info.avatar());
     }
 }

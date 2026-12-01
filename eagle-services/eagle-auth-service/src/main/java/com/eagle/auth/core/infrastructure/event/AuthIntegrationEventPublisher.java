@@ -15,6 +15,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import java.util.Optional;
+
 /**
  * Auth 域跨服务集成事件桥接器。
  *
@@ -56,7 +58,7 @@ public class AuthIntegrationEventPublisher {
     public static final String TOPIC = "eagle_auth_events";
 
     private final DomainEventPublisher publisher;
-    private final SystemUserSyncClient systemUserSyncClient;
+    private final Optional<SystemUserSyncClient> systemUserSyncClient;
 
     @Async("taskExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -68,13 +70,17 @@ public class AuthIntegrationEventPublisher {
             publisher.publish(TOPIC, "account.registered", integration);
             log.debug("published account.registered, accountId={}", event.accountId());
         } catch (RuntimeException mqEx) {
+            if (systemUserSyncClient.isEmpty()) {
+                log.error("AMQP publish failed for account.registered, accountId={}", event.accountId(), mqEx);
+                return;
+            }
             // MQ 投递失败(broker 不可达 / gRPC 连接关闭 / 超时等)→ 同步 HTTP 兜底,
             // 保证 base_user 镜像不因 broker 抖动而永久缺失。下游已通过 existsByAccountId
             // + DB 唯一索引兜住幂等,即使后续 MQ 恢复重投递也不会重复创建 user。
             log.warn("AMQP publish failed, falling back to HTTP sync, accountId={}",
                     event.accountId(), mqEx);
             try {
-                systemUserSyncClient.syncFromAccount(integration);
+                systemUserSyncClient.get().syncFromAccount(integration);
                 log.info("HTTP fallback sync succeeded, accountId={}", event.accountId());
             } catch (RuntimeException httpEx) {
                 // 两条通道都失败 — 此时 user 镜像确实丢了,只能告警让运维介入。
@@ -94,10 +100,14 @@ public class AuthIntegrationEventPublisher {
                     new AccountDeletedIntegrationEvent(event.accountId()));
             log.debug("published account.deleted, accountId={}", event.accountId());
         } catch (RuntimeException mqEx) {
+            if (systemUserSyncClient.isEmpty()) {
+                log.error("AMQP publish failed for account.deleted, accountId={}", event.accountId(), mqEx);
+                return;
+            }
             log.warn("AMQP publish failed, falling back to HTTP delete, accountId={}",
                     event.accountId(), mqEx);
             try {
-                systemUserSyncClient.deleteByAccountId(event.accountId());
+                systemUserSyncClient.get().deleteByAccountId(event.accountId());
                 log.info("HTTP fallback delete succeeded, accountId={}", event.accountId());
             } catch (RuntimeException httpEx) {
                 log.error("Both MQ and HTTP delete failed for accountId={} — orphan User may remain",

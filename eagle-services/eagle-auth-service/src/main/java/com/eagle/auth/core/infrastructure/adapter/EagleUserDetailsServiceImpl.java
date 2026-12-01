@@ -8,6 +8,7 @@ import com.eagle.auth.core.domain.model.enums.AccountStatus;
 import com.eagle.auth.core.domain.port.AuthorizationInfo;
 import com.eagle.auth.core.domain.port.AuthorizationPort;
 import com.eagle.auth.core.domain.repository.AccountRepository;
+import com.eagle.auth.core.config.AdminProperties;
 import com.eagle.auth.core.infrastructure.security.BlacklistChecker;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
@@ -19,6 +20,8 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -38,8 +41,9 @@ import java.util.stream.Collectors;
 public class EagleUserDetailsServiceImpl implements UserDetailsService {
 
     private final AccountRepository accountRepository;
-    private final AuthorizationPort authorizationPort;
+    private final Optional<AuthorizationPort> authorizationPort;
     private final BlacklistChecker blacklistChecker;
+    private final AdminProperties adminProperties;
 
     @Override
     @Transactional(readOnly = true)
@@ -50,13 +54,8 @@ public class EagleUserDetailsServiceImpl implements UserDetailsService {
 
         blacklistChecker.checkAccount(account.getId());
 
-        AuthorizationInfo authInfo = authorizationPort
-                .findAuthorizationInfo(account.getId())
-                .orElse(AuthorizationInfo.empty());
+        AuthorizationInfo authInfo = loadAuthorization(account);
 
-        // 微信 / 短信 / 一键登录创建的账号密码字段为 {disabled} 占位，DAO 表单密码登录路径
-        // 通过 PasswordEncoder.matches 注定失败，但仍保留 account.password 让自定义 grant 路径
-        // 加载时同样使用此 UserDetails（自定义 grant 不走密码比对）。
         return new EagleUser(
                 account.getId(),
                 account.getUsername(),
@@ -73,5 +72,16 @@ public class EagleUserDetailsServiceImpl implements UserDetailsService {
                                 new SimpleGrantedAuthority(SecurityConstants.ROLE_START + code))
                         .collect(Collectors.toList())
         );
+    }
+
+    private AuthorizationInfo loadAuthorization(Account account) {
+        if (authorizationPort.isPresent()) {
+            return authorizationPort.get().findAuthorizationInfo(account.getId())
+                    .orElseGet(AuthorizationInfo::empty);
+        }
+        if (account.isBootstrapAdmin() && account.getUsername().equals(adminProperties.getUsername())) {
+            return new AuthorizationInfo(adminProperties.getName(), null, Set.of("admin"));
+        }
+        return AuthorizationInfo.empty();
     }
 }

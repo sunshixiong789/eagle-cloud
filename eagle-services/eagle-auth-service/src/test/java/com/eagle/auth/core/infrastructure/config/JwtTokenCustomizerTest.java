@@ -3,6 +3,7 @@ package com.eagle.auth.core.infrastructure.config;
 import com.eagle.auth.core.infrastructure.security.JwtKeyProperties;
 import com.eagle.common.constant.SecurityConstants;
 import com.eagle.common.dto.EagleUser;
+import com.eagle.resource.server.config.EagleJwtAuthenticationConverter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,12 +13,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
@@ -47,7 +50,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("jwtTokenCustomizer")
 class JwtTokenCustomizerTest {
 
-    private static final String OPS_CLIENT_ID = "shengxinOps";
+    private static final String MACHINE_CLIENT_ID = "report-client";
 
     @Mock
     private UserDetailsService userDetailsService;
@@ -59,14 +62,14 @@ class JwtTokenCustomizerTest {
         customizer = new OAuth2TokenConfig(new JwtKeyProperties()).jwtTokenCustomizer(userDetailsService);
     }
 
-    private RegisteredClient opsClient() {
+    private RegisteredClient machineClient() {
         return RegisteredClient.withId("1")
-                .clientId(OPS_CLIENT_ID)
+                .clientId(MACHINE_CLIENT_ID)
                 .clientSecret("{noop}secret")
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
-                .scope("shopping-gold.grant")
-                .scope("shopping-gold.revoke")
+                .scope("reports.read")
+                .scope("admin")
                 .build();
     }
 
@@ -75,7 +78,7 @@ class JwtTokenCustomizerTest {
                         JwsHeader.with(SignatureAlgorithm.RS256), JwtClaimsSet.builder())
                 .registeredClient(client)
                 // client_credentials 下 SAS 传入的 principal 是客户端认证令牌，getName() = client_id
-                .principal(new UsernamePasswordAuthenticationToken(OPS_CLIENT_ID, null, List.of()))
+                .principal(new UsernamePasswordAuthenticationToken(MACHINE_CLIENT_ID, null, List.of()))
                 .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
                 .tokenType(OAuth2TokenType.ACCESS_TOKEN)
                 .authorizedScopes(client.getScopes())
@@ -85,7 +88,7 @@ class JwtTokenCustomizerTest {
     @Test
     @DisplayName("client_credentials 不应去 UserDetailsService 查用户(client_id 不是用户名)")
     void shouldNotLoadUserForClientCredentials() {
-        RegisteredClient client = opsClient();
+        RegisteredClient client = machineClient();
 
         assertThatCode(() -> customizer.customize(clientCredentialsContext(client)))
                 .doesNotThrowAnyException();
@@ -96,23 +99,32 @@ class JwtTokenCustomizerTest {
     @Test
     @DisplayName("client_credentials 应把 client_id 写入 preferred_username(下游重建 EagleUser 需要非空用户名)")
     void shouldWriteClientIdAsPreferredUsername() {
-        JwtEncodingContext context = clientCredentialsContext(opsClient());
+        JwtEncodingContext context = clientCredentialsContext(machineClient());
 
         customizer.customize(context);
 
         String username = context.getClaims().build().getClaim(SecurityConstants.DETAILS_USERNAME);
-        assertThat(username).isEqualTo(OPS_CLIENT_ID);
+        assertThat(username).isEqualTo(MACHINE_CLIENT_ID);
     }
 
     @Test
-    @DisplayName("client_credentials 应把 scope 写入 roles claim(资源服务器只从 roles 构造 authority)")
-    void shouldWriteScopesAsRoles() {
-        JwtEncodingContext context = clientCredentialsContext(opsClient());
+    @DisplayName("机器令牌使用标准 scope，避免授予同名业务角色")
+    void shouldKeepScopesSeparateFromRoles() {
+        JwtEncodingContext context = clientCredentialsContext(machineClient());
 
+        context.getClaims().claim("scope", List.of("reports.read", "admin"));
         customizer.customize(context);
 
-        List<String> roles = context.getClaims().build().getClaim(SecurityConstants.DETAILS_ROLES);
-        assertThat(roles).containsExactlyInAnyOrder("shopping-gold.grant", "shopping-gold.revoke");
+        JwtClaimsSet claims = context.getClaims().build();
+        assertThat(claims.getClaims()).doesNotContainKey(SecurityConstants.DETAILS_ROLES);
+        assertThat(claims.getClaimAsStringList("scope")).containsExactly("reports.read", "admin");
+
+        Jwt jwt = Jwt.withTokenValue("test-token").header("alg", "RS256")
+                .claims(values -> values.putAll(claims.getClaims()))
+                .build();
+        var authentication = new EagleJwtAuthenticationConverter().convert(jwt);
+        assertThat(authentication.getAuthorities()).extracting(GrantedAuthority::getAuthority)
+                .containsExactlyInAnyOrder("SCOPE_reports.read", "SCOPE_admin");
     }
 
     @Test

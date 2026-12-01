@@ -30,12 +30,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("profile 配置文件")
 class ProfileConfigurationTest {
 
+    @Test
+    @DisplayName("App 客户端默认授权列表应移除淘宝登录并保留其他登录方式")
+    void shouldOnlyConfigureActiveAppGrants() {
+        assertThat(new OAuthAppClientProperties().getAuthorizationGrantTypes())
+                .doesNotContain("taobao_app");
+        withProfile("local", env -> assertThat(
+                env.getRequiredProperty("eagle.oauth.app-client.authorization-grant-types").split(","))
+                .containsExactlyInAnyOrder(
+                        "refresh_token", "sms_code", "wechat_app", "wechat_mini_program", "apple_app"));
+    }
+
     /**
      * 只跑配置解析：不注册自动配置，避免连数据库 / Redis。
      *
-     * <p>一并关掉 Consul 配置中心：local profile 把它指向了开发环境的真实地址
-     * （118.24.138.189:8500），不关的话每跑一次测试都要走一趟外网，还会因 ACL 返回 403。
-     * 代价是 {@code consul.config.enabled} 自身的取值无法在此断言——要断言它就必须真连。
+     * <p>所有测试显式关闭 Consul 配置中心，避免 dev 和 prod 解析配置时连接真实基础设施。
      */
     private void withProfile(String profile, Consumer<Environment> assertions) {
         new ApplicationContextRunner()
@@ -55,23 +64,19 @@ class ProfileConfigurationTest {
     class Local {
 
         @Test
-        @DisplayName("中间件地址覆盖为开发环境公网地址，绕开 KV 里的容器名")
-        void overridesAddressesToDevHost() {
+        @DisplayName("本机运行默认连接本地中间件")
+        void shouldDefaultToLocalInfrastructure() {
             withProfile("local", env -> {
-                // KV 里 DB_HOST=postgres / REDIS_HOST=redis / RABBITMQ_HOST=rabbitmq 都是容器名，
-                // 只在 dev 的 compose 网络内可解析；覆盖终值属性才能压过它们。
                 assertThat(env.getProperty("spring.datasource.url"))
-                        .isEqualTo("jdbc:postgresql://118.24.138.189:5432/eagle_auth");
-                assertThat(env.getProperty("spring.data.redis.host")).isEqualTo("118.24.138.189");
-                assertThat(env.getProperty("spring.rabbitmq.host")).isEqualTo("118.24.138.189");
+                        .isEqualTo("jdbc:postgresql://localhost:5432/eagle_auth");
+                assertThat(env.getProperty("spring.data.redis.host")).isEqualTo("127.0.0.1");
+                assertThat(env.getProperty("spring.rabbitmq.host")).isEqualTo("localhost");
             });
         }
 
         @Test
         @DisplayName("地址覆盖用 LOCAL_* 变量名，避免被 KV 的同名键顶掉")
         void addressOverrideUsesDistinctVariableNames() {
-            // 若写成 ${DB_HOST:118.24.138.189}，KV 提供的 DB_HOST=postgres 会赢，覆盖失效。
-            // 这里验证 LOCAL_DB_HOST 确实是生效的那个入口。
             new ApplicationContextRunner()
                     .withInitializer(new ConfigDataApplicationContextInitializer())
                     .withConfiguration(AutoConfigurations.of())
@@ -86,11 +91,16 @@ class ProfileConfigurationTest {
         }
 
         @Test
-        @DisplayName("关闭服务发现：本机 IP 在 dev 集群内不可达，注册上去只会制造死实例")
+        @DisplayName("本机默认不连接 Consul，启用 KV 也不会开启服务注册")
         void disablesDiscovery() {
-            withProfile("local", env ->
-                    assertThat(env.getProperty("spring.cloud.consul.discovery.enabled"))
-                            .isEqualTo("false"));
+            withProfile("local", env -> {
+                assertThat(env.getProperty("spring.cloud.consul.enabled")).isEqualTo("false");
+                assertThat(env.getProperty("spring.cloud.consul.discovery.enabled")).isEqualTo("false");
+                assertThat(env.getProperty("spring.cloud.consul.discovery.catalog-services-watch.enabled"))
+                        .isEqualTo("false");
+                assertThat(env.getProperty("spring.cloud.consul.service-registry.auto-registration.enabled"))
+                        .isEqualTo("false");
+            });
         }
 
         @Test
@@ -111,10 +121,8 @@ class ProfileConfigurationTest {
         }
 
         @Test
-        @DisplayName("不给机密兜底默认值：没配 CONSUL_TOKEN 时启动期就明确报缺")
+        @DisplayName("未提供密钥时不使用兜底值")
         void keepsSecretsFailFast() {
-            // 连的是 dev 的真库，宁可 fail-fast 报缺 EAGLE_ADMIN_PASSWORD，
-            // 也好过用一个写死的错值连上去。
             withProfile("local", env -> {
                 assertThatThrownBy(() -> env.getProperty("eagle.admin.password"))
                         .isInstanceOf(PlaceholderResolutionException.class);
@@ -145,8 +153,7 @@ class ProfileConfigurationTest {
             // 无 KV 时占位符回落到基线默认值；关键是不能出现 local 那个写死的公网地址。
             withProfile("dev", env -> {
                 assertThat(env.getProperty("spring.datasource.url"))
-                        .isEqualTo("jdbc:postgresql://localhost:5432/eagle_auth")
-                        .doesNotContain("118.24.138.189");
+                        .isEqualTo("jdbc:postgresql://localhost:5432/eagle_auth");
                 assertThat(env.getProperty("spring.data.redis.host")).isEqualTo("127.0.0.1");
             });
         }

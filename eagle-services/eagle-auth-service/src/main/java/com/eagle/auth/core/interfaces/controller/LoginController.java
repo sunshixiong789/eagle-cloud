@@ -3,7 +3,6 @@ package com.eagle.auth.core.interfaces.controller;
 import com.eagle.common.exception.AppException;
 import com.eagle.auth.core.application.service.AccountApplicationService;
 import com.eagle.auth.core.domain.model.Account;
-import com.eagle.auth.core.domain.service.SmsService;
 import com.eagle.auth.core.config.WechatWebProperties;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -54,7 +53,6 @@ public class LoginController {
     private static final String STATE_SESSION_KEY = "WECHAT_OAUTH_STATE";
     private static final String SMS_LOGIN_ERROR_REDIRECT = "/login?error&sms";
 
-    private final SmsService smsService;
     private final AccountApplicationService accountApplicationService;
     private final UserDetailsService userDetailsService;
     private final SecurityContextRepository securityContextRepository;
@@ -89,22 +87,6 @@ public class LoginController {
     @GetMapping("/reset-password")
     public String resetPassword() {
         return "reset-password";
-    }
-
-    /**
-     * 渲染绑定手机号页面（微信登录后）
-     *
-     * @param accountId   当前登录账号 ID
-     * @param redirectUrl 绑定/跳过后的重定向地址（通常为 OAuth2 授权端点）
-     */
-    @Operation(summary = "渲染绑定手机号页", description = "微信扫码后未绑定手机号时引导用户绑定;accountId+redirectUrl 用于绑定/跳过后跳回 OAuth2 流程")
-    @GetMapping("/bind-phone")
-    public String bindPhone(Model model,
-                            @RequestParam Long accountId,
-                            @RequestParam(defaultValue = "/") String redirectUrl) {
-        model.addAttribute("accountId", accountId);
-        model.addAttribute("redirectUrl", redirectUrl);
-        return "bind-phone";
     }
 
     /**

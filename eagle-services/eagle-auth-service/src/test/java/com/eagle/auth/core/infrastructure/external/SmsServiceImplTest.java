@@ -1,154 +1,97 @@
 package com.eagle.auth.core.infrastructure.external;
 
-import com.eagle.auth.core.infrastructure.config.SmsMockProperties;
+import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.infrastructure.config.SmsProperties;
-import org.junit.jupiter.api.BeforeEach;
+import com.eagle.common.exception.ServiceException;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+import tools.jackson.databind.ObjectMapper;
 
-import java.util.Set;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 
-/**
- * 验证短信真实下发的启用条件与审核白名单固定验证码逻辑。
- *
- * <p>{@code provider=hnsls} 且账号/密码/签名齐全时才调用网关，否则回落到
- * {@link AbstractCachedSmsService} 的开发态日志兜底。
- */
-@DisplayName("SmsServiceImpl")
 class SmsServiceImplTest {
 
-    private static final String MOCK_PHONE = "13800138000";
-    private static final String NORMAL_PHONE = "13900139000";
-    private static final String MOCK_CODE = "123456";
+    private static final String PHONE = "13800138000";
+    private static final String ENDPOINT = "https://notifications.example.org/sms";
 
-    private HnslsSmsSender sender;
+    private final RestClient.Builder clientBuilder = RestClient.builder();
+    private final MockRestServiceServer server = MockRestServiceServer.bindTo(clientBuilder).build();
 
-    @BeforeEach
-    void setUp() {
-        sender = mock(HnslsSmsSender.class);
-    }
-
-    /**
-     * 凭据齐全的 hnsls 配置，即 isConfigured() == true 的最小组合。
-     */
-    private SmsProperties configured() {
+    @Test
+    @DisplayName("发送验证码时通过通用 HTTP 网关下发真实生成的一次性验证码")
+    void shouldSendGeneratedCodeToConfiguredEndpoint() {
         SmsProperties properties = new SmsProperties();
-        properties.setProvider(HnslsSmsSender.PROVIDER_NAME);
-        properties.setUsername("acct");
-        properties.setPassword("secret");
-        properties.setSignName("鹰云");
-        return properties;
+        properties.setEndpoint(URI.create(ENDPOINT));
+        properties.setBearerToken("test-token");
+        SmsServiceImpl service = new SmsServiceImpl(properties, clientBuilder.build());
+        AtomicReference<String> delivered = new AtomicReference<>();
+
+        server.expect(requestTo(ENDPOINT))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer test-token"))
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(content().json("{\"phone\":\"13800138000\"}"))
+                .andRespond(request -> {
+                    var sent = (MockClientHttpRequest) request;
+                    String body = sent.getBodyAsString(StandardCharsets.UTF_8);
+                    String code = new ObjectMapper().readTree(body).path("code").asString();
+                    assertThat(code).matches("[0-9]{6}");
+                    delivered.set(code);
+                    return withStatus(HttpStatus.ACCEPTED).createResponse(request);
+                });
+
+        service.sendCode(PHONE);
+
+        assertThat(service.verifyCode(PHONE, delivered.get())).isTrue();
+        assertThat(service.verifyCode(PHONE, delivered.get())).isFalse();
+        server.verify();
     }
 
-    private SmsServiceImpl service(SmsProperties smsProperties, SmsMockProperties mockProperties) {
-        return new SmsServiceImpl(mockProperties, smsProperties, sender);
+    @Test
+    @DisplayName("未配置短信网关时发送失败，固定验证码无法验证")
+    void shouldRejectDeliveryWithoutConfiguredEndpoint() {
+        SmsServiceImpl service = new SmsServiceImpl(new SmsProperties(), clientBuilder.build());
+
+        assertSendFailed(service);
+        assertThat(service.verifyCode(PHONE, "123456")).isFalse();
+        server.verify();
     }
 
-    private SmsMockProperties whitelist(String... phones) {
-        SmsMockProperties properties = new SmsMockProperties();
-        properties.setPhones(Set.of(phones));
-        return properties;
+    @Test
+    @DisplayName("网关失败后允许发起新的短信请求")
+    void shouldAllowRetryAfterGatewayFailure() {
+        SmsProperties properties = new SmsProperties();
+        properties.setEndpoint(URI.create(ENDPOINT));
+        SmsServiceImpl service = new SmsServiceImpl(properties, clientBuilder.build());
+        server.expect(requestTo(ENDPOINT)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+        server.expect(requestTo(ENDPOINT)).andRespond(withStatus(HttpStatus.NO_CONTENT));
+
+        assertSendFailed(service);
+        service.sendCode(PHONE);
+
+        server.verify();
     }
 
-    @Nested
-    @DisplayName("真实下发启用条件")
-    class RealDelivery {
-
-        @Test
-        @DisplayName("provider=hnsls 且凭据齐全时调用网关下发")
-        void sendsThroughGatewayWhenConfigured() {
-            service(configured(), new SmsMockProperties()).sendCode(NORMAL_PHONE);
-
-            verify(sender, times(1)).send(eq(NORMAL_PHONE), anyString());
-        }
-
-        @Test
-        @DisplayName("凭据缺失时不调用网关，回落日志兜底")
-        void fallsBackWhenCredentialIncomplete() {
-            SmsProperties properties = configured();
-            properties.setPassword("");
-
-            service(properties, new SmsMockProperties()).sendCode(NORMAL_PHONE);
-
-            verify(sender, never()).send(anyString(), anyString());
-        }
-
-        @Test
-        @DisplayName("provider 非 hnsls 时不调用网关，回落日志兜底")
-        void fallsBackWhenProviderUnsupported() {
-            SmsProperties properties = configured();
-            properties.setProvider("aliyun");
-
-            service(properties, new SmsMockProperties()).sendCode(NORMAL_PHONE);
-
-            verify(sender, never()).send(anyString(), anyString());
-        }
-
-        @Test
-        @DisplayName("日志兜底下验证码仍可正常校验，不影响开发联调")
-        void fallbackCodeStillVerifiable() {
-            SmsServiceImpl service = service(new SmsProperties(), new SmsMockProperties());
-            service.sendCode(NORMAL_PHONE);
-
-            assertFalse(service.verifyCode(NORMAL_PHONE, "000000"),
-                    "错误验证码不应通过");
-        }
-    }
-
-    @Nested
-    @DisplayName("审核白名单固定验证码")
-    class MockWhitelist {
-
-        @Test
-        @DisplayName("白名单手机号固定验证码直接校验通过，无需先发送")
-        void mockPhoneVerifiesWithFixedCode() {
-            SmsServiceImpl service = service(configured(), whitelist(MOCK_PHONE));
-
-            assertTrue(service.verifyCode(MOCK_PHONE, MOCK_CODE));
-            // 固定验证码可重复使用（审核人员可能多次登录）
-            assertTrue(service.verifyCode(MOCK_PHONE, MOCK_CODE));
-        }
-
-        @Test
-        @DisplayName("白名单手机号错误验证码校验失败")
-        void mockPhoneRejectsWrongCode() {
-            assertFalse(service(configured(), whitelist(MOCK_PHONE)).verifyCode(MOCK_PHONE, "654321"));
-        }
-
-        @Test
-        @DisplayName("白名单手机号不受频控限制，且不真实下发")
-        void mockPhoneSkipsRateLimitAndGateway() {
-            SmsServiceImpl service = service(configured(), whitelist(MOCK_PHONE));
-
-            service.sendCode(MOCK_PHONE);
-            assertDoesNotThrow(() -> service.sendCode(MOCK_PHONE));
-            verify(sender, never()).send(anyString(), anyString());
-        }
-
-        @Test
-        @DisplayName("固定验证码对非白名单手机号无效")
-        void mockCodeRejectedForNormalPhone() {
-            SmsServiceImpl service = service(configured(), whitelist(MOCK_PHONE));
-            service.sendCode(NORMAL_PHONE);
-
-            assertFalse(service.verifyCode(NORMAL_PHONE, MOCK_CODE));
-        }
-
-        @Test
-        @DisplayName("白名单为空时固定验证码整体关闭")
-        void emptyWhitelistDisablesMock() {
-            assertFalse(service(configured(), new SmsMockProperties()).verifyCode(MOCK_PHONE, MOCK_CODE));
-        }
+    private void assertSendFailed(SmsServiceImpl service) {
+        assertThatThrownBy(() -> service.sendCode(PHONE))
+                .isInstanceOfSatisfying(ServiceException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(AuthErrorCode.SMS_SEND_FAILED));
     }
 }

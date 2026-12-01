@@ -20,10 +20,5 @@ public enum WechatChannel {
     PC,
 
     /** 公众号网页授权 H5（{@code mp_openid} 字段） */
-    H5;
-
-    /** 该渠道 openid 是否落在开放平台 {@code web_openid} 字段。 */
-    public boolean isOpenPlatform() {
-        return this == APP || this == PC;
-    }
+    H5
 }

@@ -41,7 +41,6 @@ public class AuthWebSecurityConfig {
             "/sms/code",
             "/sms/code/reset",
             "/login/reset-password",
-            "/login/bind-phone",
             "/login/wechat/**",
             "/public/**"
     };

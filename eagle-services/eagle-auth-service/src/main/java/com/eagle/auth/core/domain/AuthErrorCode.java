@@ -52,12 +52,7 @@ public enum AuthErrorCode implements ErrorCode {
     SMS_CODE_INVALID(11032, "error.auth.sms_code_invalid", "短信验证码错误或已过期"),
     ACCOUNT_PHONE_ALREADY_SET(11033, "error.account.phone_already_set", "该账号已绑定手机号"),
 
-    // ==================== 手机号一键登录（11034–11037）====================
-
-    ONE_CLICK_TOKEN_REQUIRED(11034, "error.auth.one_click_token_required", "一键登录 access_token 不能为空"),
-    ONE_CLICK_VERIFY_FAILED(11035, "error.auth.one_click_verify_failed", "一键登录校验失败"),
-    ONE_CLICK_PROVIDER_DISABLED(11036, "error.auth.one_click_provider_disabled", "一键登录服务未启用"),
-    ONE_CLICK_PHONE_PARSE_FAILED(11037, "error.auth.one_click_phone_parse_failed", "一键登录获取手机号失败"),
+    // 11034–11037 为已下线认证方式保留。
 
     // ==================== 账号冻结（11038–11040）====================
 
@@ -73,11 +68,7 @@ public enum AuthErrorCode implements ErrorCode {
     BLACKLIST_NOT_FOUND(11044, "error.blacklist.not_found", "黑名单条目不存在"),
     ADMIN_ACCOUNT_PROTECTED(11045, "error.account.admin_protected", "初始化管理员账号不允许执行该操作"),
 
-    // ==================== 淘宝登录（11046–11049）====================
-
-    TAOBAO_AUTH_REQUIRED(11046, "error.auth.taobao_auth_required", "淘宝授权信息不能为空"),
-    TAOBAO_ALREADY_BOUND(11048, "error.auth.taobao_already_bound", "该淘宝账号已绑定其他用户"),
-    TAOBAO_UPSTREAM(11049, "error.auth.taobao_upstream", "淘宝授权服务暂时不可用"),
+    // 11046–11049 为已下线认证方式保留，不复用。
 
     // ==================== 修改手机号（11050）====================
 
@@ -98,16 +89,11 @@ public enum AuthErrorCode implements ErrorCode {
     APPLE_TOKEN_REVOCATION_FAILED(11058, "error.auth.apple_token_revocation_failed",
             "Apple 登录授权撤销失败"),
 
-    // ==================== 手机号统一挂靠（11059–11062）====================
-
-    SOCIAL_BIND_TICKET_INVALID(11059, "error.auth.social_bind_ticket_invalid",
-            "绑定凭证已失效，请重新登录"),
+    // 11059、11062 为已下线手机号挂靠预留。
     APPLE_ALREADY_BOUND(11060, "error.auth.apple_already_bound",
             "该账号已绑定其他 Apple ID"),
     WECHAT_ALREADY_BOUND(11061, "error.auth.wechat_already_bound",
-            "该账号已绑定其他微信"),
-    SOCIAL_IDENTITY_ALREADY_BOUND(11062, "error.auth.social_identity_already_bound",
-            "该第三方身份已绑定其他账号");
+            "该账号已绑定其他微信");
 
     private final ErrorCode.Meta meta;
 

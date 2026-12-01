@@ -1,6 +1,7 @@
 package com.eagle.auth.core.application.service;
 
 import com.eagle.auth.core.domain.model.Account;
+import com.eagle.auth.core.domain.model.valueobject.ProfileHints;
 import com.eagle.auth.core.domain.model.enums.WechatChannel;
 import com.eagle.auth.core.domain.repository.AccountRepository;
 import com.eagle.auth.core.domain.service.WechatWebService.WechatWebUserInfo;
@@ -17,6 +18,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -38,6 +40,17 @@ class WechatWebUserApplicationServiceTest {
         return new WechatWebUserInfo(openid, unionid, "Nick", "https://a.png", channel);
     }
 
+    @Test
+    @DisplayName("微信小程序首登根据已验证 openid 创建账号，无需手机号")
+    void shouldCreateMiniProgramAccountOnFirstLogin() {
+        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Account result = service.findOrCreateWechatAccount(WechatChannel.MINI_PROGRAM, OPENID, UNIONID, null, null);
+
+        assertEquals(OPENID, result.getWechatBinding().getOpenid());
+        assertNull(result.getPhone());
+    }
+
     @Nested
     @DisplayName("findOrCreateWechatWebAccount")
     class FindOrCreate {
@@ -45,7 +58,7 @@ class WechatWebUserApplicationServiceTest {
         @Test
         @DisplayName("应Merge通过unionid")
         void shouldMergeByUnionid() {
-            Account existing = Account.createFromPhone("13800138000");
+            Account existing = Account.create("phone-user", Account.DISABLED_PASSWORD, "13800138000", ProfileHints.EMPTY);
             when(accountRepository.findByWechatBindingUnionid(UNIONID)).thenReturn(Optional.of(existing));
             when(accountRepository.save(existing)).thenReturn(existing);
 
@@ -128,7 +141,7 @@ class WechatWebUserApplicationServiceTest {
         @Test
         @DisplayName("小程序 openid 未命中但 unionid 命中，应补绑小程序 openid 并返回")
         void miniProgramUnionidHitShouldAttachOpenid() {
-            Account existing = Account.createFromPhone("13800138000");
+            Account existing = Account.create("phone-user", Account.DISABLED_PASSWORD, "13800138000", ProfileHints.EMPTY);
             existing.bindWechatWeb("web-openid-1", UNIONID);
             when(accountRepository.findByWechatBindingOpenid(OPENID))
                     .thenReturn(Optional.empty());

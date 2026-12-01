@@ -5,15 +5,8 @@ import com.eagle.auth.core.infrastructure.security.AppleAppAuthenticationProvide
 import com.eagle.auth.core.infrastructure.security.BlacklistAwareJwtDecoder;
 import com.eagle.auth.core.infrastructure.security.CustomGrantClientAuthenticationProvider;
 import com.eagle.auth.core.infrastructure.security.CustomGrantPublicClientAuthenticationConverter;
-import com.eagle.auth.core.infrastructure.security.PhoneOneClickAuthenticationConverter;
-import com.eagle.auth.core.infrastructure.security.PhoneOneClickAuthenticationProvider;
-import com.eagle.auth.core.infrastructure.security.BindingRequiredErrorResponseHandler;
 import com.eagle.auth.core.infrastructure.security.SmsCodeAuthenticationConverter;
 import com.eagle.auth.core.infrastructure.security.SmsCodeAuthenticationProvider;
-import com.eagle.auth.core.infrastructure.security.SocialBindAuthenticationConverter;
-import com.eagle.auth.core.infrastructure.security.SocialBindAuthenticationProvider;
-import com.eagle.auth.core.infrastructure.security.TaobaoAppAuthenticationConverter;
-import com.eagle.auth.core.infrastructure.security.TaobaoAppAuthenticationProvider;
 import com.eagle.auth.core.infrastructure.security.TokenTrackingHandler;
 import com.eagle.auth.core.infrastructure.security.WechatAppAuthenticationConverter;
 import com.eagle.auth.core.infrastructure.security.WechatAppAuthenticationProvider;
@@ -53,7 +46,7 @@ public class OAuth2AuthorizationServerSecurityConfig {
     /**
      * OAuth2 Authorization Server 端点的 SecurityFilterChain。
      *
-     * <p>自定义 grant_type（短信 / 微信 / 一键登录）的 4 套 Converter + Provider
+     * <p>自定义 grant_type 的 Converter + Provider
      * 通过 {@link #registerCustomGrants} 抽出，避免链式 DSL 单行不可读。
      */
     @Bean
@@ -63,13 +56,9 @@ public class OAuth2AuthorizationServerSecurityConfig {
             WechatAppAuthenticationProvider wechatAppProvider,
             WechatMiniProgramAuthenticationProvider wechatProvider,
             SmsCodeAuthenticationProvider smsProvider,
-            PhoneOneClickAuthenticationProvider phoneOneClickProvider,
-            TaobaoAppAuthenticationProvider taobaoAppProvider,
             AppleAppAuthenticationProvider appleAppProvider,
-            SocialBindAuthenticationProvider socialBindProvider,
             SecurityContextRepository securityContextRepository,
             TokenTrackingHandler tokenTrackingHandler,
-            BindingRequiredErrorResponseHandler bindingRequiredErrorResponseHandler,
             RegisteredClientRepository registeredClientRepository,
             AuthorizationServerSettings authorizationServerSettings,
             BlacklistAwareJwtDecoder jwtDecoder) throws Exception {
@@ -86,9 +75,7 @@ public class OAuth2AuthorizationServerSecurityConfig {
                                         new CustomGrantClientAuthenticationProvider(registeredClientRepository)))
                         .tokenEndpoint(tokenEndpoint ->
                                 registerCustomGrants(tokenEndpoint, wechatAppProvider, wechatProvider,
-                                        smsProvider, phoneOneClickProvider, taobaoAppProvider,
-                                        appleAppProvider, socialBindProvider,
-                                        tokenTrackingHandler, bindingRequiredErrorResponseHandler))
+                                        smsProvider, appleAppProvider, tokenTrackingHandler))
                         .oidc(oidc -> oidc.userInfoEndpoint(userInfo -> userInfo
                                 .userInfoMapper(OAuth2AuthorizationServerSecurityConfig::mapUserInfoFromIdToken))))
                 .authorizeHttpRequests(authorize -> authorize
@@ -143,19 +130,13 @@ public class OAuth2AuthorizationServerSecurityConfig {
     /**
      * 在 token endpoint 上注册自定义 grant_type 的 Converter + Provider。
      *
-     * <p>errorResponseHandler 仅拦截 {@code binding_required}
-     * （携带 bind_ticket 的第三方首登响应），其余错误走 SAS 默认输出。
      */
     private void registerCustomGrants(OAuth2TokenEndpointConfigurer tokenEndpoint,
                                       WechatAppAuthenticationProvider wechatAppProvider,
                                       WechatMiniProgramAuthenticationProvider wechatProvider,
                                       SmsCodeAuthenticationProvider smsProvider,
-                                      PhoneOneClickAuthenticationProvider phoneOneClickProvider,
-                                      TaobaoAppAuthenticationProvider taobaoAppProvider,
                                       AppleAppAuthenticationProvider appleAppProvider,
-                                      SocialBindAuthenticationProvider socialBindProvider,
-                                      TokenTrackingHandler tokenTrackingHandler,
-                                      BindingRequiredErrorResponseHandler bindingRequiredErrorResponseHandler) {
+                                      TokenTrackingHandler tokenTrackingHandler) {
         tokenEndpoint
                 .accessTokenRequestConverter(new WechatAppAuthenticationConverter())
                 .authenticationProvider(wechatAppProvider)
@@ -163,15 +144,8 @@ public class OAuth2AuthorizationServerSecurityConfig {
                 .authenticationProvider(wechatProvider)
                 .accessTokenRequestConverter(new SmsCodeAuthenticationConverter())
                 .authenticationProvider(smsProvider)
-                .accessTokenRequestConverter(new PhoneOneClickAuthenticationConverter())
-                .authenticationProvider(phoneOneClickProvider)
-                .accessTokenRequestConverter(new TaobaoAppAuthenticationConverter())
-                .authenticationProvider(taobaoAppProvider)
                 .accessTokenRequestConverter(new AppleAppAuthenticationConverter())
                 .authenticationProvider(appleAppProvider)
-                .accessTokenRequestConverter(new SocialBindAuthenticationConverter())
-                .authenticationProvider(socialBindProvider)
-                .accessTokenResponseHandler(tokenTrackingHandler)
-                .errorResponseHandler(bindingRequiredErrorResponseHandler);
+                .accessTokenResponseHandler(tokenTrackingHandler);
     }
 }

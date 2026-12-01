@@ -144,6 +144,7 @@ services:
       # Spring Cloud Consul 5.x 把 token 拆成 discovery / config 两处，application.yml 已同时喂给两边。
       - CONSUL_TOKEN=${CONSUL_TOKEN:-}
       - CONSUL_INSTANCE_IP=${CONSUL_INSTANCE_IP:-172.27.0.155}
+      - EAGLE_AUTHORIZATION_SYSTEM_ENABLED=${EAGLE_AUTHORIZATION_SYSTEM_ENABLED:-true}
       - DB_NAME=eagle_auth          # 每服务固定，不进 KV
       - REDIS_DATABASE=0            # 每服务固定，不进 KV
       - JAVA_OPTS=${AUTH_JAVA_OPTS:--server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0 -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=96m -XX:MaxDirectMemorySize=128m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai}

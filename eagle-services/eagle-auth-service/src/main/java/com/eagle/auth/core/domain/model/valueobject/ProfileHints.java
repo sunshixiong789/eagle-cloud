@@ -19,7 +19,7 @@ public record ProfileHints(
 ) {
 
     /**
-     * 空画像提示（社交/短信登录自动注册时使用）
+     * 无资料提示。
      */
     public static final ProfileHints EMPTY = new ProfileHints(null, null, null);
 

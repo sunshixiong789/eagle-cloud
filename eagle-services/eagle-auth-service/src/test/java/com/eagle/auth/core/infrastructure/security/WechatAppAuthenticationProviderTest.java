@@ -2,10 +2,8 @@ package com.eagle.auth.core.infrastructure.security;
 
 import com.eagle.auth.core.application.service.WechatWebUserApplicationService;
 import com.eagle.auth.core.domain.model.Account;
-import com.eagle.auth.core.domain.model.enums.SocialProvider;
+import com.eagle.auth.core.domain.model.valueobject.ProfileHints;
 import com.eagle.auth.core.domain.model.enums.WechatChannel;
-import com.eagle.auth.core.domain.port.BindTicket;
-import com.eagle.auth.core.domain.port.BindTicketStore;
 import com.eagle.auth.core.domain.service.WechatWebService;
 import com.eagle.auth.core.domain.service.WechatWebService.WechatWebUserInfo;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,11 +15,8 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator;
 
 import java.util.Map;
-import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -29,7 +24,6 @@ class WechatAppAuthenticationProviderTest {
 
     private WechatWebService wechatWebService;
     private WechatWebUserApplicationService wechatWebUserApplicationService;
-    private BindTicketStore bindTicketStore;
     private BlacklistChecker blacklistChecker;
     private WechatAppAuthenticationProvider provider;
 
@@ -37,13 +31,12 @@ class WechatAppAuthenticationProviderTest {
     void setUp() {
         wechatWebService = mock(WechatWebService.class);
         wechatWebUserApplicationService = mock(WechatWebUserApplicationService.class);
-        bindTicketStore = mock(BindTicketStore.class);
         blacklistChecker = mock(BlacklistChecker.class);
         provider = new WechatAppAuthenticationProvider(
                 mock(OAuth2AuthorizationService.class),
                 mock(OAuth2TokenGenerator.class),
                 mock(UserDetailsService.class),
-                wechatWebService, wechatWebUserApplicationService, bindTicketStore, blacklistChecker);
+                wechatWebService, wechatWebUserApplicationService, blacklistChecker);
     }
 
     private WechatAppAuthenticationToken token() {
@@ -58,30 +51,13 @@ class WechatAppAuthenticationProviderTest {
     @Test
     @DisplayName("openid/unionid 命中 → 直登")
     void boundIdentityLogsInDirectly() {
-        Account existing = Account.createFromPhone("13800138000");
+        Account existing = Account.create("phone-user", Account.DISABLED_PASSWORD, "13800138000", ProfileHints.EMPTY);
         when(wechatWebService.exchangeAppCode("app-code")).thenReturn(info());
-        when(wechatWebUserApplicationService.findWechatAccount(WechatChannel.APP, "oid-1", "uid-1"))
-                .thenReturn(Optional.of(existing));
+        when(wechatWebUserApplicationService.findOrCreateWechatAccount(WechatChannel.APP, "oid-1", "uid-1", "Nick", "https://a.png"))
+                .thenReturn(existing);
 
         Account result = provider.authenticateGrant(token());
 
         assertSame(existing, result);
-    }
-
-    @Test
-    @DisplayName("未命中 → 发放含昵称头像的 BindTicket 并抛 binding_required")
-    void unboundIdentityRequiresBinding() {
-        when(wechatWebService.exchangeAppCode("app-code")).thenReturn(info());
-        when(wechatWebUserApplicationService.findWechatAccount(WechatChannel.APP, "oid-1", "uid-1"))
-                .thenReturn(Optional.empty());
-        when(bindTicketStore.save(BindTicket.ofWechat(
-                WechatChannel.APP, "oid-1", "uid-1", "Nick", "https://a.png")))
-                .thenReturn("ticket-1");
-
-        SocialBindingRequiredException ex = assertThrows(SocialBindingRequiredException.class,
-                () -> provider.authenticateGrant(token()));
-
-        assertEquals("ticket-1", ex.getBindTicket());
-        assertEquals(SocialProvider.WECHAT, ex.getProvider());
     }
 }

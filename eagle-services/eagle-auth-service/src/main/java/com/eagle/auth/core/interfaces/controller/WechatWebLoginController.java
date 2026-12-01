@@ -136,7 +136,7 @@ public class WechatWebLoginController {
      * @param state 随机 state（用于验证防 CSRF）
      */
     @Operation(summary = "H5 公众号授权回调",
-            description = "校验 state → 用 code 换取 openid+用户资料 → 建立 Session 认证;未绑定手机号引导至 /login/bind-phone")
+            description = "校验 state → 用 code 换取 openid+用户资料 → 建立 Session 认证")
     @GetMapping("/h5/callback")
     public void handleH5Callback(@RequestParam String code,
                                  @RequestParam String state,
@@ -197,14 +197,6 @@ public class WechatWebLoginController {
         HttpSessionRequestCache requestCache = new HttpSessionRequestCache();
         SavedRequest savedRequest = requestCache.getRequest(request, response);
         String targetUrl = savedRequest != null ? savedRequest.getRedirectUrl() : "/";
-
-        // 账号未绑定手机号，引导绑定（携带原始重定向地址）
-        if (account.getPhone() == null || account.getPhone().isBlank()) {
-            String bindUrl = "/login/bind-phone?accountId=" + account.getId()
-                    + "&redirectUrl=" + URLEncoder.encode(targetUrl, StandardCharsets.UTF_8);
-            response.sendRedirect(bindUrl);
-            return;
-        }
 
         response.sendRedirect(targetUrl);
     }

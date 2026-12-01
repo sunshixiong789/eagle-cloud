@@ -27,7 +27,7 @@ public enum BlacklistType {
      */
     OPENID,
     /**
-     * 淘宝 openUid
+     * 历史淘宝 openUid，仅用于读取和清理已有记录。
      */
     TAOBAO_OPENID,
     /**

@@ -26,7 +26,7 @@ class AppleClientSecretGeneratorTest {
         KeyPair keyPair = keyPairGenerator.generateKeyPair();
         AppleAuthenticationProperties properties = new AppleAuthenticationProperties();
         properties.setEnabled(true);
-        properties.setClientId("com.shengxinfast.app");
+        properties.setClientId("com.example.app");
         properties.setTeamId("NBSUMG9U89");
         properties.setKeyId("KEY1234567");
         properties.setPrivateKey(pem(keyPair));
@@ -39,7 +39,7 @@ class AppleClientSecretGeneratorTest {
         assertTrue(jwt.verify(new ECDSAVerifier((ECPublicKey) keyPair.getPublic())));
         assertEquals("KEY1234567", jwt.getHeader().getKeyID());
         assertEquals("NBSUMG9U89", jwt.getJWTClaimsSet().getIssuer());
-        assertEquals("com.shengxinfast.app", jwt.getJWTClaimsSet().getSubject());
+        assertEquals("com.example.app", jwt.getJWTClaimsSet().getSubject());
         assertEquals("https://appleid.apple.com", jwt.getJWTClaimsSet().getAudience().getFirst());
         assertEquals(now.plusSeconds(300), jwt.getJWTClaimsSet().getExpirationTime().toInstant());
     }

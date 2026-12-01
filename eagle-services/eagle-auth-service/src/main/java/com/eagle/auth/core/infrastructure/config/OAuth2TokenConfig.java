@@ -31,7 +31,6 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 
 import java.io.InputStream;
 import java.security.KeyStore;
-import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -148,28 +147,9 @@ public class OAuth2TokenConfig {
     }
 
     /**
-     * {@code client_credentials} 的 claim 定制——机器对机器，没有用户 principal。
-     *
-     * <p>两点与用户流程不同，都是被下游硬性要求的：
-     * <ul>
-     *   <li><strong>不查 UserDetailsService</strong>：该 grant 下 {@code principal.getName()} 是 client_id，
-     *       拿它当用户名查库必然 {@code UsernameNotFoundException}，token 会直接签发失败。</li>
-     *   <li><strong>必须写 {@code preferred_username}</strong>：下游 {@code EagleJwtAuthenticationConverter}
-     *       用该 claim 重建 {@code EagleUser}，而 {@code EagleUser} 继承的 Spring Security {@code User}
-     *       断言用户名非空，缺失会在资源服务器侧认证转换阶段抛异常。这里写入 client_id，
-     *       业务侧即可用它作为操作人标识（{@code id} claim 不写，故 getCurrentUserId() 为 null）。</li>
-     * </ul>
-     *
-     * <p>scope 写进 {@code roles} claim 而非依赖标准 {@code scope} claim：
-     * {@code EagleJwtAuthenticationConverter} 只从 {@code roles} 构造 authority，
-     * 资源服务器侧因此用 {@code hasRole('shopping-gold.grant')} 而不是 {@code hasAuthority('SCOPE_...')}。
+     * 机器令牌用标准 scope 表示权限，资源服务通过 preferred_username 识别客户端。
      */
     private void customizeClientCredentials(JwtEncodingContext context) {
-        context.getClaims()
-                .claim(SecurityConstants.DETAILS_USERNAME, context.getRegisteredClient().getClientId())
-                .claim(DETAILS_ROLES, List.copyOf(context.getAuthorizedScopes()))
-                .claim(SecurityConstants.DETAILS_USER_NAME, "")
-                .claim(SecurityConstants.DETAILS_PHONE, "")
-                .claim(SecurityConstants.DETAILS_AVATAR, "");
+        context.getClaims().claim(SecurityConstants.DETAILS_USERNAME, context.getRegisteredClient().getClientId());
     }
 }

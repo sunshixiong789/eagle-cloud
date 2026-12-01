@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
  * <ol>
  *   <li>IP / PHONE 黑名单前置拦截</li>
  *   <li>短信验证码校验</li>
- *   <li>findOrCreateByPhone 自动注册</li>
+ *   <li>查找已经绑定手机号的账号</li>
  * </ol>
  *
  * @author sunshixiong
@@ -61,8 +61,10 @@ public class SmsCodeAuthenticationProvider extends AbstractCustomGrantAuthentica
 
         if (!smsService.verifyCode(authToken.getPhone(), authToken.getCode())) {
             throw new OAuth2AuthenticationException(new OAuth2Error(
-                    "invalid_grant", "验证码错误或已过期", null));
+                    "invalid_grant", "手机号或验证码无效", null));
         }
-        return accountApplicationService.findOrCreateByPhone(authToken.getPhone());
+        return accountApplicationService.findByPhone(authToken.getPhone())
+                .orElseThrow(() -> new OAuth2AuthenticationException(new OAuth2Error(
+                        "invalid_grant", "手机号或验证码无效", null)));
     }
 }

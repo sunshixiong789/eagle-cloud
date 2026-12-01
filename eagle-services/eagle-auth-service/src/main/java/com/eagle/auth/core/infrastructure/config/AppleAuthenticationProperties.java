@@ -34,8 +34,7 @@ public class AppleAuthenticationProperties {
     private String revokeUri = "https://appleid.apple.com/auth/revoke";
 
     /** iOS App 的 bundle identifier，也是 Apple identity token 的 audience。 */
-    @NotBlank
-    private String clientId = "com.shengxinfast.app";
+    private String clientId;
 
     /** Apple Developer Membership 的 Team ID。 */
     private String teamId;
@@ -50,9 +49,9 @@ public class AppleAuthenticationProperties {
 
     private Duration readTimeout = Duration.ofSeconds(10);
 
-    @AssertTrue(message = "Apple 登录启用时必须配置 team-id、key-id 和 private-key")
+    @AssertTrue(message = "Apple 登录启用时必须配置 client-id、team-id、key-id 和 private-key")
     public boolean isServerCredentialComplete() {
-        return !enabled || (hasText(teamId) && hasText(keyId) && hasText(privateKey));
+        return !enabled || (hasText(clientId) && hasText(teamId) && hasText(keyId) && hasText(privateKey));
     }
 
     private boolean hasText(String value) {

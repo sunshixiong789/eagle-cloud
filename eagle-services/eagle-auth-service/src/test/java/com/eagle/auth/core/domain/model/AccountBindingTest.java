@@ -1,5 +1,6 @@
 package com.eagle.auth.core.domain.model;
 
+import com.eagle.auth.core.domain.model.valueobject.ProfileHints;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.common.exception.DomainException;
 import org.junit.jupiter.api.DisplayName;
@@ -16,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AccountBindingTest {
 
     private Account phoneAccount() {
-        return Account.createFromPhone("13800138000");
+        return Account.create("phone-user", Account.DISABLED_PASSWORD, "13800138000", ProfileHints.EMPTY);
     }
 
     @Nested
@@ -129,37 +130,13 @@ class AccountBindingTest {
         }
     }
 
-    @Nested
-    @DisplayName("bindTaobao 现有语义回归")
-    class BindTaobao {
-
-        @Test
-        @DisplayName("幂等重绑相同 openUid 应成功")
-        void idempotent() {
-            Account account = phoneAccount();
-            account.bindTaobao("tb-1");
-            account.bindTaobao("tb-1");
-            assertEquals("tb-1", account.getTaobaoBinding().getOpenUid());
-        }
-
-        @Test
-        @DisplayName("已绑不同 openUid 应抛 TAOBAO_ALREADY_BOUND")
-        void conflict() {
-            Account account = phoneAccount();
-            account.bindTaobao("tb-1");
-            assertThrows(DomainException.class, () -> account.bindTaobao("tb-2"));
-        }
-    }
-
     @Test
-    @DisplayName("createFromPhone 账号可同时持有淘宝+Apple+微信绑定")
+    @DisplayName("createFromPhone 账号可同时持有Apple 和微信绑定")
     void multiProviderCoexist() {
         Account account = phoneAccount();
-        account.bindTaobao("tb-1");
         account.bindApple("sub-1", "cipher-1");
         account.bindWechat("oid-1", "uid-1");
-        assertTrue(account.getTaobaoBinding() != null
-                && account.getAppleBinding() != null
+        assertTrue(account.getAppleBinding() != null
                 && account.getWechatBinding() != null);
     }
 }

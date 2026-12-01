@@ -1,11 +1,15 @@
 package com.eagle.auth.core.domain.model;
 
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
+import com.eagle.common.exception.DomainException;
+import com.eagle.common.exception.codes.CommonErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,6 +25,16 @@ class BlacklistTest {
         assertEquals("13800138000", b.getValue());
         assertEquals("test", b.getReason());
         assertEquals(99L, b.getOperatorId());
+    }
+
+    @Test
+    @DisplayName("应拒绝新增已下线的淘宝身份黑名单")
+    void shouldRejectNewBlacklistEntryWhenTypeIsRetired() {
+        assertThatThrownBy(() -> Blacklist.create(BlacklistType.TAOBAO_OPENID, "old-open-uid",
+                null, null, null, null))
+                .isInstanceOfSatisfying(DomainException.class,
+                        ex -> assertThat(ex.getErrorCode())
+                                .isEqualTo(CommonErrorCode.INVALID_PARAMETER));
     }
 
     @Test

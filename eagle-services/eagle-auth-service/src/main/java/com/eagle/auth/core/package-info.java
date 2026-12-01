@@ -1,7 +1,7 @@
 /**
  * 认证授权核心域（Auth Bounded Context）。
  *
- * <p><strong>职责</strong>：用户身份认证、OAuth2 授权服务器、微信/短信/号码一键登录、
+ * <p><strong>职责</strong>：用户身份认证、OAuth2 授权服务器、微信/Apple/短信登录、
  * 账号生命周期管理、JWT 签发与黑名单。
  *
  * <p><strong>内部分层</strong>（DDD，方向：interfaces → application → domain ← infrastructure）：
@@ -26,7 +26,7 @@
  *
  * <p><strong>跨服务集成</strong>（auth-service 已拆分为独立服务）：
  * <ul>
- *   <li>RocketMQ topic {@code eagle_auth_events} 发布 account.registered / account.deleted</li>
+ *   <li>RabbitMQ exchange {@code eagle_auth_events} 发布账号事件</li>
  *   <li>暴露 {@code /internal/online-users/**} 与 {@code /internal/account-blacklist/**} 内部端点</li>
  *   <li>调用 system-service 的 {@code /internal/authorization/{accountId}} 构造 JWT claims</li>
  * </ul>

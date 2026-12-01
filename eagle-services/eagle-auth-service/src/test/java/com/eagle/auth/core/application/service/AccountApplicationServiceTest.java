@@ -5,11 +5,9 @@ import com.eagle.common.exception.ConflictException;
 import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.common.exception.codes.DataErrorCode;
-import com.eagle.auth.core.application.command.BindPhoneResult;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.Account;
 import com.eagle.auth.core.domain.model.valueobject.ProfileHints;
-import com.eagle.auth.core.domain.port.OnlineUserPort;
 import com.eagle.auth.core.domain.repository.AccountRepository;
 import com.eagle.auth.core.domain.service.SmsService;
 import com.eagle.auth.core.config.AdminProperties;
@@ -28,13 +26,11 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -56,8 +52,6 @@ class AccountApplicationServiceTest {
     @Mock
     private AdminProperties adminProperties;
     @Mock
-    private OnlineUserPort onlineUserPort;
-    @Mock
     private BlacklistChecker blacklistChecker;
     @InjectMocks
     private AccountApplicationService service;
@@ -68,7 +62,7 @@ class AccountApplicationServiceTest {
     }
 
     @Nested
-    @DisplayName("findByAppleSubject")
+    @DisplayName("findOrCreateAppleAccount")
     class FindByAppleSubject {
 
         @Test
@@ -80,8 +74,7 @@ class AccountApplicationServiceTest {
                     .thenReturn(Optional.of(existing));
             when(accountRepository.save(existing)).thenReturn(existing);
 
-            Account result = service.findByAppleSubject("apple-subject", "new-ciphertext")
-                    .orElseThrow();
+            Account result = service.findOrCreateAppleAccount("apple-subject", null, null, "new-ciphertext");
 
             assertSame(existing, result);
             assertEquals("new-ciphertext",
@@ -90,13 +83,15 @@ class AccountApplicationServiceTest {
         }
 
         @Test
-        @DisplayName("未挂靠的 subject 应返回 empty，不创建账号")
-        void shouldReturnEmptyWhenUnbound() {
-            when(accountRepository.findByAppleBindingSubject("apple-subject"))
-                    .thenReturn(Optional.empty());
+        @DisplayName("Apple 首登根据已验证 subject 创建账号，无需手机号")
+        void shouldCreateAccountForNewAppleSubject() {
+            when(accountRepository.findByAppleBindingSubject("apple-subject")).thenReturn(Optional.empty());
+            when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-            assertTrue(service.findByAppleSubject("apple-subject", "cipher").isEmpty());
-            verify(accountRepository, never()).save(any());
+            Account account = service.findOrCreateAppleAccount("apple-subject", null, null, "cipher");
+
+            assertEquals("apple-subject", account.getAppleBinding().getSubject());
+            assertEquals(null, account.getPhone());
         }
     }
 
@@ -303,51 +298,8 @@ class AccountApplicationServiceTest {
     }
 
     @Nested
-    @DisplayName("findOrCreateByPhone")
-    class FindOrCreateByPhone {
-
-        @Test
-        @DisplayName("应返回已有")
-        void shouldReturnExisting() {
-            Account existing = existingAccount();
-            when(accountRepository.findByPhone(PHONE)).thenReturn(Optional.of(existing));
-
-            Account result = service.findOrCreateByPhone(PHONE);
-
-            assertSame(existing, result);
-            verify(accountRepository, never()).save(any());
-        }
-
-        @Test
-        @DisplayName("应创建不占用裸手机号用户名的新账号")
-        void shouldCreateNewWithoutUsingRawPhoneAsUsername() {
-            when(accountRepository.findByPhone(PHONE)).thenReturn(Optional.empty());
-            when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            Account result = service.findOrCreateByPhone(PHONE);
-
-            assertEquals(PHONE, result.getPhone());
-            assertNotEquals(PHONE, result.getUsername());
-            verify(accountRepository, never()).findByUsername(PHONE);
-        }
-
-        @Test
-        @DisplayName("应创建New")
-        void shouldCreateNew() {
-            when(accountRepository.findByPhone(PHONE)).thenReturn(Optional.empty());
-            when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            Account result = service.findOrCreateByPhone(PHONE);
-
-            assertNotNull(result);
-            assertEquals(PHONE, result.getPhone());
-            verify(accountRepository, times(1)).save(any(Account.class));
-        }
-    }
-
-    @Nested
-    @DisplayName("bindPhone 影子账号归并")
-    class BindPhoneMerge {
+    @DisplayName("绑定手机号")
+    class BindPhone {
 
         private static final String CODE = "123456";
 
@@ -372,17 +324,16 @@ class AccountApplicationServiceTest {
         }
 
         @Test
-        @DisplayName("手机号无主时正常绑定，merged=false")
+        @DisplayName("手机号无主时正常绑定")
         void plainBindWhenPhoneFree() {
-            Account account = withId(Account.createFromTaobao("tb-1"), 10L);
+            Account account = withId(Account.createFromWechat("oid-1", "uid-1"), 10L);
             when(smsService.verifyCode(PHONE, CODE)).thenReturn(true);
             when(accountRepository.findById(10L)).thenReturn(Optional.of(account));
             when(accountRepository.findByPhone(PHONE)).thenReturn(Optional.empty());
             when(accountRepository.save(account)).thenReturn(account);
 
-            BindPhoneResult result = service.bindPhone(10L, PHONE, CODE);
+            service.bindPhone(10L, PHONE, CODE);
 
-            assertEquals(false, result.merged());
             assertEquals(PHONE, account.getPhone());
         }
 
@@ -390,7 +341,7 @@ class AccountApplicationServiceTest {
         @DisplayName("手机号已属他人且当前是实账号 → PHONE_ALREADY_BOUND")
         void realAccountConflict() {
             Account real = withId(existingAccount(), 10L);
-            Account primary = withId(Account.createFromPhone("13900139000"), 20L);
+            Account primary = withId(Account.create("phone-user", Account.DISABLED_PASSWORD, "13900139000", ProfileHints.EMPTY), 20L);
             when(smsService.verifyCode("13900139000", CODE)).thenReturn(true);
             when(accountRepository.findById(10L)).thenReturn(Optional.of(real));
             when(accountRepository.findByPhone("13900139000")).thenReturn(Optional.of(primary));
@@ -403,57 +354,26 @@ class AccountApplicationServiceTest {
         }
 
         @Test
-        @DisplayName("影子账号绑已有主的手机号 → 自动归并：绑定迁移+注销影子+踢下线")
-        void shadowAccountMergesIntoPrimary() {
-            Account shadow = withId(Account.createFromApple(
-                    "sub-1", "a@b.com", "小明", "cipher-1"), 10L);
-            Account primary = withId(Account.createFromPhone(PHONE), 20L);
-            primary.bindTaobao("tb-1");
+        @DisplayName("第三方账号绑定他人手机号时返回冲突，不迁移身份")
+        void shouldRejectBindingAnotherAccountsPhone() {
+            Account account = withId(Account.createFromApple("sub-1", null, null, "cipher-1"), 10L);
+            Account owner = withId(Account.create("phone-user", Account.DISABLED_PASSWORD, PHONE, ProfileHints.EMPTY), 20L);
             when(smsService.verifyCode(PHONE, CODE)).thenReturn(true);
-            when(accountRepository.findById(10L)).thenReturn(Optional.of(shadow));
-            when(accountRepository.findByPhone(PHONE)).thenReturn(Optional.of(primary));
-            when(accountRepository.save(primary)).thenReturn(primary);
-            when(onlineUserPort.listJtisByAccount(10L))
-                    .thenReturn(java.util.List.of("jti-1", "jti-2"));
+            when(accountRepository.findById(10L)).thenReturn(Optional.of(account));
+            when(accountRepository.findByPhone(PHONE)).thenReturn(Optional.of(owner));
 
-            BindPhoneResult result = service.bindPhone(10L, PHONE, CODE);
-
-            assertEquals(true, result.merged());
-            // Apple 绑定已迁移到主账号，淘宝绑定保留
-            assertEquals("sub-1", primary.getAppleBinding().getSubject());
-            assertEquals("cipher-1", primary.getAppleBinding().getRefreshTokenCiphertext());
-            assertEquals("tb-1", primary.getTaobaoBinding().getOpenUid());
-            // 先删影子并 flush，再保存主账号（Hibernate flush 顺序）
-            org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(accountRepository);
-            inOrder.verify(accountRepository).delete(shadow);
-            inOrder.verify(accountRepository).flush();
-            inOrder.verify(accountRepository).save(primary);
-            // 影子账号在线 token 全部拉黑
-            verify(onlineUserPort).forceLogout("jti-1");
-            verify(onlineUserPort).forceLogout("jti-2");
-        }
-
-        @Test
-        @DisplayName("主账号已绑不同 Apple 身份 → 归并拒绝 APPLE_ALREADY_BOUND")
-        void mergeConflictOnSameProvider() {
-            Account shadow = withId(Account.createFromApple(
-                    "sub-1", null, null, "cipher-1"), 10L);
-            Account primary = withId(Account.createFromPhone(PHONE), 20L);
-            primary.bindApple("sub-OTHER", "cipher-x");
-            when(smsService.verifyCode(PHONE, CODE)).thenReturn(true);
-            when(accountRepository.findById(10L)).thenReturn(Optional.of(shadow));
-            when(accountRepository.findByPhone(PHONE)).thenReturn(Optional.of(primary));
-
-            AppException ex = assertThrows(DomainException.class,
+            AppException ex = assertThrows(ConflictException.class,
                     () -> service.bindPhone(10L, PHONE, CODE));
 
-            assertEquals(AuthErrorCode.APPLE_ALREADY_BOUND, ex.getErrorCode());
+            assertEquals(AuthErrorCode.PHONE_ALREADY_BOUND, ex.getErrorCode());
+            verify(accountRepository, never()).delete(any(Account.class));
+            verify(accountRepository, never()).save(any(Account.class));
         }
 
         @Test
-        @DisplayName("影子账号被冻结 → 拒绝归并")
-        void frozenShadowRejected() {
-            Account shadow = withId(Account.createFromTaobao("tb-1"), 10L);
+        @DisplayName("账号被冻结时拒绝绑定")
+        void shouldRejectBindingWhenAccountIsFrozen() {
+            Account shadow = withId(Account.createFromWechat("oid-1", "uid-1"), 10L);
             shadow.freezeByAdmin(9L, "admin",
                     com.eagle.auth.core.domain.model.enums.FreezeReason.RISK_CONTROL,
                     java.time.LocalDateTime.now().plusDays(1), "risk");
@@ -599,6 +519,19 @@ class AccountApplicationServiceTest {
             Account result = service.authenticateBySmsCode(PHONE, "1234");
 
             assertSame(existing, result);
+        }
+
+        @Test
+        @DisplayName("手机号未绑定账号时拒绝登录")
+        void shouldRejectLoginForUnboundPhone() {
+            when(smsService.verifyCode(PHONE, "123456")).thenReturn(true);
+            when(accountRepository.findByPhone(PHONE)).thenReturn(Optional.empty());
+
+            AppException ex = assertThrows(DomainException.class,
+                    () -> service.authenticateBySmsCode(PHONE, "123456"));
+
+            assertEquals(AuthErrorCode.SMS_CODE_INVALID, ex.getErrorCode());
+            verify(accountRepository, never()).save(any());
         }
     }
 }

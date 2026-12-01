@@ -17,7 +17,7 @@ public record AuthorizationInfo(
         // 头像 URL（JWT claim，供 /userinfo 渲染）
         String avatar,
 
-        // 角色码集合（如 "ROLE_admin"），用于 GrantedAuthority
+        // 角色码集合（如 "admin"），用于 GrantedAuthority
         Set<String> roleCodes
 ) {
 
