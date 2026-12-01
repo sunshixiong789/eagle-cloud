@@ -1,5 +1,7 @@
 package com.eagle.tracing.config;
 
+import brave.TracingCustomizer;
+import brave.sampler.Sampler;
 import com.eagle.tracing.properties.TracingProperties;
 import io.micrometer.tracing.Tracer;
 import io.micrometer.tracing.handler.DefaultTracingObservationHandler;
@@ -10,6 +12,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.micrometer.tracing.autoconfigure.MicrometerTracingAutoConfiguration;
+import org.springframework.boot.micrometer.tracing.brave.autoconfigure.BraveAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import zipkin2.reporter.BytesMessageSender;
@@ -23,18 +27,16 @@ import zipkin2.reporter.okhttp3.OkHttpSender;
  * <ul>
  *   <li>Zipkin OkHttpSender（按需启用，Spring 管理生命周期）</li>
  *   <li>AsyncZipkinSpanHandler（将 Span 异步上报至 Zipkin）</li>
- *   <li>DefaultTracingObservationHandler（回退注册，Spring Boot Actuator 存在时由其提供）</li>
+ *   <li>DefaultTracingObservationHandler（回退注册，Spring Boot Tracing 存在时由其提供）</li>
  * </ul>
- *
- * <p>通过 {@code eagle.tracing.enabled=false} 可整体禁用。
  *
  * @author eagle
  */
 @Slf4j
 @AutoConfiguration(
-        afterName = {
-                "org.springframework.boot.actuate.autoconfigure.tracing.brave.BraveAutoConfiguration",
-                "org.springframework.boot.actuate.autoconfigure.tracing.MicrometerTracingAutoConfiguration"
+        after = {
+                BraveAutoConfiguration.class,
+                MicrometerTracingAutoConfiguration.class
         }
 )
 @ConditionalOnClass(Tracer.class)
@@ -42,8 +44,18 @@ import zipkin2.reporter.okhttp3.OkHttpSender;
 public class TracingAutoConfiguration {
 
     /**
+     * 将 {@code eagle.tracing.sampling-probability} 接入 Boot 的 Brave 自动配置。
+     */
+    @Bean
+    @ConditionalOnClass(TracingCustomizer.class)
+    @ConditionalOnMissingBean(name = "eagleTracingSamplerCustomizer")
+    public TracingCustomizer eagleTracingSamplerCustomizer(TracingProperties properties) {
+        return builder -> builder.sampler(Sampler.create(properties.getSamplingProbability()));
+    }
+
+    /**
      * 回退注册 DefaultTracingObservationHandler。
-     * 当 spring-boot-starter-actuator 存在时，Spring Boot 的
+     * 当 spring-boot-micrometer-tracing 存在时，Spring Boot 的
      * MicrometerTracingAutoConfiguration 已注册此 Bean，此处不重复创建。
      */
     @Bean

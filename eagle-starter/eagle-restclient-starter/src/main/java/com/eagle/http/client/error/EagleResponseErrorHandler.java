@@ -6,9 +6,10 @@ import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpRequest;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpResponse;
-import org.springframework.web.client.ResponseErrorHandler;
+import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
 import java.net.URI;
@@ -21,16 +22,15 @@ import java.nio.charset.StandardCharsets;
  */
 @Slf4j
 @RequiredArgsConstructor
-public class EagleResponseErrorHandler implements ResponseErrorHandler {
+public class EagleResponseErrorHandler implements RestClient.ResponseSpec.ErrorHandler {
 
     private final ObjectMapper objectMapper;
 
     @Override
-    public boolean hasError(ClientHttpResponse response) throws IOException {
-        return response.getStatusCode().isError();
+    public void handle(HttpRequest request, ClientHttpResponse response) throws IOException {
+        handleError(request.getURI(), request.getMethod(), response);
     }
 
-    @Override
     public void handleError(URI url, HttpMethod method, ClientHttpResponse response) throws IOException {
         int status = response.getStatusCode().value();
         String body = extractBody(response);

@@ -105,12 +105,19 @@ public class RedisCacheConfig {
      */
     @Bean("redisObjectMapper")
     @ConditionalOnMissingBean(name = "redisObjectMapper")
-    public ObjectMapper redisObjectMapper() {
+    public ObjectMapper redisObjectMapper(RedisProperties properties) {
+        BasicPolymorphicTypeValidator.Builder ptvBuilder = BasicPolymorphicTypeValidator.builder()
+                .allowIfSubTypeIsArray();
+        if (properties.getAllowedTypePrefixes() != null) {
+            for (String prefix : properties.getAllowedTypePrefixes()) {
+                if (StringUtils.hasText(prefix)) {
+                    ptvBuilder.allowIfSubType(prefix.trim());
+                }
+            }
+        }
         return JsonMapper.builder()
                 .activateDefaultTyping(
-                        BasicPolymorphicTypeValidator.builder()
-                                .allowIfSubType(Object.class)
-                                .build(),
+                        ptvBuilder.build(),
                         DefaultTyping.NON_FINAL_AND_RECORDS,
                         JsonTypeInfo.As.PROPERTY)
                 .findAndAddModules()

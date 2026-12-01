@@ -8,14 +8,14 @@
 - **eagle-system-service** — 用户 / 角色 / 字典 / 日志 / 监控、文件、站内消息、公告
 - **eagle-gateway-service** — API 网关（路由、CORS、Redis 限流、OpenAPI 聚合）
 
-内置完整的 **OAuth2 授权服务器**、**RBAC**、多种登录方式（微信小程序 / App / PC 扫码 / H5、短信验证码、淘宝、Apple），以及面向高并发的可复用 Starter。
+内置完整的 **OAuth2 授权服务器**、**RBAC**、多种登录方式（微信小程序 / App / PC 扫码 / H5、短信验证码、Apple），以及面向高并发的可复用 Starter。
 
 ## 特性
 
 - **DDD 分层** — `interfaces / application / domain / infrastructure` 四层分离，领域逻辑不依赖框架
 - **六边形架构（Ports & Adapters）** — 跨域协作走 Port；拆服务时只替换基础设施实现
 - **Spring Modulith 模块治理** — 编译期静态验证模块边界，杜绝循环依赖和非法跨模块访问
-- **OAuth2 授权服务器** — Spring Authorization Server；授权码 + PKCE、刷新令牌、微信 / 短信 / 淘宝 / Apple
+- **OAuth2 授权服务器** — Spring Authorization Server；授权码 + PKCE、刷新令牌、微信 / 短信 / Apple
 - **RBAC** — 用户、角色、字典、操作日志、在线用户、黑名单
 - **多级缓存** — Redis（Redisson）+ Caffeine，内置穿透 / 击穿 / 雪崩防护
 - **API 网关** — Spring Cloud Gateway；Request ID 全链路注入、Redis 令牌桶限流、Consul 动态路由
@@ -36,9 +36,9 @@
 | 类别 | 技术 | 版本 |
 |---|---|---|
 | 语言 | Java | 25 |
-| 框架 | Spring Boot | 4.1.3 |
-| 微服务 | Spring Cloud | 2025.1.5 |
-| 模块治理 | Spring Modulith | 2.1.3 |
+| 框架 | Spring Boot | 4.2.0 |
+| 微服务 | Spring Cloud | 2026.0.0 |
+| 模块治理 | Spring Modulith | 2.2.0 |
 | ORM | Hibernate | 7.x（跟随 Boot） |
 | 数据库 | PostgreSQL | 16 |
 | 缓存 | Redis (Redisson) + Caffeine | 4.8.0 / 3.2.4 |
@@ -50,7 +50,7 @@
 | 对象存储 | MinIO | 9.0.4 |
 | 实时推送 | STOMP WebSocket + SSE | — |
 | 容错弹性 | Resilience4J | 2.4.0 |
-| API 文档 | SpringDoc OpenAPI | 3.1.1 |
+| API 文档 | SpringDoc OpenAPI | 3.2.1 |
 | 构建 | Gradle Wrapper（Groovy DSL） | 9.7.1 |
 
 ## 项目结构
@@ -296,8 +296,7 @@ Auth 和 System 启动时从各自的 `db/migration` 目录执行 Flyway 迁移�
 | 客户端 | Client ID | 授权类型 | 说明 |
 |---|---|---|---|
 | Web 前端 | `eagleWeb` | `authorization_code`（必须 PKCE）、`refresh_token`、`wechat_mini_program`、`sms_code` | 公开客户端 |
-| App | `eagleApp` | `refresh_token`、`sms_code`、`wechat_app`、`wechat_mini_program`、`taobao_app`、`apple_app`、`social_bind` | 公开客户端 |
-| 运营系统 | `shengxinOps` | `client_credentials` | 默认关闭，需显式注入 secret |
+| App | `eagleApp` | `refresh_token`、`sms_code`、`wechat_app`、`wechat_mini_program`、`apple_app` | 公开客户端 |
 
 | 配置项 | 值 |
 |---|---|
@@ -305,7 +304,7 @@ Auth 和 System 启动时从各自的 `db/migration` 目录执行 Flyway 迁移�
 | Refresh Token 有效期 | 30 天 |
 | Scopes | `openid`、`profile`、`email`、`address`、`phone` |
 
-`phone_one_click` 已下线：没有真实运营商 provider，只剩 mock（token 即手机号），对公开客户端等于任意手机号可换 token。
+机器客户端通过 OAuth 客户端管理接口登记，使用标准 `client_credentials` 与 `scope`。
 
 第三方登录通过 Consul KV / 环境变量配置：
 

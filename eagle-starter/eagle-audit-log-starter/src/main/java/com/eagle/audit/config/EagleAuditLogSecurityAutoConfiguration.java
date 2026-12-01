@@ -3,7 +3,6 @@ package com.eagle.audit.config;
 import com.eagle.audit.context.AuditLogUserProvider;
 import com.eagle.audit.context.SecurityAuditLogUserProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.AutoConfigureBefore;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -22,8 +21,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
  *
  * @author eagle
  */
-@AutoConfiguration
-@AutoConfigureBefore(EagleAuditLogAutoConfiguration.class)
+@AutoConfiguration(before = EagleAuditLogAutoConfiguration.class)
 @ConditionalOnClass({SecurityContextHolder.class, Jwt.class})
 public class EagleAuditLogSecurityAutoConfiguration {
 

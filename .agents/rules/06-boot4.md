@@ -1,6 +1,6 @@
 # Spring Boot 4 / Java 25 陷阱
 
-本仓库是 **Spring Boot 4.1.1 + Java 25 + Hibernate 7 + Jackson 3**。主流语料以 Spring Boot 3 / Jackson 2 为主，以下写法**凭直觉写必然出错**，写代码前先对照本表。
+本仓库是 **Spring Boot 4.2.0 + Java 25 + Hibernate 7 + Jackson 3**。主流语料以 Spring Boot 3 / Jackson 2 为主，以下写法**凭直觉写必然出错**，写代码前先对照本表。
 
 ## Jackson 3：包名一分为二（最高频错误）
 
@@ -143,10 +143,10 @@ http.csrf().disable().and().authorizeRequests()...
 | 项 | 本仓库 |
 |---|---|
 | Java | **25**（Gradle `JavaLanguageVersion.of(25)`） |
-| Spring Boot | 4.1.1 |
-| Spring Cloud | 2025.1.3 |
-| Spring Modulith | 2.1.0 |
-| Hibernate | 7.4.5（`jakarta.persistence.*`，不是 `javax.*`） |
+| Spring Boot | 4.2.0 |
+| Spring Cloud | 2026.0.0 |
+| Spring Modulith | 2.2.0 |
+| Hibernate | 7.4.x（由 Boot 管理，使用 `jakarta.persistence.*`） |
 | 校验注解 | `jakarta.validation.*` |
 
 - AOT 任务仅在 `nativeCompile` / `processAot` 时启用，日常 `gradle build` 不跑

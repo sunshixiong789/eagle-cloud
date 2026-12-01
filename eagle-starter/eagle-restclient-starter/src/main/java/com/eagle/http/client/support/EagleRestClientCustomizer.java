@@ -30,7 +30,7 @@ public class EagleRestClientCustomizer implements RestClientCustomizer {
         builder.requestInterceptors(interceptors -> interceptors.addAll(baseInterceptors));
 
         if (properties.isErrorHandlerEnabled()) {
-            builder.defaultStatusHandler(errorHandler);
+            builder.defaultStatusHandler(errorHandler::isError, errorHandler);
         }
 
         if (properties.isBufferContent()) {

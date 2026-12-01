@@ -4,7 +4,9 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -59,4 +61,16 @@ public class RedisProperties {
      * 未配置的缓存使用 {@link #defaultTtl}。
      */
     private Map<String, Duration> cacheTtls = new LinkedHashMap<>();
+
+    /**
+     * Redis JSON 多态反序列化允许的类型包名前缀白名单。
+     */
+    private List<String> allowedTypePrefixes = new ArrayList<>(List.of(
+            "com.eagle.",
+            "java.util.",
+            "java.time.",
+            "java.math.",
+            "java.lang.",
+            "org.springframework.data.domain."
+    ));
 }

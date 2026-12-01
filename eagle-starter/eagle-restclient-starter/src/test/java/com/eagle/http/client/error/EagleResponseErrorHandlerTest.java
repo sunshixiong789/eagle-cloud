@@ -10,14 +10,18 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.mock.http.client.MockClientHttpResponse;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link EagleResponseErrorHandler} 单元测试。
@@ -138,6 +142,34 @@ class EagleResponseErrorHandlerTest {
             String message = (String) ((ServiceException) ex).getMessageArgs()[0];
             assertEquals(203, message.length());
             assertEquals("...", message.substring(200));
+        }
+    }
+
+    @Nested
+    @DisplayName("RestClient ErrorHandler 契约适配")
+    class ErrorHandlerContract {
+
+        @Test
+        @DisplayName("isError：2xx 返回 false，4xx/5xx 返回 true")
+        void shouldDetectErrorStatusCode() {
+            assertFalse(handler.isError(HttpStatus.OK));
+            assertTrue(handler.isError(HttpStatus.BAD_REQUEST));
+            assertTrue(handler.isError(HttpStatus.NOT_FOUND));
+            assertTrue(handler.isError(HttpStatus.INTERNAL_SERVER_ERROR));
+        }
+
+        @Test
+        @DisplayName("handle(HttpRequest, ClientHttpResponse) 委托至 handleError")
+        void shouldDelegateHandleToHandleError() {
+            MockClientHttpRequest request = new MockClientHttpRequest(HttpMethod.GET, URL);
+            String body = """
+                    {"status":404,"message":"记录不存在","errorCode":10001}
+                    """;
+
+            NotFoundException ex = assertThrows(NotFoundException.class,
+                    () -> handler.handle(request, response(404, body)));
+
+            assertEquals("记录不存在", ex.getMessageArgs()[0]);
         }
     }
 }

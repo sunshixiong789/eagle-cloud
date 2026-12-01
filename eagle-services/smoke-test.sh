@@ -8,7 +8,8 @@ set -euo pipefail
 services_dir=$(cd "$(dirname "$0")" && pwd)
 auth_port=18090
 system_port=18082
-for service in system auth; do
+gateway_port=18080
+for service in system auth gateway; do
     if [[ ! -f "$services_dir/eagle-$service-service/build/docker/application.jar" ]]; then
         echo "Run ./gradlew stageBootJar before the smoke test." >&2
         exit 1
@@ -30,6 +31,24 @@ trap cleanup EXIT
 
 is_up() {
     curl -fsS --max-time 2 "http://127.0.0.1:$1/actuator/health$2" 2>/dev/null | grep -q '"status":"UP"'
+}
+
+wait_for_service() {
+    local service=$1 port=$2 pid=$3 log_file=$4
+    for ((attempt=0; attempt<120; attempt++)); do
+        if ! kill -0 "$pid" 2>/dev/null; then
+            break
+        fi
+        if is_up "$port" '' && is_up "$port" /readiness; then
+            echo "eagle-$service-service started and reported UP"
+            return
+        fi
+        sleep 1
+    done
+
+    echo "eagle-$service-service did not report UP" >&2
+    tail -n 250 "$log_file" >&2
+    return 1
 }
 
 start_service() {
@@ -71,22 +90,79 @@ start_service() {
     pid=$!
     pids+=("$pid")
 
-    for ((attempt=0; attempt<120; attempt++)); do
-        if ! kill -0 "$pid" 2>/dev/null; then
-            break
-        fi
-        if is_up "$port" '' && is_up "$port" /readiness; then
-            echo "eagle-$service-service started and reported UP"
-            return
-        fi
-        sleep 1
-    done
+    wait_for_service "$service" "$port" "$pid" "$log_file"
+}
 
-    echo "eagle-$service-service did not report UP" >&2
-    tail -n 250 "$log_file" >&2
-    return 1
+start_gateway() {
+    local artifact="$services_dir/eagle-gateway-service/build/docker/application.jar"
+    local log_file="$run_dir/gateway.log"
+    local consul_host="${SMOKE_CONSUL_HOST:-}"
+    local consul_port="${SMOKE_CONSUL_PORT:-8500}"
+    local expected_origin="https://smoke.example.com"
+
+    if [[ -n "$consul_host" ]]; then
+        expected_origin="https://consul-smoke.example.com"
+        curl -fsS -X PUT --data-binary "CORS_ALLOWED_ORIGINS: \"$expected_origin\"" \
+            "http://$consul_host:$consul_port/v1/kv/config/gateway-server,prod/data" >/dev/null
+    fi
+
+    (
+        cd "$run_dir"
+        export SPRING_PROFILES_ACTIVE=prod
+        export REDIS_HOST=127.0.0.1
+        export REDIS_PORT="${SMOKE_REDIS_PORT:-6379}"
+        export REDIS_PASSWORD="$SMOKE_REDIS_PASSWORD"
+        export EAGLE_TRACING_SAMPLING_PROBABILITY=0
+        if [[ -n "$consul_host" ]]; then
+            unset CORS_ALLOWED_ORIGINS || true
+            export CONSUL_HOST="$consul_host"
+            export CONSUL_PORT="$consul_port"
+            export CONSUL_CONFIG_ENABLED=true
+            export CONSUL_DISCOVERY_ENABLED=true
+            export CONSUL_INSTANCE_IP=127.0.0.1
+        else
+            export CONSUL_CONFIG_ENABLED=false
+            export CONSUL_DISCOVERY_ENABLED=false
+            export CORS_ALLOWED_ORIGINS="$expected_origin"
+        fi
+        exec java -jar "$artifact" --server.address=127.0.0.1 "--server.port=$gateway_port"
+    ) >"$log_file" 2>&1 &
+    local pid=$!
+    pids+=("$pid")
+
+    wait_for_service gateway "$gateway_port" "$pid" "$log_file"
+
+    if grep -q "LoadBalancerCaffeineWarnLogger" "$log_file"; then
+        echo "Gateway reported LoadBalancerCaffeineWarnLogger warning" >&2
+        return 1
+    fi
+
+    if [[ -n "$consul_host" ]]; then
+        if ! curl -fsS -D - -o /dev/null -X OPTIONS "http://127.0.0.1:$gateway_port/actuator/health" \
+            -H "Origin: $expected_origin" \
+            -H "Access-Control-Request-Method: GET" | grep -qi "access-control-allow-origin: $expected_origin"; then
+            echo "Gateway CORS preflight did not reflect Consul KV origin: $expected_origin" >&2
+            tail -n 100 "$log_file" >&2
+            return 1
+        fi
+        local registered=0
+        for ((attempt=0; attempt<15; attempt++)); do
+            if curl -fsS "http://$consul_host:$consul_port/v1/catalog/service/gateway-server" | grep -Eq '"ServiceName"[[:space:]]*:[[:space:]]*"gateway-server"'; then
+                registered=1
+                break
+            fi
+            sleep 1
+        done
+        if [[ "$registered" -ne 1 ]]; then
+            echo "Gateway did not register with Consul" >&2
+            tail -n 100 "$log_file" >&2
+            return 1
+        fi
+        echo "eagle-gateway-service verified Consul KV config and service discovery"
+    fi
 }
 
 # Auth 首次启动会发送管理员同步事件，先让 System 完成角色和队列初始化。
 start_service system "$system_port"
 start_service auth "$auth_port"
+start_gateway

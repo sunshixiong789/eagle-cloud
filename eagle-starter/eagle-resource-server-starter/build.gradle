@@ -4,18 +4,13 @@ plugins {
 
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
-    // 当应用选择 Redis 缓存时，复用 Redis Starter 提供的缓存基础设施。
-    api project(':eagle-starter:eagle-redis-starter')
     api 'org.springframework.boot:spring-boot-starter-actuator'
     api 'org.springframework.boot:spring-boot-starter-validation'
     api 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
-
-    // CacheConfig 用 ObjectMapper 配置缓存序列化
-    compileOnly 'tools.jackson.core:jackson-databind'
-    compileOnly 'org.springdoc:springdoc-openapi-starter-common'
+    // ReactiveResourceServerSecurityConfig 编译期引用 ReactiveJwtAuthenticationConverterAdapter (返回 Mono)
+    compileOnly 'io.projectreactor:reactor-core'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webflux-test'
-    testImplementation 'org.springdoc:springdoc-openapi-starter-common'
 }

@@ -7,9 +7,10 @@ dependencies {
     implementation project(':eagle-starter:eagle-common-starter')
     implementation project(':eagle-starter:eagle-tracing-starter')
 
-    // WebFlux 路由通过负载均衡解析 lb:// 服务名，Swagger UI 聚合下游 API 文档。
+    // WebFlux 路由通过负载均衡解析 lb:// 服务名，Caffeine 缓存实例列表，Swagger UI 聚合下游 API 文档。
     implementation 'org.springframework.cloud:spring-cloud-starter-gateway-server-webflux'
     implementation 'org.springframework.cloud:spring-cloud-starter-loadbalancer'
+    implementation 'com.github.ben-manes.caffeine:caffeine'
     implementation 'org.springdoc:springdoc-openapi-starter-webflux-ui'
 
     // Consul 提供服务实例列表与 KV 配置。

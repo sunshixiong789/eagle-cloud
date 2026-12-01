@@ -4,14 +4,15 @@ import com.eagle.resilience.aspect.RateLimitAspect;
 import com.eagle.resilience.handler.RateLimitExceptionHandler;
 import io.github.resilience4j.bulkhead.BulkheadRegistry;
 import io.github.resilience4j.ratelimiter.RateLimiterRegistry;
-import jakarta.servlet.http.HttpServletRequest;
 import org.aspectj.lang.annotation.Aspect;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 
 /**
  * 声明式限流自动配置（{@code @RateLimit} 注解支持）。
@@ -31,7 +32,13 @@ import org.springframework.context.annotation.Bean;
  * @author eagle
  * @see com.eagle.resilience.annotation.RateLimit
  */
-@AutoConfiguration(after = EagleResilienceAutoConfiguration.class)
+@AutoConfiguration(
+        after = EagleResilienceAutoConfiguration.class,
+        afterName = {
+                "io.github.resilience4j.springboot.ratelimiter.autoconfigure.RateLimiterAutoConfiguration",
+                "io.github.resilience4j.springboot.bulkhead.autoconfigure.BulkheadAutoConfiguration"
+        }
+)
 @ConditionalOnClass({RateLimiterRegistry.class, Aspect.class})
 @ConditionalOnProperty(name = "eagle.resilience.rate-limit.enabled",
         havingValue = "true", matchIfMissing = true)
@@ -58,14 +65,21 @@ public class EagleRateLimitAutoConfiguration {
 
     /**
      * 限流异常 → HTTP 429 的处理器，仅 Servlet Web 环境装配。
-     *
-     * @param messageSource i18n 消息源，用于本地化 429 文案
-     * @return 限流异常处理器
+     * 通过嵌套配置与字符串形式 {@code @ConditionalOnClass(name = ...)} 隔离可选 Servlet 依赖，
+     * 避免非 Web / WebFlux 环境下因缺少 {@code HttpServletRequest} 触发 {@code TypeNotPresentException}。
      */
-    @Bean
-    @ConditionalOnMissingBean
-    @ConditionalOnClass(HttpServletRequest.class)
-    public RateLimitExceptionHandler rateLimitExceptionHandler(MessageSource messageSource) {
-        return new RateLimitExceptionHandler(messageSource);
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    @ConditionalOnClass(name = {
+            "jakarta.servlet.http.HttpServletRequest",
+            "org.springframework.web.bind.annotation.RestControllerAdvice"
+    })
+    static class ServletExceptionHandlerConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean
+        public RateLimitExceptionHandler rateLimitExceptionHandler(MessageSource messageSource) {
+            return new RateLimitExceptionHandler(messageSource);
+        }
     }
 }

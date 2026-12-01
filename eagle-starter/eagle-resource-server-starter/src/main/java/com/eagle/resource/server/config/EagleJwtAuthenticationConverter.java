@@ -8,7 +8,9 @@ import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -26,6 +28,8 @@ import java.util.List;
  */
 public class EagleJwtAuthenticationConverter implements Converter<Jwt, AbstractAuthenticationToken> {
 
+    private final JwtGrantedAuthoritiesConverter scopesConverter = new JwtGrantedAuthoritiesConverter();
+
     /**
      * 从 JWT Claims 中提取角色列表，添加 {@code ROLE_} 前缀后转为 {@link GrantedAuthority}。
      */
@@ -41,7 +45,8 @@ public class EagleJwtAuthenticationConverter implements Converter<Jwt, AbstractA
 
     @Override
     public AbstractAuthenticationToken convert(@NonNull Jwt jwt) {
-        Collection<GrantedAuthority> authorities = extractAuthorities(jwt);
+        Collection<GrantedAuthority> authorities = new ArrayList<>(extractAuthorities(jwt));
+        authorities.addAll(scopesConverter.convert(jwt));
 
         Long userId = jwt.getClaim(SecurityConstants.DETAILS_USER_ID);
         String username = jwt.getClaim(SecurityConstants.DETAILS_USERNAME);

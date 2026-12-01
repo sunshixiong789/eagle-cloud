@@ -10,31 +10,29 @@ javaPlatform {
 
 ext {
     springBootVersion = libs.versions.springBoot.get()
-    springCloudVersion = '2025.1.5'
-    springModulithVersion = '2.1.3'
+    springCloudVersion = '2026.0.0'
+    springModulithVersion = '2.2.0'
     archunitVersion = '1.5.1'
 
     postgresqlVersion = '42.7.15'
 
-    // 4.6.0 起才带 redisson-spring-data-41。更早的 -40 在 Spring Data Redis 4.1 上
-    // 覆盖不到 set(byte[], byte[], SetCondition, Expiration)，TTL set 会 StackOverflowError。
+    // 4.8.0 为当前 Maven Central 最新版，仍携带 redisson-spring-data-41；
+    // 在 Spring Data Redis 4.2.0 上常规读写兼容（仅缺新增的 RedisCommandsProvider.jsonCommands()），
+    // 待 Redisson 发布正式适配 Spring Data Redis 4.2 的版本后再升级。
     redissonVersion = '4.8.0'
 
     uuidCreatorVersion = '6.1.1'
     tsidCreatorVersion = '5.2.6'
-    springdocVersion = '3.1.1'
+    springdocVersion = '3.2.1'
     minioVersion = '9.0.4'
     xxlJobVersion = '3.5.0'
-    resilience4jVersion = '2.4.0'
     poiVersion = '6.0.0'
     dotenvVersion = '5.1.0'
 }
 
 dependencies {
-    // Boot BOM 管理框架及常用库，Cloud 和 Modulith BOM 对齐各自的组件。
+    // Boot BOM 管理框架及常用库，Cloud 和 Modulith BOM 对齐各自的组件（Spring Cloud 2026.0.0 已托管 Resilience4j 2.4.0 及 Boot 4 Starter）。
     api platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}")
-    // Spring Cloud 2025.1 管理 2.3.x，Eagle 使用提供 Boot 4 Starter 的 2.4.x。
-    api platform("io.github.resilience4j:resilience4j-bom:${resilience4jVersion}")
     api platform("org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}")
     api platform("org.springframework.modulith:spring-modulith-bom:${springModulithVersion}")
 
@@ -60,9 +58,6 @@ dependencies {
         add('api', "io.minio:minio:${minioVersion}")
         add('api', "com.xuxueli:xxl-job-core:${xxlJobVersion}")
         add('api', "me.paulschwarz:spring-dotenv:${dotenvVersion}")
-
-        // Resilience4j 2.4.0 的 BOM 未声明 Boot 4 Starter。
-        add('api', "io.github.resilience4j:resilience4j-spring-boot4:${resilience4jVersion}")
 
         // 消费方导入 BOM 后可按需引用与 BOM 同版本的 Eagle Starter。
         [

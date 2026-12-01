@@ -3,9 +3,10 @@ plugins {
 }
 
 dependencies {
-    // JPA 持久化、JWT 校验、实时推送、跨服务事件与限流降级。
+    // JPA 持久化、JWT 校验、Redis 缓存、实时推送、跨服务事件与限流降级。
     implementation project(':eagle-starter:eagle-data-jpa-starter')
     implementation project(':eagle-starter:eagle-resource-server-starter')
+    implementation project(':eagle-starter:eagle-redis-starter')
     implementation project(':eagle-starter:eagle-websocket-starter')
     implementation project(':eagle-starter:eagle-amqp-starter')
     implementation project(':eagle-starter:eagle-resilience-starter')

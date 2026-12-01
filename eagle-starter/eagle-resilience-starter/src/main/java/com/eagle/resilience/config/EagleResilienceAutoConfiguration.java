@@ -25,12 +25,14 @@ import org.springframework.context.annotation.Bean;
  *
  * @author eagle
  */
-@AutoConfiguration
+@AutoConfiguration(afterName = {
+        "io.github.resilience4j.springboot.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration",
+        "io.github.resilience4j.springboot.retry.autoconfigure.RetryAutoConfiguration",
+        "io.github.resilience4j.springboot.timelimiter.autoconfigure.TimeLimiterAutoConfiguration"
+})
 @ConditionalOnClass(CircuitBreakerRegistry.class)
 @EnableConfigurationProperties(ResilienceProperties.class)
 public class EagleResilienceAutoConfiguration {
-
-    static final String DEFAULT_INSTANCE = "eagle-default";
 
     @Bean
     @ConditionalOnMissingBean

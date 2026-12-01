@@ -18,11 +18,10 @@ import org.springframework.security.oauth2.jwt.Jwt;
  *   <li>{@link EagleJwtAuthenticationConverter} — JWT → {@link com.eagle.common.dto.EagleUser} 认证转换</li>
  *   <li>{@link ResourceServerSecurityConfig} — Servlet 无状态 OAuth2 JWT 安全过滤链</li>
  *   <li>{@link ReactiveResourceServerSecurityConfig} — WebFlux 无状态 OAuth2 JWT 安全过滤链</li>
- *   <li>{@link CacheConfig} — 缓存启用及 Redis 缓存 JSON 序列化配置</li>
  * </ul>
  *
  * <p>OpenAPI / Swagger UI 集成统一由 {@code eagle-openapi-starter} 提供，
- * 不再在本 starter 内部装配。
+ * 缓存统一由 {@code eagle-redis-starter} 或应用自身配置，不再在本 starter 内部装配。
  *
  * @author eagle
  */
@@ -32,8 +31,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 @Import({
         EagleJwtAuthenticationConverter.class,
         ResourceServerSecurityConfig.class,
-        ReactiveResourceServerSecurityConfig.class,
-        CacheConfig.class
+        ReactiveResourceServerSecurityConfig.class
 })
 public class ResourceServerAutoConfiguration {
 }

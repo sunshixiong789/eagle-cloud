@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# eagle-gateway-service 运行镜像 —— 单阶段，直接跑 bootJar。
+# eagle-gateway-service 运行镜像 —— 两阶段提取（lib/ 与 application.jar 分层复用）。
 #
 # 前置：宿主机先执行 `./gradlew :eagle-services:eagle-gateway-service:stageBootJar`。
 #      ⚠️ 别在 gradle 还在写 jar 的时候起 docker build —— 半成品 jar 会以
@@ -9,7 +9,13 @@
 # ⚠️ 三个服务的这份文件结构一致，只有端口、挂载点与 JVM 参数不同
 #    （JVM 参数按各自的流量画像分别标定，见下方注释）。改动请三份同步。
 
-FROM eclipse-temurin:25-jdk-alpine
+FROM eclipse-temurin:25-jre-alpine AS extractor
+WORKDIR /work
+ARG JAR_FILE=build/docker/application.jar
+COPY ${JAR_FILE} application.jar
+RUN java -Djarmode=tools -jar application.jar extract --destination extracted
+
+FROM eclipse-temurin:25-jre-alpine
 LABEL maintainer="eagle"
 
 ENV TZ=Asia/Shanghai \
@@ -24,14 +30,14 @@ RUN apk add --no-cache tzdata \
     && cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
     && echo 'Asia/Shanghai' > /etc/timezone \
     && addgroup -S spring && adduser -S spring -G spring \
-    && mkdir -p /usr/app/config /usr/app/cache /app/logs/heapdump \
+    && mkdir -p /usr/app/config /app/logs/heapdump \
     && chown -R spring:spring /usr/app /app/logs
 
 WORKDIR /usr/app
 
-# Gradle 将本次构建的可执行 JAR 暂存到固定路径。
-ARG JAR_FILE=build/docker/application.jar
-COPY --chown=spring:spring ${JAR_FILE} application.jar
+# 先拷贝变动频率低的第三方依赖，再拷贝业务 application.jar，提升镜像层复用率。
+COPY --from=extractor --chown=spring:spring /work/extracted/lib/ ./lib/
+COPY --from=extractor --chown=spring:spring /work/extracted/application.jar ./application.jar
 
 VOLUME /usr/app/config
 VOLUME /app/logs
@@ -55,6 +61,7 @@ EXPOSE 8080
 #    即 2 条 Netty channel，各自持有 direct buffer。按每条连接合计约 15~30 KB 估，
 #    1 万并发 WS ≈ 150~300 MB direct —— 640M 的上限要按你的实际在线数复核。
 ENV JAVA_OPTS="-server \
+    --enable-native-access=ALL-UNNAMED \
     -XX:+UseContainerSupport \
     -XX:MaxRAMPercentage=40.0 \
     -XX:InitialRAMPercentage=20.0 \
@@ -66,8 +73,6 @@ ENV JAVA_OPTS="-server \
     -XX:MaxGCPauseMillis=200 \
     -XX:ParallelGCThreads=4 \
     -XX:ConcGCThreads=1 \
-    -XX:+AutoCreateSharedArchive \
-    -XX:SharedArchiveFile=/usr/app/cache/app.jsa \
     -XX:+ExitOnOutOfMemoryError \
     -XX:+HeapDumpOnOutOfMemoryError \
     -XX:HeapDumpPath=/app/logs/heapdump \

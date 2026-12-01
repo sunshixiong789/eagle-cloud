@@ -20,9 +20,10 @@ tasks.register('updateEventContracts', JavaExec) {
 }
 
 dependencies {
-    // 账户持久化、JWT 校验、限流降级与 STOMP 连接鉴权。
+    // 账户持久化、JWT 校验、Redis 缓存、限流降级与 STOMP 连接鉴权。
     implementation project(':eagle-starter:eagle-data-jpa-starter')
     implementation project(':eagle-starter:eagle-resource-server-starter')
+    implementation project(':eagle-starter:eagle-redis-starter')
     implementation project(':eagle-starter:eagle-resilience-starter')
     implementation project(':eagle-starter:eagle-websocket-starter')
 

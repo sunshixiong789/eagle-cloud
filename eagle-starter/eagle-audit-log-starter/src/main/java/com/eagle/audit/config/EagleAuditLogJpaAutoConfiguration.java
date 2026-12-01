@@ -7,7 +7,6 @@ import com.eagle.audit.repository.AuditLogRepository;
 import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.AutoConfigureBefore;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -36,8 +35,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
  *
  * @author eagle
  */
-@AutoConfiguration
-@AutoConfigureBefore(EagleAuditLogAutoConfiguration.class)
+@AutoConfiguration(before = EagleAuditLogAutoConfiguration.class)
 @ConditionalOnClass({JpaRepository.class, EntityManager.class})
 @Import(AuditLogAutoConfigurationPackagesRegistrar.class)
 public class EagleAuditLogJpaAutoConfiguration {

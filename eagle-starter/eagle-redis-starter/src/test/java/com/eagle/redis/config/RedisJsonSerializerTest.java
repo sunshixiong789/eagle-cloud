@@ -1,10 +1,12 @@
 package com.eagle.redis.config;
 
+import com.eagle.redis.properties.RedisProperties;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.serializer.RedisSerializer;
+import org.springframework.data.redis.serializer.SerializationException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -35,7 +37,7 @@ class RedisJsonSerializerTest {
 
     @BeforeEach
     void setUp() {
-        serializer = config.redisJsonSerializer(config.redisObjectMapper());
+        serializer = config.redisJsonSerializer(config.redisObjectMapper(new RedisProperties()));
     }
 
     @Test
@@ -172,6 +174,16 @@ class RedisJsonSerializerTest {
         Object back = serializer.deserialize(legacy);
         assertInstanceOf(Map.class, back);
         assertEquals(0, ((Map<?, ?>) back).size());
+    }
+
+    @Test
+    @DisplayName("安全白名单：不在 allowedTypePrefixes 内的 @class 类型拒绝反序列化")
+    void rejectDisallowedPolymorphicType() {
+        byte[] malicious = "{\"@class\":\"javax.script.ScriptEngineManager\"}"
+                .getBytes(StandardCharsets.UTF_8);
+        org.junit.jupiter.api.Assertions.assertThrows(
+                SerializationException.class,
+                () -> serializer.deserialize(malicious));
     }
 
     private Object roundTrip(Object value) {

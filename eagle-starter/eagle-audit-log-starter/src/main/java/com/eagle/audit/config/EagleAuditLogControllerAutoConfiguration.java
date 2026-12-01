@@ -5,7 +5,6 @@ import com.eagle.audit.interfaces.controller.AuditLogController;
 import com.eagle.audit.repository.AuditLogRepository;
 import jakarta.persistence.EntityManager;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -25,8 +24,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
  *
  * @author eagle
  */
-@AutoConfiguration
-@AutoConfigureAfter(EagleAuditLogJpaAutoConfiguration.class)
+@AutoConfiguration(after = EagleAuditLogJpaAutoConfiguration.class)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass({JpaRepository.class, EntityManager.class})
 @ConditionalOnProperty(prefix = "eagle.audit-log", name = "controller-enabled", havingValue = "true")

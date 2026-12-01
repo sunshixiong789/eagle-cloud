@@ -6,6 +6,7 @@ dependencies {
     api project(':eagle-starter:eagle-common-starter')
     // Actuator 集成 Micrometer Observation，由 Brave 处理链路追踪。
     api 'org.springframework.boot:spring-boot-starter-actuator'
+    api 'org.springframework.boot:spring-boot-micrometer-tracing-brave'
     api 'io.micrometer:micrometer-tracing-bridge-brave'
 
     // Zipkin 批量上报 Span，OkHttp 承载 HTTP 传输。

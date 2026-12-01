@@ -5,7 +5,7 @@ plugins {
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
 
-    api 'org.springframework.boot:spring-boot-starter-amqp'
+    api 'org.springframework.boot:spring-boot-starter-rabbitmq'
 
     // 消息体 JSON 序列化走 Jackson 3（Boot 4 基线），运行时由消费方提供
     compileOnly 'tools.jackson.core:jackson-databind'
