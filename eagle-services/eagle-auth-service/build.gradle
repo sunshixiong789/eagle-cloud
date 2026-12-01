@@ -4,6 +4,7 @@ plugins {
 
 def eventContractsDirectory = rootProject.layout.projectDirectory.dir('docs/contracts')
 
+// 测试从类路径读取提交到仓库的事件契约样例。
 tasks.named('processTestResources', ProcessResources) {
     from(eventContractsDirectory) {
         into 'event-contracts'
@@ -19,31 +20,39 @@ tasks.register('updateEventContracts', JavaExec) {
 }
 
 dependencies {
+    // 账户持久化、JWT 校验、限流降级与 STOMP 连接鉴权。
     implementation project(':eagle-starter:eagle-data-jpa-starter')
     implementation project(':eagle-starter:eagle-resource-server-starter')
     implementation project(':eagle-starter:eagle-resilience-starter')
     implementation project(':eagle-starter:eagle-websocket-starter')
+
+    // 账号集成事件、API 文档、操作审计、Apple 凭据加密与 System 内部接口调用。
     implementation project(':eagle-starter:eagle-amqp-starter')
     implementation project(':eagle-starter:eagle-openapi-starter')
     implementation project(':eagle-starter:eagle-audit-log-starter')
     implementation project(':eagle-starter:eagle-encrypt-starter')
     implementation project(':eagle-starter:eagle-restclient-starter')
+
+    // Servlet API、Swagger UI、Thymeleaf 登录页以及 OAuth2/OIDC 授权服务器。
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
     implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-authorization-server'
 
+    // 启动时由 Flyway 迁移业务表和 OAuth2 表，PostgreSQL JDBC 驱动及 Flyway 扩展在运行时加载。
     runtimeOnly 'org.postgresql:postgresql'
     runtimeOnly 'org.springframework.boot:spring-boot-starter-flyway'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
 
+    // 通过 Consul 发现服务并从 KV 加载外部配置。
     implementation 'org.springframework.cloud:spring-cloud-starter-consul-discovery'
     implementation 'org.springframework.cloud:spring-cloud-starter-consul-config'
 
+    // 短信验证码及其限流状态使用进程内缓存，本地启动从 .env 读取配置。
     implementation 'com.github.ben-manes.caffeine:caffeine'
-
     runtimeOnly 'me.paulschwarz:spring-dotenv'
 
+    // 主源码用 Modulith 注解声明边界，测试校验模块依赖和 DDD 分层。
     compileOnly 'org.springframework.modulith:spring-modulith-core'
     testImplementation 'org.springframework.modulith:spring-modulith-starter-test'
     testImplementation 'com.tngtech.archunit:archunit-junit5'

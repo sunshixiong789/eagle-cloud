@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
+    // 当应用选择 Redis 缓存时，复用 Redis Starter 提供的缓存基础设施。
     api project(':eagle-starter:eagle-redis-starter')
     api 'org.springframework.boot:spring-boot-starter-actuator'
     api 'org.springframework.boot:spring-boot-starter-validation'

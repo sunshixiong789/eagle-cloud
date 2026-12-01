@@ -3,13 +3,19 @@ plugins {
 }
 
 dependencies {
+    // 响应式异常处理、上下文传播与链路追踪沿用 Eagle 公共配置。
     implementation project(':eagle-starter:eagle-common-starter')
     implementation project(':eagle-starter:eagle-tracing-starter')
+
+    // WebFlux 路由通过负载均衡解析 lb:// 服务名，Swagger UI 聚合下游 API 文档。
     implementation 'org.springframework.cloud:spring-cloud-starter-gateway-server-webflux'
     implementation 'org.springframework.cloud:spring-cloud-starter-loadbalancer'
     implementation 'org.springdoc:springdoc-openapi-starter-webflux-ui'
+
+    // Consul 提供服务实例列表与 KV 配置。
     implementation 'org.springframework.cloud:spring-cloud-starter-consul-discovery'
     implementation 'org.springframework.cloud:spring-cloud-starter-consul-config'
+
     // RequestRateLimiter 的 Redis 令牌桶，集群级限流
     implementation 'org.springframework.boot:spring-boot-starter-data-redis-reactive'
 }

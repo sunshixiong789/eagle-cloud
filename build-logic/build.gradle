@@ -1,8 +1,10 @@
+// 将 src/main/groovy 中的预编译脚本生成可供各模块应用的约定插件。
 plugins {
     id 'groovy-gradle-plugin'
 }
 
 dependencies {
+    // 预编译脚本在 plugins 块中按 ID 应用外部插件，插件实现由此加入构建逻辑的类路径。
     implementation "org.springframework.boot:spring-boot-gradle-plugin:${libs.versions.springBoot.get()}"
     implementation "org.graalvm.buildtools:native-gradle-plugin:${libs.versions.graalvmNativePlugin.get()}"
 }

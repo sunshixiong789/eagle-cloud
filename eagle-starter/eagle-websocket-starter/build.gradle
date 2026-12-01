@@ -5,6 +5,8 @@ plugins {
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
     api 'org.springframework.boot:spring-boot-starter-websocket'
+
+    // 安全扩展、Redis 节点间广播和指标由消费方选择引入。
     compileOnly 'org.springframework.boot:spring-boot-starter-security'
     compileOnly project(':eagle-starter:eagle-redis-starter')
     compileOnly 'org.springframework.boot:spring-boot-starter-actuator'

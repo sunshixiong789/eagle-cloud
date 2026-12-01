@@ -9,6 +9,7 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
     versionCatalogs {
+        // 独立构建有自己的 Settings，显式导入主构建的版本目录以对齐插件版本。
         create('libs') {
             from(files('../gradle/libs.versions.toml'))
         }

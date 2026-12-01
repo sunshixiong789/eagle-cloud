@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
+    // 聚合根、实体基类与 Repository 需要在消费方编译时访问 JPA API。
     api 'org.springframework.boot:spring-boot-starter-data-jpa'
 
     // JpaConfig 通过 SecurityContextHolder 取审计用户；消费方启用 security 时该 Bean 才生效

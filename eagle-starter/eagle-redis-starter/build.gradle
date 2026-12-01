@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
+    // Spring Data Redis 提供数据访问，Redisson 提供分布式锁等能力，Cache Starter 接入 Spring 缓存抽象。
     api 'org.springframework.boot:spring-boot-starter-data-redis'
     api "org.redisson:redisson-spring-boot-starter"
     api 'org.springframework.boot:spring-boot-starter-cache'

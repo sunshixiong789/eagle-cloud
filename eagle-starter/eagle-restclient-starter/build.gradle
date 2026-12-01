@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
+    // 使用 Boot 配置的 RestClient.Builder，通过 LoadBalancer 解析服务名。
     api 'org.springframework.boot:spring-boot-restclient'
     api 'org.springframework.cloud:spring-cloud-starter-loadbalancer'
     // 仅引入 spring-web，避免顺带把 Tomcat / Spring MVC 拖给 WebFlux 服务

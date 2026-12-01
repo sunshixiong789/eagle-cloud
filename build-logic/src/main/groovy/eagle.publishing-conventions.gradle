@@ -1,3 +1,4 @@
+// BOM 与 Starter 共享发布坐标和 Nexus 配置，各自注册需发布的组件。
 plugins {
     id 'maven-publish'
 }
@@ -5,6 +6,7 @@ plugins {
 group = rootProject.group
 version = rootProject.version
 
+// 优先读取 Gradle 属性，未设置时读取对应环境变量，供 CI 注入发布配置。
 def nexusValue = { String propertyName, String environmentName ->
     providers.gradleProperty(propertyName)
             .orElse(providers.environmentVariable(environmentName) as Provider<? extends String>)
@@ -15,6 +17,7 @@ publishing {
     repositories {
         maven {
             name = 'nexus'
+            // 快照与正式版本分别发布到对应的 Nexus 仓库。
             def repositoryUrl = version.toString().endsWith('SNAPSHOT')
                     ? nexusValue('nexusSnapshotUrl', 'NEXUS_SNAPSHOT_URL')
                     : nexusValue('nexusReleaseUrl', 'NEXUS_RELEASE_URL')

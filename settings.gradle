@@ -1,4 +1,5 @@
 pluginManagement {
+    // 在解析模块的 plugins 块时提供仓库内的 Eagle 约定插件。
     includeBuild 'build-logic'
 
     repositories {

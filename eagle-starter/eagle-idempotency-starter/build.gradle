@@ -4,15 +4,18 @@ plugins {
 
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
+    // Redis 保存幂等状态，AspectJ 支持 @Idempotent 切面。
     api project(':eagle-starter:eagle-redis-starter')
     api 'org.springframework.boot:spring-boot-starter-aspectj'
 
     // IdempotencyAspect / IdempotencyAutoConfiguration 用 ObjectMapper 序列化幂等键
     compileOnly 'tools.jackson.core:jackson-databind'
+    // 根据消费方的 Servlet 或 WebFlux 环境装配对应的 Token 解析器。
     compileOnly 'org.springframework:spring-webmvc'
     compileOnly 'org.springframework:spring-webflux'
     compileOnly 'jakarta.servlet:jakarta.servlet-api'
 
+    // 测试类路径补齐序列化和两种 Web 环境。
     testImplementation 'tools.jackson.core:jackson-databind'
     testImplementation 'org.springframework:spring-webmvc'
     testImplementation 'org.springframework:spring-webflux'

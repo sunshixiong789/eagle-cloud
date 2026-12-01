@@ -1,9 +1,11 @@
+// 可执行服务共用 Boot 打包和 Native 构建配置。
 plugins {
     id 'eagle.java-conventions'
     id 'org.springframework.boot'
     id 'org.graalvm.buildtools.native'
 }
 
+// Dockerfile 和冒烟测试从固定路径取包，避免依赖文件名中的版本号。
 def bootJar = tasks.named('bootJar')
 tasks.register('stageBootJar', Sync) {
     group = 'distribution'
@@ -17,6 +19,7 @@ group = rootProject.group
 version = rootProject.version
 
 dependencies {
+    // DevTools 仅加入开发类路径，单独导入 BOM 解析其版本。
     add('developmentOnly', platform(project(path: ':eagle-bom')))
     add('developmentOnly', 'org.springframework.boot:spring-boot-devtools')
 }
@@ -33,6 +36,7 @@ if (!nativeRequested) {
     }
 }
 
+// Native Image 使用 GraalVM 25，普通 Java 编译沿用通用约定的 JDK 25。
 def javaToolchains = extensions.getByType(JavaToolchainService)
 graalvmNative {
     binaries.named('main') {

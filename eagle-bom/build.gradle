@@ -4,6 +4,7 @@ plugins {
 }
 
 javaPlatform {
+    // 允许在本平台中导入上游 BOM，共享 Spring 生态的版本约束。
     allowDependencies()
 }
 
@@ -30,6 +31,7 @@ ext {
 }
 
 dependencies {
+    // Boot BOM 管理框架及常用库，Cloud 和 Modulith BOM 对齐各自的组件。
     api platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}")
     // Spring Cloud 2025.1 管理 2.3.x，Eagle 使用提供 Boot 4 Starter 的 2.4.x。
     api platform("io.github.resilience4j:resilience4j-bom:${resilience4jVersion}")
@@ -38,15 +40,18 @@ dependencies {
 
     // add('api', ...) 显式调用 ConstraintHandler，避免 IDEA 对 java-platform 动态 api 误报
     constraints {
+        // 架构测试使用 ArchUnit，PostgreSQL 驱动由 Eagle 单独对齐版本。
         add('api', "com.tngtech.archunit:archunit-junit5:${archunitVersion}")
 
         add('api', "org.postgresql:postgresql:${postgresqlVersion}")
 
         add('api', "org.redisson:redisson-spring-boot-starter:${redissonVersion}")
 
+        // 统一时间有序 UUID 和 TSID 实现的版本。
         add('api', "com.github.f4b6a3:uuid-creator:${uuidCreatorVersion}")
         add('api', "com.github.f4b6a3:tsid-creator:${tsidCreatorVersion}")
 
+        // OpenAPI 公共组件与 Servlet、响应式 UI 使用同一 SpringDoc 版本。
         add('api', "org.springdoc:springdoc-openapi-starter-common:${springdocVersion}")
         add('api', "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springdocVersion}")
         add('api', "org.springdoc:springdoc-openapi-starter-webflux-ui:${springdocVersion}")
@@ -59,6 +64,7 @@ dependencies {
         // Resilience4j 2.4.0 的 BOM 未声明 Boot 4 Starter。
         add('api', "io.github.resilience4j:resilience4j-spring-boot4:${resilience4jVersion}")
 
+        // 消费方导入 BOM 后可按需引用与 BOM 同版本的 Eagle Starter。
         [
                 'eagle-common-starter',
                 'eagle-data-jpa-starter',

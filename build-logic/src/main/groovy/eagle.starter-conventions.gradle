@@ -1,3 +1,4 @@
+// Starter 以普通 Java 库发布，保留 Java 组件的 API 与运行时依赖元数据。
 plugins {
     id 'eagle.java-conventions'
     id 'eagle.publishing-conventions'

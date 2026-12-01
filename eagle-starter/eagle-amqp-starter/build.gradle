@@ -13,6 +13,7 @@ dependencies {
     // IdempotencyChecker 的 Redis 实现（可选能力，缺 Redis 时不装配）
     compileOnly 'org.springframework.boot:spring-boot-starter-data-redis'
 
+    // 在测试类路径补齐 Jackson 与 Redis 的可选依赖。
     testImplementation 'tools.jackson.core:jackson-databind'
     testImplementation 'org.springframework.boot:spring-boot-starter-data-redis'
 }

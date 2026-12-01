@@ -1,3 +1,4 @@
+// 服务与 Starter 共用的 Java 编译、注解处理、单元测试和覆盖率配置。
 plugins {
     id 'java-library'
     id 'jacoco'
@@ -12,10 +13,12 @@ jacoco {
 }
 
 configurations {
+    // 处理器 JAR 中的注解类型可供源码编译，随 compileOnly 留在运行时类路径之外。
     compileOnly.extendsFrom annotationProcessor
     mockitoAgent
 }
 
+// 注解处理、测试等类路径各自解析，显式接入 BOM 以统一版本约束。
 def bom = dependencies.platform(dependencies.project(path: ':eagle-bom'))
 [
         'implementation', 'compileOnly', 'runtimeOnly', 'annotationProcessor',
@@ -27,7 +30,10 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter'
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
+    // 生成 @ConfigurationProperties 元数据，供 IDE 补全配置项。
     annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+    // 测试运行时显式提供 JUnit Platform launcher，Mockito agent 单独解析单个 JAR。
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     mockitoAgent('org.mockito:mockito-core') { transitive = false }
@@ -48,6 +54,7 @@ tasks.withType(Javadoc).configureEach {
     failOnError = false
 }
 
+// 测试 JVM 启动时加载 Mockito agent，避免运行中动态附加。
 def mockitoAgentClasspath = configurations.named('mockitoAgent')
 tasks.named('test') {
     useJUnitPlatform()
@@ -62,6 +69,7 @@ tasks.named('test') {
     finalizedBy tasks.named('jacocoTestReport')
 }
 
+// 直接运行报告任务时也执行测试，生成供工具读取的 XML 和供人工查看的 HTML。
 tasks.named('jacocoTestReport', JacocoReport) {
     dependsOn tasks.named('test')
     reports {
@@ -71,7 +79,7 @@ tasks.named('jacocoTestReport', JacocoReport) {
     }
 }
 
-// 以各模块完整测试的指令覆盖率为基线，新增测试模块后再记录门槛。
+// CI 显式执行覆盖率校验。模块指令覆盖率以完整测试为基线，领域模型另设分支覆盖率门槛。
 def minimumInstructionCoverage = [
         'eagle-auth-service'          : 0.65,
         'eagle-gateway-service'       : 0.22,

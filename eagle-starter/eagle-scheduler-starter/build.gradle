@@ -4,5 +4,6 @@ plugins {
 
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
+    // 自动配置注册 XXL-JOB 执行器，供服务注册和执行调度任务。
     api 'com.xuxueli:xxl-job-core'
 }

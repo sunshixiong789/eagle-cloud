@@ -3,33 +3,45 @@ plugins {
 }
 
 dependencies {
+    // JPA 持久化、JWT 校验、实时推送、跨服务事件与限流降级。
     implementation project(':eagle-starter:eagle-data-jpa-starter')
     implementation project(':eagle-starter:eagle-resource-server-starter')
     implementation project(':eagle-starter:eagle-websocket-starter')
     implementation project(':eagle-starter:eagle-amqp-starter')
     implementation project(':eagle-starter:eagle-resilience-starter')
+
+    // 文件对象存储、API 文档、操作审计与 Auth 内部接口调用。
     implementation project(':eagle-starter:eagle-oss-minio-starter')
     implementation project(':eagle-starter:eagle-openapi-starter')
     implementation project(':eagle-starter:eagle-audit-log-starter')
     implementation project(':eagle-starter:eagle-restclient-starter')
+
+    // Controller 和 Swagger UI 使用 Servlet 技术栈。
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
 
+    // 通过 Consul 发现服务并从 KV 加载外部配置。
     implementation 'org.springframework.cloud:spring-cloud-starter-consul-discovery'
     implementation 'org.springframework.cloud:spring-cloud-starter-consul-config'
 
+    // Caffeine 提供可配置的进程内缓存，POI 用于日志的 Excel 导出。
     implementation 'com.github.ben-manes.caffeine:caffeine'
     implementation 'org.apache.poi:poi-ooxml'
 
+    // Flyway 启动时迁移业务表，PostgreSQL JDBC 驱动随 JPA Starter 传入。
     runtimeOnly 'org.springframework.boot:spring-boot-starter-flyway'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
+
+    // 本地启动时加载 .env 配置。
     runtimeOnly 'me.paulschwarz:spring-dotenv'
 
+    // 主源码用 Modulith 注解声明边界，测试校验模块依赖和 DDD 分层。
     compileOnly 'org.springframework.modulith:spring-modulith-core'
     testImplementation 'org.springframework.modulith:spring-modulith-starter-test'
     testImplementation 'com.tngtech.archunit:archunit-junit5'
 }
 
+// 消费方测试从类路径读取由 Auth 维护的事件契约样例。
 tasks.named('processTestResources', ProcessResources) {
     from(rootProject.layout.projectDirectory.dir('docs/contracts')) {
         into 'event-contracts'
