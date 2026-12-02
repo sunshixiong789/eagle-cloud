@@ -16,9 +16,7 @@ import java.util.List;
  * 主用途:RoleDataInitializer 启动期主动拉 admin Account 兜底,消除"AccountRegisteredEvent
  * 只首次发布 + MQ 链路不通即永久丢失"的强耦合。
  * <p>
- * 由 {@code RemoteClientConfiguration} 通过
- * {@code EagleRestServiceClientFactory.createLoadBalancedClient(...,"auth")}
- * 创建代理 Bean，由 RestClient Starter 透传已配置的请求头。
+ * 由 {@code RemoteClientConfiguration} 绑定 system-to-auth 服务身份。
  */
 @HttpExchange("/internal/accounts")
 public interface AuthAccountClient {

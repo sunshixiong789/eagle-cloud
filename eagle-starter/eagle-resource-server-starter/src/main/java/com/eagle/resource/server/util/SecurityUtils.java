@@ -55,7 +55,11 @@ public class SecurityUtils {
         }
         // 兼容性回退：从 JWT 中提取
         if (auth instanceof JwtAuthenticationToken jwtAuth) {
-            return buildEagleUserFromJwt(jwtAuth.getToken());
+            Jwt jwt = jwtAuth.getToken();
+            if (SecurityConstants.SERVICE_TOKEN.equals(jwt.getClaim(SecurityConstants.TOKEN_USE))) {
+                return null;
+            }
+            return buildEagleUserFromJwt(jwt);
         }
         return null;
     }

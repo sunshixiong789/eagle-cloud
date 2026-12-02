@@ -4,7 +4,7 @@
 
 - URL 用名词复数、kebab-case：`/users`、`/membership-cards`；嵌套表从属：`/orders/{orderId}/items`
 - **URL 中禁止出现动词**（用 HTTP 方法 + 名词资源）
-- 管理端收敛到 `/admin/**`；内部回调 / webhook 放 `/internal/**`
+- 管理端收敛到 `/admin/**`；服务间机器接口放 `/internal/**`，第三方 webhook 使用独立路径与签名校验
 - 版本走路径 `/api/v1/...`；破坏性变更才开 `/api/v2/`，v1 保留 ≥ 3 个月并标 `@Deprecated`
 
 ## 响应格式：不用包装类
@@ -42,7 +42,7 @@ public UserResponse me() { ... }
 ```yaml
 eagle:
   resource-server:
-    permit-paths: [/products/**, /banners, /internal/orders/callback]
+    permit-paths: [/products/**, /banners]
 ```
 
 **只有角色 / SpEL / 数据级判断才写 `@PreAuthorize`** —— 这是主流用法（`hasRole('admin')` 现有 44 处）：

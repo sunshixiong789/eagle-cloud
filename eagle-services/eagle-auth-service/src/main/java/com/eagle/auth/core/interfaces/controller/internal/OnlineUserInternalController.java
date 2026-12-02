@@ -14,8 +14,7 @@ import java.util.List;
 /**
  * 在线用户相关的内部 API（仅供 system-service 通过服务发现调用）。
  *
- * <p>此控制器隶属 {@code /internal/**} 命名空间，由网关 IP 白名单 + client-credentials
- * OAuth2 scope 鉴权（参见 application.yml）。
+ * <p>由本服务校验调用方机器令牌及接口所需的 OAuth2 scope。
  *
  * @author sunshixiong
  */

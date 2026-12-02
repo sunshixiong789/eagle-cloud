@@ -31,6 +31,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -126,6 +127,28 @@ class TokenTrackingHandlerTest {
             assertEquals("10.0.0.1", info.ip());
             assertEquals("Chrome", info.browser());
             assertEquals("macOS", info.os());
+        }
+
+        @Test
+        @DisplayName("机器令牌正常返回且不会创建在线用户")
+        void shouldReturnMachineTokenWithoutTrackingAnOnlineUser() throws Exception {
+            Instant expiresAt = Instant.now().plusSeconds(300);
+            OAuth2AccessTokenAuthenticationToken token = buildTokenAuth(
+                    "test-service-token", "auth-to-system", Map.of("jti", "service-jti"), expiresAt);
+            OAuth2Authorization authorization = OAuth2Authorization.withRegisteredClient(token.getRegisteredClient())
+                    .principalName("auth-to-system")
+                    .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+                    .token(token.getAccessToken(), metadata -> metadata.put(
+                            OAuth2Authorization.Token.CLAIMS_METADATA_NAME, Map.of("jti", "service-jti")))
+                    .build();
+            when(authorizationService.findByToken("test-service-token", OAuth2TokenType.ACCESS_TOKEN))
+                    .thenReturn(authorization);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            handler.onAuthenticationSuccess(new MockHttpServletRequest(), response, token);
+
+            assertThat(response.getContentAsString()).contains("test-service-token");
+            verify(onlineUserPort, never()).trackLogin(any());
         }
 
         @Test

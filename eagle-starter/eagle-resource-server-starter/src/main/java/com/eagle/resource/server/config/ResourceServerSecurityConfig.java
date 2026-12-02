@@ -1,9 +1,7 @@
 package com.eagle.resource.server.config;
 
-import com.eagle.common.constant.SecurityConstants;
 import com.eagle.resource.server.properties.ResourceServerProperties;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -14,9 +12,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -25,8 +21,7 @@ import java.util.List;
 /**
  * 资源服务器安全配置。
  *
- * <p>不带 {@code @Configuration}，不参与 component scan。
- * 通过 {@link EnableEagleResourceServer} 或 {@link ResourceServerAutoConfiguration} 显式 {@code @Import} 激活。
+ * <p>通过 {@link EnableEagleResourceServer} 或 {@link ResourceServerAutoConfiguration} 显式 {@code @Import} 激活。
  *
  * <p>默认放行路径：
  * <ul>
@@ -71,46 +66,30 @@ public class ResourceServerSecurityConfig {
     @ConditionalOnMissingBean(SecurityFilterChain.class)
     public SecurityFilterChain resourceServerSecurityFilterChain(
             HttpSecurity http,
-            EagleJwtAuthenticationConverter eagleJwtAuthenticationConverter,
-            ObjectProvider<InternalTokenAuthenticationFilter> internalTokenFilterProvider) throws Exception {
+            EagleJwtAuthenticationConverter eagleJwtAuthenticationConverter) throws Exception {
+        return userSecurityFilterChain(http, eagleJwtAuthenticationConverter);
+    }
 
-        boolean internalTokenConfigured = StringUtils.hasText(properties.getInternalToken());
-        String[] permitPaths = buildPermitPaths(internalTokenConfigured);
-
-        internalTokenFilterProvider.ifAvailable(
-                filter -> http.addFilterBefore(filter, BearerTokenAuthenticationFilter.class));
-
-        http
+    /** 业务服务增设内部链时，显式复用默认用户安全链。 */
+    public SecurityFilterChain userSecurityFilterChain(HttpSecurity http,
+            EagleJwtAuthenticationConverter converter) throws Exception {
+        return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(authorize -> {
-                    if (internalTokenConfigured) {
-                        authorize.requestMatchers("/internal/**")
-                                .hasAuthority(SecurityConstants.INTERNAL_SCOPE_AUTHORITY);
-                    }
-                    authorize.requestMatchers(permitPaths).permitAll()
-                            .anyRequest().authenticated();
-                })
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers("/internal/**").denyAll()
+                        .requestMatchers(buildPermitPaths()).permitAll()
+                        .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(eagleJwtAuthenticationConverter)));
-
-        return http.build();
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
+                .build();
     }
 
-    /**
-     * 合并默认白名单与用户自定义白名单。
-     */
-    private String[] buildPermitPaths(boolean excludeInternalPaths) {
+    private String[] buildPermitPaths() {
         List<String> all = new ArrayList<>(Arrays.asList(DEFAULT_PERMIT_PATHS));
-        List<String> extra = properties.getPermitPaths();
-        if (extra != null && !extra.isEmpty()) {
-            for (String path : extra) {
-                if (excludeInternalPaths && ("/internal/**".equals(path) || "/internal".equals(path))) {
-                    continue;
-                }
-                all.add(path);
-            }
+        if (properties.getPermitPaths() != null) {
+            all.addAll(properties.getPermitPaths());
         }
         return all.toArray(String[]::new);
     }

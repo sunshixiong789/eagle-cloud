@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>幂等等价于 MQ 消费路径:注册走 {@code existsByAccountId} + 唯一索引,删除找不到即跳过。
  *
- * <p>路径前缀 {@code /internal/**} 由网关 IP 白名单 + client-credentials OAuth2 scope 鉴权。
+ * <p>由本服务校验调用方机器令牌及接口所需的 OAuth2 scope。
  *
  * @author sunshixiong
  */

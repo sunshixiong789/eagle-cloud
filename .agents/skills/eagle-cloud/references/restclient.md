@@ -13,6 +13,8 @@ description: Use when implementing service-to-service HTTP clients in eagle-clou
 - 需要将下游 `ErrorResult` 自动转换为 `AppException` 体系
 - 需要统一连接超时、读取超时、服务发现负载均衡
 
+auth 与 system 的内部 HTTP 接口使用 `EagleOAuth2RestServiceClientFactory.createLoadBalancedClient(type, serviceId, registrationId)`。服务应用引入 `spring-boot-starter-security-oauth2-client`，按调用方向配置 Spring OAuth2 Client 注册。机器客户端以应用身份获取并复用令牌，后台任务也能调用；目标服务验证受众与操作 scope。
+
 ## 依赖与启用
 
 ```gradle

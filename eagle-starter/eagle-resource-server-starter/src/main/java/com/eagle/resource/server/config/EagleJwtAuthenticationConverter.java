@@ -8,6 +8,7 @@ import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 
 import java.util.ArrayList;
@@ -43,8 +44,17 @@ public class EagleJwtAuthenticationConverter implements Converter<Jwt, AbstractA
                 .toList();
     }
 
+    /** 用户资源和 OIDC 登录端点共用同一条身份边界。 */
+    public static Jwt requireUserToken(Jwt jwt) {
+        if (SecurityConstants.SERVICE_TOKEN.equals(jwt.getClaim(SecurityConstants.TOKEN_USE))) {
+            throw new InvalidBearerTokenException("A user access token is required");
+        }
+        return jwt;
+    }
+
     @Override
     public AbstractAuthenticationToken convert(@NonNull Jwt jwt) {
+        requireUserToken(jwt);
         Collection<GrantedAuthority> authorities = new ArrayList<>(extractAuthorities(jwt));
         authorities.addAll(scopesConverter.convert(jwt));
 

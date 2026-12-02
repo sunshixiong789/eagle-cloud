@@ -67,12 +67,12 @@ class EagleJwtAuthenticationConverterTest {
                 Map.of(
                         "sub", "svc-client",
                         SecurityConstants.DETAILS_USERNAME, "svc-client",
-                        "scope", "internal"));
+                        "scope", "profile"));
 
         AbstractAuthenticationToken token = converter.convert(jwt);
 
         assertThat(token.getAuthorities())
                 .extracting(GrantedAuthority::getAuthority)
-                .containsExactly("SCOPE_internal");
+                .containsExactly("SCOPE_profile");
     }
 }

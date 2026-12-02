@@ -4,7 +4,9 @@ import com.eagle.resource.server.properties.ResourceServerProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -31,5 +33,16 @@ class ResourceServerAutoConfigurationTest {
                     ResourceServerProperties props = context.getBean(ResourceServerProperties.class);
                     assertThat(props.getPermitPaths()).containsExactly("/sms/code", "/auth/refresh");
                 });
+    }
+
+    @Test
+    @DisplayName("Spring Boot 按 JWKS URI 创建的解码器也必须执行撤销检查")
+    void shouldDecorateBootJwksDecoderWithRevocationChecks() {
+        contextRunner.withConfiguration(AutoConfigurations.of(
+                        OAuth2ResourceServerAutoConfiguration.class, TokenBlacklistAutoConfiguration.class))
+                .withPropertyValues("spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://auth.example/jwks",
+                        "spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.example")
+                .run(context -> assertThat(context.getBean(JwtDecoder.class))
+                        .isInstanceOf(RevocationAwareJwtDecoder.class));
     }
 }

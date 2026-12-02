@@ -1,13 +1,18 @@
 package com.eagle.http.client.interceptor;
 
+import com.eagle.common.constant.SecurityConstants;
 import com.eagle.common.pressuretest.PressureTestContext;
 import com.eagle.common.http.HttpClientProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpRequest;
 import org.springframework.http.client.ClientHttpRequestExecution;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.ClientHttpResponse;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.util.ClassUtils;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -22,6 +27,10 @@ import java.util.List;
 @Slf4j
 public class PropagatingHeadersClientHttpRequestInterceptor implements ClientHttpRequestInterceptor {
 
+    private static final boolean RESOURCE_SERVER_PRESENT = ClassUtils.isPresent(
+            "org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken",
+            PropagatingHeadersClientHttpRequestInterceptor.class.getClassLoader());
+
     private final List<String> propagatedHeaders;
     private final boolean pressureTestHeaderEnabled;
 
@@ -30,8 +39,19 @@ public class PropagatingHeadersClientHttpRequestInterceptor implements ClientHtt
     }
 
     public PropagatingHeadersClientHttpRequestInterceptor(HttpClientProperties properties) {
-        this.propagatedHeaders = List.copyOf(properties.getPropagatedHeaders());
-        this.pressureTestHeaderEnabled = properties.isPressureTestHeaderEnabled();
+        this(List.copyOf(properties.getPropagatedHeaders()), properties.isPressureTestHeaderEnabled());
+    }
+
+    private PropagatingHeadersClientHttpRequestInterceptor(List<String> propagatedHeaders,
+                                                         boolean pressureTestHeaderEnabled) {
+        this.propagatedHeaders = propagatedHeaders;
+        this.pressureTestHeaderEnabled = pressureTestHeaderEnabled;
+    }
+
+    public PropagatingHeadersClientHttpRequestInterceptor withoutAuthorization() {
+        return new PropagatingHeadersClientHttpRequestInterceptor(propagatedHeaders.stream()
+                .filter(header -> !HttpHeaders.AUTHORIZATION.equalsIgnoreCase(header))
+                .toList(), pressureTestHeaderEnabled);
     }
 
     @Override
@@ -44,6 +64,10 @@ public class PropagatingHeadersClientHttpRequestInterceptor implements ClientHtt
         HttpServletRequest inbound = getCurrentRequest();
         if (inbound != null) {
             for (String headerName : propagatedHeaders) {
+                if (HttpHeaders.AUTHORIZATION.equalsIgnoreCase(headerName)
+                        && RESOURCE_SERVER_PRESENT && MachineAuthentication.isCurrent()) {
+                    continue;
+                }
                 String value = inbound.getHeader(headerName);
                 if (value != null) {
                     request.getHeaders().set(headerName, value);
@@ -53,6 +77,15 @@ public class PropagatingHeadersClientHttpRequestInterceptor implements ClientHtt
         }
 
         return execution.execute(request, body);
+    }
+
+    // 普通 RestClient 可单独使用，资源服务器认证类型只在该模块存在时加载。
+    private static class MachineAuthentication {
+        static boolean isCurrent() {
+            var current = SecurityContextHolder.getContext().getAuthentication();
+            return current instanceof JwtAuthenticationToken jwt && jwt.isAuthenticated()
+                    && SecurityConstants.SERVICE_TOKEN.equals(jwt.getTokenAttributes().get(SecurityConstants.TOKEN_USE));
+        }
     }
 
     private HttpServletRequest getCurrentRequest() {

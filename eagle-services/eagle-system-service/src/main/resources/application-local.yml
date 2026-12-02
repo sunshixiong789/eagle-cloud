@@ -31,6 +31,11 @@
 # ===========================================
 
 spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${EAGLE_OAUTH_ISSUER_LOCAL:http://localhost:9090}
   cloud:
     consul:
       # 开发环境 Consul,8500 公网可达

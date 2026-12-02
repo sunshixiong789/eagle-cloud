@@ -16,6 +16,7 @@ dependencies {
     implementation project(':eagle-starter:eagle-openapi-starter')
     implementation project(':eagle-starter:eagle-audit-log-starter')
     implementation project(':eagle-starter:eagle-restclient-starter')
+    implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
     implementation project(':eagle-starter:eagle-tracing-starter')
 
     // Controller 和 Swagger UI 使用 Servlet 技术栈。

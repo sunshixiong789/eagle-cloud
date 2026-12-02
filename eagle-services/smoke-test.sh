@@ -9,7 +9,8 @@ services_dir=$(cd "$(dirname "$0")" && pwd)
 auth_port=18090
 system_port=18082
 gateway_port=18080
-internal_token="${SMOKE_INTERNAL_TOKEN:-eagle-smoke-internal-token}"
+auth_to_system_secret=$(openssl rand -hex 24)
+system_to_auth_secret=$(openssl rand -hex 24)
 for service in system auth gateway; do
     if [[ ! -f "$services_dir/eagle-$service-service/build/docker/application.jar" ]]; then
         echo "Run ./gradlew stageBootJar before the smoke test." >&2
@@ -65,10 +66,13 @@ start_service() {
                 -storetype PKCS12 -keystore "$run_dir/jwt.p12" -storepass:env EAGLE_JWT_KEYSTORE_PASSWORD \
                 -dname "CN=Eagle CI" -noprompt
             launch_args+=("--eagle.jwt.keystore-location=file:$run_dir/jwt.p12")
-            export EAGLE_OAUTH_ISSUER="http://127.0.0.1:$auth_port"
+            export EAGLE_AUTH_TO_SYSTEM_SECRET="$auth_to_system_secret"
+            export EAGLE_AUTHORIZATION_SYSTEM_ENABLED=true
+            launch_args+=("--spring.cloud.discovery.client.simple.instances.system[0].uri=http://127.0.0.1:$system_port")
             export EAGLE_ADMIN_PASSWORD=EagleSmoke-2026-Only
             export EAGLE_REMEMBER_ME_KEY=eagle-smoke-remember-me
         else
+            launch_args+=("--spring.cloud.discovery.client.simple.instances.auth[0].uri=http://127.0.0.1:$auth_port")
             export EAGLE_OAUTH_JWK_SET_URI="http://127.0.0.1:$auth_port/oauth2/jwks"
         fi
         export SPRING_PROFILES_ACTIVE=prod
@@ -85,7 +89,9 @@ start_service() {
         export SPRING_RABBITMQ_USERNAME="${SMOKE_RABBITMQ_USERNAME:-eagle}"
         export SPRING_RABBITMQ_PASSWORD="$SMOKE_RABBITMQ_PASSWORD"
         export SPRING_RABBITMQ_VIRTUAL_HOST=/
-        export EAGLE_INTERNAL_TOKEN="$internal_token"
+        export EAGLE_SYSTEM_TO_AUTH_SECRET="$system_to_auth_secret"
+        export EAGLE_OAUTH_ISSUER="http://127.0.0.1:$auth_port"
+        export EAGLE_OAUTH_TOKEN_URI="$EAGLE_OAUTH_ISSUER/oauth2/token"
         export EAGLE_TRACING_SAMPLING_PROBABILITY=0
         exec java -jar "$artifact" "${launch_args[@]}"
     ) >"$log_file" 2>&1 &
@@ -123,6 +129,7 @@ start_gateway() {
             export CONSUL_DISCOVERY_ENABLED=true
             export CONSUL_INSTANCE_IP=127.0.0.1
         else
+            export SPRING_CLOUD_CONSUL_ENABLED=false
             export CONSUL_CONFIG_ENABLED=false
             export CONSUL_DISCOVERY_ENABLED=false
             export CORS_ALLOWED_ORIGINS="$expected_origin"
@@ -169,19 +176,10 @@ start_service system "$system_port"
 start_service auth "$auth_port"
 start_gateway
 
-unauth_internal_code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 5 \
-    "http://127.0.0.1:$auth_port/internal/accounts/count")
-if [[ "$unauth_internal_code" != "401" && "$unauth_internal_code" != "403" && "$unauth_internal_code" != "302" ]]; then
-    echo "Expected unauthenticated /internal/** call to be rejected, got HTTP $unauth_internal_code" >&2
-    tail -n 100 "$run_dir/auth.log" >&2
-    exit 1
-fi
-
-curl -fsS --max-time 5 -H "X-Internal-Token: $internal_token" \
-    "http://127.0.0.1:$auth_port/internal/accounts/count" >/dev/null
+EAGLE_AUTH_TO_SYSTEM_SECRET="$auth_to_system_secret" EAGLE_SYSTEM_TO_AUTH_SECRET="$system_to_auth_secret" \
+    python3 "$services_dir/smoke-internal-oauth.py" "$auth_port" "$system_port"
 
 gateway_internal_code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 5 \
-    -H "X-Internal-Token: $internal_token" \
     "http://127.0.0.1:$gateway_port/accounts/internal/ping")
 if [[ "$gateway_internal_code" != "403" ]]; then
     echo "Expected gateway /accounts/internal/** call to return 403, got HTTP $gateway_internal_code" >&2

@@ -18,7 +18,7 @@ public UserResponse me(@AuthenticationPrincipal Jwt jwt) { ... }
 String token = request.getHeader("Authorization").substring(7);
 ```
 
-业务服务**禁止**自行实现 Token 解析；服务间调用由 `eagle-restclient-starter` 自动透传 `Authorization`，**禁止**手动拼装。
+业务服务**禁止**自行实现 Token 解析；auth 与 system 的内部 HTTP 接口使用专用机器客户端，按目标受众和操作 scope 授权。代表当前用户调用时才透传用户凭据。
 
 接口权限声明见 `03-api-error.md`。
 
@@ -34,7 +34,7 @@ starter 默认 chain 已经接好了 JWT → `EagleUser` 的转换。一旦业�
 SecurityFilterChain filterChain(HttpSecurity http, EagleJwtAuthenticationConverter converter) {
     return http
             .authorizeHttpRequests(auth -> auth
-                    .requestMatchers("/internal/**").permitAll()
+                    .requestMatchers("/public/**").permitAll()
                     .anyRequest().authenticated())
             .oauth2ResourceServer(oauth2 -> oauth2
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))   // ← 漏了它 = hasRole 全废

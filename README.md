@@ -209,6 +209,8 @@ es.addEventListener('ORDER_UPDATE', e => console.log(JSON.parse(e.data)));
 
 仓库里**没有** `.env` 文件。中间件地址、库凭据、短信密钥等在 Consul KV；compose 只保留引导参数（Consul 地址、profile、端口、库名）。详见 [`eagle-services/docs/consul-config.md`](eagle-services/docs/consul-config.md)。
 
+auth 与 system 的内部 HTTP 调用使用 OAuth2 客户端凭据。部署时为 `EAGLE_AUTH_TO_SYSTEM_SECRET`、`EAGLE_SYSTEM_TO_AUTH_SECRET` 分别生成独立的随机密钥，通过服务环境或各自的 Consul KV 注入。auth 需要两项来校验客户端，system 只需要后一项。两端的 `EAGLE_OAUTH_ISSUER` 必须与签发值一致；生产的 `EAGLE_OAUTH_TOKEN_URI` 应指向两端可访问、受 TLS 保护的令牌端点。system 使用 `EAGLE_OAUTH_JWK_SET_URI` 直接获取公钥。由共享令牌版本升级时，先准备配置，再在同一发布窗口切换两端，混用新旧实例会导致内部请求鉴权失败。
+
 ### 方式一：Docker Compose 一键启动（推荐）
 
 在 `eagle-services/` 下启动 PostgreSQL + Redis + Consul + RabbitMQ + 三个应用：

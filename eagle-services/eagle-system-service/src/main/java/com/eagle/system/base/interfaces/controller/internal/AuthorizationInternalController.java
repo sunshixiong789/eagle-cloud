@@ -13,8 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 授权信息相关的内部 API(仅供 auth-service 通过服务发现调用,
  * 用于构建 JWT claims 中的用户姓名和角色码)。
  *
- * <p>路径前缀 {@code /internal/**} 由网关 IP 白名单 + client-credentials
- * OAuth2 scope 鉴权(放行规则见 application.yml → {@code eagle.resource-server.permit-paths})。
+ * <p>由本服务校验调用方机器令牌及接口所需的 OAuth2 scope。
  */
 @RestController
 @RequestMapping("/internal/authorization")

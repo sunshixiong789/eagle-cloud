@@ -11,9 +11,7 @@ import java.util.List;
 /**
  * 在线用户内部 API 客户端(调 auth-service /internal/online-users/**)。
  * <p>
- * 由 {@code RemoteClientConfiguration} 通过
- * {@code EagleRestServiceClientFactory.createLoadBalancedClient(...,"auth")}
- * 创建代理 Bean，由 RestClient Starter 透传已配置的请求头。
+ * 由 {@code RemoteClientConfiguration} 绑定 system-to-auth 服务身份。
  */
 @HttpExchange("/internal/online-users")
 public interface AuthOnlineUserClient {

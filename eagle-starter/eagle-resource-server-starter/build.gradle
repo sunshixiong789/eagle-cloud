@@ -11,7 +11,6 @@ dependencies {
     compileOnly 'org.springframework.data:spring-data-redis'
     compileOnly 'io.projectreactor:reactor-core'
     compileOnly 'jakarta.servlet:jakarta.servlet-api'
-    compileOnly 'org.springframework.boot:spring-boot-servlet'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'

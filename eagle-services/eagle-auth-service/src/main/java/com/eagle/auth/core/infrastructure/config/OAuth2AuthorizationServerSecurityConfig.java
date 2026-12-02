@@ -13,6 +13,7 @@ import com.eagle.auth.core.infrastructure.security.WechatAppAuthenticationProvid
 import com.eagle.auth.core.infrastructure.security.WechatMiniProgramAuthenticationConverter;
 import com.eagle.auth.core.infrastructure.security.WechatMiniProgramAuthenticationProvider;
 import com.eagle.common.constant.SecurityConstants;
+import com.eagle.resource.server.config.EagleJwtAuthenticationConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -95,7 +96,8 @@ public class OAuth2AuthorizationServerSecurityConfig {
                 // AbstractOAuth2TokenAuthenticationToken 子类(默认 JwtAuthenticationToken),否则直接
                 // 抛 INVALID_TOKEN。/api/* 业务端点(@Order(2) chain)才需要 EagleAuthentication
                 // 让 @PreAuthorize SpEL 直接访问 authentication.principal.id。
-                .oauth2ResourceServer(rs -> rs.jwt(jwt -> jwt.decoder(jwtDecoder)));
+                .oauth2ResourceServer(rs -> rs.jwt(jwt -> jwt.decoder(token ->
+                        EagleJwtAuthenticationConverter.requireUserToken(jwtDecoder.decode(token)))));
 
         return http.build();
     }

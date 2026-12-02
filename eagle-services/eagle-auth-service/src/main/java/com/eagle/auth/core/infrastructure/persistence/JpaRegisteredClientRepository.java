@@ -1,10 +1,12 @@
 package com.eagle.auth.core.infrastructure.persistence;
 
 import com.eagle.auth.core.domain.model.OAuthClient;
+import com.eagle.auth.core.domain.model.enums.MachineClient;
 import com.eagle.auth.core.domain.repository.OAuthClientRepository;
-import lombok.RequiredArgsConstructor;
+import com.eagle.auth.core.infrastructure.config.MachineClientProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
@@ -12,30 +14,61 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
 import org.springframework.security.oauth2.server.authorization.settings.TokenSettings;
 import org.springframework.stereotype.Component;
+import org.springframework.util.Assert;
 
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
  * 基于 JPA 的 RegisteredClientRepository 实现
  * <p>
- * 桥接 Spring Authorization Server 框架与项目的 JPA 实体。
- * 将 {@link OAuthClient} 转换为 {@link RegisteredClient} 供框架使用。
+ * 普通客户端来自 {@link OAuthClient}，两个内部服务客户端在启动时从配置注册，
+ * 凭据与授权范围由部署管理。
  *
  * @author sunshixiong
  */
 @Component
-@RequiredArgsConstructor
 public class JpaRegisteredClientRepository implements RegisteredClientRepository {
 
     private static final Logger log = LoggerFactory.getLogger(JpaRegisteredClientRepository.class);
 
     private final OAuthClientRepository oAuthClientRepository;
+    private final Map<String, RegisteredClient> machineClients;
+
+    public JpaRegisteredClientRepository(OAuthClientRepository oAuthClientRepository,
+                                         MachineClientProperties secrets,
+                                         PasswordEncoder passwordEncoder) {
+        this.oAuthClientRepository = oAuthClientRepository;
+        Assert.hasText(secrets.getAuthToSystemSecret(), "auth-to-system client secret is required");
+        Assert.hasText(secrets.getSystemToAuthSecret(), "system-to-auth client secret is required");
+        Assert.isTrue(!secrets.getAuthToSystemSecret().equals(secrets.getSystemToAuthSecret()),
+                "machine clients require distinct secrets");
+        RegisteredClient auth = registerMachineClient(MachineClient.AUTH_TO_SYSTEM,
+                passwordEncoder.encode(secrets.getAuthToSystemSecret()));
+        RegisteredClient system = registerMachineClient(MachineClient.SYSTEM_TO_AUTH,
+                passwordEncoder.encode(secrets.getSystemToAuthSecret()));
+        this.machineClients = Map.of(auth.getClientId(), auth, system.getClientId(), system);
+    }
+
+    private static RegisteredClient registerMachineClient(MachineClient policy, String encodedSecret) {
+        // 固定注册主键让 JDBC 授权记录可跨实例回读，启动时即可给初始化任务签发服务令牌。
+        return RegisteredClient.withId(policy.getClientId())
+                .clientId(policy.getClientId())
+                .clientSecret(encodedSecret)
+                .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+                .scopes(scopes -> scopes.addAll(policy.getScopes()))
+                .tokenSettings(TokenSettings.builder().accessTokenTimeToLive(Duration.ofMinutes(5)).build())
+                .build();
+    }
 
     @Override
     public void save(RegisteredClient registeredClient) {
+        Assert.isTrue(!machineClients.containsKey(registeredClient.getClientId()),
+                "machine client registrations are managed through configuration");
         OAuthClient existing = oAuthClientRepository.findByClientId(registeredClient.getClientId())
                 .orElse(null);
 
@@ -76,8 +109,13 @@ public class JpaRegisteredClientRepository implements RegisteredClientRepository
 
     @Override
     public RegisteredClient findById(String id) {
+        RegisteredClient machine = machineClients.get(id);
+        if (machine != null) {
+            return machine;
+        }
         try {
             RegisteredClient registeredClient = oAuthClientRepository.findById(Long.valueOf(id))
+                    .filter(client -> !machineClients.containsKey(client.getClientId()))
                     .filter(OAuthClient::getEnabled)
                     .map(this::toRegisteredClient)
                     .orElse(null);
@@ -96,6 +134,10 @@ public class JpaRegisteredClientRepository implements RegisteredClientRepository
 
     @Override
     public RegisteredClient findByClientId(String clientId) {
+        RegisteredClient machine = machineClients.get(clientId);
+        if (machine != null) {
+            return machine;
+        }
         return oAuthClientRepository.findByClientId(clientId)
                 .filter(OAuthClient::getEnabled)
                 .map(this::toRegisteredClient)

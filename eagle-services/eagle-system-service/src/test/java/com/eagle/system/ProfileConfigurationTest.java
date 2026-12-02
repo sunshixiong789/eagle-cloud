@@ -8,12 +8,10 @@ import org.springframework.boot.test.context.ConfigDataApplicationContextInitial
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.env.Environment;
-import org.springframework.util.PlaceholderResolutionException;
 
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * profile 配置文件的完整性回归（system-service）。
@@ -122,8 +120,8 @@ class ProfileConfigurationTest {
                 assertThat(env.getProperty("springdoc.api-docs.enabled")).isEqualTo("false");
                 assertThat(env.getProperty("management.endpoints.web.exposure.include"))
                         .isEqualTo("health,info,prometheus");
-                assertThatThrownBy(() -> env.getProperty("eagle.resource-server.internal-token"))
-                        .isInstanceOf(PlaceholderResolutionException.class);
+                assertThat(env.getProperty("spring.security.oauth2.client.registration.system-to-auth.client-secret"))
+                        .isEmpty();
             });
         }
     }
