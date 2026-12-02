@@ -8,31 +8,18 @@
 ## 何时不要使用
 
 - 纯内部 RPC（已有 `RestClient` / `@HttpExchange` 内部契约）
-- WebFlux 网关（不暴露业务 API，网关本身做聚合）
+- 网关本身仅做文档聚合，不暴露业务 API
 
 ## 依赖与启用
 
 `eagle-openapi-starter` 只提供通用 OpenAPI Bean、JWT Security Scheme 和
-`@PreAuthorize` 文档增强，不替业务服务选择 Servlet/WebMVC 或 WebFlux。业务服务必须按自己的 Web
-栈显式选择 SpringDoc UI 适配包。
-
-### Servlet / Spring MVC
+`@PreAuthorize` 文档增强。应用统一基于 Servlet / Spring MVC：
 
 ```gradle
 dependencies {
     implementation project(':eagle-starter:eagle-openapi-starter')
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
-}
-```
-
-### Reactive / WebFlux
-
-```gradle
-dependencies {
-    implementation project(':eagle-starter:eagle-openapi-starter')
-    implementation 'org.springframework.boot:spring-boot-starter-webflux'
-    implementation 'org.springdoc:springdoc-openapi-starter-webflux-ui'
 }
 ```
 

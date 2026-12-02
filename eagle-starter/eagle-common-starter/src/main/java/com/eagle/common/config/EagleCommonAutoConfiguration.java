@@ -3,15 +3,10 @@ package com.eagle.common.config;
 import com.eagle.common.alert.AlertService;
 import com.eagle.common.alert.LoggingAlertService;
 import com.eagle.common.handler.GlobalExceptionHandler;
-import com.eagle.common.handler.ReactiveGlobalExceptionHandler;
 import com.eagle.common.i18n.MessageSourceUtil;
 import com.eagle.common.metrics.BusinessMetrics;
-import com.eagle.common.observability.ContextPropagationConfig;
 import com.eagle.common.observability.RequestIdMdcFilter;
-import com.eagle.common.observability.RequestIdWebFilter;
 import com.eagle.common.pressuretest.PressureTestFilter;
-import com.eagle.common.pressuretest.ReactivePressureTestWebFilter;
-import tools.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.InitializingBean;
@@ -25,8 +20,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.Ordered;
-import org.springframework.web.reactive.DispatcherHandler;
-import org.springframework.web.server.WebFilter;
 
 /**
  * Eagle 通用基础设施自动配置。
@@ -66,8 +59,7 @@ public class EagleCommonAutoConfiguration implements InitializingBean {
      * Servlet（WebMVC）环境专用配置。
      *
      * <p>{@link GlobalExceptionHandler} 依赖 {@code HttpServletRequest}，
-     * {@link I18nConfig} 使用 {@code LocaleResolver}，
-     * 两者在 WebFlux（Gateway）环境中不可用，必须限定 Servlet 类型。
+     * {@link I18nConfig} 使用 {@code LocaleResolver}，仅在 Servlet Web 应用下装配。
      */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -76,7 +68,7 @@ public class EagleCommonAutoConfiguration implements InitializingBean {
 
         /**
          * 全链路压测流量识别过滤器。
-         * 优先级仅次于租户过滤器，确保压测标记在所有业务过滤器前就绪。
+         * 确保压测标记在所有业务过滤器前就绪。
          */
         @Bean
         @ConditionalOnMissingBean
@@ -102,48 +94,6 @@ public class EagleCommonAutoConfiguration implements InitializingBean {
             bean.setOrder(Ordered.HIGHEST_PRECEDENCE);
             bean.addUrlPatterns("/*");
             return bean;
-        }
-    }
-
-    /**
-     * Reactive（WebFlux）环境专用配置。
-     *
-     * <p>注册响应式 RequestId / 压测 WebFilter、统一异常处理器，以及 Reactor Context 自动传播。
-     */
-    @Configuration(proxyBeanMethods = false)
-    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.REACTIVE)
-    @ConditionalOnClass(DispatcherHandler.class)
-    @Import(ContextPropagationConfig.class)
-    static class WebFluxConfiguration {
-
-        /**
-         * Request ID 解析 + 响应头回写过滤器。
-         */
-        @Bean
-        @ConditionalOnMissingBean(RequestIdWebFilter.class)
-        public WebFilter requestIdWebFilter() {
-            return new RequestIdWebFilter();
-        }
-
-        /**
-         * 全链路压测流量识别过滤器（WebFlux）。
-         * 与 servlet 端 {@link PressureTestFilter} 行为对齐，保证压测标记跨 WebFlux 节点不断。
-         */
-        @Bean
-        @ConditionalOnMissingBean(ReactivePressureTestWebFilter.class)
-        public WebFilter reactivePressureTestWebFilter() {
-            return new ReactivePressureTestWebFilter();
-        }
-
-        /**
-         * WebFlux JSON 异常处理器。
-         */
-        @Bean
-        @ConditionalOnMissingBean(ReactiveGlobalExceptionHandler.class)
-        public ReactiveGlobalExceptionHandler reactiveGlobalExceptionHandler(
-                ObjectMapper objectMapper,
-                MessageSource messageSource) {
-            return new ReactiveGlobalExceptionHandler(objectMapper, messageSource);
         }
     }
 

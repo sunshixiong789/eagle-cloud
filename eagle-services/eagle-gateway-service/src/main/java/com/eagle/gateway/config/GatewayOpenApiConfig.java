@@ -23,8 +23,8 @@ import java.util.Set;
  * 网关 OpenAPI 聚合配置。
  *
  * <p>下游服务在注册中心实例 metadata 中声明 {@code spring-doc=<alias>} 即可被聚合，无需在网关侧维护服务清单。
- * 聚合 URL 形如 {@code /v3/api-docs/{alias}}，由 {@link OpenApiRouteLocator} 转发到
- * {@code lb://<serviceId>/v3/api-docs}。
+ * 聚合 URL 形如 {@code /v3/api-docs/{alias}}，由
+ * {@link com.eagle.gateway.controller.OpenApiProxyController} 转发并改写 {@code servers}。
  *
  * <p>双触发刷新策略：
  * <ul>

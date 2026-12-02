@@ -34,6 +34,23 @@
                 ]]/*[self::CLASS_DEF or self::INTERFACE_DEF]/IDENT"/>
             <message key="matchxpath.match" value="interfaces.dto 下的顶层 DTO 必须声明为 record。"/>
         </module>
+        <module name="MissingJavadocType">
+            <property name="id" value="interfaceJavadoc"/>
+            <property name="scope" value="package"/>
+            <property name="tokens" value="INTERFACE_DEF"/>
+            <message key="javadoc.missing.named" value="接口 ''{0}'' 必须补充 Javadoc，说明职责与契约边界。"/>
+        </module>
+        <module name="MissingJavadocMethod">
+            <property name="id" value="interfaceMethodJavadoc"/>
+            <property name="scope" value="package"/>
+            <property name="tokens" value="METHOD_DEF"/>
+            <message key="javadoc.missing.named" value="接口方法 ''{0}'' 必须补充 Javadoc，说明契约语义与边界。"/>
+        </module>
+        <!-- 仅对 Java interface 直接声明的公开/包级方法强制要求 Javadoc，不约束实现类方法。 -->
+        <module name="SuppressionXpathSingleFilter">
+            <property name="id" value="interfaceMethodJavadoc"/>
+            <property name="query" value="//METHOD_DEF[not(parent::OBJBLOCK/parent::INTERFACE_DEF)]"/>
+        </module>
         <!-- 保留已发布的审计 Starter Java 接口。豁免只覆盖现有声明。 -->
         <module name="SuppressionXpathSingleFilter">
             <property name="id" value="entityLombok"/>

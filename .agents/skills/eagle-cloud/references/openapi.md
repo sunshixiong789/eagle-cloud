@@ -12,32 +12,19 @@ description: Use when configuring OpenAPI/Swagger documentation in eagle-cloud p
 
 ## 何时不要使用
 
-- 纯内部 RPC（已有 Feign 接口契约）
-- WebFlux 网关（不暴露业务 API）
+- 纯内部 RPC（已有 `RestClient` / `@HttpExchange` 内部契约）
+- 网关仅做文档聚合，不暴露业务 API
 
 ## 依赖与启用
 
 `eagle-openapi-starter` 只提供通用 OpenAPI Bean、JWT Security Scheme 和
-`@PreAuthorize` 文档增强，不替业务服务选择 Servlet/WebMVC 或 WebFlux。业务服务必须按自己的 Web
-栈显式选择 SpringDoc UI 适配包。
-
-### Servlet / Spring MVC
+`@PreAuthorize` 文档增强。应用统一基于 Servlet / Spring MVC：
 
 ```gradle
 dependencies {
     implementation project(':eagle-starter:eagle-openapi-starter')
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
-}
-```
-
-### Reactive / WebFlux
-
-```gradle
-dependencies {
-    implementation project(':eagle-starter:eagle-openapi-starter')
-    implementation 'org.springframework.boot:spring-boot-starter-webflux'
-    implementation 'org.springdoc:springdoc-openapi-starter-webflux-ui'
 }
 ```
 
@@ -84,28 +71,32 @@ public class OrderController {
                     @ApiResponse(responseCode = "400", description = "参数错误"),
                     @ApiResponse(responseCode = "409", description = "重复订单号")
             })
-    @PreAuthorize("isAuthenticated()")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public OrderResponse create(@Valid @RequestBody CreateOrderRequest req) {
         return orderService.create(req);
     }
+
+    @Operation(summary = "分页查询订单")
+    @GetMapping
+    public Page<OrderResponse> query(@ParameterObject
+                                     @Parameter(description = "分页参数（page 从 0 开始）")
+                                     @PageableDefault Pageable pageable) {
+        return orderService.findAll(pageable);
+    }
 }
 
 @Schema(description = "创建订单请求")
-public class CreateOrderRequest {
+public record CreateOrderRequest(
+        @Schema(description = "商品 ID 列表", requiredMode = REQUIRED, example = "[101, 102]")
+        @NotEmpty List<Long> productIds,
 
-    @Schema(description = "商品 ID 列表", requiredMode = REQUIRED, example = "[101, 102]")
-    @NotEmpty
-    private List<Long> productIds;
+        @Schema(description = "收货地址 ID", requiredMode = REQUIRED, example = "9527")
+        @NotNull Long addressId,
 
-    @Schema(description = "收货地址 ID", requiredMode = REQUIRED, example = "9527")
-    @NotNull
-    private Long addressId;
-
-    @Schema(description = "备注", maxLength = 200, example = "请尽快发货")
-    @Size(max = 200)
-    private String remark;
+        @Schema(description = "备注", maxLength = 200, example = "请尽快发货")
+        @Size(max = 200) String remark
+) {
 }
 
 @Schema(description = "订单详情")
@@ -126,9 +117,9 @@ public record OrderResponse(
 | `eagle.openapi.title`           | String | `Eagle API`           | 文档标题                                  |
 | `eagle.openapi.version`         | String | `v1.0.0`              | 版本                                    |
 | `eagle.openapi.description`     | String | —                     | 描述                                    |
-| `eagle.openapi.auth-server-url` | String | `http://localhost:80` | OAuth2 授权服务器地址（authorizeUrl/tokenUrl） |
+| `eagle.openapi.auth-server-url` | String | `""` | OAuth2 授权服务器地址（authorizeUrl/tokenUrl） |
 
-⚠️ **starter 仅 4 个字段**，没有 `enabled` / `groups` 等。
+⚠️ **starter 仅 4 个字段**，没有 `enabled` / `groups` 等；网关 `eagle-gateway-service` 通过 `springdoc.swagger-ui.urls` 聚合各微服务文档。
 
 ## 生产关闭文档暴露
 
@@ -177,5 +168,6 @@ public class OpenApiGroupConfig {
 
 ## 关联规则
 
-- `.claude/rules/03-api-error.md`
-- `.claude/rules/05-security.md` — 生产关闭文档
+- `.agents/rules/03-api-error.md` — OpenAPI、DTO record 与 `Pageable` 三注解规范
+- `.agents/rules/05-security.md` — 生产关闭文档
+- `.agents/rules/09-gateway.md` — 网关 OpenAPI 文档聚合

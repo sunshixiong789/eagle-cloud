@@ -1,49 +1,36 @@
 ---
 name: eagle-resource-server
-description: Use when implementing OAuth2 resource server (JWT-protected service) in eagle-cloud projects — EagleAuthentication, SecurityUtils (getCurrentUser/getCurrentUserId/hasRole/hasAnyRole), @PreAuthorize, EagleUser principal
+description: Use when implementing OAuth2 resource server (JWT-protected service) in eagle-cloud projects — EagleAuthentication, SecurityUtils, InternalServiceSecurity (/internal/** service-to-service JWT), token blacklist revocation check, @PreAuthorize, EagleUser principal
 ---
 
-# eagle-resource-server-starter — OAuth2 资源服务器（JWT 鉴权 + EagleUser 注入）
+# eagle-resource-server-starter — OAuth2 资源服务器（JWT 鉴权 + 内部服务校验 + EagleUser）
 
 ## 何时使用
 
 - 业务服务接收 JWT 鉴权（不签发 Token）
 - 需要 `EagleUser` 作为 Spring Security `Authentication.principal`
-- 与 `eagle-auth-service`（Authorization Server）配合
+- 需要对 `/internal/**` 服务间内部端点校验 OAuth2 `client_credentials` 服务凭证（`InternalServiceSecurity`）
+- 需要配合 `token:blacklist:{jti}` 与 `BlacklistCheckingJwtDecoder` / `RevocationAwareJwtDecoder` 做令牌撤销校验
 
 ## 何时不要使用
 
-- Authorization Server（用 OAuth2 Authorization Server）
-- 无用户上下文的纯内部 RPC（用 mTLS / API Key）
+- Authorization Server 本身（`eagle-auth-service` 直接使用 Spring Authorization Server）
+- 网关路由聚合层（`eagle-gateway-service` 基于 Gateway WebMVC 做路由转发与边界过滤，不启用资源服务器）
 
 ## 依赖与启用
 
 ```gradle
 implementation project(':eagle-starter:eagle-resource-server-starter')
-```
-
-Choose the web stack in the application module:
-
-```gradle
-// Servlet / Spring MVC application
 implementation 'org.springframework.boot:spring-boot-starter-webmvc'
-
-// Reactive / WebFlux application
-implementation 'org.springframework.boot:spring-boot-starter-webflux'
 ```
 
-OpenAPI UI is also web-stack specific. Use `eagle-openapi-starter` for shared
-OpenAPI customizations, and add the matching SpringDoc UI artifact for the
-selected web stack.
+OpenAPI UI 由 `eagle-openapi-starter` + `org.springdoc:springdoc-openapi-starter-webmvc-ui` 提供。
 
-> ⚠️ **必填**:引入本 starter 后,`spring.security.oauth2.resourceserver.jwt.issuer-uri`
-> 或 `jwk-set-uri` 必须配其一,否则 Spring 找不到 `JwtDecoder`,启动失败。
-> `issuer-uri` 启动时立即拉 `/.well-known/openid-configuration`(auth-server 必须可达);
-> `jwk-set-uri` 懒加载,本地联调更友好。**值必须是完整 URL(带 `http://` / `https://`)**,
-> 裸 `host:port` 启动会失败。
+> ⚠️ **必填**：引入本 starter 后，`spring.security.oauth2.resourceserver.jwt.issuer-uri` 或 `jwk-set-uri` 必须配其一，否则启动失败（找不到 `JwtDecoder`）。
+> `issuer-uri` 启动时立即拉取 `/.well-known/openid-configuration`（auth-server 必须可达）；`jwk-set-uri` 懒加载。**值必须是完整 URL（带 `http://` / `https://`）**，裸 `host:port` 启动会失败。
 
 ```yaml
-# JWT 解码走 Spring Boot 标准配置 —— issuer-uri 与 jwk-set-uri 二选一,必填
+# JWT 解码走 Spring Boot 标准配置 —— issuer-uri 与 jwk-set-uri 二选一，必填
 spring.security.oauth2.resourceserver.jwt:
   issuer-uri: ${OAUTH2_ISSUER:http://eagle-auth-service:8081}
 
@@ -52,52 +39,31 @@ eagle.resource-server:
   permit-paths:                   # 额外放行（合并默认白名单）
     - /sms/code
     - /auth/refresh
-
-# OpenAPI / Swagger 配置已迁移到 eagle-openapi-starter（同时支持 Servlet 与 WebFlux）
-eagle.openapi:
-  title: 订单服务 API
-  version: v1.0.0
-  description: ""
-  auth-server-url: http://localhost:8080   # Swagger OAuth2 流程显示用，可空
+  token-blacklist:
+    key-prefix: "token:blacklist:"
+    fail-open: true               # Redis 故障时是否降级放行（默认 true）
 ```
 
-> ⚠️ **Servlet vs WebFlux 路径匹配差异**：
-> - Servlet 链路使用 Spring MVC `Ant` 语法（`*` / `**` / `?`）
-> - WebFlux 链路使用 Spring `PathPattern`（`*` / `**` / `{var}` / `{var:regex}`）
-> - 简单通配（`/x/**`、`/x/*`）在两种语法下行为一致
-> - 高级用法（`?` 单字符匹配、自定义正则）只在 PathPattern 可用，Ant 不支持
-> - `eagle.resource-server.permit-paths` 同一份配置文件在 Servlet/WebFlux 服务都用时，应避免使用 `?` 单字符匹配等仅 PathPattern 支持的高级语法
+引入 starter 即通过 `AutoConfiguration.imports` 中的 `ResourceServerAutoConfiguration` 与 `TokenBlacklistAutoConfiguration` 自动生效，无需额外启用注解。
 
-引入 starter 即通过 Spring Boot `AutoConfiguration.imports` 自动生效，无需额外注解：
-
-```java
-
-@SpringBootApplication
-public class OrderServerApplication {
-}
-```
-
-**默认放行**（无需配置）：`/public/**` / `/actuator/health` / `/actuator/info` / `/swagger-ui/**` / `/v3/api-docs/**` 等。
+**默认放行**（无需配置）：`/public/**`、`/actuator/health`、`/actuator/info`、`/swagger-ui/**`、`/v3/api-docs/**` 等。**默认要求认证**：`anyRequest().authenticated()` 已在 filter chain 中强制生效。
 
 ## 核心 API
 
-| 类 / 注解                            | 说明                                                                                                                                                  |
-|-----------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
-| `EagleAuthentication`             | 自定义 `Authentication`，`getPrincipal()` 返回 `EagleUser`                                                                                                |
-| `EagleJwtAuthenticationConverter` | JWT → `EagleAuthentication` 转换器                                                                                                                     |
-| `SecurityUtils`                   | 静态：`getAuthentication() / getCurrentUser() / getCurrentUserId() / getCurrentUsername() / getCurrentDeptId() / hasRole(role) / hasAnyRole(roles...)` |
-| `ResourceServerSecurityConfig`    | Servlet 默认 SecurityFilterChain（业务可覆盖更高优先级 Bean）                                                                                                    |
-| `ReactiveResourceServerSecurityConfig` | WebFlux 默认 SecurityWebFilterChain                                                                                                              |
-| `CacheConfig`                     | 缓存 + Redis 序列化配置（由 starter 自动 Import）                                                                                                              |
+| 类 / 组件 | 说明 |
+|---|---|
+| `EagleAuthentication` | 自定义 `Authentication`，`getPrincipal()` 返回 `EagleUser` |
+| `EagleJwtAuthenticationConverter` | JWT → `EagleAuthentication` 转换器（自定义 `SecurityFilterChain` 必须显式挂载） |
+| `SecurityUtils` | 静态：`getAuthentication()` / `getCurrentUser()` / `getCurrentUserId()` / `getCurrentUsername()` / `hasRole(role)` / `hasAnyRole(roles...)` |
+| `ResourceServerSecurityConfig` | Servlet 默认 `SecurityFilterChain`（业务可定义更高优先级 `@Order` Bean 扩展或覆盖） |
+| `InternalServiceSecurity` | `/internal/**` 专用安全链配置器：校验 issuer、exp、audience、subject(`clientId`) 与 `token_use=service` |
+| `RevocationAwareJwtDecoder` | 支持令牌撤销校验的 `JwtDecoder` 装饰抽象 |
+| `BlacklistCheckingJwtDecoder` | 基于 Redis `token:blacklist:{jti}` 检查撤销状态（由 `TokenBlacklistAutoConfiguration` 装配） |
+| `ResourceServerProperties` | 绑定 `eagle.resource-server.*`（`permitPaths`、`tokenBlacklist.keyPrefix`、`tokenBlacklist.failOpen`） |
 
 ## 最小示例
 
 ```java
-
-@SpringBootApplication
-public class OrderServerApplication {
-}
-
 @Tag(name = "订单管理")
 @RestController
 @RequestMapping("/api/v1/orders")
@@ -106,98 +72,88 @@ public class OrderController {
 
     private final OrderService orderService;
 
+    // 默认 filter chain 已要求登录，禁止再写冗余的 @PreAuthorize("isAuthenticated()")
     @Operation(summary = "我的订单")
-    @PreAuthorize("isAuthenticated()")
     @GetMapping("/me")
-    public List<OrderResponse> mine() {
-        EagleUser user = SecurityUtils.getCurrentUser();
-        return orderService.findByUserId(user.getId());
+    public List<OrderResponse> mine(@AuthenticationPrincipal EagleUser principal) {
+        return orderService.findByUserId(principal.getId());
     }
 
-    @GetMapping("/profile")
-    public UserProfileResponse profile(@AuthenticationPrincipal EagleUser principal) {
-        return userProfileService.findByUserId(principal.getId());
-    }
-
-    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "管理员分页查询订单")
+    @PreAuthorize("hasRole('admin')")
     @GetMapping("/admin/all")
-    public Page<OrderResponse> adminAll(@SpringQueryMap Pageable pageable) {
+    public Page<OrderResponse> adminAll(@ParameterObject
+                                        @Parameter(description = "分页参数（page 从 0 开始）")
+                                        @PageableDefault Pageable pageable) {
         return orderService.findAll(pageable);
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(summary = "创建订单")
+    @PreAuthorize("hasAnyRole('admin', 'operator')")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public OrderResponse create(@Valid @RequestBody CreateOrderRequest req) {
-        return orderService.create(req);
+        EagleUser current = SecurityUtils.getCurrentUser();
+        return orderService.create(current.getId(), req);
     }
 }
-
-// 编程式
-if(!SecurityUtils.
-
-hasRole("ADMIN")){
-        throw CommonErrorCode.ACCESS_DENIED.
-
-toDomainException();
-}
-
-EagleUser user = SecurityUtils.getCurrentUser();
-String name = user.getName();
-Long deptId = user.getDeptId();
 ```
 
-> 当前用户信息统一从 `SecurityUtils.getCurrentUser()` 获取；只需要用户 ID 时可用
-> `SecurityUtils.getCurrentUserId()`。Controller 参数注入时使用
-> `@AuthenticationPrincipal EagleUser principal`。不要用 `@AuthenticationPrincipal Jwt jwt`
-> 读取 `subject` / claims 作为业务用户信息，因为 starter 的 principal 是 `EagleUser`。
+> 编程式获取当前用户统一使用 `SecurityUtils.getCurrentUser()` 或 `SecurityUtils.getCurrentUserId()`，Controller 参数注入使用 `@AuthenticationPrincipal EagleUser principal`。不要用 `@AuthenticationPrincipal Jwt jwt` 读取业务用户信息；注意服务间机器凭证（`token_use=service`）没有用户身份，`SecurityUtils.getCurrentUser()` 会返回 `null`。
 
-## 自定义 SecurityFilterChain
+## 自定义 `SecurityFilterChain` 与 `/internal/**` 内部链
 
-需要更复杂规则时定义优先级更高的 Bean：
+1. 自定义业务安全链取代 starter 默认链时，**必须显式接上 `EagleJwtAuthenticationConverter`**，否则 `principal` 不是 `EagleUser`，所有 `hasRole(...)` 会静默全部 403：
 
 ```java
+@Bean
+@Order(2)
+SecurityFilterChain apiChain(HttpSecurity http, JwtDecoder jwtDecoder,
+                             EagleJwtAuthenticationConverter jwtConverter) throws Exception {
+    return http.securityMatcher("/api/**")
+            .authorizeHttpRequests(a -> a.anyRequest().authenticated())
+            .oauth2ResourceServer(o -> o.jwt(j -> j
+                    .decoder(jwtDecoder)
+                    .jwtAuthenticationConverter(jwtConverter)))
+            .build();
+}
+```
 
-@Configuration
-public class CustomSecurityConfig {
-    @Bean
-    @Order(0)
-    public SecurityFilterChain customChain(HttpSecurity http) throws Exception {
-        return http.securityMatcher("/api/custom/**")
-                .authorizeHttpRequests(a -> a
-                        .requestMatchers("/api/custom/admin/**").hasRole("ADMIN")
-                        .anyRequest().authenticated())
-                .build();
-    }
+2. 暴露 `/internal/**` 给下游服务用 OAuth2 `client_credentials` 调用时，在更高优先级的链上使用 `InternalServiceSecurity.configure(...)`：
+
+```java
+@Bean
+@Order(1)
+SecurityFilterChain internalChain(HttpSecurity http, JwtDecoder jwtDecoder) throws Exception {
+    return InternalServiceSecurity.configure(http, jwtDecoder, issuerUri, "eagle-system", "eagle-auth-client")
+            .authorizeHttpRequests(a -> a
+                    .requestMatchers("/internal/authorization/**").hasAuthority("SCOPE_internal.authz.read")
+                    .anyRequest().denyAll())
+            .build();
 }
 ```
 
 ## 配置项
 
-| key                                  | 类型   | 默认   | 说明                                  |
-|--------------------------------------|------|------|-------------------------------------|
-| `eagle.resource-server.permit-paths` | List | `[]` | 额外放行路径（合并默认白名单，Servlet=Ant / WebFlux=PathPattern） |
+| key | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `eagle.resource-server.permit-paths` | List\<String\> | `[]` | 额外放行路径（合并默认白名单，Servlet Ant 匹配语法） |
+| `eagle.resource-server.token-blacklist.key-prefix` | String | `"token:blacklist:"` | 撤销令牌 Redis Key 前缀 |
+| `eagle.resource-server.token-blacklist.fail-open` | boolean | `true` | 黑名单检查遇到 Redis 异常时是否放行 |
 
-OpenAPI 相关配置移至 `eagle.openapi.*`（详见 `eagle-openapi-starter`）。
-
-JWT 解码走 `spring.security.oauth2.resourceserver.jwt.issuer-uri` 或 `jwk-set-uri`。
+JWT 解码走 `spring.security.oauth2.resourceserver.jwt.issuer-uri` 或 `jwk-set-uri`；OpenAPI 相关配置在 `eagle-openapi-starter`（`eagle.openapi.*`）。
 
 ## 常见错误
 
-- ❌ 引入 starter 却**没配 issuer-uri / jwk-set-uri** → ✅ 必须二选一,
-  否则启动失败(找不到 `JwtDecoder`)
-- ❌ `issuer-uri: 172.27.0.155:8081`(裸 host:port) → ✅ 必须带 scheme:`http://172.27.0.155:8081`
-- ❌ Controller 漏 `@PreAuthorize` → ✅ 必须显式声明
-- ❌ 自己 `request.getHeader("Authorization")` 解析 → ✅ `SecurityUtils.getCurrentUser()`
-- ❌ `@AuthenticationPrincipal Jwt jwt` 取当前用户 → ✅ `SecurityUtils.getCurrentUser()` 或
-  `@AuthenticationPrincipal EagleUser principal`
+- ❌ 引入 starter 却**没配 `issuer-uri` / `jwk-set-uri`** → ✅ 必须二选一，否则启动失败（找不到 `JwtDecoder`）
+- ❌ `issuer-uri: 172.27.0.155:8081`（裸 `host:port`）→ ✅ 必须带 scheme：`http://172.27.0.155:8081`
+- ❌ 写 `@PreAuthorize("isAuthenticated()")` 或 `@PreAuthorize("permitAll()")` → ✅ 已被 `LayeredArchitectureTest` ArchUnit 门禁禁止；公开接口配 `permit-paths`
+- ❌ 自定义 `SecurityFilterChain` 忘记挂 `EagleJwtAuthenticationConverter` → ✅ 必须显式配置 `.jwtAuthenticationConverter(jwtConverter)`
+- ❌ 自己解析 `request.getHeader("Authorization")` 或 `@AuthenticationPrincipal Jwt` → ✅ `SecurityUtils.getCurrentUser()` / `@AuthenticationPrincipal EagleUser`
 - ❌ Token 放 URL → ✅ 仅 `Authorization: Bearer xxx`
-- ❌ Feign 调用 Token 不透传 → ✅ 引入 `eagle-restclient-starter`
-- ❌ 配置写 `eagle.security.oauth2.resource-server.*` → ✅ 真实是 **`eagle.resource-server.*`**
-- ❌ 配置写 `public-paths` → ✅ 真实是 **`permit-paths`**
-- ❌ 配置写 `enable-swagger` → ✅ 没有此字段，Swagger 默认放行
+- ❌ 配置写 `eagle.security.oauth2.resource-server.*` 或 `public-paths` → ✅ 真实是 `eagle.resource-server.permit-paths`
 
 ## 关联规则
 
-- `.claude/rules/05-security.md`
-- `.claude/rules/03-api-error.md`
+- `.agents/rules/05-security.md` — 认证、内部调用与安全边界
+- `.agents/rules/03-api-error.md` — 权限声明、OpenAPI 与异常映射

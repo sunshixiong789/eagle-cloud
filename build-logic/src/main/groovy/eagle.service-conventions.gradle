@@ -16,19 +16,12 @@ tasks.register('stageBootJar', Sync) {
 }
 
 // 通过 Outgoing Variant 暴露可执行 bootJar，供冒烟测试等消费方按官方配置依赖解析。
-configurations {
-    bootJarElements {
-        canBeConsumed = true
-        canBeResolved = false
-        attributes {
-            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
-            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, 'eagle-boot-jar'))
-        }
+configurations.consumable('bootJarElements') {
+    attributes {
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, 'eagle-boot-jar'))
     }
-}
-
-artifacts {
-    bootJarElements(bootJar)
+    outgoing.artifact(bootJar)
 }
 
 group = rootProject.group

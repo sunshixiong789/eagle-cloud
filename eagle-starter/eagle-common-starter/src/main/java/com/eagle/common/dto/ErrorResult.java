@@ -9,12 +9,8 @@ import java.time.Instant;
 /**
  * 错误返回对象。
  *
- * <p>{@code requestId} 用于前端 / 运维全链路定位:
- * <ul>
- *   <li>Servlet 环境:由 {@code RequestIdMdcFilter} 自动从 {@code X-Request-Id} 请求头读取并写入 MDC,
- *       工厂方法内自动注入,调用方零改动</li>
- *   <li>WebFlux 环境(网关):MDC 不可靠,需显式 {@code setRequestId(String)} 写入</li>
- * </ul>
+ * <p>{@code requestId} 用于前端 / 运维全链路定位，由 {@code RequestIdMdcFilter}
+ * 自动从 {@code X-Request-Id} 请求头读取并写入 MDC，工厂方法内自动注入。
  *
  * @author eagle（sunshix@seeyon.com）
  * 2025/12/8-11:16
@@ -42,7 +38,6 @@ public class ErrorResult {
         apiError.error = status.getReasonPhrase();
         apiError.message = message;
         apiError.path = path;
-        // Servlet 环境:RequestIdMdcFilter 已写入 MDC;WebFlux 环境无 MDC,调用方需后续覆盖
         apiError.requestId = MDC.get(MDC_REQUEST_ID);
         return apiError;
     }

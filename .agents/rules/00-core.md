@@ -77,6 +77,12 @@ public class PaymentProperties {
 | 领域事件 | `{聚合根}{动作}Event`，动作过去时 | `OrderPaidEvent` |
 | Named Interface | 小写短名 | `"port"` / `"event"` |
 
+## 接口注释（Javadoc）
+
+- 生产代码中的所有 Java `interface` 声明及其公开/包级方法**必须编写中文 Javadoc**（接口内 `private` 辅助方法除外），覆盖 Port、Repository、Query、领域服务接口、投影接口和 Starter 扩展点等。
+- 注释内容聚焦契约职责、参数/返回值语义、空值/异常/降级边界及调用方责任，避免无意义复述方法名。
+- 该约束已接入 `config/checkstyle/checkstyle.xml`（`interfaceJavadoc` / `interfaceMethodJavadoc`），由 `./gradlew checkstyleMain` 在构建期自动拦截。
+
 ## 测试
 
 现状：`@Nested` 85 文件、`@DisplayName` 139、`MockitoExtension` 63、AssertJ 32、`@SpringBootTest` 仅 3 —— **以纯单元测试为主**，保持这个比例。
@@ -118,7 +124,7 @@ PR 自测记录具体场景、命令及结果。涉及真实基础设施的断�
 - **JaCoCo 覆盖率门槛**（`eagle.java-conventions`）：各模块均设有指令覆盖率基线，且 `*.domain.model` 包要求 **≥ 60% 分支覆盖率**；修改领域模型分支或公共逻辑后应补齐单测并跑通 `jacocoTestCoverageVerification`。
 - **集成事件契约同步**：修改跨服务集成事件字段后，须执行 `./gradlew :eagle-services:eagle-auth-service:updateEventContracts` 同步 `docs/contracts/*.json`，并跑通 auth / system 两侧 `IntegrationEventContractTest`。
 - **Profile 配置基线**：修改 `application*.yml` 安全或 JPA 配置后，须跑通 `ProfileConfigurationTest`。
-- **CI 完整命令**：`./gradlew build jacocoTestCoverageVerification stageBootJar` 与 `./gradlew :eagle-services:smokeTest`。
+- **CI 完整命令**：`./gradlew build jacocoTestCoverageVerification stageBootJar` 与 `./gradlew :eagle-services:eagle-smoke-test:smokeTest`。
 
 | 变更类型 | 必跑 |
 |---|---|

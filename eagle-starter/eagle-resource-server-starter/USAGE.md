@@ -19,19 +19,12 @@
 implementation project(':eagle-starter:eagle-resource-server-starter')
 ```
 
-Choose the web stack in the application module:
-
 ```gradle
 // Servlet / Spring MVC application
 implementation 'org.springframework.boot:spring-boot-starter-webmvc'
-
-// Reactive / WebFlux application
-implementation 'org.springframework.boot:spring-boot-starter-webflux'
 ```
 
-OpenAPI UI is also web-stack specific. Use `eagle-openapi-starter` for shared
-OpenAPI customizations, and add the matching SpringDoc UI artifact for the
-selected web stack.
+OpenAPI UI is provided by `eagle-openapi-starter` + `org.springdoc:springdoc-openapi-starter-webmvc-ui`.
 
 > ⚠️ **必填**:引入本 starter 后,`spring.security.oauth2.resourceserver.jwt.issuer-uri`
 > 或 `jwk-set-uri` 必须配其一,否则 Spring 找不到 `JwtDecoder`,启动失败。
@@ -53,18 +46,13 @@ eagle.resource-server:
     key-prefix: "token:blacklist:"
     fail-open: true               # Redis 不可用时是否放行
 
-# OpenAPI / Swagger 配置已迁移到 eagle-openapi-starter（同时支持 Servlet 与 WebFlux）
+# OpenAPI / Swagger 配置已迁移到 eagle-openapi-starter
 eagle.openapi:
   title: 订单服务 API
   version: v1.0.0
   description: ""
   auth-server-url: http://localhost:8080   # Swagger OAuth2 流程显示用，可空
 ```
-
-> ⚠️ **Servlet vs WebFlux 路径匹配差异**：
-> - Servlet 链路使用 Spring MVC `Ant` 语法（`*` / `**` / `?`）
-> - WebFlux 链路使用 Spring `PathPattern`（`*` / `**` / `{var}` / `{var:regex}`）
-> - 简单通配（`/x/**`、`/x/*`）与常见单字符匹配在两种语法下可用，但 `{var:regex}` 等高级正则仅 `PathPattern` 支持；共享配置时建议只用基础通配符。
 
 引入 starter 即通过 Spring Boot `AutoConfiguration.imports` 自动生效，无需额外注解：
 
@@ -85,7 +73,6 @@ public class OrderServerApplication {
 | `EagleJwtAuthenticationConverter` | JWT → `EagleAuthentication` 转换器；调用 `requireUserToken(Jwt)` 拒绝 `token_use=service` 令牌进入用户链 |
 | `SecurityUtils` | 静态：`getAuthentication() / getCurrentUser() / getCurrentUserId() / getCurrentUsername() / hasRole(role) / hasAnyRole(roles...)`（服务令牌下 `getCurrentUser()` 返回 `null`） |
 | `ResourceServerSecurityConfig` | Servlet 默认 `SecurityFilterChain`（显式拒绝 `/internal/**` 并要求 `anyRequest().authenticated()`）；提供静态方法 `userSecurityFilterChain(HttpSecurity, EagleJwtAuthenticationConverter)` 供自定义链时复用 |
-| `ReactiveResourceServerSecurityConfig` | WebFlux 默认 `SecurityWebFilterChain` |
 | `InternalServiceSecurity` | 提供 `configure(HttpSecurity, JwtDecoder, issuer, audience, clientId)` 构建 `/internal/**` 内部服务鉴权链（校验 `iss` / `exp` / `aud` / `sub == clientId` / `token_use == "service"`） |
 | `TokenBlacklistAutoConfiguration` / `BlacklistCheckingJwtDecoder` / `RevocationAwareJwtDecoder` | 当类路径存在 `StringRedisTemplate` 时，自动包装 Boot 标准 `JwtDecoder` Bean 校验 Redis 撤销黑名单 |
 
@@ -179,7 +166,7 @@ public class CustomSecurityConfig {
 
 | key | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `eagle.resource-server.permit-paths` | List | `[]` | 额外放行路径（合并默认白名单，Servlet=Ant / WebFlux=PathPattern） |
+| `eagle.resource-server.permit-paths` | List | `[]` | 额外放行路径（合并默认白名单，Servlet Ant 匹配语法） |
 | `eagle.resource-server.token-blacklist.key-prefix` | String | `token:blacklist:` | Redis 撤销黑名单 Key 前缀，需与授权服务器撤销写入一致 |
 | `eagle.resource-server.token-blacklist.fail-open` | boolean | `true` | Redis 不可用时是否放行 |
 

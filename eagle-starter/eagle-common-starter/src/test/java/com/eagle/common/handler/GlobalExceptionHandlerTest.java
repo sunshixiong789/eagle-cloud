@@ -95,11 +95,13 @@ class GlobalExceptionHandlerTest {
         @Test
         @DisplayName("@PreAuthorize 拒绝返回 403")
         void shouldReturn403WhenAuthorizationDenied() {
-            ErrorResult result = handler.handleAccessDenied(
+            ResponseEntity<ErrorResult> response = handler.handleException(
                     new AuthorizationDeniedException("Access Denied", new AuthorizationDecision(false)),
                     request, Locale.CHINA);
 
-            assertThat(result.getStatus()).isEqualTo(403);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().getStatus()).isEqualTo(403);
         }
 
         @Test

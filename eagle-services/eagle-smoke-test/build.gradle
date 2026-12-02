@@ -8,18 +8,18 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
 }
 
-// 通过官方 Consumable / Resolvable Configuration 解析三服务的 bootJar 产物，避免跨项目穿透 build/。
+// 通过官方 dependencyScope / resolvable 角色分离解析三服务的 bootJar 产物，避免跨项目穿透 build/。
 def bootJarConfigurations = ['auth', 'system', 'gateway'].collectEntries { service ->
-    def cfg = configurations.create("${service}BootJar") {
-        canBeConsumed = false
-        canBeResolved = true
+    def scope = configurations.dependencyScope("${service}BootJar")
+    def files = configurations.resolvable("${service}BootJarFiles") {
+        extendsFrom(scope.get())
         attributes {
             attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
             attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, 'eagle-boot-jar'))
         }
     }
-    dependencies.add(cfg.name, dependencies.project(path: ":eagle-services:eagle-${service}-service"))
-    [(service): cfg]
+    dependencies.add(scope.name, dependencies.project(path: ":eagle-services:eagle-${service}-service"))
+    [(service): files]
 }
 
 abstract class SmokeTestInputs implements CommandLineArgumentProvider {
@@ -81,9 +81,9 @@ testing {
                     testTask.configure {
                         description = 'Tests the packaged services with the production profile and disposable containers.'
                         def smokeInputs = objects.newInstance(SmokeTestInputs)
-                        smokeInputs.authJar.set(layout.file(bootJarConfigurations.auth.elements.map { it.iterator().next().asFile }))
-                        smokeInputs.systemJar.set(layout.file(bootJarConfigurations.system.elements.map { it.iterator().next().asFile }))
-                        smokeInputs.gatewayJar.set(layout.file(bootJarConfigurations.gateway.elements.map { it.iterator().next().asFile }))
+                        smokeInputs.authJar.set(layout.file(bootJarConfigurations.auth.flatMap { it.elements }.map { it.iterator().next().asFile }))
+                        smokeInputs.systemJar.set(layout.file(bootJarConfigurations.system.flatMap { it.elements }.map { it.iterator().next().asFile }))
+                        smokeInputs.gatewayJar.set(layout.file(bootJarConfigurations.gateway.flatMap { it.elements }.map { it.iterator().next().asFile }))
                         smokeInputs.dockerfile.set(rootProject.layout.projectDirectory.file('eagle-services/Dockerfile'))
                         smokeInputs.postgresInitScript.set(rootProject.layout.projectDirectory.file('eagle-services/postgres-init/init-databases.sql'))
                         jvmArgumentProviders.add(smokeInputs)

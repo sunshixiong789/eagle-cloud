@@ -108,6 +108,17 @@ public abstract class AbstractLayeredArchitectureTest {
                     .resideInAnyPackage("org.springframework.web..", "jakarta.servlet..")
                     .because("领域模型不应与传输层耦合"));
         }
+
+        @Test
+        @DisplayName("生产代码不得引入 WebFlux / Reactor 响应式依赖")
+        void shouldNotDependOnWebFluxOrReactor() {
+            check(noClasses().should().dependOnClassesThat()
+                    .resideInAnyPackage(
+                            "org.springframework.web.reactive..",
+                            "org.springframework.web.server..",
+                            "reactor.core.publisher..")
+                    .because("全仓已收敛为 Servlet/WebMVC + Java 25 虚拟线程（见 rules/06-boot4.md）"));
+        }
     }
 
     @Nested

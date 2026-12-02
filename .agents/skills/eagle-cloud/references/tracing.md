@@ -36,7 +36,7 @@ eagle.tracing:
 | traceId / spanId 自动生成     | 入口请求自动起 trace；下游延续           |
 | MDC 注入                    | 日志 pattern `%X{traceId}` 可输出 |
 | HTTP B3 透传                | 自动注入下游                       |
-| HTTP Server 自动 instrument | Web / WebFlux 自动起 Span       |
+| HTTP Server 自动 instrument | WebMVC 自动起 Span       |
 
 ## Logback 日志格式（推荐）
 
@@ -88,4 +88,4 @@ public class ComplexService {
 
 ## 关联规则
 
-- `.claude/rules/05-security.md` — MDC + 日志格式
+- `.agents/rules/05-security.md` — MDC + 日志格式

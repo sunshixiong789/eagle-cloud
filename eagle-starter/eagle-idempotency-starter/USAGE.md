@@ -25,7 +25,7 @@ eagle.idempotency:
 ```
 
 - `IdempotencyTokenController` 自动暴露 Token 申请接口：`GET /idempotency/token`。
-- 同时支持 Servlet（`ServletIdempotencyTokenResolver`）与 WebFlux（`ReactiveIdempotencyTokenResolver` + `ReactiveIdempotencyTokenWebFilter`），也可注册自定义 `IdempotencyTokenResolver` Bean 覆盖请求头读取方式。
+- 默认装配 Servlet（`ServletIdempotencyTokenResolver`），也可注册自定义 `IdempotencyTokenResolver` Bean 覆盖请求头读取方式。
 
 ## 三种模式
 
@@ -43,7 +43,7 @@ eagle.idempotency:
 | `@IdempotencyKey(prefix)` | 标注在请求 DTO 字段上，供 `BUSINESS_KEY` 模式自动拼键（`prefix:value\|...`） |
 | `IdempotencyMode` | `TOKEN / BUSINESS_KEY / RESULT_CACHE` |
 | `IdempotencyKeyExtractor` | 自定义键提取扩展点：`String extract(ProceedingJoinPoint joinPoint)`（注册 Bean 后在 `keyExtractor` 填 Bean 名） |
-| `IdempotencyTokenResolver` | Token 请求头解析 SPI（Servlet / WebFlux 各自提供默认实现） |
+| `IdempotencyTokenResolver` | Token 请求头解析 SPI（Servlet 提供默认实现） |
 | `IdempotencyAspect` | 幂等切面 |
 | `IdempotencyTokenController` | `GET /idempotency/token` 接口 |
 | `IdempotencyErrorCode` | `IDEMPOTENCY_TOKEN_MISSING(40001)`、`IDEMPOTENCY_TOKEN_INVALID(40002)`、`IDEMPOTENCY_DUPLICATE_REQUEST(40003)`（均为 HTTP 400 `DomainException`） |

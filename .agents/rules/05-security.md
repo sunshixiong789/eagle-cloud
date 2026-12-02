@@ -115,7 +115,6 @@ log.info("用户注册 username={}, phone={}, email={}",
 
 - `TenantContextHolder`、`@TenantFilter`、`TenantIdFilter`
 - 配置键 `eagle.tenant.*`（含 `mode` / `enabled`）
-- `ContextPropagationConfig` 的租户传播（现仅传播 MDC `requestId` 与 `PressureTestContext`）
 - `TenantAwareSecurityAuditLogUserProvider`
 
 残留痕迹**不代表能力还在**：少数类的 Javadoc 里还提到 `TenantContextHolder`，那是历史说明。

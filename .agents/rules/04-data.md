@@ -142,7 +142,7 @@ Page<OrderSummary> findOrderSummaries(Pageable pageable);
 | 平台线程（默认） | 有界队列 + `CallerRunsPolicy` |
 | 虚拟线程（`spring.threads.virtual.enabled=true`） | `eagle.async.concurrency-limit`，**默认无界，开虚拟线程前必须设正数** |
 
-异步任务必须传递 trace 与安全上下文（由 `ContextPropagationConfig` 统一处理；租户传播已随 tenant-starter 移除）。详见 `01-java25.md` 的虚拟线程注意事项。
+异步任务必须传递 trace 与安全上下文（链路追踪由 Micrometer / `eagle-tracing-starter` 处理；租户传播与 Reactor 桥接已移除）。详见 `01-java25.md` 的虚拟线程注意事项。
 
 ---
 

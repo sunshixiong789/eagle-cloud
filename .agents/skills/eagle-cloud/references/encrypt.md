@@ -45,9 +45,9 @@ eagle:
 ```java
 // 1) 实体字段标注 @Convert
 @Entity
-@Table(name = "t_customer")
+@Table(name = "sys_customer")
 @Getter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Customer extends BaseAggregateRoot<Customer> {
 
     @Convert(converter = EncryptedStringConverter.class)
@@ -100,6 +100,6 @@ customerRepository.findByMobileHash(DigestUtils.sha256Hex(mobile + salt));
 
 ## 关联规则
 
-- `.claude/rules/05-security.md` — 敏感字段存储规范
-- `.claude/rules/00-core.md` — Jasypt 加密配置
-- `.claude/rules/04-data.md` — 字段注释规范
+- `.agents/rules/05-security.md` — 敏感字段存储规范
+- `.agents/rules/00-core.md` — 加密配置与约定
+- `.agents/rules/04-data.md` — 表命名与字段注释规范

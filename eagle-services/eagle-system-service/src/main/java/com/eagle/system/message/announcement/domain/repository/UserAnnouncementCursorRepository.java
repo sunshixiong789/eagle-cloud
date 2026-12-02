@@ -14,5 +14,11 @@ import java.util.Optional;
 @Repository
 public interface UserAnnouncementCursorRepository extends JpaRepository<UserAnnouncementCursor, Long> {
 
+    /**
+     * 按用户 ID 查询公告已读位游标。
+     *
+     * @param userId 用户 ID
+     * @return 用户公告读位游标；首次读取前返回 {@link Optional#empty()}
+     */
     Optional<UserAnnouncementCursor> findByUserId(Long userId);
 }

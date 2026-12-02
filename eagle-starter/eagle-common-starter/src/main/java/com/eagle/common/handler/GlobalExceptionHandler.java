@@ -12,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.util.StringUtils;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -151,19 +150,6 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 处理无权限异常 - 403
-     */
-    @ExceptionHandler(AccessDeniedException.class)
-    @ResponseStatus(HttpStatus.FORBIDDEN)
-    @ResponseBody
-    public ErrorResult handleAccessDenied(AccessDeniedException e,
-                                          HttpServletRequest request, Locale locale) {
-        String message = resolveMessage("error.common.forbidden", locale);
-        log.warn("无权限访问：{} {}", request.getMethod(), request.getRequestURI());
-        return ErrorResult.of(HttpStatus.FORBIDDEN, message, request.getRequestURI());
-    }
-
-    /**
      * 处理其他未捕获异常 - 500
      *
      * <p><strong>Spring MVC 标准异常必须先按自带状态码返回</strong>：本方法是 {@code @ControllerAdvice}
@@ -174,11 +160,21 @@ public class GlobalExceptionHandler {
      *
      * <p>{@link ErrorResponse} 是 Spring 6 起所有内建 Web 异常实现的接口，自带
      * {@code getStatusCode()} 与安全的 {@code detail} 文案（不含堆栈 / SQL / 表名）。
+     *
+     * <p>Spring Security {@code AccessDeniedException} 按类名遍历父类识别，
+     * 使不引入 {@code spring-security-core} 的纯 Servlet 应用（如网关）也能正常装配本处理器。
      */
     @ExceptionHandler(Exception.class)
     @ResponseBody
     public ResponseEntity<ErrorResult> handleException(Exception e,
                                                        HttpServletRequest request, Locale locale) {
+        if (isAccessDeniedException(e)) {
+            String message = resolveMessage("error.common.forbidden", locale);
+            log.warn("无权限访问：{} {}", request.getMethod(), request.getRequestURI());
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ErrorResult.of(HttpStatus.FORBIDDEN, message, request.getRequestURI()));
+        }
+
         if (e instanceof ErrorResponse errorResponse) {
             HttpStatus status = HttpStatus.valueOf(errorResponse.getStatusCode().value());
             String detail = errorResponse.getBody().getDetail();
@@ -198,6 +194,15 @@ public class GlobalExceptionHandler {
         String message = resolveMessage("error.server.internal_error", locale);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ErrorResult.of(HttpStatus.INTERNAL_SERVER_ERROR, message, request.getRequestURI()));
+    }
+
+    private static boolean isAccessDeniedException(Throwable ex) {
+        for (Class<?> c = ex.getClass(); c != null; c = c.getSuperclass()) {
+            if ("org.springframework.security.access.AccessDeniedException".equals(c.getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

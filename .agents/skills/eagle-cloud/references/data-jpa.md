@@ -41,10 +41,11 @@ eagle.jpa:
 
 ## 核心 API
 
-| 类                    | 用途                                                                    |
-|----------------------|-----------------------------------------------------------------------|
-| `JpaConfig`          | `@EnableJpaAuditing` + 自动配置 Hibernate 属性                              |
-| `AuditorAware<Long>` | Bean 自动注册：从 `SecurityContextHolder` 提取 `EagleUser.getId()`，未登录回退 `0L` |
+| 类 | 用途 |
+|---|---|
+| `JpaConfig` | `@EnableJpaAuditing` + 自动配置 Hibernate 批量与慢 SQL 属性 |
+| `SecurityAuditorAutoConfiguration` | `AuditorAware<Long>` 自动注册：从 `SecurityContextHolder` 提取 `EagleUser.getId()`，未登录回退 `0L` |
+| `JpaProperties` | 绑定 `eagle.jpa.*`（`batchSize`、`orderInserts`、`orderUpdates`、`slowQueryThresholdMillis`、`showSql`） |
 
 业务代码用 Spring Data JPA 标准 API：`JpaRepository<T, ID>`、`@Query`、`@EntityGraph`、`Specification`、`Pageable` 等。
 
@@ -76,26 +77,53 @@ public class Order extends BaseAggregateRoot<Order> {
 }
 // 保存时 createBy / createTime 自动填充
 
-// Repository
+/**
+ * 订单仓储接口（所有生产接口及方法必须编写中文 Javadoc）。
+ */
 public interface OrderRepository extends JpaRepository<Order, Long>,
         JpaSpecificationExecutor<Order> {
 
+    /**
+     * 按订单号查询订单聚合根。
+     *
+     * @param orderNo 业务订单号
+     * @return 订单聚合根
+     */
     Optional<Order> findByOrderNo(String orderNo);
 
+    /**
+     * 按 ID 加载完整订单及其明细行。
+     *
+     * @param id 订单 ID
+     * @return 含明细的订单聚合根
+     */
     @EntityGraph(attributePaths = {"items"})
     Optional<Order> findFullById(Long id);
 
+    /**
+     * 分页查询订单列表投影。
+     *
+     * @param status   订单状态
+     * @param pageable 分页参数
+     * @return 订单摘要分页结果
+     */
     @Query("SELECT o.id AS id, o.orderNo AS orderNo, o.totalAmount AS totalAmount " +
             "FROM Order o WHERE o.status = :status")
     Page<OrderSummary> findSummaries(OrderStatus status, Pageable pageable);
 }
 
-// 投影（避免完整加载聚合根）
+/**
+ * 订单列表只读投影（避免完整加载聚合根）。
+ */
 public interface OrderSummary {
+
+    /** 订单 ID。 */
     Long getId();
 
+    /** 业务订单号。 */
     String getOrderNo();
 
+    /** 订单总金额。 */
     BigDecimal getTotalAmount();
 }
 ```
@@ -118,9 +146,9 @@ JPA / Hibernate 标准配置走 `spring.jpa.*` 和 `spring.jpa.properties.hibern
 - ❌ `open-in-view: true` → ✅ `false`
 - ❌ 列表返回完整聚合根 → ✅ 投影接口
 - ❌ 跨聚合 `@ManyToMany` → ✅ 存 ID 集合
-- ❌ 未实现 SecurityContext 时审计字段为 null → ✅ AuditorAware 兜底返回 `0L`，但建议项目层完善 `EagleUser` 注入
+- ❌ 未实现 SecurityContext 时审计字段为 null → ✅ AuditorAware 兜底返回 `0L`，业务请求需完善 `EagleUser` 注入
 - ❌ 实体加 `@Data / @Builder` → ✅ `@Getter` + 静态工厂方法
 
 ## 关联规则
 
-- `.claude/rules/04-data.md`
+- `.agents/rules/04-data.md` — JPA、索引、事务与 Flyway 迁移规范

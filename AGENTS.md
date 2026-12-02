@@ -34,6 +34,7 @@
 - 基础设施相关测试必须放入显式、单独执行的集成或冒烟测试集。
 - 修复缺陷时补充能复现问题的测试，测试名表达业务场景和预期结果。
 - 注释保持克制，只在复杂业务规则、架构约束、兼容性处理或非直观副作用处，用简短中文说明原因和边界。
+- 所有生产源码中的 Java `interface`（Port、Repository、Query、领域服务接口、投影接口、Starter 扩展点等）及其公开方法**必须编写中文 Javadoc**，说明契约职责、参数/返回值边界、异常或降级语义；该规则由 `config/checkstyle/checkstyle.xml` 在 `checkstyleMain` 构建阶段强制校验。
 - 不逐个为组件、函数或 Hook 写复述代码的注释；同步更新相关注释，删除过期注释和注释掉的代码。
 
 ## 按需读取 Rules
@@ -51,7 +52,7 @@
 | Spring Boot 4、Jackson 3、Starter、HTTP 客户端 | `06-boot4.md` |
 | 高频陷阱、存量违例、PR 自检 | `07-checklist.md` |
 | 内聚、耦合、可维护性 | `08-quality.md` |
-| WebFlux、响应式、网关边界、Filter 顺序 | `09-reactive-gateway.md` |
+| 网关边界、Gateway WebMVC、Filter 顺序 | `09-gateway.md` |
 
 只读取本次任务相关规则。Eagle 专有 API、配置、架构边界和踩坑记录必须遵守；与当前代码不一致时，以代码和测试为准并指出差异。
 

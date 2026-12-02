@@ -19,27 +19,63 @@ import java.time.LocalDateTime;
  */
 public interface LogSummary {
 
+    /**
+     * 日志 ID。
+     */
     Long getId();
 
+    /**
+     * 日志类型（登录、操作、异常等）。
+     */
     LogType getLogType();
 
+    /**
+     * 日志标题或操作摘要。
+     */
     String getTitle();
 
+    /**
+     * 操作人用户 ID（匿名或系统操作可能为空）。
+     */
     Long getUserId();
 
+    /**
+     * 操作人用户名。
+     */
     String getUsername();
 
+    /**
+     * 客户端远端 IP 地址。
+     */
     String getRemoteAddr();
 
+    /**
+     * 请求 URI 路径。
+     */
     String getRequestUri();
 
+    /**
+     * HTTP 请求方法。
+     */
     String getMethod();
 
+    /**
+     * 请求执行耗时（毫秒）。
+     */
     Long getTime();
 
+    /**
+     * 产生日志的来源服务标识。
+     */
     String getServiceId();
 
+    /**
+     * 日志执行状态（成功或失败）。
+     */
     LogStatus getStatus();
 
+    /**
+     * 日志记录创建时间。
+     */
     LocalDateTime getCreateTime();
 }

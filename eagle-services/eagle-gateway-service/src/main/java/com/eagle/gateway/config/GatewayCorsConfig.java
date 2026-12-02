@@ -3,30 +3,26 @@ package com.eagle.gateway.config;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.web.cors.CorsConfiguration;
-import org.springframework.web.cors.reactive.CorsWebFilter;
-import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
 
 import java.util.List;
 
 /**
- * 网关 CORS 单点装配。
+ * 网关 CORS 单点装配（Servlet {@link CorsFilter}）。
  *
- * <p>用 {@link CorsWebFilter} 唯一负责所有路径（{@code /**}）的 CORS 处理（预检 + 响应头注入），
- * 取代历史上的 {@code spring.cloud.gateway.server.webflux.globalcors}：
- * 在 SCG 5.x 上后者会与 WebFlux 默认 CORS 处理链共存，导致
- * {@code Access-Control-Allow-Origin} 写两份（浏览器按 CORS 规范拒收 "multiple values"）。
- *
- * <p>所有可调字段由 {@link GatewayCorsProperties} 承载（前缀 {@code eagle.gateway.cors}），
- * 与之前 yml 中 {@code globalcors.cors-configurations[/**]} 一一对应。
+ * <p>所有可调字段由 {@link GatewayCorsProperties} 承载（前缀 {@code eagle.gateway.cors}）。
  *
  * <p><strong>fail-fast 校验</strong>: 在 {@code prod} / {@code staging} profile 下,
  * {@code allowCredentials=true} 时 {@code allowedOriginPatterns} 不允许包含 {@code "*"} ——
- * 这是 OWASP 与 12-security.md 的红线(允许任意源 + 携带凭证 = CSRF + 数据泄漏)。
+ * 这是 OWASP 与安全基线的红线(允许任意源 + 携带凭证 = CSRF + 数据泄漏)。
  * 违规直接抛 {@link IllegalStateException} 启动失败,而不是上线后悄悄破防。
  *
  * @author eagle
@@ -37,9 +33,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class GatewayCorsConfig {
 
-    /**
-     * 路径模板：与原 globalcors 的 [/**] 等价
-     */
     private static final String PATH_PATTERN = "/**";
 
     /** 强约束 fail-fast 适用 profile;dev/local/test 仍允许 *(便于本地联调)。 */
@@ -49,7 +42,7 @@ public class GatewayCorsConfig {
     private final Environment environment;
 
     @Bean
-    public CorsWebFilter corsWebFilter() {
+    public FilterRegistrationBean<CorsFilter> corsFilter() {
         assertSecureCorsInProd();
 
         CorsConfiguration config = new CorsConfiguration();
@@ -62,7 +55,11 @@ public class GatewayCorsConfig {
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration(PATH_PATTERN, config);
-        return new CorsWebFilter(source);
+
+        FilterRegistrationBean<CorsFilter> registration = new FilterRegistrationBean<>(new CorsFilter(source));
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
+        registration.addUrlPatterns("/*");
+        return registration;
     }
 
     /**
@@ -82,7 +79,7 @@ public class GatewayCorsConfig {
         if (containsWildcard) {
             throw new IllegalStateException(
                     "CORS 配置非法: prod/staging 环境下 allowCredentials=true 时禁止 "
-                            + "allowedOriginPatterns 含 '*' (违反 12-security.md). "
+                            + "allowedOriginPatterns 含 '*' (违反安全基线). "
                             + "当前 patterns=" + patterns);
         }
     }

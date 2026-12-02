@@ -35,8 +35,6 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory;
  *   <li>声明式接口工厂 {@link EagleRestServiceClientFactory}</li>
  * </ul>
  *
- * <p>WebFlux 场景使用 Spring {@code WebClient}。
- *
  * @author eagle
  */
 @AutoConfiguration(after = RestClientAutoConfiguration.class)

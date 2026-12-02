@@ -40,9 +40,15 @@ eagle.id-generator:
 由 `eagle.id-generator.type` 决定具体实现（SNOWFLAKE / UUID / TSID）：
 
 ```java
+/**
+ * 分布式 ID 生成器接口。
+ */
 public interface IdGenerator {
+
+    /** 生成长整型唯一 ID。 */
     long nextId();
 
+    /** 生成字符串形式唯一 ID。 */
     String nextIdStr();
 }
 ```
@@ -52,7 +58,6 @@ public interface IdGenerator {
 ```java
 // 默认实现
 long pk = facade.nextId();
-long
 String s = facade.nextIdStr();
 
 // Snowflake
@@ -140,4 +145,4 @@ public String generateInviteCode() {
 
 ## 关联规则
 
-- `.claude/rules/04-data.md` — 主键策略
+- `.agents/rules/04-data.md` — 主键策略

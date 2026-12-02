@@ -9,7 +9,6 @@ dependencies {
     api 'org.springframework:spring-web'
     api 'org.springframework.security:spring-security-core'
 
-    // UI 由消费方按 Web 技术栈选择，测试类路径提供两套 UI 依赖。
+    // 测试类路径提供 Servlet SpringDoc UI 依赖。
     testImplementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
-    testImplementation 'org.springdoc:springdoc-openapi-starter-webflux-ui'
 }

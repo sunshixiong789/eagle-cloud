@@ -19,8 +19,6 @@ import java.util.function.Consumer;
  * }
  * }</pre>
  *
- * <p>WebFlux 场景使用 Spring {@code WebClient}。
- *
  * @author eagle
  */
 @NoArgsConstructor

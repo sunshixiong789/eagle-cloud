@@ -2,10 +2,13 @@ package com.eagle.gateway.config;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.web.filter.CorsFilter;
 
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -44,11 +47,13 @@ class GatewayCorsConfigTest {
     }
 
     @Test
-    @DisplayName("dev 下允许通配符 + credentials (本地联调)")
+    @DisplayName("dev 下允许通配符 + credentials (本地联调)，并装配 Servlet CorsFilter")
     void allowsWildcardWithCredentialsInDev() {
         GatewayCorsConfig config = build("dev", List.of("*"), true);
 
         assertThatCode(config::assertSecureCorsInProd).doesNotThrowAnyException();
+        FilterRegistrationBean<CorsFilter> registration = config.corsFilter();
+        assertThat(registration.getFilter()).isNotNull();
     }
 
     @Test

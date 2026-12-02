@@ -254,7 +254,7 @@ starter 被多个服务依赖，破坏性变更的成本远高于业务代码：
 - [ ] **try-catch 让代码"能跑通"** —— 吞异常是 `00-core.md` 禁止清单第一条；不确定异常该不该catch 就上抛
 - [ ] **预留式设计** —— 未被调用的参数、只有一个实现的接口、没人读的配置项，一律不写
 - [ ] **顺手重构无关代码** —— 与本次需求无关的改动不进这个 PR（`00-core.md` Git 一节）
-- [ ] **复述代码的注释** —— `// 保存用户` 配 `repository.save(user)` 属于噪音；注释只写**为什么**
+- [ ] **复述代码的注释** —— `// 保存用户` 配 `repository.save(user)` 属于噪音；普通实现代码只写**为什么**，但 Java `interface` 声明及公开方法属于对外契约，**必须**编写说明职责与边界的中文 Javadoc
 - [ ] **一次生成超大类** —— 新建类超过第一节硬上限，说明职责没拆开，先拆再写
 
 ---
@@ -265,8 +265,8 @@ starter 被多个服务依赖，破坏性变更的成本远高于业务代码：
 |---|---|
 | `ModulithArchitectureTest` | `eagle-system-service`、`eagle-auth-service` 模块间边界 |
 | `LayeredArchitectureTest` | `eagle-system-service`、`eagle-auth-service` 共用 `AbstractLayeredArchitectureTest`（`eagle-common-starter` `testFixtures`），规则直接执行 |
-| `ArchitectureBoundaryTest` | `eagle-gateway-service` 业务隔离与响应式非阻塞纯洁性 |
-| `./gradlew checkstyleMain` | 生产源码中的 JPA 实体 Lombok 注解和 `interfaces.dto` 顶层 DTO 声明，随 `check` 和 CI 构建运行 |
+| `ArchitectureBoundaryTest` | `eagle-gateway-service` 业务隔离与禁止 WebFlux / Reactor 回流 |
+| `./gradlew checkstyleMain` | 生产源码中的 JPA 实体 Lombok 注解、`interfaces.dto` 顶层 DTO 声明，以及 Java `interface` 声明与公开方法 Javadoc，随 `check` 和 CI 构建运行 |
 | `./gradlew compileJava` | Error Prone 运行 NullAway，校验已标注的 JSpecify 空值契约 |
 | `./gradlew jacocoTestCoverageVerification` | 各模块指令覆盖率基线 + `*.domain.model` 包 ≥ 60% 分支覆盖率 |
 | `IntegrationEventContractTest` | `eagle-auth-service` / `eagle-system-service` 跨服务集成事件双向契约（`docs/contracts/*.json`） |

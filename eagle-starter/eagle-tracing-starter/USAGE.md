@@ -32,7 +32,7 @@ eagle.tracing:
 | MDC 注入 | 日志 pattern `%X{traceId}` 可输出 |
 | RestClient 透传 | `eagle-restclient-starter` 复用 Micrometer Observation 自动传播 B3/W3C 头 |
 | RabbitMQ 透传 | `eagle-amqp-starter` 默认开启 `spring.rabbitmq.template/listener.simple.observation-enabled=true` |
-| HTTP Server 自动 instrument | WebMVC / WebFlux 自动起 Span |
+| HTTP Server 自动 instrument | WebMVC 自动起 Span |
 | 自动配置 Bean | `TracingAutoConfiguration` 注册 `eagleTracingSamplerCustomizer`、兜底 `defaultTracingObservationHandler`；配置 `eagle.tracing.zipkin.endpoint` 时激活 `ZipkinConfiguration` 注册 `OkHttpSender` 与 `AsyncZipkinSpanHandler` |
 
 ## Logback 日志格式（推荐）

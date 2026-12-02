@@ -125,8 +125,8 @@ Cron: 0 */5 * * * ?
 - ❌ 任务执行 > 30 min → ✅ 拆分或分片
 - ❌ 不设置失败告警 → ✅ 调度中心配钉钉/企微
 - ❌ 任务用 `Thread.sleep(很长)` → ✅ 拆分多次执行 + 状态记录
-- ❌ 多租户全量扫描 → ✅ 任务参数声明 `tenantId` + 强制设置上下文
+- ❌ 在分片任务里不做幂等防护 → ✅ 调度中心重试或手动重跑可能触发同一分片再次执行
 
 ## 关联规则
 
-- `.claude/rules/05-security.md` — `XxlJobHelper.log` vs SLF4J
+- `.agents/rules/05-security.md` — `XxlJobHelper.log` vs SLF4J 与定时任务幂等

@@ -10,7 +10,7 @@
 | 2 | `BaseEntity` 无软删除字段 | 只有 `id/createBy/updateBy/createTime/updateTime/version`；要 `deleted` 得自己声明 |
 | 3 | 表名前缀 | `sys_` / `auth_` / `user_` / `eagle_`，**不是** `t_` |
 | 4 | 异步执行器 Bean 名 | `taskExecutor`（**不是** `eagleTaskExecutor`） |
-| 5 | **多租户已整体移除** | `eagle-tenant-starter` 源码已清空并移出 `settings.gradle`。**`TenantContextHolder` / `@TenantFilter` / `eagle.tenant.*` 全部不存在**，`ContextPropagationConfig` 也不再传播租户。不要写任何租户相关代码 |
+| 5 | **多租户已整体移除** | `eagle-tenant-starter` 源码已清空并移出 `settings.gradle`。**`TenantContextHolder` / `@TenantFilter` / `eagle.tenant.*` 全部不存在**。不要写任何租户相关代码 |
 | 6 | 分布式锁签名 | `tryLock(String key, long waitTime, long leaseTime, Supplier<T>)` —— **`long` 秒，不是 `Duration`**；简写 `tryLock(key, supplier)` 默认 3s/30s |
 | 7 | 缓存击穿防护 | `getWithMutex(String key, Duration ttl, Supplier<T> loader, Class<T> type)` —— **4 个参数** |
 | 8 | 数据权限 | 无 `@DataPermission` / `DataPermissionProvider`。只剩 `Role` 上的业务枚举 `DataScope`：`ALL` / `SELF` / `DEPT` / `DEPT_AND_CHILD` / `CUSTOM`（**没有** `DEPT_ONLY` / `SELF_ONLY`），需手写过滤 |
@@ -52,7 +52,7 @@
 
 `eagle-auth-service` 与 `eagle-system-service` 共用 `eagle-common-starter` `testFixtures` 中的 `AbstractLayeredArchitectureTest`，**不再维护两份独立规则**，新增规则一次改动双服务生效。**无冻结基线——任何违例直接让测试失败。**
 
-已纳入自动门禁的条目涵盖：分层依赖方向（`interfaces -> application -> domain <- infrastructure`）、domain 不依赖 Web 框架、聚合根无 public setter、`@Enumerated` 必须 `EnumType.STRING`、Mapper 不依赖 Repository、禁止 `BeanUtils`、应用服务命名、Controller 无 `try-catch`、禁止 `@Value("${...")` 注入配置、禁止冗余/无效 `@PreAuthorize("isAuthenticated()" / "permitAll()")`、禁止物理外键、实体 `@Index` 全局唯一、服务内 `ErrorCode` 唯一性、双语 i18n key 对齐。
+已纳入自动门禁的条目涵盖：分层依赖方向（`interfaces -> application -> domain <- infrastructure`）、domain 不依赖 Web 框架、禁止生产代码依赖 WebFlux / Reactor、聚合根无 public setter、`@Enumerated` 必须 `EnumType.STRING`、Mapper 不依赖 Repository、禁止 `BeanUtils`、应用服务命名、Controller 无 `try-catch`、禁止 `@Value("${...")` 注入配置、禁止冗余/无效 `@PreAuthorize("isAuthenticated()" / "permitAll()")`、禁止物理外键、实体 `@Index` 全局唯一、服务内 `ErrorCode` 唯一性、双语 i18n key 对齐。
 
 ### 存量已清零（2026-08-07）
 
@@ -160,7 +160,7 @@ done
 - [ ] MQ 消费幂等（用 `eventId`）；DLQ 有处理和告警
 - [ ] 消费方自己声明 `XxxMessage`，未 import 生产方 `XxxIntegrationEvent`
 - [ ] `ThreadLocal` / MDC 有 `try/finally` 清理
-- [ ] WebFlux / 网关代码未调用 `.block*()`、未引入 Servlet API（符合 `09-reactive-gateway.md`）
+- [ ] 全仓纯 Servlet / WebMVC + 虚拟线程，未引入 WebFlux / Reactor 依赖；网关遵守 `09-gateway.md`
 
 ## 安全
 - [ ] 当前用户走 `SecurityUtils.getCurrentUser()` 或 `@AuthenticationPrincipal EagleUser`，**未用 `Jwt`**
@@ -184,6 +184,7 @@ done
 - [ ] 通用机制（重试 / 死信 / 线程池 / 序列化 / 调度）先确认过框架与已引入依赖不提供，才自己写；
       未绕开框架的装配路径（手动 new 掉 Boot 的 `*Factory` 会让对应 `spring.*` 配置整片失效）
 - [ ] 进 starter 的代码不含业务领域名词
+- [ ] 新增或修改的 Java `interface` 声明及公开方法已补齐中文 Javadoc（说明契约与边界），已通过 `./gradlew checkstyleMain`
 - [ ] 本次改动删净了不再被调用的方法 / 字段 / import
 
 ---

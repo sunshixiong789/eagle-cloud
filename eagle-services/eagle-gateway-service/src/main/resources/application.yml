@@ -22,35 +22,22 @@ spring:
     active: ${SPRING_PROFILES_ACTIVE:local}
   lifecycle:
     timeout-per-shutdown-phase: 30s
+  threads:
+    virtual:
+      enabled: ${VIRTUAL_THREADS_ENABLED:true}
 
-  # 配置中心：启动期从 Consul KV 拉取本环境配置。KV 里的键沿用环境变量名（REDIS_HOST 等），
+  # 配置中心：启动期从 Consul KV 拉取本环境配置。KV 里的键沿用环境变量名（CONSUL_HOST 等），
   # 于是本文件所有 ${VAR:default} 占位符可直接被 KV 的值填上，yml 结构与默认值一行都不用改。
   # optional: 前缀 —— Consul 不可达时跳过该 location 而非启动失败，此时回落到各占位符默认值。
   # 地址取下方 spring.cloud.consul.host/port，此处不重复写。
   config:
     import: "optional:consul:"
 
-  # ---- Redis 连接 ----
-  # 网关自身不缓存业务数据，唯一用途是 Spring Cloud Gateway 内置 RedisRateLimiter
-  # （令牌桶 Lua 脚本，key 维度见 GatewayRateLimitConfig 的 KeyResolver）。
-  # 必须显式配置：spring-boot-starter-data-redis-reactive 只要在 classpath 上，
-  # 缺省即 localhost:6379 —— 容器内必然 Connection refused，DataRedisReactiveHealthIndicator
-  # 会把 /actuator/health 整体拉成 DOWN，进而让 Consul 把 gateway-server 判为 critical。
-  data:
-    redis:
-      host: ${REDIS_HOST:127.0.0.1}
-      port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}
-      database: ${REDIS_DATABASE:0}
-      connect-timeout: 3000ms
-      timeout: 3000ms
-      lettuce:
-        pool:
-          max-active: ${REDIS_POOL_MAX_ACTIVE:64}
-          max-idle: ${REDIS_POOL_MAX_IDLE:16}
-          min-idle: ${REDIS_POOL_MIN_IDLE:4}
-          max-wait: ${REDIS_POOL_MAX_WAIT:2000ms}
-        shutdown-timeout: 1000ms
+  # 下游代理 HTTP 客户端超时（Spring Boot 4 HttpClientAutoConfiguration 统一作用于 Gateway WebMVC RestClient）
+  http:
+    clients:
+      connect-timeout: 3s
+      read-timeout: 30s
 
   cloud:
     # Spring Cloud LoadBalancer 缓存：默认 TTL 35s 偏长，
@@ -67,14 +54,12 @@ spring:
       host: ${CONSUL_HOST:localhost}
       port: ${CONSUL_PORT:8500}
       # 配置中心（KV）。format=YAML 时每个 context 只读 `data` 这一个键，值是整份 YAML 文档：
-      #   config/application/data            六服务共享 · 跨环境
-      #   config/application,<profile>/data  六服务共享 · 按环境
-      #   config/<app>/data                  单服务   · 跨环境
-      #   config/<app>,<profile>/data        单服务   · 按环境（优先级最高）
+      #   config/application/data            共享 · 跨环境
+      #   config/application,<profile>/data  共享 · 按环境
+      #   config/<app>/data                  单服务 · 跨环境
+      #   config/<app>,<profile>/data        单服务 · 按环境（优先级最高）
       # ⚠️ <app> 是 spring.application.name —— 本服务是 **gateway-server**，不是 compose
       #    里的服务名 gateway。KV 路径要写 config/gateway-server,<profile>/data。
-      # 共享层只放 6 服务通用的 Redis / RabbitMQ 连接；其余按服务下沉。
-      # 键位清单见 docs/consul-config.md。
       # ⚠️ 真实环境变量优先级高于 Consul —— compose / .env 里仍注入的同名变量会盖掉 KV 值。
       config:
         enabled: ${CONSUL_CONFIG_ENABLED:true}
@@ -108,43 +93,22 @@ spring:
         health-check-interval: 10s
         health-check-critical-timeout: 30s
 
-
     gateway:
-      # Spring Cloud Gateway 4.3+：spring.cloud.gateway.server.webflux.*
+      # Spring Cloud Gateway 5.x WebMVC（Servlet）：spring.cloud.gateway.server.webmvc.*
       server:
-        webflux:
-          # SCG 5.0 安全设计：trusted-proxies 不配置则 XForwardedHeadersFilter Bean 不创建,
-          # 网关不会给下游注入 X-Forwarded-Host/Proto/Port/Prefix，导致下游（如 system 的
+        webmvc:
+          # SCG 安全设计：trusted-proxies 不配置则 XForwardedHeadersFilter 不放行，
+          # 网关不会给下游注入 X-Forwarded-Host/Proto/Port/Prefix，导致下游（如 auth 的
           # Spring Authorization Server）用容器内网 host:port 拼 302 Location。
-          # 值是 Java 正则，匹配 request.getRemoteAddress() 的 hostString。
-          # 开发期信任所有 IP；生产应收窄为 VPC 网段 / CDN 节点 / Ingress IP 的正则。
-          # 注意属性必须在 server.webflux 下：GatewayProperties.PREFIX 已迁移到此前缀。
+          # 值是 Java 正则，匹配客户端 remoteAddress；开发期信任所有 IP，生产应收窄为反代网段正则。
           trusted-proxies: ${GATEWAY_TRUSTED_PROXIES:.*}
-          # CORS 不在 SCG globalcors 配置 —— SCG 5.x 在 globalcors 与 WebFlux 默认
-          # CORS 处理链共存时会双写 Access-Control-Allow-Origin（浏览器拒收 "multiple values"）。
-          # 改由 GatewayCorsConfig 注册的 CorsWebFilter Bean 唯一处理；配置见
-          # eagle.gateway.cors.*（基线放开 *；prod profile 强制注入 CORS_ALLOWED_ORIGINS）
 
-          # Reactor Netty 客户端全局超时：不开 httpclient.compression 避免
-          # "上游 → 网关解压 → 网关重压"的 CPU 浪费，仅依赖 server.compression 末端压缩一次
-          httpclient:
-            connect-timeout: 3000
-            response-timeout: 30s
-          discovery:
-            locator:
-              enabled: true
-
-          # X-Forwarded-* 头注入（SCG 默认就是这些值，这里显式声明仅为防御后续误关）：
-          # 网关必须把外部访问地址（host/proto/port）告诉下游 system 服务，否则
-          # Spring Authorization Server 用 docker 容器内网 host:port 拼 302 Location，
-          # 导致 /oauth2/authorize 未登录跳转到 172.x.x.x:8082/login 跳出反代范围。
-          # 与 system 侧 server.forward-headers-strategy=framework 配套生效。
-          # *-append 必须为 true（=SCG 默认）：网关把自己这一跳「追加」到最外层反代已写的值之后，
-          # 得到 `X-Forwarded-Proto: https,http`。下游 Spring 的 ForwardedHeaderUtils 取**第一个** token，
-          # 即最外层 nginx 的 https。一旦被改成 false，写法变成 set 覆盖，
-          # 下游只会看到网关自己的 http/80，302 Location 就退化成 http:// 并被 nginx 再 301 升级（多一跳）。
-          # 这里显式声明，防止被 Consul KV 或环境变量悄悄关掉。
-          x-forwarded:
+          # X-Forwarded-* 头注入：
+          # 网关必须把外部访问地址（host/proto/port）告诉下游 auth/system 服务，否则
+          # Spring Authorization Server 用 docker 容器内网 host:port 拼 302 Location。
+          # 与下游 server.forward-headers-strategy=framework 配套生效。
+          # *-append 必须为 true：网关把自己这一跳追加到最外层反代已写的值之后。
+          x-forwarded-request-headers-filter:
             enabled: true
             for-enabled: true
             host-enabled: true
@@ -160,14 +124,8 @@ spring:
           # 协议固定路径：OAuth2 / OIDC 规范要求客户端按 discovery 中发布的
           # 字面 URL（authorization_endpoint / token_endpoint / jwks_uri 等）发起请求，
           # 网关必须按原路径透传到授权服务器，不能套 alias 前缀也不能 rewrite/strip。
-          # issuer 由下游 Spring Authorization Server 从 X-Forwarded-* 自动派生为网关 URL
-          # （auth-service 侧需开启 server.forward-headers-strategy=framework）。
-          # 路由目标：auth-service（注册名 auth），OAuth2 Authorization Server
-          # 在 24f3f21 从 system 拆出后承载所有认证 / 账号自助 / 短信流程。
           #
           # 例外：/auth/userinfo 是给前端用的别名路由，StripPrefix 后下游仍是标准 /userinfo。
-          # OIDC discovery 仍发布标准 /userinfo（issuer 派生），不受影响；OIDC 客户端按 discovery
-          # 走标准路径，前端业务调用走 /auth/userinfo 与其他 /auth/* 命名空间保持一致。
           routes:
             - id: auth-oauth2
               uri: lb://auth
@@ -190,17 +148,32 @@ spring:
               predicates:
                 - Path=/accounts/**,/sms/**
             # favicon 透传到 auth-service（其 static/favicon.ico 已存在），
-            # 避免浏览器直连网关时被 WebFlux ResourceWebHandler 抛 404 刷栈
+            # 避免浏览器直连网关时返回 404
             - id: auth-favicon
               uri: lb://auth
               predicates:
                 - Path=/favicon.ico
             # WebSocket / STOMP：网关对外暴露 /system/ws-stomp，StripPrefix=1 后
             # 转给下游 system 服务的真实端点 /ws-stomp。
+            # 类路径存在 spring-boot-starter-websocket 时，WebMVC Gateway 对携带 Upgrade: websocket
+            # 的 lb:// 请求自动执行 WebSocket 代理升级。
             - id: system-server-ws
-              uri: lb:ws://system
+              uri: lb://system
               predicates:
                 - Path=/system/ws-stomp,/system/ws-stomp/**
+              filters:
+                - StripPrefix=1
+            # 显式服务前缀路由（取代原 WebFlux discovery.locator 自动路由）
+            - id: auth-service
+              uri: lb://auth
+              predicates:
+                - Path=/auth/**
+              filters:
+                - StripPrefix=1
+            - id: system-service
+              uri: lb://system
+              predicates:
+                - Path=/system/**
               filters:
                 - StripPrefix=1
 
@@ -230,9 +203,6 @@ springdoc:
   show-oauth2-endpoints: true
   swagger-ui:
     enabled: true
-    # 不自定义 path：保留 SpringDoc 默认 /swagger-ui.html。
-    # 若改成 /swagger-ui，访问 /swagger-ui.html 会因无 Handler 落入 WebFlux 静态资源
-    # 处理器并返回 404（"No static resource swagger-ui.html"）。
     config-url: /v3/api-docs/swagger-config
     csrf:
       enabled: true
@@ -247,10 +217,9 @@ logging:
     root: INFO
     com.eagle: INFO
     org.springframework.cloud.gateway: INFO
-    reactor.netty: WARN
 
 # ===========================================
-# 网关 CORS：唯一一处（由 GatewayCorsConfig 注册 CorsWebFilter 落地）
+# 网关 CORS：唯一一处（由 GatewayCorsConfig 注册 Servlet CorsFilter 落地）
 # 基线放开 *；prod profile 必须显式注入 CORS_ALLOWED_ORIGINS（覆盖默认值）
 # 列表字段也支持环境变量逗号分隔："http://a.com,http://b.com"
 # ===========================================

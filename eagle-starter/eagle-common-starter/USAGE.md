@@ -8,7 +8,7 @@
 - 异常体系：`AppException` + `ErrorCode` 接口（`Meta` record 与 `meta()`，6 个工厂方法，5 个具体异常类含 `ForbiddenException`）
 - 通用错误码枚举：
   `CommonErrorCode / DataErrorCode / FileErrorCode / OperationErrorCode / ExternalErrorCode / LockErrorCode`
-- 全局异常处理器：Servlet 环境加载 `GlobalExceptionHandler`，WebFlux 环境加载 `ReactiveGlobalExceptionHandler`
+- 全局异常处理器：Servlet 环境加载 `GlobalExceptionHandler`
 - 异步线程池：`@Bean("taskExecutor")`，启用 `@EnableAsync` + `@EnableScheduling`；支持 `spring.threads.virtual.enabled` 切换虚拟线程及 `eagle.async.*` 配置
 - i18n 静态工具与配置：`MessageSourceUtil`、`I18nConfig`（`AcceptHeaderLocaleResolver`，默认 `zh_CN`，支持 `zh_CN / zh_TW / en`）
 - 业务指标：`BusinessMetrics`（Micrometer 封装）
@@ -16,7 +16,7 @@
 - 告警 SPI：`AlertService`、`AlertEvent`、`AlertSeverity`、`LoggingAlertService`
 - 日志脱敏工具：`LogMask`（`phone` / `email` / `idCard` / `token`）
 - 通用 DTO 与常量：`Result<T>`、`ErrorResult`、`EagleUser`、`SecurityConstants`、`CacheConstants`、`CommonConstants`、`HttpClientProperties`
-- 全链路压测与上下文透传：Servlet `PressureTestFilter` / `RequestIdMdcFilter`，WebFlux `ReactivePressureTestWebFilter` / `RequestIdWebFilter`，以及 `ContextPropagationConfig`（MDC `requestId` 与 `PressureTestContext` 自动跨线程/Reactor 传播）
+- 全链路压测与上下文透传：`PressureTestFilter` / `RequestIdMdcFilter`（MDC `requestId` 与 `PressureTestContext`）
 
 ## 依赖与启用
 
@@ -24,19 +24,11 @@
 implementation project(':eagle-starter:eagle-common-starter')
 ```
 
-无需额外配置即生效。
-
-Web 栈由应用自己选择，`eagle-common-starter` 根据实际 Web 类型装配对应配置：
+无需额外配置即生效。应用统一基于 Servlet / Spring MVC：
 
 ```gradle
-// Servlet / Spring MVC
 implementation 'org.springframework.boot:spring-boot-starter-webmvc'
-
-// Reactive / WebFlux
-implementation 'org.springframework.boot:spring-boot-starter-webflux'
 ```
-
-不要同时引入 `spring-boot-starter-webmvc` 和 `spring-boot-starter-webflux`。
 
 ## 核心 API
 

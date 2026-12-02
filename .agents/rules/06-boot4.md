@@ -107,7 +107,7 @@ public CacheProtectionUtil cacheProtectionUtil(RedisTemplate<String, Object> red
 
 ## HTTP 客户端：`RestTemplate` 已退场
 
-本仓库 `RestTemplate` 使用数为 **0**。同步调用统一用 `RestClient` + `@HttpExchange` HTTP Service Interface（`eagle-restclient-starter`）。WebFlux 的非阻塞链路使用 Spring `WebClient`。
+本仓库已全面收敛为 **Servlet / WebMVC + Java 25 虚拟线程**，**禁止引入 WebFlux / Reactor 依赖**；`RestTemplate` 使用数为 **0**。同步调用统一用 `RestClient` + `@HttpExchange` HTTP Service Interface（`eagle-restclient-starter`）。
 
 ```java
 @HttpExchange("/api/v1/inventory")

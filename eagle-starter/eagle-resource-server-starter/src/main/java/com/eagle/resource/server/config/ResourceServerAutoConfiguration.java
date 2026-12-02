@@ -16,7 +16,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
  * <ul>
  *   <li>{@link EagleJwtAuthenticationConverter} — JWT → {@link com.eagle.common.dto.EagleUser} 认证转换</li>
  *   <li>{@link ResourceServerSecurityConfig} — Servlet 无状态 OAuth2 JWT 安全过滤链</li>
- *   <li>{@link ReactiveResourceServerSecurityConfig} — WebFlux 无状态 OAuth2 JWT 安全过滤链</li>
  * </ul>
  *
  * <p>OpenAPI / Swagger UI 集成统一由 {@code eagle-openapi-starter} 提供，
@@ -29,8 +28,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 @EnableConfigurationProperties(ResourceServerProperties.class)
 @Import({
         EagleJwtAuthenticationConverter.class,
-        ResourceServerSecurityConfig.class,
-        ReactiveResourceServerSecurityConfig.class
+        ResourceServerSecurityConfig.class
 })
 public class ResourceServerAutoConfiguration {
 }

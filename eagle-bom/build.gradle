@@ -30,10 +30,9 @@ dependencies {
         add('api', "com.github.f4b6a3:uuid-creator:${libs.versions.uuidCreator.get()}")
         add('api', "com.github.f4b6a3:tsid-creator:${libs.versions.tsidCreator.get()}")
 
-        // OpenAPI 公共组件与 Servlet、响应式 UI 使用同一 SpringDoc 版本。
+        // OpenAPI 公共组件与 Servlet UI 使用同一 SpringDoc 版本。
         add('api', "org.springdoc:springdoc-openapi-starter-common:${libs.versions.springdoc.get()}")
         add('api', "org.springdoc:springdoc-openapi-starter-webmvc-ui:${libs.versions.springdoc.get()}")
-        add('api', "org.springdoc:springdoc-openapi-starter-webflux-ui:${libs.versions.springdoc.get()}")
 
         add('api', "org.apache.poi:poi-ooxml:${libs.versions.poi.get()}")
         add('api', "io.minio:minio:${libs.versions.minio.get()}")

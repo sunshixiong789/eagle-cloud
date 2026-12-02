@@ -8,11 +8,8 @@ import java.util.List;
 /**
  * 网关 CORS 配置项（{@code eagle.gateway.cors.*}）。
  *
- * <p>历史上同等语义放在 {@code spring.cloud.gateway.server.webflux.globalcors} 下，
- * 但 SCG 5.x 在 {@code globalcors} 与 WebFlux 默认 CORS 处理链共存时会双写
- * {@code Access-Control-Allow-Origin}，浏览器按 CORS 规范拒收（"multiple values"）。
- * 现改由 {@link GatewayCorsConfig} 注册的 {@code CorsWebFilter} 单点处理，
- * 本类承载等价配置项；外部环境变量 {@code CORS_ALLOWED_ORIGINS} 名称不变。
+ * <p>由 {@link GatewayCorsConfig} 注册的 Servlet {@code CorsFilter} 单点处理全路径 CORS，
+ * 本类承载配置项；外部环境变量 {@code CORS_ALLOWED_ORIGINS} 保持不变。
  *
  * <p>列表字段支持逗号分隔字符串（Spring Boot Relaxed Binder 自动转换）：
  * {@code CORS_ALLOWED_ORIGINS=http://a.com,http://b.com}。

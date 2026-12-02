@@ -19,7 +19,7 @@ import java.util.List;
 public class ResourceServerProperties {
 
     /**
-     * 额外放行的请求路径（Servlet 用 Ant 语法，WebFlux 用 PathPattern 语法），会合并到默认白名单中。
+     * 额外放行的请求路径（Servlet Ant 匹配语法），会合并到默认白名单中。
      *
      * <p>默认已放行：{@code /public/**}、{@code /actuator/health}、{@code /actuator/info}、
      * Swagger UI 相关路径（{@code /swagger-ui/**}、{@code /v3/api-docs/**} 等）。

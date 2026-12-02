@@ -8,7 +8,7 @@
 
 ## 功能
 
-- Spring Security OAuth2 Resource Server（Servlet 与 WebFlux 两套 chain）
+- Spring Security OAuth2 Resource Server（Servlet 无状态 JWT 安全过滤链）
 - JWT → `EagleAuthentication`，`principal` 为 `EagleUser`（自动拒绝 `token_use=service` 令牌进入用户链）
 - Redis JWT 撤销黑名单校验（类路径存在 `StringRedisTemplate` 时自动启用，配置 `eagle.resource-server.token-blacklist.*`）
 - `/internal/**` 内部调用隔离：默认 Servlet 用户链对 `/internal/**` 执行 `denyAll()`，内部服务链通过 `InternalServiceSecurity` 校验机器凭据
@@ -29,10 +29,6 @@ implementation 'com.eagle:eagle-resource-server-starter'
 implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 implementation 'com.eagle:eagle-openapi-starter'
 implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
-
-// 或 WebFlux（不要和 webmvc 同时引）
-// implementation 'org.springframework.boot:spring-boot-starter-webflux'
-// implementation 'org.springdoc:springdoc-openapi-starter-webflux-ui'
 ```
 
 ### 2. 配置

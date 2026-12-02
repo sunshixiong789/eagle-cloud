@@ -63,7 +63,7 @@ public class EagleRateLimitAutoConfiguration {
     /**
      * 限流异常 → HTTP 429 的处理器，仅 Servlet Web 环境装配。
      * 通过嵌套配置与字符串形式 {@code @ConditionalOnClass(name = ...)} 隔离可选 Servlet 依赖，
-     * 避免非 Web / WebFlux 环境下因缺少 {@code HttpServletRequest} 触发 {@code TypeNotPresentException}。
+     * 避免非 Web 环境下因缺少 {@code HttpServletRequest} 触发 {@code TypeNotPresentException}。
      */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)

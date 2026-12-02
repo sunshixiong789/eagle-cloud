@@ -115,13 +115,14 @@ public class UserService {
 
 ## 配置项
 
-| key                             | 类型       | 默认     | 说明                 |
-|---------------------------------|----------|--------|--------------------|
-| `eagle.redis.default-ttl`       | Duration | `30m`  | 默认 TTL             |
-| `eagle.redis.cache-null-values` | boolean  | `true` | 缓存 null（防穿透）       |
-| `eagle.redis.key-prefix`        | String   | `""`   | Key 前缀             |
-| `eagle.redis.transaction-aware` | boolean  | `true` | 事务提交后才写缓存          |
-| `eagle.redis.cache-ttls`        | Map      | `{}`   | 按 cacheName 独立 TTL |
+| key | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `eagle.redis.default-ttl` | Duration | `30m` | 默认 TTL |
+| `eagle.redis.cache-null-values` | boolean | `true` | 缓存 null（防穿透） |
+| `eagle.redis.key-prefix` | String | `""` | Key 前缀 |
+| `eagle.redis.transaction-aware` | boolean | `true` | 事务提交后才写缓存 |
+| `eagle.redis.cache-ttls` | Map | `{}` | 按 `cacheName` 独立 TTL |
+| `eagle.redis.allowed-type-prefixes` | List\<String\> | `["com.eagle.", "java.util.", "java.time.", "java.math.", "java.lang.", "org.springframework.data.domain."]` | Redis JSON 多态反序列化允许的包前缀白名单 |
 
 Redis 连接走 Spring Boot 标准 `spring.data.redis.*`。
 
@@ -137,4 +138,4 @@ Redis 连接走 Spring Boot 标准 `spring.data.redis.*`。
 
 ## 关联规则
 
-- `.claude/rules/04-data.md` — 事件驱动失效
+- `.agents/rules/04-data.md` — 事件驱动缓存失效与一致性
