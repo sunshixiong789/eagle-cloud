@@ -1,12 +1,12 @@
-package com.eagle.system.base.interfaces.controller;
+package com.eagle.system.dictionary.interfaces.controller;
 
-import com.eagle.system.base.application.service.DictApplicationService;
-import com.eagle.system.base.interfaces.dto.request.CreateDictItemRequest;
-import com.eagle.system.base.interfaces.dto.request.CreateDictRequest;
-import com.eagle.system.base.interfaces.dto.request.UpdateDictItemRequest;
-import com.eagle.system.base.interfaces.dto.request.UpdateDictRequest;
-import com.eagle.system.base.interfaces.dto.response.DictItemResponse;
-import com.eagle.system.base.interfaces.dto.response.DictResponse;
+import com.eagle.system.dictionary.application.service.DictApplicationService;
+import com.eagle.system.dictionary.interfaces.dto.request.CreateDictItemRequest;
+import com.eagle.system.dictionary.interfaces.dto.request.CreateDictRequest;
+import com.eagle.system.dictionary.interfaces.dto.request.UpdateDictItemRequest;
+import com.eagle.system.dictionary.interfaces.dto.request.UpdateDictRequest;
+import com.eagle.system.dictionary.interfaces.dto.response.DictItemResponse;
+import com.eagle.system.dictionary.interfaces.dto.response.DictResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;

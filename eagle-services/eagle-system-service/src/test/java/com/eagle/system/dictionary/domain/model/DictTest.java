@@ -1,11 +1,12 @@
-package com.eagle.system.base.domain.model;
+package com.eagle.system.dictionary.domain.model;
 
 import com.eagle.common.exception.AppException;
+import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.NotFoundException;
-import com.eagle.system.base.domain.model.entity.DictItemEntity;
-import com.eagle.system.base.domain.model.enums.DictStatus;
-import com.eagle.system.base.domain.model.enums.DictType;
-import com.eagle.system.base.domain.model.enums.SystemErrorCode;
+import com.eagle.system.dictionary.domain.model.entity.DictItemEntity;
+import com.eagle.system.dictionary.domain.model.enums.DictStatus;
+import com.eagle.system.dictionary.domain.model.enums.DictType;
+import com.eagle.system.dictionary.domain.model.enums.DictErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,16 @@ class DictTest {
             assertEquals("旧描述", dict.getDescription());
             assertEquals("新备注", dict.getRemarks());
         }
+
+        @Test
+        @DisplayName("仅更新描述时保留字典名称和备注")
+        void shouldKeepNameAndRemarksWhenOnlyDescriptionChanges() {
+            Dict dict = Dict.create(DictType.USER_STATUS, "用户状态", "旧描述", "原备注");
+            dict.updateInfo(null, "新描述", null);
+            assertEquals("用户状态", dict.getDictName());
+            assertEquals("新描述", dict.getDescription());
+            assertEquals("原备注", dict.getRemarks());
+        }
     }
 
     @Nested
@@ -80,7 +91,7 @@ class DictTest {
         void shouldThrowWhenItemMissing() {
             Dict dict = Dict.create(DictType.USER_STATUS, "用户状态", null, null);
             AppException ex = assertThrows(NotFoundException.class, () -> dict.findItemById(999L));
-            assertEquals(SystemErrorCode.DICT_ITEM_NOT_FOUND, ex.getErrorCode());
+            assertEquals(DictErrorCode.DICT_ITEM_NOT_FOUND, ex.getErrorCode());
         }
     }
 
@@ -121,8 +132,22 @@ class DictTest {
             item.updateInfo(null, "newLabel", null, 99, null);
             assertEquals("V", item.getItemValue());
             assertEquals("newLabel", item.getName());
+            assertEquals("d", item.getDescription());
             assertEquals(99, item.getSortOrder());
             assertEquals("r", item.getRemarks());
+        }
+
+        @Test
+        @DisplayName("更新字典项的值、描述和备注时保留标签和排序")
+        void shouldKeepLabelAndSortOrderWhenUpdatingItemDetails() {
+            DictItemEntity item = DictItemEntity.create(1L, "OLD", "已激活", DictType.USER_STATUS,
+                    null, "旧描述", 5, "旧备注");
+            item.updateInfo("ACTIVE", null, "新描述", null, "新备注");
+            assertEquals("ACTIVE", item.getItemValue());
+            assertEquals("已激活", item.getName());
+            assertEquals("新描述", item.getDescription());
+            assertEquals(5, item.getSortOrder());
+            assertEquals("新备注", item.getRemarks());
         }
 
         @Test
@@ -134,6 +159,24 @@ class DictTest {
             assertEquals(DictStatus.INACTIVE, item.getStatus());
             item.activate();
             assertEquals(DictStatus.ACTIVE, item.getStatus());
+        }
+    }
+
+    @Nested
+    @DisplayName("按编码查找字典类型")
+    class TypeLookup {
+
+        @Test
+        @DisplayName("user_status 编码对应用户状态类型")
+        void shouldResolveUserStatusCode() {
+            assertEquals(DictType.USER_STATUS, DictType.fromCode("user_status"));
+        }
+
+        @Test
+        @DisplayName("未知编码返回字典类型无效错误")
+        void shouldRejectUnknownTypeCode() {
+            DomainException ex = assertThrows(DomainException.class, () -> DictType.fromCode("unknown"));
+            assertEquals(DictErrorCode.DICT_TYPE_INVALID, ex.getErrorCode());
         }
     }
 }

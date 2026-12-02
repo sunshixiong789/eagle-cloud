@@ -1,7 +1,7 @@
-package com.eagle.system.base.domain.repository;
+package com.eagle.system.dictionary.domain.repository;
 
-import com.eagle.system.base.domain.model.Dict;
-import com.eagle.system.base.domain.model.enums.DictType;
+import com.eagle.system.dictionary.domain.model.Dict;
+import com.eagle.system.dictionary.domain.model.enums.DictType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

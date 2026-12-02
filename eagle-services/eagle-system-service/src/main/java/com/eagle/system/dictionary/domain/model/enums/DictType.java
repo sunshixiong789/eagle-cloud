@@ -1,4 +1,4 @@
-package com.eagle.system.base.domain.model.enums;
+package com.eagle.system.dictionary.domain.model.enums;
 
 import lombok.Getter;
 
@@ -61,6 +61,6 @@ public enum DictType {
                 return type;
             }
         }
-        throw SystemErrorCode.DICT_TYPE_INVALID.toDomainException();
+        throw DictErrorCode.DICT_TYPE_INVALID.toDomainException();
     }
 }

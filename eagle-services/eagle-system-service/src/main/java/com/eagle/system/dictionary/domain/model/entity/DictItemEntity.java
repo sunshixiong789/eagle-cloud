@@ -1,8 +1,8 @@
-package com.eagle.system.base.domain.model.entity;
+package com.eagle.system.dictionary.domain.model.entity;
 
 import com.eagle.datajpa.base.BaseEntity;
-import com.eagle.system.base.domain.model.enums.DictStatus;
-import com.eagle.system.base.domain.model.enums.DictType;
+import com.eagle.system.dictionary.domain.model.enums.DictStatus;
+import com.eagle.system.dictionary.domain.model.enums.DictType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

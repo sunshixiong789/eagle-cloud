@@ -1,4 +1,4 @@
-package com.eagle.system.base.interfaces.dto.response;
+package com.eagle.system.dictionary.interfaces.dto.response;
 
 import java.time.LocalDateTime;
 import java.util.List;

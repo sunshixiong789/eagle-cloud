@@ -1,4 +1,4 @@
-package com.eagle.system.base.domain.model.enums;
+package com.eagle.system.dictionary.domain.model.enums;
 
 /**
  * 字典状态

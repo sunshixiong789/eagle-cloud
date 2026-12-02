@@ -1,19 +1,19 @@
-package com.eagle.system.base.application.service;
+package com.eagle.system.dictionary.application.service;
 
 import com.eagle.audit.annotation.AuditLog;
-import com.eagle.system.base.application.mapper.DictItemMapper;
-import com.eagle.system.base.application.mapper.DictMapper;
-import com.eagle.system.base.domain.model.Dict;
-import com.eagle.system.base.domain.model.entity.DictItemEntity;
-import com.eagle.system.base.domain.model.enums.DictType;
-import com.eagle.system.base.domain.model.enums.SystemErrorCode;
-import com.eagle.system.base.domain.repository.DictRepository;
-import com.eagle.system.base.interfaces.dto.request.CreateDictItemRequest;
-import com.eagle.system.base.interfaces.dto.request.CreateDictRequest;
-import com.eagle.system.base.interfaces.dto.request.UpdateDictItemRequest;
-import com.eagle.system.base.interfaces.dto.request.UpdateDictRequest;
-import com.eagle.system.base.interfaces.dto.response.DictItemResponse;
-import com.eagle.system.base.interfaces.dto.response.DictResponse;
+import com.eagle.system.dictionary.application.mapper.DictItemMapper;
+import com.eagle.system.dictionary.application.mapper.DictMapper;
+import com.eagle.system.dictionary.domain.model.Dict;
+import com.eagle.system.dictionary.domain.model.entity.DictItemEntity;
+import com.eagle.system.dictionary.domain.model.enums.DictType;
+import com.eagle.system.dictionary.domain.model.enums.DictErrorCode;
+import com.eagle.system.dictionary.domain.repository.DictRepository;
+import com.eagle.system.dictionary.interfaces.dto.request.CreateDictItemRequest;
+import com.eagle.system.dictionary.interfaces.dto.request.CreateDictRequest;
+import com.eagle.system.dictionary.interfaces.dto.request.UpdateDictItemRequest;
+import com.eagle.system.dictionary.interfaces.dto.request.UpdateDictRequest;
+import com.eagle.system.dictionary.interfaces.dto.response.DictItemResponse;
+import com.eagle.system.dictionary.interfaces.dto.response.DictResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -94,7 +94,7 @@ public class DictApplicationService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteDict(Long id) {
         if (!dictRepository.existsById(id)) {
-            throw SystemErrorCode.DICT_NOT_FOUND.toNotFoundException();
+            throw DictErrorCode.DICT_NOT_FOUND.toNotFoundException();
         }
         dictRepository.deleteById(id);
     }
@@ -116,12 +116,13 @@ public class DictApplicationService {
      * @param dictType 字典类型枚举名
      * @return 字典响应（含字典项树）
      */
-    @Cacheable(value = "DICT_TYPE", key = "#dictType")
+    // Redis 快照包含 DTO 类名。新键隔离旧包名的缓存值，沿用原缓存区域以便滚动升级时统一失效。
+    @Cacheable(value = "DICT_TYPE", key = "'v2:' + #dictType")
     @Transactional(readOnly = true)
     public DictResponse getDictByType(String dictType) {
         DictType type = DictType.valueOf(dictType);
         Dict dict = dictRepository.findByDictType(type)
-                .orElseThrow(SystemErrorCode.DICT_NOT_FOUND::toNotFoundException);
+                .orElseThrow(DictErrorCode.DICT_NOT_FOUND::toNotFoundException);
         return dictMapper.toResponse(dict)
                 .withItems(buildDictItemTree(dict.getDictItems(), 0L));
     }
@@ -134,7 +135,7 @@ public class DictApplicationService {
      * @param dictTypes 字典类型列表，逗号分隔或集合
      * @return 字典响应列表（含字典项树）
      */
-    @Cacheable(value = "DICT_TYPES")
+    @Cacheable(value = "DICT_TYPES", key = "'v2:' + #dictTypes.size() + ':' + #dictTypes.toString()")
     @Transactional(readOnly = true)
     public List<DictResponse> getDictByTypes(List<String> dictTypes) {
         List<DictType> types = dictTypes.stream()
@@ -326,7 +327,7 @@ public class DictApplicationService {
 
     private Dict findDictById(Long id) {
         return dictRepository.findById(id)
-                .orElseThrow(SystemErrorCode.DICT_NOT_FOUND::toNotFoundException);
+                .orElseThrow(DictErrorCode.DICT_NOT_FOUND::toNotFoundException);
     }
 
     private List<DictItemResponse> buildDictItemTree(List<DictItemEntity> allItems, Long parentId) {

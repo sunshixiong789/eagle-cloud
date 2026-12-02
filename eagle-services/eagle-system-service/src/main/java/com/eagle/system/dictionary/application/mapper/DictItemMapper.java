@@ -1,7 +1,7 @@
-package com.eagle.system.base.application.mapper;
+package com.eagle.system.dictionary.application.mapper;
 
-import com.eagle.system.base.domain.model.entity.DictItemEntity;
-import com.eagle.system.base.interfaces.dto.response.DictItemResponse;
+import com.eagle.system.dictionary.domain.model.entity.DictItemEntity;
+import com.eagle.system.dictionary.interfaces.dto.response.DictItemResponse;
 import org.springframework.stereotype.Component;
 
 import java.util.List;

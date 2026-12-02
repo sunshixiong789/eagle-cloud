@@ -1,10 +1,10 @@
-package com.eagle.system.base.domain.model;
+package com.eagle.system.dictionary.domain.model;
 
 import com.eagle.datajpa.base.BaseAggregateRoot;
-import com.eagle.system.base.domain.model.entity.DictItemEntity;
-import com.eagle.system.base.domain.model.enums.DictStatus;
-import com.eagle.system.base.domain.model.enums.DictType;
-import com.eagle.system.base.domain.model.enums.SystemErrorCode;
+import com.eagle.system.dictionary.domain.model.entity.DictItemEntity;
+import com.eagle.system.dictionary.domain.model.enums.DictStatus;
+import com.eagle.system.dictionary.domain.model.enums.DictType;
+import com.eagle.system.dictionary.domain.model.enums.DictErrorCode;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -128,7 +128,7 @@ public class Dict extends BaseAggregateRoot<Dict> {
         return this.dictItems.stream()
                 .filter(item -> item.getId().equals(itemId))
                 .findFirst()
-                .orElseThrow(SystemErrorCode.DICT_ITEM_NOT_FOUND::toNotFoundException);
+                .orElseThrow(DictErrorCode.DICT_ITEM_NOT_FOUND::toNotFoundException);
     }
 
     /**

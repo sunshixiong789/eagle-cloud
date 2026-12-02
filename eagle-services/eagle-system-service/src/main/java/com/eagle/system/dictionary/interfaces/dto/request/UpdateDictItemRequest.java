@@ -1,4 +1,4 @@
-package com.eagle.system.base.interfaces.dto.request;
+package com.eagle.system.dictionary.interfaces.dto.request;
 
 /**
  * 更新字典项请求
