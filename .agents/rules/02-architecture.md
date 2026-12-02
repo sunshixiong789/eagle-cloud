@@ -29,7 +29,9 @@ core/
 
 | 模块 | 所属服务 | allowedDependencies |
 |---|---|---|
-| `com.eagle.system.base` | eagle-system-service | `log::query`、`log::dead-letter` |
+| `com.eagle.system.base` | eagle-system-service | `userrole::port`、`log::dead-letter`、`operations::port` |
+| `com.eagle.system.userrole` | eagle-system-service | `log::query`、`operations::port` |
+| `com.eagle.system.operations` | eagle-system-service | `log::query` |
 | `com.eagle.system.log` | eagle-system-service | `{}`（完全隔离） |
 | `com.eagle.system.dictionary` | eagle-system-service | `{}`（完全隔离） |
 | `com.eagle.system.file` | eagle-system-service | 未声明 |

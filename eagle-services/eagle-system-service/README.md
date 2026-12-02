@@ -6,7 +6,8 @@ Consul 注册名 **`system`**。compose 默认监听 `:8082`；基线 yml 未注
 
 ## 定位
 
-- **系统管理**：用户、角色、控制台统计、服务监控
+- **系统管理**：用户与角色管理
+- **运维**：看板统计、服务状态、在线用户管理
 - **日志**：登录事件和操作审计落库、查询、导出与清理
 - **字典**：字典与字典项管理
 - **文件**：业务文件元数据 + `eagle-oss-minio-starter`（local / minio）
@@ -19,7 +20,9 @@ Consul 注册名 **`system`**。compose 默认监听 `:8082`；基线 yml 未注
 
 | 模块 | 包路径 | 职责 | allowedDependencies |
 |---|---|---|---|
-| **base** | `com.eagle.system.base` | 用户、角色、监控、控制台 | `log::query`、`log::dead-letter` |
+| **base** | `com.eagle.system.base` | 服务安全、共享 Auth 客户端、死信存储与聊天入口 | `userrole::port`、`log::dead-letter`、`operations::port` |
+| **userrole** | `com.eagle.system.userrole` | 用户资料、角色管理与授权查询 | `log::query`、`operations::port` |
+| **operations** | `com.eagle.system.operations` | 看板、服务状态、在线用户管理 | `log::query` |
 | **log** | `com.eagle.system.log` | 系统日志、登录日志、审计记录 | `{}`（完全隔离） |
 | **dictionary** | `com.eagle.system.dictionary` | 字典与字典项管理 | `{}`（完全隔离） |
 | **file** | `com.eagle.system.file` | 文件元数据与对象存储 | 未声明 |

@@ -1,0 +1,59 @@
+package com.eagle.system.userrole.infrastructure.messaging;
+
+import com.eagle.amqp.listener.AbstractAmqpListener;
+import com.eagle.amqp.properties.AmqpProperties;
+import com.eagle.system.userrole.application.service.AccountEventApplicationService;
+import com.eagle.system.userrole.application.event.AccountDeletedMessage;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+/**
+ * 消费 auth-service 发布的"账号删除"集成事件,在 用户与角色模块级联删除对应 User。
+ * <p>
+ * exchange {@code eagle_auth_events},routing key {@code account.deleted}。
+ * 幂等:{@code UserRepository.findByAccountId(...)} 找不到即跳过。
+ * <p>
+ * <strong>Topic 命名约定</strong>:与 auth-service 端 {@code AuthIntegrationEventPublisher.TOPIC}
+ * 严格一致,故意<em>不</em>拼 {@code eagle.amqp.exchange-prefix}。
+ */
+@Slf4j
+@Component
+public class AccountDeletedConsumer extends AbstractAmqpListener<AccountDeletedMessage> {
+
+    static final String TOPIC = "eagle_auth_events";
+    static final String TAG = "account.deleted";
+    static final String CONSUMER_GROUP = "system_account_deleted";
+
+    private final AccountEventApplicationService accountEventService;
+
+    public AccountDeletedConsumer(AmqpProperties props,
+                                  AccountEventApplicationService accountEventService) {
+        super(props);
+        this.accountEventService = accountEventService;
+    }
+
+    @Override
+    protected String getTopic() {
+        return TOPIC;
+    }
+
+    @Override
+    protected Class<AccountDeletedMessage> getEventClass() {
+        return AccountDeletedMessage.class;
+    }
+
+    @Override
+    protected String getConsumerGroup() {
+        return CONSUMER_GROUP;
+    }
+
+    @Override
+    protected String getRoutingKey() {
+        return TAG;
+    }
+
+    @Override
+    protected void handle(AccountDeletedMessage event) {
+        accountEventService.onAccountDeleted(event);
+    }
+}

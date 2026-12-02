@@ -129,7 +129,7 @@ log.info("用户注册 username={}, phone={}, email={}",
 
 无 `@DataPermission` / `DataPermissionProvider` / `DataPermissionContext` —— **不要按注解式数据权限写代码**。
 
-当前只剩业务侧的范围枚举 [DataScope](eagle-services/eagle-system-service/src/main/java/com/eagle/system/base/domain/model/enums/DataScope.java)，作为 `Role` 的普通字段（默认 `SELF`）：
+当前只剩业务侧的范围枚举 [DataScope](eagle-services/eagle-system-service/src/main/java/com/eagle/system/userrole/domain/model/enums/DataScope.java)，作为 `Role` 的普通字段（默认 `SELF`）：
 
 ```java
 private DataScope dataScope = DataScope.SELF;   // ALL / SELF / DEPT / DEPT_AND_CHILD / CUSTOM

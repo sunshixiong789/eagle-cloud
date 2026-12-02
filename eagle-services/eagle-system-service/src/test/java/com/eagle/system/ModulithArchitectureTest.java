@@ -17,14 +17,16 @@ import static org.junit.jupiter.api.Assertions.fail;
  * <p>
  * 当前模块划分(以各 package-info.java 的 @ApplicationModule 声明为准):
  * <pre>
- *   com.eagle.system.base    — 系统管理域(用户、角色、权限、部门、菜单),通过 log 的公开接口协作
+ *   com.eagle.system.base    — 共享基础设施与聊天入口
+ *   com.eagle.system.userrole — 用户资料、角色分配和授权查询
+ *   com.eagle.system.operations — 看板、服务状态与在线用户管理
  *   com.eagle.system.log     — 系统日志、登录日志和操作审计记录
  *   com.eagle.system.dictionary — 字典与字典项管理,allowedDependencies = {}
  *   com.eagle.system.file    — 文件管理,未声明 allowedDependencies
  *   com.eagle.system.message — 站内消息中心,allowedDependencies = {} (完全隔离)
  * </pre>
  * <p>
- * auth 已拆分为独立的 eagle-auth-service,base 通过:
+ * auth 已拆分为独立的 eagle-auth-service,System 通过:
  * <ul>
  *   <li>RestClient 同步调用 auth-service 的 /internal/** 端点(在线用户、黑名单)</li>
  *   <li>RocketMQ topic {@code eagle_auth_events} 异步消费集成事件(注册、删除)</li>
@@ -110,11 +112,13 @@ class ModulithArchitectureTest {
     class CrossModuleContract {
 
         @Test
-        @DisplayName("modules 集合应包含 base、dictionary、file、log、message,且不应再含 auth(已拆分为独立服务)")
+        @DisplayName("modules 集合应包含 base、dictionary、file、log、message、operations、userrole,且不应再含 auth(已拆分为独立服务)")
         void shouldContainExpectedModules() {
             List<String> moduleNames = MODULES.stream()
                     .map(module -> module.getIdentifier().toString())
                     .toList();
+            assertTrue(moduleNames.contains("operations"), "实际模块: " + moduleNames);
+            assertTrue(moduleNames.contains("userrole"), "实际模块: " + moduleNames);
             assertTrue(moduleNames.contains("base"), "实际模块: " + moduleNames);
             assertTrue(moduleNames.contains("dictionary"), "实际模块: " + moduleNames);
             assertTrue(moduleNames.contains("log"), "实际模块: " + moduleNames);

@@ -1,6 +1,6 @@
 package com.eagle.system.base.infrastructure.remote;
 
-import com.eagle.system.base.infrastructure.remote.dto.AccountBlacklistSnapshot;
+import com.eagle.system.userrole.domain.port.AccountBlacklistSnapshot;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.service.annotation.GetExchange;

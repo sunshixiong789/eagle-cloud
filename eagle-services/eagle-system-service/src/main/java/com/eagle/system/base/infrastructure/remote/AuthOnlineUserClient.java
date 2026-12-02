@@ -1,6 +1,6 @@
 package com.eagle.system.base.infrastructure.remote;
 
-import com.eagle.system.base.infrastructure.remote.dto.OnlineUserSnapshot;
+import com.eagle.system.operations.domain.port.OnlineUserSnapshot;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.service.annotation.DeleteExchange;
 import org.springframework.web.service.annotation.GetExchange;

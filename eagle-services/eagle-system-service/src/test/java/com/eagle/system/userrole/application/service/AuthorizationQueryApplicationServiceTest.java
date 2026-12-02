@@ -1,0 +1,119 @@
+package com.eagle.system.userrole.application.service;
+
+import com.eagle.system.userrole.domain.model.Role;
+import com.eagle.system.userrole.domain.model.User;
+import com.eagle.system.userrole.domain.model.enums.Gender;
+import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
+import com.eagle.system.userrole.domain.repository.RoleRepository;
+import com.eagle.system.userrole.domain.repository.UserRepository;
+import com.eagle.system.userrole.interfaces.dto.response.AuthorizationView;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * AuthorizationQueryApplicationService 为 auth-service 提供 /internal/authorization/{accountId} 数据,
+ * 单元测试覆盖:找不到用户、角色分配和启停状态，以及缺失的用户资料。
+ */
+@ExtendWith(MockitoExtension.class)
+class AuthorizationQueryApplicationServiceTest {
+
+    private static final Long ACCOUNT_ID = 100L;
+
+    @Mock
+    UserRepository userRepository;
+    @Mock
+    RoleRepository roleRepository;
+    @InjectMocks
+    AuthorizationQueryApplicationService service;
+
+    private User sampleUser(Set<Long> roleIds) {
+        UserProfile profile = new UserProfile("https://a.png", "Alice", "Alice Real", Gender.FEMALE, "bio");
+        User user = User.create(ACCOUNT_ID, "alice", "alice@example.com", profile);
+        if (roleIds != null && !roleIds.isEmpty()) {
+            user.assignRoles(roleIds);
+        }
+        return user;
+    }
+
+    @Nested
+    @DisplayName("findByAccountId")
+    class FindByAccountId {
+
+        @Test
+        @DisplayName("用户缺失时应返回空")
+        void shouldReturnEmptyWhenUserMissing() {
+            when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.empty());
+            assertTrue(service.findByAccountId(ACCOUNT_ID).isEmpty());
+            verify(roleRepository, never()).findAllById(any());
+        }
+
+        @Test
+        @DisplayName("使用out角色时应Handle用户")
+        void shouldHandleUserWithoutRoles() {
+            when(userRepository.findByAccountId(ACCOUNT_ID))
+                    .thenReturn(Optional.of(sampleUser(Set.of())));
+
+            AuthorizationView view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
+
+            assertEquals("Alice Real", view.name());
+            assertTrue(view.roleCodes().isEmpty());
+            verify(roleRepository, never()).findAllById(any());
+        }
+
+        @Test
+        @DisplayName("应映射角色Codes")
+        void shouldMapRoleCodes() {
+            User user = sampleUser(Set.of(1L, 2L));
+            when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
+            Role admin = Role.create("Admin", "admin", null, 1);
+            Role operator = Role.create("Operator", "operator", null, 2);
+            when(roleRepository.findAllById(user.getRoleIds())).thenReturn(List.of(admin, operator));
+
+            AuthorizationView view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
+            assertEquals(Set.of("admin", "operator"), view.roleCodes());
+        }
+
+        @Test
+        @DisplayName("已分配的角色停用后，授权查询只返回仍启用的角色")
+        void shouldExcludeDisabledRolesWhenQueryingAssignedRoles() {
+            User user = sampleUser(Set.of(1L, 2L));
+            Role active = Role.create("Operator", "operator", null, 1);
+            Role disabled = Role.create("Reviewer", "reviewer", null, 2);
+            disabled.disable();
+            when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
+            when(roleRepository.findAllById(user.getRoleIds())).thenReturn(List.of(active, disabled));
+
+            AuthorizationView view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
+
+            assertEquals(Set.of("operator"), view.roleCodes());
+        }
+
+        @Test
+        @DisplayName("应Handlenull资料")
+        void shouldHandleNullProfile() {
+            User user = User.create(ACCOUNT_ID, "alice", "alice@example.com", null);
+            when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
+
+            AuthorizationView view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
+            assertNull(view.name());
+            assertTrue(view.roleCodes().isEmpty());
+        }
+    }
+}

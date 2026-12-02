@@ -1,9 +1,9 @@
 package com.eagle.system.base.infrastructure.remote;
 
-import com.eagle.system.base.infrastructure.remote.dto.AccountBlacklistSnapshot;
+import com.eagle.system.userrole.domain.port.AccountBlacklistSnapshot;
 import com.eagle.system.base.infrastructure.remote.dto.AccountBatchRequest;
-import com.eagle.system.base.infrastructure.remote.dto.AccountSnapshot;
-import com.eagle.system.base.infrastructure.remote.dto.OnlineUserSnapshot;
+import com.eagle.system.userrole.domain.port.AccountSnapshot;
+import com.eagle.system.operations.domain.port.OnlineUserSnapshot;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.RequiredArgsConstructor;

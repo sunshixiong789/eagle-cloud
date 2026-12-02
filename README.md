@@ -112,7 +112,10 @@ Starter 场景速查与推荐组合见 [`docs/EagleStarter集中索引.md`](docs
 
 | 模块 | 所属服务 | allowedDependencies |
 |---|---|---|
-| `com.eagle.system.base` | eagle-system-service | 未声明（默认全开） |
+| `com.eagle.system.base` | eagle-system-service | `userrole::port`、`log::dead-letter`、`operations::port` |
+| `com.eagle.system.userrole` | eagle-system-service | `log::query`、`operations::port` |
+| `com.eagle.system.operations` | eagle-system-service | `log::query` |
+| `com.eagle.system.log`、`com.eagle.system.dictionary` | eagle-system-service | `{}`（完全隔离） |
 | `com.eagle.system.file` | eagle-system-service | 未声明 |
 | `com.eagle.system.message` | eagle-system-service | `{}`（完全隔离） |
 | `com.eagle.auth.core` | **eagle-auth-service** | `{}`（完全隔离） |

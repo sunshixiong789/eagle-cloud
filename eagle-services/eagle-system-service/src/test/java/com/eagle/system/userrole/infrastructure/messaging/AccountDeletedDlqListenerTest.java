@@ -1,0 +1,83 @@
+package com.eagle.system.userrole.infrastructure.messaging;
+
+import com.eagle.common.alert.AlertEvent;
+import com.eagle.common.alert.AlertService;
+import com.eagle.common.alert.AlertSeverity;
+import com.eagle.amqp.properties.AmqpProperties;
+import com.eagle.system.userrole.domain.port.AccountDeadLetterPort;
+import com.eagle.system.userrole.application.event.AccountDeletedMessage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.ObjectMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+
+@ExtendWith(MockitoExtension.class)
+@DisplayName("AccountDeletedDlqListener")
+class AccountDeletedDlqListenerTest {
+
+    @Mock
+    private AlertService alertService;
+    @Mock
+    private AccountDeadLetterPort deadLetters;
+
+    private AccountDeletedDlqListener listener;
+
+    @BeforeEach
+    void setUp() {
+        listener = new AccountDeletedDlqListener(
+                new AmqpProperties(), alertService, deadLetters, new ObjectMapper());
+    }
+
+    @Test
+    @DisplayName("originalTopic/originalConsumerGroup 应指向原 Consumer 的 topic/组")
+    void originalConsumerGroupMatches() {
+        assertThat(listener.getOriginalTopic()).isEqualTo(AccountDeletedConsumer.TOPIC);
+        assertThat(listener.getOriginalConsumerGroup())
+                .isEqualTo(AccountDeletedConsumer.CONSUMER_GROUP);
+    }
+
+    @Test
+    @DisplayName("handleDeadLetter 应发出含 eventId/accountId/attempts 的 ERROR 告警")
+    void sendsAlertWithFullContext() {
+        AccountDeletedMessage event = new AccountDeletedMessage();
+        event.setAccountId(200L);
+
+        listener.handleDeadLetter(event, 16);
+
+        ArgumentCaptor<AlertEvent> captor = ArgumentCaptor.forClass(AlertEvent.class);
+        verify(alertService).send(captor.capture());
+        AlertEvent sent = captor.getValue();
+
+        assertThat(sent.severity()).isEqualTo(AlertSeverity.ERROR);
+        assertThat(sent.category()).isEqualTo("mq-dlq");
+        assertThat(sent.source()).isEqualTo("eagle-system-service");
+        assertThat(sent.title()).contains("AccountDeleted");
+        assertThat(sent.contexts())
+                .containsEntry("accountId", "200")
+                .containsEntry("totalAttempts", "16")
+                .containsKey("eventId");
+    }
+
+    @Test
+    @DisplayName("handleDeadLetter 同时持久化 DeadLetterRecord(payload 含 accountId)")
+    void persistsDeadLetterRecord() {
+        AccountDeletedMessage event = new AccountDeletedMessage();
+        event.setAccountId(200L);
+
+        listener.handleDeadLetter(event, 16);
+
+        ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+        verify(deadLetters).save(eq(event.getEventId()), eq("eagle_auth_events"), eq("account.deleted"),
+                eq("system_account_deleted"), eq(16), payload.capture(), contains("traceId"));
+        assertThat(payload.getValue()).contains("\"accountId\":200");
+    }
+}

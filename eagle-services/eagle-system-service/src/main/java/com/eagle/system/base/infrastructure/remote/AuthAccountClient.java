@@ -1,6 +1,6 @@
 package com.eagle.system.base.infrastructure.remote;
 
-import com.eagle.system.base.infrastructure.remote.dto.AccountSnapshot;
+import com.eagle.system.userrole.domain.port.AccountSnapshot;
 import com.eagle.system.base.infrastructure.remote.dto.AccountBatchRequest;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.PathVariable;
