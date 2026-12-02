@@ -186,8 +186,21 @@ spring:
   # 容器内默认走 service name(auth:9090);本地开发走 localhost:9090。
   security:
     oauth2:
+      client:
+        registration:
+          system-to-auth:
+            provider: eagle-auth
+            client-id: system-to-auth
+            client-secret: ${EAGLE_SYSTEM_TO_AUTH_SECRET:}
+            client-authentication-method: client_secret_basic
+            authorization-grant-type: client_credentials
+            scope: accounts.read,blacklist.read,sessions.read,sessions.revoke
+        provider:
+          eagle-auth:
+            token-uri: ${EAGLE_OAUTH_TOKEN_URI:http://localhost:9090/oauth2/token}
       resourceserver:
         jwt:
+          issuer-uri: ${EAGLE_OAUTH_ISSUER}
           jwk-set-uri: ${EAGLE_OAUTH_JWK_SET_URI:http://localhost:9090/oauth2/jwks}
 
 # ===========================================
@@ -200,17 +213,11 @@ eagle:
   # 两侧通过环境变量联动保持一致;system 侧不读 password/email(那是 auth 端职责)。
   admin:
     username: ${EAGLE_ADMIN_USERNAME:admin}
-  # ----- Resource Server -----
-  # /internal/** 是跨服务内部 API(目前仅 /internal/authorization/{accountId} 供 auth-service
-  # 在 OAuth2 登录流程中调用,此时尚无用户 JWT 可透传),必须放行。
-  # 【生产强约束】网关层必须用 IP 白名单 / mTLS / 客户端凭证(client-credentials scope)二次
-  # 保护 /internal/**,本服务侧仅 permitAll 不足以构成访问控制。
   # ----- 审计日志(eagle-audit-log-starter) -----
   # 主类 @EnableEagleAuditLogController 已启用 GET /audit-logs 查询接口(admin 角色),写入路径在 @AuditLog 注解的业务方法
   audit-log:
     permit-role: admin
   resource-server:
-    internal-token: ${EAGLE_INTERNAL_TOKEN:eagle-dev-internal-token}
     permit-paths:
       # SockJS 探针 (/ws-stomp/info) 是浏览器 XHR GET,无法注入自定义 header,
       # 必须放行 HTTP 层鉴权;WebSocket 连接鉴权由 STOMP CONNECT 帧的
@@ -220,7 +227,6 @@ eagle:
       # starter DEFAULT_PERMIT_PATHS 仅放行 /actuator/health,需追加 /** 覆盖子路径
       - /actuator/health/**
   http-client:
-    internal-token: ${EAGLE_INTERNAL_TOKEN:eagle-dev-internal-token}
   async:
     concurrency-limit: ${EAGLE_ASYNC_CONCURRENCY_LIMIT:128}
   # ----- AMQP -----

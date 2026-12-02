@@ -8,6 +8,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -18,6 +21,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -32,6 +36,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -105,6 +110,7 @@ class JwtTokenCustomizerTest {
 
         String username = context.getClaims().build().getClaim(SecurityConstants.DETAILS_USERNAME);
         assertThat(username).isEqualTo(MACHINE_CLIENT_ID);
+        assertThat(context.getClaims().build().getClaims()).doesNotContainKey("token_use");
     }
 
     @Test
@@ -125,6 +131,70 @@ class JwtTokenCustomizerTest {
         var authentication = new EagleJwtAuthenticationConverter().convert(jwt);
         assertThat(authentication.getAuthorities()).extracting(GrantedAuthority::getAuthority)
                 .containsExactlyInAnyOrder("SCOPE_reports.read", "SCOPE_admin");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"auth-to-system,system,authorization.read", "system-to-auth,auth,sessions.read"})
+    @DisplayName("服务访问令牌只签发注册的目标受众与请求范围")
+    void shouldLimitAudienceAndIdentifyMachineAccessTokens(String clientId, String audience, String scope) {
+        JwtEncodingContext context = tokenContext(clientId, clientId, AuthorizationGrantType.CLIENT_CREDENTIALS, scope);
+
+        customizer.customize(context);
+
+        JwtClaimsSet claims = context.getClaims().build();
+        assertThat(claims.getAudience()).containsExactly(audience);
+        assertThat(claims.getSubject()).isEqualTo(clientId);
+        assertThat(claims.getClaimAsString("token_use")).isEqualTo("service");
+        assertThat(claims.getClaimAsStringList("scope")).containsExactly(scope);
+        assertThat(claims.getClaims()).doesNotContainKeys(SecurityConstants.DETAILS_ROLES, SecurityConstants.DETAILS_USER_ID);
+        verify(userDetailsService, never()).loadUserByUsername(anyString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"authorization_code", "refresh_token", "sms_code", "client_credentials"})
+    @DisplayName("普通客户端即使在库中注册了内部 scope 也无法兑换令牌")
+    void shouldRejectServiceScopesOnOtherClients(String grantType) {
+        JwtEncodingContext context = tokenContext("15", "ordinary", new AuthorizationGrantType(grantType), "users.sync");
+
+        assertThatThrownBy(() -> customizer.customize(context))
+                .isInstanceOfSatisfying(OAuth2AuthenticationException.class,
+                        e -> assertThat(e.getError().getErrorCode()).isEqualTo("invalid_scope"));
+        verify(userDetailsService, never()).loadUserByUsername(anyString());
+    }
+
+    @Test
+    @DisplayName("拒绝越权请求、用户授权和数据库内同名的历史注册")
+    void shouldRejectWrongMachineScopeGrantOrRegistration() {
+        assertThatThrownBy(() -> customizer.customize(tokenContext("auth-to-system", "auth-to-system",
+                AuthorizationGrantType.CLIENT_CREDENTIALS, "sessions.revoke")))
+                .isInstanceOfSatisfying(OAuth2AuthenticationException.class,
+                        e -> assertThat(e.getError().getErrorCode()).isEqualTo("invalid_scope"));
+        assertThatThrownBy(() -> customizer.customize(tokenContext("auth-to-system", "auth-to-system",
+                AuthorizationGrantType.REFRESH_TOKEN, "users.sync")))
+                .isInstanceOfSatisfying(OAuth2AuthenticationException.class,
+                        e -> assertThat(e.getError().getErrorCode()).isEqualTo("unauthorized_client"));
+        assertThatThrownBy(() -> customizer.customize(tokenContext("16", "auth-to-system",
+                AuthorizationGrantType.CLIENT_CREDENTIALS, "users.sync")))
+                .isInstanceOfSatisfying(OAuth2AuthenticationException.class,
+                        e -> assertThat(e.getError().getErrorCode()).isEqualTo("unauthorized_client"));
+    }
+
+    private JwtEncodingContext tokenContext(String registrationId, String clientId,
+                                            AuthorizationGrantType grantType, String scope) {
+        RegisteredClient client = RegisteredClient.withId(registrationId)
+                .clientId(clientId)
+                .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+                .scope(scope)
+                .build();
+        return JwtEncodingContext.with(JwsHeader.with(SignatureAlgorithm.RS256),
+                        JwtClaimsSet.builder().audience(List.of(clientId)).claim("scope", Set.of(scope)))
+                .registeredClient(client)
+                .principal(new UsernamePasswordAuthenticationToken(clientId, null, List.of()))
+                .authorizationGrantType(grantType)
+                .tokenType(OAuth2TokenType.ACCESS_TOKEN)
+                .authorizedScopes(Set.of(scope))
+                .build();
     }
 
     @Test
@@ -154,6 +224,7 @@ class JwtTokenCustomizerTest {
         Long userId = claims.getClaim(SecurityConstants.DETAILS_USER_ID);
         String username = claims.getClaim(SecurityConstants.DETAILS_USERNAME);
         List<String> roles = claims.getClaim(SecurityConstants.DETAILS_ROLES);
+        assertThat(claims.getClaims()).doesNotContainKey("token_use");
         assertThat(userId).isEqualTo(7L);
         assertThat(username).isEqualTo("phone_a1b2c3d4");
         assertThat(roles).containsExactly("user");

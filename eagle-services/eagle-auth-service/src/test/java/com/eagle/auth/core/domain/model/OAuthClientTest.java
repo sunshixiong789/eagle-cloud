@@ -50,6 +50,14 @@ class OAuthClientTest {
         }
 
         @Test
+        @DisplayName("保留的服务客户端标识不可再创建为数据库客户端")
+        void shouldRejectReservedMachineClientId() {
+            AppException ex = assertThrows(AppException.class,
+                    () -> OAuthClient.create("system-to-auth", "s", CLIENT_NAME, "none", GRANTS, null, SCOPES));
+            assertEquals(AuthErrorCode.CLIENT_ID_EXISTS, ex.getErrorCode());
+        }
+
+        @Test
         @DisplayName("客户端ID空白时应抛出")
         void shouldThrowWhenClientIdBlank() {
             AppException ex = assertThrows(DomainException.class,

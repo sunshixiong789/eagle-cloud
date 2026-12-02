@@ -6,6 +6,7 @@ import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * 同步阻塞 HTTP Service Interface 代理工厂（基于 {@link RestClient}）。
@@ -53,12 +54,17 @@ public class EagleRestServiceClientFactory {
     }
 
     public <T> T createLoadBalancedClient(Class<T> serviceType, String serviceId) {
+        return createLoadBalancedClient(serviceType, serviceId, builder -> {});
+    }
+
+    <T> T createLoadBalancedClient(Class<T> serviceType, String serviceId, Consumer<RestClient.Builder> customize) {
         Objects.requireNonNull(serviceId, "serviceId must not be null");
         String baseUrl = serviceId.startsWith("http://") || serviceId.startsWith("https://")
                 ? serviceId
                 : "http://" + serviceId;
-        RestClient restClient = loadBalancedRestClientBuilder.clone().baseUrl(baseUrl).build();
-        return createClient(serviceType, restClient);
+        RestClient.Builder builder = loadBalancedRestClientBuilder.clone().baseUrl(baseUrl);
+        customize.accept(builder);
+        return createClient(serviceType, builder.build());
     }
 
     public <T> T createClient(Class<T> serviceType, RestClient restClient) {

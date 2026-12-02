@@ -27,7 +27,7 @@ import java.util.Set;
  * <p>主用途：system-service 启动期主动拉 admin Account 兜底，
  * 解决"AccountRegisteredEvent 只首次发布一次、MQ 不可用就永远拿不到"的强耦合。
  *
- * <p>路径前缀 {@code /internal/**} 由网关 + {@code X-Internal-Token} 零信任鉴权。
+ * <p>调用方须持有受众为 auth 且具备 accounts.read 权限的服务令牌。
  *
  * @author sunshixiong
  */

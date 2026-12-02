@@ -17,6 +17,8 @@
 | `EagleRestClientCustomizer`                      | 为所有自动配置的 `RestClient.Builder` 注入超时、拦截器、错误处理     |
 | `EagleRestServiceClientFactory`                  | 创建 Spring HTTP Service Interface 同步代理           |
 
+auth 与 system 的内部 HTTP 接口使用 `EagleOAuth2RestServiceClientFactory.createLoadBalancedClient(type, serviceId, registrationId)`。服务应用引入 `spring-boot-starter-security-oauth2-client`，按调用方向配置 Spring OAuth2 Client 注册。机器客户端以应用身份获取并复用令牌，后台任务也能调用；目标服务验证受众与操作 scope。
+
 ## 依赖关系
 
 ```text

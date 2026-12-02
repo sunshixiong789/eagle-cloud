@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * 当前模块划分(以各 package-info.java 的 @ApplicationModule 声明为准):
  * <pre>
  *   com.eagle.system.base    — 系统管理域(用户、角色、权限、部门、菜单),未声明 allowedDependencies
+ *   com.eagle.system.dictionary — 字典与字典项管理,allowedDependencies = {}
  *   com.eagle.system.file    — 文件管理,未声明 allowedDependencies
  *   com.eagle.system.message — 站内消息中心,allowedDependencies = {} (完全隔离)
  * </pre>
@@ -108,12 +109,13 @@ class ModulithArchitectureTest {
     class CrossModuleContract {
 
         @Test
-        @DisplayName("modules 集合应包含 base + message,且不应再含 auth(已拆分为独立服务)")
+        @DisplayName("modules 集合应包含 base、dictionary、message,且不应再含 auth(已拆分为独立服务)")
         void shouldContainExpectedModules() {
             List<String> moduleNames = MODULES.stream()
                     .map(module -> module.getIdentifier().toString())
                     .toList();
             assertTrue(moduleNames.contains("base"), "实际模块: " + moduleNames);
+            assertTrue(moduleNames.contains("dictionary"), "实际模块: " + moduleNames);
             assertTrue(moduleNames.contains("message"), "实际模块: " + moduleNames);
             assertTrue(!moduleNames.contains("auth"),
                     "auth 应已拆分到 eagle-auth-service,system-service 不应再包含 auth 模块;实际模块: " + moduleNames);

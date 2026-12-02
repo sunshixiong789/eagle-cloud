@@ -15,6 +15,20 @@ server:
       tracking-modes: cookie
 
 spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          auth-to-system:
+            provider: eagle-auth
+            client-id: auth-to-system
+            client-secret: ${EAGLE_AUTH_TO_SYSTEM_SECRET:}
+            client-authentication-method: client_secret_basic
+            authorization-grant-type: client_credentials
+            scope: authorization.read,users.sync
+        provider:
+          eagle-auth:
+            token-uri: ${EAGLE_OAUTH_TOKEN_URI:http://localhost:9090/oauth2/token}
   application:
     name: auth
   profiles:
@@ -212,6 +226,9 @@ eagle:
     user-prefix: /user
   oauth:
     issuer: ${EAGLE_OAUTH_ISSUER}
+    machine-clients:
+      auth-to-system-secret: ${EAGLE_AUTH_TO_SYSTEM_SECRET:}
+      system-to-auth-secret: ${EAGLE_SYSTEM_TO_AUTH_SECRET:}
     default-client:
       enabled: true
       client-id: eagleWeb
@@ -269,10 +286,6 @@ eagle:
   authorization:
     system:
       enabled: ${EAGLE_AUTHORIZATION_SYSTEM_ENABLED:false}
-  resource-server:
-    internal-token: ${EAGLE_INTERNAL_TOKEN:eagle-dev-internal-token}
-  http-client:
-    internal-token: ${EAGLE_INTERNAL_TOKEN:eagle-dev-internal-token}
   async:
     concurrency-limit: ${EAGLE_ASYNC_CONCURRENCY_LIMIT:128}
   message:

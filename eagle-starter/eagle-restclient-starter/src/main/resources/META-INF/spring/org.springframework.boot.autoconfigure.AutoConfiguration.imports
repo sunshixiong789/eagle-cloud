@@ -1,1 +1,2 @@
 com.eagle.http.client.config.EagleRestClientAutoConfiguration
+com.eagle.http.client.config.EagleOAuth2RestClientAutoConfiguration

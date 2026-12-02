@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 
@@ -48,5 +49,15 @@ class ResourceServerAutoConfigurationTest {
                     assertThat(context.getBean("jwtDecoder", JwtDecoder.class))
                             .isInstanceOf(BlacklistCheckingJwtDecoder.class);
                 });
+    }
+
+    @Test
+    @DisplayName("Spring Boot 按 JWKS URI 创建的解码器也必须执行撤销检查")
+    void shouldDecorateBootJwksDecoderWithRevocationChecks() {
+        contextRunner.withConfiguration(AutoConfigurations.of(OAuth2ResourceServerAutoConfiguration.class))
+                .withPropertyValues("spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://auth.example/jwks",
+                        "spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.example")
+                .run(context -> assertThat(context.getBean(JwtDecoder.class))
+                        .isInstanceOf(RevocationAwareJwtDecoder.class));
     }
 }

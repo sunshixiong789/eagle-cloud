@@ -3,6 +3,7 @@ package com.eagle.auth.core.domain.model;
 import com.eagle.datajpa.base.BaseAggregateRoot;
 import com.eagle.common.exception.DomainException;
 import com.eagle.auth.core.domain.AuthErrorCode;
+import com.eagle.auth.core.domain.model.enums.MachineClient;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
@@ -102,6 +103,9 @@ public class OAuthClient extends BaseAggregateRoot<OAuthClient> {
                                      String scopes) {
         if (clientId == null || clientId.isBlank()) {
             throw AuthErrorCode.CLIENT_ID_REQUIRED.toDomainException();
+        }
+        if (MachineClient.forClientId(clientId) != null) {
+            throw AuthErrorCode.CLIENT_ID_EXISTS.toConflictException();
         }
         if (clientName == null || clientName.isBlank()) {
             throw AuthErrorCode.CLIENT_NAME_REQUIRED.toDomainException();

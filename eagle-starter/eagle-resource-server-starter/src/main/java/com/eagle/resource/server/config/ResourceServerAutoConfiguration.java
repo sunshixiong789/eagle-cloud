@@ -3,12 +3,7 @@ package com.eagle.resource.server.config;
 import com.eagle.resource.server.properties.ResourceServerProperties;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.web.servlet.FilterRegistrationBean;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.Jwt;
 
@@ -38,31 +33,4 @@ import org.springframework.security.oauth2.jwt.Jwt;
         ReactiveResourceServerSecurityConfig.class
 })
 public class ResourceServerAutoConfiguration {
-
-    /**
-     * 注册 Servlet 内部令牌校验过滤器，并关闭其根 Servlet 容器自动注册，
-     * 确保其仅在 Spring Security 过滤链内部按序执行。
-     */
-    @Configuration(proxyBeanMethods = false)
-    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-    @ConditionalOnClass(name = "jakarta.servlet.http.HttpServletRequest")
-    static class ServletInternalTokenConfiguration {
-
-        @Bean
-        @ConditionalOnMissingBean
-        public InternalTokenAuthenticationFilter internalTokenAuthenticationFilter(
-                ResourceServerProperties properties) {
-            return new InternalTokenAuthenticationFilter(properties);
-        }
-
-        @Bean
-        @ConditionalOnMissingBean(name = "internalTokenAuthenticationFilterRegistration")
-        public FilterRegistrationBean<InternalTokenAuthenticationFilter> internalTokenAuthenticationFilterRegistration(
-                InternalTokenAuthenticationFilter filter) {
-            FilterRegistrationBean<InternalTokenAuthenticationFilter> registration =
-                    new FilterRegistrationBean<>(filter);
-            registration.setEnabled(false);
-            return registration;
-        }
-    }
 }

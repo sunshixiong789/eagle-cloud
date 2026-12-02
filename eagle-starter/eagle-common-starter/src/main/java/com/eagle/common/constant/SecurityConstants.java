@@ -51,13 +51,11 @@ public final class SecurityConstants {
      */
     public static final String DETAILS_AVATAR = "picture";
     /**
-     * 服务间内部调用共享令牌请求头
+     * 已退役的内部令牌请求头，供网关清理外部输入。
      */
     public static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";
-    /**
-     * 服务间内部调用统一权限标识
-     */
-    public static final String INTERNAL_SCOPE_AUTHORITY = "SCOPE_internal";
+    public static final String TOKEN_USE = "token_use";
+    public static final String SERVICE_TOKEN = "service";
 
     private SecurityConstants() {
     }

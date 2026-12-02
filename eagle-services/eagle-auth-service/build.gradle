@@ -33,6 +33,7 @@ dependencies {
     implementation project(':eagle-starter:eagle-audit-log-starter')
     implementation project(':eagle-starter:eagle-encrypt-starter')
     implementation project(':eagle-starter:eagle-restclient-starter')
+    implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
     implementation project(':eagle-starter:eagle-tracing-starter')
 
     // Servlet API、Swagger UI、Thymeleaf 登录页以及 OAuth2/OIDC 授权服务器。

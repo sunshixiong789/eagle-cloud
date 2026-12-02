@@ -1,5 +1,6 @@
 package com.eagle.auth.core.infrastructure.config;
 
+import com.eagle.auth.core.domain.model.enums.MachineClient;
 import com.eagle.auth.core.infrastructure.security.JwtKeyProperties;
 import com.eagle.common.constant.SecurityConstants;
 import com.eagle.common.dto.EagleUser;
@@ -15,6 +16,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.OAuth2Token;
 import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
@@ -31,6 +34,7 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 
 import java.io.InputStream;
 import java.security.KeyStore;
+import java.util.Collections;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -97,7 +101,7 @@ public class OAuth2TokenConfig {
     }
 
     /**
-     * 将用户信息写入 JWT。
+     * 为内部服务 access token 绑定受众和机器身份，为用户令牌写入用户信息。
      *
      * <p>同时写 access_token 与 id_token：
      * <ul>
@@ -120,8 +124,29 @@ public class OAuth2TokenConfig {
             if (!isAccessToken && !isIdToken) {
                 return;
             }
-            if (AuthorizationGrantType.CLIENT_CREDENTIALS.equals(context.getAuthorizationGrantType())) {
-                customizeClientCredentials(context);
+            String clientId = context.getRegisteredClient().getClientId();
+            boolean clientCredentials = AuthorizationGrantType.CLIENT_CREDENTIALS
+                    .equals(context.getAuthorizationGrantType());
+            MachineClient machine = MachineClient.forClientId(clientId);
+            if (machine != null) {
+                if (!isAccessToken || !clientCredentials || !clientId.equals(context.getRegisteredClient().getId())) {
+                    throw new OAuth2AuthenticationException(OAuth2ErrorCodes.UNAUTHORIZED_CLIENT);
+                }
+                if (!machine.getScopes().containsAll(context.getAuthorizedScopes())) {
+                    throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_SCOPE);
+                }
+                context.getClaims().audience(Collections.singletonList(machine.getAudience()))
+                        .subject(clientId)
+                        .claim(SecurityConstants.TOKEN_USE, SecurityConstants.SERVICE_TOKEN)
+                        .claim(SecurityConstants.DETAILS_USERNAME, clientId);
+                return;
+            }
+            // 既有数据库注册和历史 refresh_token 也必须经过内部 scope 边界。
+            if (MachineClient.containsReservedScope(context.getAuthorizedScopes())) {
+                throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_SCOPE);
+            }
+            if (clientCredentials) {
+                context.getClaims().claim(SecurityConstants.DETAILS_USERNAME, clientId);
                 return;
             }
             Authentication principal = context.getPrincipal();
@@ -144,12 +169,5 @@ public class OAuth2TokenConfig {
                     .claim(SecurityConstants.DETAILS_PHONE, Objects.requireNonNullElse(user.getPhone(), ""))
                     .claim(SecurityConstants.DETAILS_AVATAR, Objects.requireNonNullElse(user.getAvatar(), ""));
         };
-    }
-
-    /**
-     * 机器令牌用标准 scope 表示权限，资源服务通过 preferred_username 识别客户端。
-     */
-    private void customizeClientCredentials(JwtEncodingContext context) {
-        context.getClaims().claim(SecurityConstants.DETAILS_USERNAME, context.getRegisteredClient().getClientId());
     }
 }

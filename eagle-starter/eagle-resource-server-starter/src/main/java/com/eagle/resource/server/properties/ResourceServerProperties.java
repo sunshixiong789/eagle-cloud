@@ -36,11 +36,6 @@ public class ResourceServerProperties {
     private List<String> permitPaths = new ArrayList<>();
 
     /**
-     * 服务间内部调用共享令牌（为空时不强制校验）。
-     */
-    private String internalToken = "";
-
-    /**
      * 资源服务器 JWT 撤销黑名单校验配置。
      */
     private TokenBlacklist tokenBlacklist = new TokenBlacklist();

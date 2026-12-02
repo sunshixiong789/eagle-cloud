@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 账号黑名单相关的内部 API（仅供 system-service 通过服务发现调用）。
  *
- * <p>路径前缀 {@code /internal/**} 由网关 + client-credentials scope 鉴权。
+ * <p>由本服务校验调用方机器令牌及接口所需的 OAuth2 scope。
  *
  * @author sunshixiong
  */

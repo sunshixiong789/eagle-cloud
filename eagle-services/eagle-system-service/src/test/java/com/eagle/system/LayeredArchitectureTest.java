@@ -25,7 +25,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
  * <p>
  * 与 {@link ModulithArchitectureTest} 的分工:
  * <ul>
- *   <li>Modulith 验证模块 <b>之间</b> 的边界(base / file / message 谁能依赖谁)</li>
+ *   <li>Modulith 验证模块 <b>之间</b> 的边界(base / dictionary / file / message 谁能依赖谁)</li>
  *   <li>本测试验证模块 <b>内部</b> 的分层(interfaces / application / domain / infrastructure)
  *       —— 这是 Modulith 看不见的盲区</li>
  * </ul>

@@ -11,8 +11,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 
+import java.util.Set;
+
 /**
- * 为默认 {@code jwtDecoder} Bean 自动增强 Redis 撤销黑名单校验。
+ * 为资源服务器的 JWT 解码器添加 Redis 撤销检查。
  *
  * <p>类路径存在 {@link StringRedisTemplate} 时自动装配；若容器中无 {@link StringRedisTemplate} Bean，
  * {@link BlacklistCheckingJwtDecoder} 将自动透传底层 {@link JwtDecoder}。
@@ -24,7 +26,9 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 @EnableConfigurationProperties(ResourceServerProperties.class)
 public class TokenBlacklistAutoConfiguration {
 
-    private static final String JWT_DECODER_BEAN_NAME = "jwtDecoder";
+    // Boot 按密钥来源命名默认解码器。显式列出以免装饰 Apple 等外部身份提供方的解码器。
+    private static final Set<String> RESOURCE_DECODER_NAMES = Set.of(
+            "jwtDecoder", "jwtDecoderByJwkKeySetUri", "jwtDecoderByIssuerUri", "jwtDecoderByPublicKeyValue");
 
     @Bean
     public static BeanPostProcessor tokenBlacklistJwtDecoderPostProcessor(
@@ -33,7 +37,7 @@ public class TokenBlacklistAutoConfiguration {
         return new BeanPostProcessor() {
             @Override
             public Object postProcessAfterInitialization(Object bean, String beanName) throws BeansException {
-                if (JWT_DECODER_BEAN_NAME.equals(beanName)
+                if (RESOURCE_DECODER_NAMES.contains(beanName)
                         && bean instanceof JwtDecoder decoder
                         && !(bean instanceof RevocationAwareJwtDecoder)) {
                     ResourceServerProperties properties = propertiesProvider.getIfAvailable(ResourceServerProperties::new);

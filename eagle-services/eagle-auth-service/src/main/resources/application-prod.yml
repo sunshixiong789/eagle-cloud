@@ -10,6 +10,12 @@
 # ===========================================
 
 spring:
+  security:
+    oauth2:
+      client:
+        provider:
+          eagle-auth:
+            token-uri: ${EAGLE_OAUTH_TOKEN_URI}
   datasource:
     hikari:
       connection-timeout: 5000
@@ -35,11 +41,6 @@ logging:
     org.springframework: WARN
     org.springframework.security: WARN
 
-# 生产强制注入服务间内部共享令牌（无默认值，缺失即 fail-fast）
 eagle:
-  resource-server:
-    internal-token: ${EAGLE_INTERNAL_TOKEN}
-  http-client:
-    internal-token: ${EAGLE_INTERNAL_TOKEN}
   tracing:
     sampling-probability: ${EAGLE_TRACING_SAMPLING_PROBABILITY:0.1}

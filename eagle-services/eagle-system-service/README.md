@@ -6,7 +6,8 @@ Consul 注册名 **`system`**。compose 默认监听 `:8082`；基线 yml 未注
 
 ## 定位
 
-- **RBAC**：用户、角色、字典、操作日志、控制台统计、服务监控
+- **RBAC**：用户、角色、操作日志、控制台统计、服务监控
+- **字典**：字典与字典项管理
 - **文件**：业务文件元数据 + `eagle-oss-minio-starter`（local / minio）
 - **站内消息 / 公告**：消费通用 topic 落库，在线用户走 WebSocket 推送
 - **跨服务**：消费 auth 的账号集成事件；通过 RestClient 调 auth 内部 API；反向暴露授权查询给 auth 拼 JWT claims
@@ -17,7 +18,8 @@ Consul 注册名 **`system`**。compose 默认监听 `:8082`；基线 yml 未注
 
 | 模块 | 包路径 | 职责 | allowedDependencies |
 |---|---|---|---|
-| **base** | `com.eagle.system.base` | 用户、角色、字典、日志、监控、控制台 | 未声明 |
+| **base** | `com.eagle.system.base` | 用户、角色、日志、监控、控制台 | 未声明 |
+| **dictionary** | `com.eagle.system.dictionary` | 字典与字典项管理 | `{}`（完全隔离） |
 | **file** | `com.eagle.system.file` | 文件元数据与对象存储 | 未声明 |
 | **message** | `com.eagle.system.message` | 站内信 + 公告 | `{}`（完全隔离） |
 

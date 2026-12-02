@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.server.ServletServerHttpResponse;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenResponse;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
@@ -88,6 +89,9 @@ public class TokenTrackingHandler implements AuthenticationSuccessHandler {
                 .findByToken(accessToken.getTokenValue(), OAuth2TokenType.ACCESS_TOKEN);
         if (authorization == null) {
             log.debug("authorization not found for token tracking, skipping");
+            return;
+        }
+        if (AuthorizationGrantType.CLIENT_CREDENTIALS.equals(authorization.getAuthorizationGrantType())) {
             return;
         }
         OAuth2Authorization.Token<OAuth2AccessToken> tokenEntry =
