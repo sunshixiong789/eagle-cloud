@@ -43,4 +43,23 @@ public class WebSocketProperties {
      * 心跳间隔（ms），0 表示禁用
      */
     private long heartbeatMs = 10000;
+
+    /**
+     * 多实例集群推送配置。
+     */
+    private Cluster cluster = new Cluster();
+
+    @Data
+    public static class Cluster {
+
+        /**
+         * 是否开启基于 Redis Pub/Sub 的跨实例点对点/广播分发，默认 false。
+         */
+        private boolean enabled = false;
+
+        /**
+         * 集群 WebSocket 消息分发 Redis Topic 名称。
+         */
+        private String topic = "eagle:ws:cluster";
+    }
 }

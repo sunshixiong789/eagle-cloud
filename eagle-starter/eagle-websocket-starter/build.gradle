@@ -15,4 +15,5 @@ dependencies {
     api 'tools.jackson.core:jackson-databind'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-actuator'
+    testImplementation project(':eagle-starter:eagle-redis-starter')
 }

@@ -31,7 +31,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 @Slf4j
 public class WebSocketSessionManager {
 
-    private final SimpMessagingTemplate messagingTemplate;
+    private final WebSocketMessageDispatcher dispatcher;
 
     /**
      * 可选指标收集器，为 null 时跳过指标上报
@@ -45,8 +45,7 @@ public class WebSocketSessionManager {
      * @param messagingTemplate Spring STOMP 消息模板
      */
     public WebSocketSessionManager(SimpMessagingTemplate messagingTemplate) {
-        this.messagingTemplate = messagingTemplate;
-        this.metrics = null;
+        this(new LocalWebSocketMessageDispatcher(messagingTemplate), null);
     }
 
     /**
@@ -57,7 +56,18 @@ public class WebSocketSessionManager {
      */
     public WebSocketSessionManager(SimpMessagingTemplate messagingTemplate,
                                    @Nullable WebSocketMetrics metrics) {
-        this.messagingTemplate = messagingTemplate;
+        this(new LocalWebSocketMessageDispatcher(messagingTemplate), metrics);
+    }
+
+    /**
+     * 构造消息推送管理器（支持自定义单机或集群分发器）。
+     *
+     * @param dispatcher 消息分发器
+     * @param metrics    指标收集器，传入 {@code null} 表示禁用指标
+     */
+    public WebSocketSessionManager(WebSocketMessageDispatcher dispatcher,
+                                   @Nullable WebSocketMetrics metrics) {
+        this.dispatcher = dispatcher;
         this.metrics = metrics;
     }
 
@@ -73,7 +83,7 @@ public class WebSocketSessionManager {
      */
     public void sendToUser(String userId, String destination, Object payload) {
         try {
-            messagingTemplate.convertAndSendToUser(userId, destination, payload);
+            dispatcher.dispatchToUser(userId, destination, payload);
             log.debug("[WebSocket] Sent to user {}, destination: {}", userId, destination);
             if (metrics != null) {
                 metrics.onMessageSent();
@@ -94,7 +104,7 @@ public class WebSocketSessionManager {
      */
     public void broadcast(String destination, Object payload) {
         try {
-            messagingTemplate.convertAndSend(destination, payload);
+            dispatcher.dispatchBroadcast(destination, payload);
             log.debug("[WebSocket] Broadcast to {}", destination);
             if (metrics != null) {
                 metrics.onMessageSent();

@@ -7,6 +7,9 @@ import com.eagle.websocket.metrics.WebSocketMetrics;
 import com.eagle.websocket.offline.OfflineMessageStore;
 import com.eagle.websocket.offline.RedisOfflineMessageStore;
 import com.eagle.websocket.properties.WebSocketProperties;
+import com.eagle.websocket.session.LocalWebSocketMessageDispatcher;
+import com.eagle.websocket.session.RedisWebSocketMessageDispatcher;
+import com.eagle.websocket.session.WebSocketMessageDispatcher;
 import com.eagle.websocket.session.WebSocketSessionManager;
 import com.eagle.websocket.sse.SseEmitterManager;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -17,6 +20,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -40,12 +44,13 @@ import tools.jackson.databind.ObjectMapper;
  *   <li>{@link WebSocketMetrics} — 连接和消息指标（需 Micrometer 依赖）</li>
  * </ul>
  *
- * <p>通过 {@code eagle.websocket.enabled=false} 可整体禁用。
- *
  * @author eagle
  */
 @Slf4j
-@AutoConfiguration
+@AutoConfiguration(afterName = {
+        "org.redisson.spring.starter.RedissonAutoConfigurationV4",
+        "org.redisson.spring.starter.RedissonAutoConfigurationV2"
+})
 @ConditionalOnClass(WebSocketMessageBrokerConfigurer.class)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @EnableConfigurationProperties(WebSocketProperties.class)
@@ -69,9 +74,38 @@ public class WebSocketAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public WebSocketSessionManager webSocketSessionManager(
-            SimpMessagingTemplate template,
+            WebSocketMessageDispatcher dispatcher,
             ObjectProvider<WebSocketMetrics> metricsProvider) {
-        return new WebSocketSessionManager(template, metricsProvider.getIfAvailable());
+        return new WebSocketSessionManager(dispatcher, metricsProvider.getIfAvailable());
+    }
+
+    /**
+     * 默认单机消息分发器（未开启集群模式或无 Redisson 时兜底）。
+     */
+    @Bean
+    @ConditionalOnMissingBean(WebSocketMessageDispatcher.class)
+    public WebSocketMessageDispatcher localWebSocketMessageDispatcher(SimpMessagingTemplate template) {
+        return new LocalWebSocketMessageDispatcher(template);
+    }
+
+    /**
+     * 多实例集群消息分发配置（需启用 {@code eagle.websocket.cluster.enabled=true} 且存在 Redisson）。
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(RedissonClient.class)
+    @ConditionalOnBean(RedissonClient.class)
+    @ConditionalOnProperty(prefix = "eagle.websocket.cluster", name = "enabled", havingValue = "true")
+    static class ClusterDispatcherConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean(WebSocketMessageDispatcher.class)
+        public WebSocketMessageDispatcher redisWebSocketMessageDispatcher(
+                RedissonClient redissonClient,
+                SimpMessagingTemplate template,
+                ObjectMapper objectMapper,
+                WebSocketProperties properties) {
+            return new RedisWebSocketMessageDispatcher(redissonClient, template, objectMapper, properties);
+        }
     }
 
     /**
