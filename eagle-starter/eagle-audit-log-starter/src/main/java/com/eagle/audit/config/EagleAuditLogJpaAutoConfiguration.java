@@ -5,12 +5,12 @@ import com.eagle.audit.handler.JpaAuditLogHandler;
 import com.eagle.audit.model.AuditLogRecord;
 import com.eagle.audit.repository.AuditLogRepository;
 import jakarta.persistence.EntityManager;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
@@ -43,7 +43,7 @@ public class EagleAuditLogJpaAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(AuditLogHandler.class)
     public AuditLogHandler jpaAuditLogHandler(AuditLogRepository repository,
-                                              @Value("${spring.application.name:unknown}") String serviceId) {
-        return new JpaAuditLogHandler(repository, serviceId);
+                                              Environment environment) {
+        return new JpaAuditLogHandler(repository, environment.getProperty("spring.application.name", "unknown"));
     }
 }

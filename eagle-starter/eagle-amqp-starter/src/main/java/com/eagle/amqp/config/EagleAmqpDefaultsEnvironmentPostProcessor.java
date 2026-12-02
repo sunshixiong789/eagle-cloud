@@ -43,7 +43,9 @@ public class EagleAmqpDefaultsEnvironmentPostProcessor implements EnvironmentPos
             Map.entry("spring.rabbitmq.listener.simple.prefetch", "32"),
             Map.entry("spring.rabbitmq.template.retry.enabled", "true"),
             Map.entry("spring.rabbitmq.template.retry.max-retries", "2"),
-            Map.entry("spring.rabbitmq.template.retry.initial-interval", "200ms"));
+            Map.entry("spring.rabbitmq.template.retry.initial-interval", "200ms"),
+            Map.entry("spring.rabbitmq.template.observation-enabled", "true"),
+            Map.entry("spring.rabbitmq.listener.simple.observation-enabled", "true"));
 
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
