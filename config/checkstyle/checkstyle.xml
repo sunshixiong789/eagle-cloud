@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE module PUBLIC "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+        "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<module name="Checker">
+    <module name="TreeWalker">
+        <module name="MatchXpath">
+            <property name="id" value="entityLombok"/>
+            <property name="query" value="
+                //CLASS_DEF[MODIFIERS/ANNOTATION[
+                    DOT[IDENT[@text = 'Entity'] and DOT[IDENT[1][@text = 'jakarta'] and IDENT[2][@text = 'persistence']]]
+                    or IDENT[@text = 'Entity'] and /COMPILATION_UNIT[
+                        IMPORT/DOT[IDENT[@text = 'Entity'] and DOT[IDENT[1][@text = 'jakarta'] and IDENT[2][@text = 'persistence']]]
+                        or IMPORT/DOT[STAR and DOT[IDENT[1][@text = 'jakarta'] and IDENT[2][@text = 'persistence']]]
+                            and not(IMPORT/DOT[IDENT[last()][@text = 'Entity'] and not(STAR)])
+                    ]
+                ]]/
+                (MODIFIERS/ANNOTATION | OBJBLOCK/*[self::CTOR_DEF or self::METHOD_DEF]/MODIFIERS/ANNOTATION)[
+                    some $name in ('Data', 'Builder') satisfies (
+                        DOT[IDENT[1][@text = 'lombok'] and IDENT[2][@text = $name]]
+                        or IDENT[@text = $name] and /COMPILATION_UNIT[
+                            IMPORT/DOT[IDENT[1][@text = 'lombok'] and IDENT[2][@text = $name]]
+                            or IMPORT/DOT[IDENT[@text = 'lombok'] and STAR]
+                                and not(IMPORT/DOT[IDENT[last()][@text = $name] and not(STAR)])
+                        ]
+                    )
+                ]"/>
+            <message key="matchxpath.match" value="JPA 实体不得使用 Lombok @Data 或 @Builder。"/>
+        </module>
+        <module name="MatchXpath">
+            <property name="id" value="recordDto"/>
+            <property name="query" value="
+                /COMPILATION_UNIT[PACKAGE_DEF//DOT[
+                    IDENT[last()][@text = 'dto'] and (DOT/IDENT[last()] | IDENT[1])[@text = 'interfaces']
+                ]]/*[self::CLASS_DEF or self::INTERFACE_DEF]/IDENT"/>
+            <message key="matchxpath.match" value="interfaces.dto 下的顶层 DTO 必须声明为 record。"/>
+        </module>
+        <!-- 保留已发布的审计 Starter Java 接口。豁免只覆盖现有声明。 -->
+        <module name="SuppressionXpathSingleFilter">
+            <property name="id" value="entityLombok"/>
+            <property name="files" value="[\\/]com[\\/]eagle[\\/]audit[\\/]model[\\/]AuditLogRecord[.]java$"/>
+            <property name="query" value="
+                /COMPILATION_UNIT/CLASS_DEF[IDENT[@text = 'AuditLogRecord']]
+                /MODIFIERS/ANNOTATION[IDENT[@text = 'Builder']]"/>
+        </module>
+        <module name="SuppressionXpathSingleFilter">
+            <property name="id" value="recordDto"/>
+            <property name="files" value="[\\/]com[\\/]eagle[\\/]audit[\\/]interfaces[\\/]dto[\\/]AuditLogQueryRequest[.]java$"/>
+            <property name="query" value="
+                /COMPILATION_UNIT/CLASS_DEF/IDENT[@text = 'AuditLogQueryRequest']"/>
+        </module>
+    </module>
+</module>

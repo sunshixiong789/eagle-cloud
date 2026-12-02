@@ -1,5 +1,7 @@
 # eagle-oss-minio-starter — 对象存储（MinIO / 本地文件系统）
 
+此 Starter 保留给现有外部消费方。Eagle System 的业务文件由 [`system.file`](../../eagle-services/eagle-system-service/README.md) 负责。
+
 ## 何时使用
 
 - 用户上传文件（图片、视频、附件）

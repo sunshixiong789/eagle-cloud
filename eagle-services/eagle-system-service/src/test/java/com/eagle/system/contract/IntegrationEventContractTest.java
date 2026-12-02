@@ -52,6 +52,27 @@ class IntegrationEventContractTest {
     }
 
     @Test
+    @DisplayName("账号注册消费方能读取缺少选填资料的 1.0 消息")
+    void shouldReadV1RegistrationWhenOptionalProfileIsAbsent() {
+        var message = MAPPER.readValue("""
+                {
+                  "eventVersion": "1.0",
+                  "eventId": "01940000-0000-7000-8000-000000000001",
+                  "occurredOn": "2025-01-01T00:00:00",
+                  "accountId": 100,
+                  "username": "alice",
+                  "phone": "13900000000"
+                }
+                """, AccountRegisteredMessage.class);
+
+        assertThat(message.getAccountId()).isEqualTo(100L);
+        assertThat(message.getEventId()).isEqualTo("01940000-0000-7000-8000-000000000001");
+        assertThat(message.getNickname()).isNull();
+        assertThat(message.getAvatar()).isNull();
+        assertThat(message.getEmail()).isNull();
+    }
+
+    @Test
     @DisplayName("AccountDeleted:生产方字段能完整填充消费方 Message")
     void shouldDeserializeAccountDeleted() throws IOException {
         AccountDeletedMessage msg = readContract("AccountDeleted", AccountDeletedMessage.class);

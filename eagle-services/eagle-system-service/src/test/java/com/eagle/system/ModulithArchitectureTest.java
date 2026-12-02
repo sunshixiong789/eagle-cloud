@@ -97,13 +97,14 @@ class ModulithArchitectureTest {
         }
 
         @Test
-        @DisplayName("message 应完全独立——不依赖 base / config / file(拆分就绪原则)")
+        @DisplayName("message 不依赖 base / config / file / realtime")
         void shouldBeFullyIsolated() {
             ApplicationModule message = MODULES.getModuleByName("message")
                     .orElseThrow(() -> new AssertionError("message 模块未找到"));
             assertModuleNotDependsOn(message, "base");
             assertModuleNotDependsOn(message, "config");
             assertModuleNotDependsOn(message, "file");
+            assertModuleNotDependsOn(message, "realtime");
         }
     }
 
@@ -112,7 +113,7 @@ class ModulithArchitectureTest {
     class CrossModuleContract {
 
         @Test
-        @DisplayName("modules 集合应包含 base、dictionary、file、log、message、operations、userrole,且不应再含 auth(已拆分为独立服务)")
+        @DisplayName("modules 集合应包含系统模块和 realtime，且不再包含 auth")
         void shouldContainExpectedModules() {
             List<String> moduleNames = MODULES.stream()
                     .map(module -> module.getIdentifier().toString())
@@ -121,6 +122,7 @@ class ModulithArchitectureTest {
             assertTrue(moduleNames.contains("userrole"), "实际模块: " + moduleNames);
             assertTrue(moduleNames.contains("base"), "实际模块: " + moduleNames);
             assertTrue(moduleNames.contains("dictionary"), "实际模块: " + moduleNames);
+            assertTrue(moduleNames.contains("realtime"), "实际模块: " + moduleNames);
             assertTrue(moduleNames.contains("log"), "实际模块: " + moduleNames);
             assertTrue(moduleNames.contains("file"), "实际模块: " + moduleNames);
             assertTrue(moduleNames.contains("message"), "实际模块: " + moduleNames);

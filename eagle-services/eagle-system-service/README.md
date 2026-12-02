@@ -10,7 +10,7 @@ Consul 注册名 **`system`**。compose 默认监听 `:8082`；基线 yml 未注
 - **运维**：看板统计、服务状态、在线用户管理
 - **日志**：登录事件和操作审计落库、查询、导出与清理
 - **字典**：字典与字典项管理
-- **文件**：业务文件元数据 + `eagle-oss-minio-starter`（local / minio）
+- **文件**：业务文件元数据、上传下载、本地存储 / MinIO 适配
 - **站内消息 / 公告**：消费通用 topic 落库，在线用户走 WebSocket 推送
 - **跨服务**：消费 auth 的账号集成事件；通过 RestClient 调 auth 内部 API；反向暴露授权查询给 auth 拼 JWT claims
 
@@ -20,32 +20,33 @@ Consul 注册名 **`system`**。compose 默认监听 `:8082`；基线 yml 未注
 
 | 模块 | 包路径 | 职责 | allowedDependencies |
 |---|---|---|---|
-| **base** | `com.eagle.system.base` | 服务安全、共享 Auth 客户端、死信存储与聊天入口 | `userrole::port`、`log::dead-letter`、`operations::port` |
+| **base** | `com.eagle.system.base` | 服务安全、共享 Auth 客户端、死信存储 | `userrole::port`、`log::dead-letter`、`operations::port` |
 | **userrole** | `com.eagle.system.userrole` | 用户资料、角色管理与授权查询 | `log::query`、`operations::port` |
 | **operations** | `com.eagle.system.operations` | 看板、服务状态、在线用户管理 | `log::query` |
 | **log** | `com.eagle.system.log` | 系统日志、登录日志、审计记录 | `{}`（完全隔离） |
 | **dictionary** | `com.eagle.system.dictionary` | 字典与字典项管理 | `{}`（完全隔离） |
 | **file** | `com.eagle.system.file` | 文件元数据与对象存储 | 未声明 |
 | **message** | `com.eagle.system.message` | 站内信 + 公告 | `{}`（完全隔离） |
+| **realtime** | `com.eagle.system.realtime` | STOMP 长连接、聊天、跨实例消息投递 | `message::realtime-push` |
 
 模块边界由 `package-info.java` 的 `@ApplicationModule` 声明，CI 通过 `ModulithArchitectureTest` + `LayeredArchitectureTest` 静态校验。
 
-`message` 不依赖任何业务模块，也不暴露 Named Interface。其他服务发站内信只需往 `user_message_send` 发集成事件。
+`message` 通过出站 Port 请求投递，由 `realtime` 提供适配。其他服务往 `user_message_send` 发布集成事件即可发送站内信。
 
 ## 依赖
 
 ```
 eagle-data-jpa-starter
 eagle-resource-server-starter
-eagle-websocket-starter
 eagle-amqp-starter
 eagle-resilience-starter
-eagle-oss-minio-starter
 eagle-openapi-starter
 eagle-audit-log-starter
 eagle-restclient-starter          # lb://auth 内部 API
 
 spring-boot-starter-webmvc
+spring-boot-starter-websocket
+io.minio:minio
 springdoc-openapi-starter-webmvc-ui
 spring-cloud-starter-consul-discovery
 spring-cloud-starter-consul-config

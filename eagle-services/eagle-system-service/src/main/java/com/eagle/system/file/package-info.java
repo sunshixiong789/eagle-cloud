@@ -3,8 +3,8 @@
  * <p>
  * 职责：业务文件的元数据管理与对象存储集成（上传、下载、软删除）。
  * <p>
- * 通过 {@code eagle-oss-minio-starter} 提供的 {@link com.eagle.oss.service.StorageService}
- * 接口与底层存储解耦，支持 local / minio / oss 多种实现，由配置 {@code eagle.storage.type} 选择。
+ * 通过 {@link com.eagle.system.file.domain.port.FileStoragePort} 访问底层存储。
+ * 配置 {@code eagle.storage.type} 选择本地文件系统或 MinIO。
  * <p>
  * <strong>依赖约束</strong>
  * <ul>

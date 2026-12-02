@@ -23,12 +23,11 @@
 | **服务间 RPC（同步）** | [eagle-restclient-starter](../eagle-starter/eagle-restclient-starter/USAGE.md) | RestClient + `@HttpExchange`、Token 自动透传、错误转换 |
 | **链路追踪** | [eagle-tracing-starter](../eagle-starter/eagle-tracing-starter/USAGE.md) | Brave / B3 / Zipkin、MDC |
 | **OpenAPI 文档** | [eagle-openapi-starter](../eagle-starter/eagle-openapi-starter/USAGE.md) | SpringDoc 3、分组、JWT Security Scheme |
-| **对象存储** | [eagle-oss-minio-starter](../eagle-starter/eagle-oss-minio-starter/USAGE.md) | MinIO + 本地降级、签名 URL、上传校验 |
+| **对象存储（存量兼容）** | [eagle-oss-minio-starter](../eagle-starter/eagle-oss-minio-starter/USAGE.md) | MinIO 与本地存储适配 |
 | **定时任务** | [eagle-scheduler-starter](../eagle-starter/eagle-scheduler-starter/USAGE.md) | XXL-JOB 3.5 |
 | **限流熔断** | [eagle-resilience-starter](../eagle-starter/eagle-resilience-starter/) | `@RateLimit`、Resilience4J 熔断 / 重试 / 超时 |
 | **字段加密** | [eagle-encrypt-starter](../eagle-starter/eagle-encrypt-starter/) | AES-256 JPA `@Convert` |
 | **操作审计** | [eagle-audit-log-starter](../eagle-starter/eagle-audit-log-starter/) | `@AuditLog`、异步落表 |
-| **WebSocket / SSE** | [eagle-websocket-starter](../eagle-starter/eagle-websocket-starter/USAGE.md) | STOMP、离线消息、SSE |
 
 ## 已移除（不要再引用）
 
@@ -46,6 +45,7 @@
 | `eagle-seata-starter` | 已移除；跨服务一致性走本地事务 + AMQP 集成事件 |
 | `eagle-sentinel-starter` | 已移除；方法级限流用 `eagle-resilience-starter`，网关用 Redis 令牌桶 |
 | `eagle-ai-starter` | 已移除 |
+| `eagle-websocket-starter` | STOMP 长连接和跨实例投递迁入 `system.realtime` |
 
 ## 推荐组合
 
@@ -76,14 +76,9 @@ implementation 'com.eagle:eagle-resilience-starter'
 
 跨服务不要上 Seata。本地事务内 `registerEvent()`，AFTER_COMMIT 发集成事件，消费方按 `eventId` 幂等。
 
-### 实时推送服务
+### 实时推送与文件管理
 
-```gradle
-implementation 'com.eagle:eagle-common-starter'
-implementation 'com.eagle:eagle-redis-starter'
-implementation 'com.eagle:eagle-websocket-starter'
-implementation 'com.eagle:eagle-resource-server-starter'
-```
+接入方式见 [System 服务说明](../eagle-services/eagle-system-service/README.md)。
 
 ## Starter 间依赖关系
 
@@ -100,7 +95,6 @@ implementation 'com.eagle:eagle-resource-server-starter'
 - `eagle-redis-starter` 提供 `DistributedLock` 的 Redisson 实现
 - `eagle-tracing-starter` 与 RestClient 和 AMQP 集成，自动透传链路上下文
 - `eagle-idempotency-starter` 依赖 Redis 存 Token
-- `eagle-websocket-starter` 集群部署依赖 Redis（跨实例广播 + 离线消息）
 
 ## 开发规范联动
 

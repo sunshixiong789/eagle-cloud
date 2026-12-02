@@ -28,7 +28,6 @@ Eagle 平台**认证服务**：OAuth2 授权服务器、账号聚合根、第三
 eagle-data-jpa-starter
 eagle-resource-server-starter
 eagle-resilience-starter
-eagle-websocket-starter
 eagle-amqp-starter
 eagle-openapi-starter
 eagle-audit-log-starter

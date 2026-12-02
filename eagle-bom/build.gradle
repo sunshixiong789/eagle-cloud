@@ -69,14 +69,13 @@ dependencies {
                 'eagle-resource-server-starter',
                 'eagle-tracing-starter',
                 'eagle-amqp-starter',
-                'eagle-oss-minio-starter',
+                'eagle-oss-minio-starter', // 兼容已发布坐标的外部消费方。
                 'eagle-scheduler-starter',
                 'eagle-resilience-starter',
                 'eagle-encrypt-starter',
                 'eagle-audit-log-starter',
                 'eagle-idempotency-starter',
                 'eagle-id-generator-starter',
-                'eagle-websocket-starter',
         ].each { artifact ->
             add('api', "com.eagle:${artifact}:${project.version}")
         }

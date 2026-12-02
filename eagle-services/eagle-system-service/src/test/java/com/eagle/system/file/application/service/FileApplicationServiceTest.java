@@ -2,11 +2,11 @@ package com.eagle.system.file.application.service;
 
 import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.NotFoundException;
-import com.eagle.oss.service.StorageService;
 import com.eagle.resource.server.util.SecurityUtils;
 import com.eagle.system.file.application.mapper.FileMapper;
 import com.eagle.system.file.domain.model.aggregate.FileMetadata;
 import com.eagle.system.file.domain.model.enums.FileErrorCode;
+import com.eagle.system.file.domain.port.FileStoragePort;
 import com.eagle.system.file.domain.repository.FileMetadataRepository;
 import com.eagle.system.file.infrastructure.config.FileStorageProperties;
 import com.eagle.system.file.interfaces.dto.response.FileMetadataResponse;
@@ -23,10 +23,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.InputStream;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -45,7 +47,7 @@ class FileApplicationServiceTest {
     private static final String FAKE_URL = "http://storage/test-bucket/key";
 
     private FileMetadataRepository fileRepository;
-    private StorageService storageService;
+    private FileStoragePort storageService;
     private FileStorageProperties properties;
     private FileApplicationService service;
 
@@ -54,7 +56,7 @@ class FileApplicationServiceTest {
     @BeforeEach
     void setUp() {
         fileRepository = Mockito.mock(FileMetadataRepository.class);
-        storageService = Mockito.mock(StorageService.class);
+        storageService = Mockito.mock(FileStoragePort.class);
         properties = new FileStorageProperties();
         properties.setBucket(BUCKET);
         properties.setMaxSizeMb(1);
@@ -68,6 +70,19 @@ class FileApplicationServiceTest {
     @AfterEach
     void tearDown() {
         securityMock.close();
+    }
+
+    @Test
+    void downloadsExistingFileFromItsPersistedBucketAndObjectKey() {
+        String bucket = "previous-bucket";
+        String objectKey = "1024/2026/05/16/abc.pdf";
+        FileMetadata metadata = FileMetadata.create(bucket, objectKey,
+                "report.pdf", 100L, "application/pdf", null, USER_ID.toString());
+        InputStream storedFile = Mockito.mock(InputStream.class);
+        when(fileRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(metadata));
+        when(storageService.download(bucket, objectKey)).thenReturn(storedFile);
+
+        assertSame(storedFile, service.download(1L).input());
     }
 
     @Nested

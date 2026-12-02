@@ -73,7 +73,7 @@ eagle-cloud/
 │   ├── docker-compose.middleware.yml   # 生产中间件（Redis / Consul / RabbitMQ）
 │   └── docker-compose.pg.yml           # 自托管 PostgreSQL
 │
-└── eagle-starter/                      # 可复用 Starter（共 16 个）
+└── eagle-starter/                      # 可复用 Starter（共 15 个）
     │
     │   # ── 基础能力 ──
     ├── eagle-common-starter/           # 基类、异常、领域事件、i18n、压测标记
@@ -94,10 +94,9 @@ eagle-cloud/
     ├── eagle-idempotency-starter/      # 接口幂等
     ├── eagle-id-generator-starter/     # 分布式 ID
     ├── eagle-resilience-starter/       # Resilience4J 熔断 / 重试 / 超时 / 限流
-    ├── eagle-websocket-starter/        # STOMP + SSE
     │
     │   # ── 平台能力 ──
-    ├── eagle-oss-minio-starter/        # MinIO / 本地存储
+    ├── eagle-oss-minio-starter/        # 兼容现有外部调用方
     ├── eagle-encrypt-starter/          # AES-256 字段加密
     └── eagle-audit-log-starter/        # @AuditLog 操作审计
 ```
@@ -179,28 +178,11 @@ public void sendSms(String phone) { ... }
 
 触发限流返回 HTTP 429。不再提供 `WARM_UP`。
 
-### eagle-websocket-starter — 实时推送
+### 文件管理与实时推送
 
-```java
-wsManager.sendToUser(userId, "/queue/order-status", orderStatusDto);
-
-@GetMapping(value = "/sse/{userId}", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-public SseEmitter subscribe(@PathVariable String userId) {
-    return sseManager.connect(userId);
-}
-sseManager.sendToUser(userId, "ORDER_UPDATE", orderDto);
-sseManager.broadcast("ANNOUNCEMENT", announcementDto);
-```
-
-客户端：
-
-```javascript
-const client = new Client({ brokerURL: 'ws://localhost:8080/system/ws-stomp' });
-client.subscribe('/user/queue/order-status', msg => { ... });
-
-const es = new EventSource('/sse/' + userId);
-es.addEventListener('ORDER_UPDATE', e => console.log(JSON.parse(e.data)));
-```
+`eagle-system-service` 的 `file` 模块管理业务文件，通过本地存储或 MinIO 保存内容。
+`realtime` 模块通过 `/system/ws-stomp` 提供 STOMP 长连接和 Redis 跨实例投递。
+接入方式见 [WebSocket API](eagle-services/eagle-system-service/docs/websocket-api.md)。
 
 ## 快速开始
 

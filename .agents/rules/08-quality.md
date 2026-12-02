@@ -59,8 +59,7 @@ public void cancelOrder(Long id, String reason) {
 
 ## 三、DTO 不可变
 
-`interfaces/dto/` 已 100% record 化（原 45 个 `@Data` class 全量迁移完毕）。
-写 `@Data` class 会被 `check-java-conventions.sh` hook 直接拦下。
+Gradle `checkstyleMain` 校验 `interfaces.dto` 及其子包的顶层 DTO 声明。
 
 可变 DTO 的真正代价是**分步装配**，迁移前 `UserApplicationService` 里就有 8 处：
 
@@ -85,6 +84,13 @@ return mapper.toResponse(user)
 - 树形结构（如 `DictItemResponse.children`）**自底向上构建**：先递归生成子节点，再构造父节点
 - record 没有字段初始化器：原 `@Data` 类上的默认值（分页 `page=1`、`accessTokenTtlSeconds=3600`）
   必须搬进**紧凑构造器**兜底，否则 JSON 缺字段时会从默认值变成 `null`
+
+### 集合所有权
+
+- DTO、值对象和事件需要不可变快照时，在构造边界防御性拷贝集合。元素不可空且无特殊顺序要求时可用 `List.copyOf`、`Set.copyOf`、`Map.copyOf`。
+- 保留原有契约的空值、空集合和顺序语义。需要保留 null 元素或迭代顺序时，用对应的 `ArrayList`、`LinkedHashSet` 或 `LinkedHashMap` 拷贝，再包装为只读集合。
+- 集合拷贝只隔离容器。若元素是可变类型，跨边界时也要复制元素或转换成不可变值对象。聚合通过业务方法修改自己持有的集合，对外按契约提供快照。
+- 加入快照时测试两条路径，调用方修改传入的集合，以及调用方尝试修改返回的集合。
 
 ---
 
@@ -260,11 +266,14 @@ starter 被多个服务依赖，破坏性变更的成本远高于业务代码：
 | 守护 | 覆盖范围 |
 |---|---|
 | `ModulithArchitectureTest` | eagle-system-service、eagle-auth-service |
-| `LayeredArchitectureTest` | eagle-system-service（冻结 22 条）、eagle-auth-service（冻结 29 条） |
-| `check-java-conventions.sh` hook | 写 Java 前拦截：`@Value`、Jackson 2 包、物理外键、`t_` 表名、`BeanUtils`、DTO 用 `@Data`、`eagle.xxx.enabled` 总开关 |
+| `LayeredArchitectureTest` | eagle-system-service、eagle-auth-service，规则直接执行 |
+| `./gradlew checkstyleMain` | 生产源码中的 JPA 实体 Lombok 注解和 `interfaces.dto` 顶层 DTO 声明，随 `check` 和 CI 构建运行 |
+| `./gradlew compileJava` | Error Prone 运行 NullAway，校验已标注的 JSpecify 空值契约 |
 
-新增服务时，`ModulithArchitectureTest` + `LayeredArchitectureTest` 两个测试要一起建
-（照抄现有两份中的任意一份，只改 `importPackages` 和类注释），并配 `src/test/resources/archunit.properties`
-指定冻结 store，否则本文件的分层与厚度规则只能靠人工 review 兜底。
+已发布的审计 Starter 保留 `AuditLogQueryRequest` 的可变接口和 `AuditLogRecord` 的公开 builder。
+Checkstyle 的豁免仅匹配这两个既有声明，后续迁移遵循 Starter 对外 API 演进规则。
+
+新增 Modulith 服务时，参照 Auth 或 System 添加 `ModulithArchitectureTest` 和 `LayeredArchitectureTest`，
+配置实际包路径和模块依赖边界。
 
 两份 `LayeredArchitectureTest` 的规则集必须保持一致 —— 改一处就改另一处。

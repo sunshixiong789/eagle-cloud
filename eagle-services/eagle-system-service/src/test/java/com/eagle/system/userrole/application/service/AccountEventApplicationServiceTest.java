@@ -92,16 +92,20 @@ class AccountEventApplicationServiceTest {
         }
 
         @Test
-        @DisplayName("existsByAccountId 已存在(显式重复) 跳过 save")
-        void skipsWhenBusinessDuplicate() {
+        @DisplayName("同一账号注册事件重投递只创建一次用户")
+        void shouldCreateUserOnceWhenRegistrationIsRedelivered() {
             AccountRegisteredMessage event = new AccountRegisteredMessage();
             event.setAccountId(100L);
             event.setUsername("alice");
-            when(userRepository.existsByAccountId(100L)).thenReturn(true);
+            when(userRepository.existsByAccountId(100L)).thenReturn(false, true);
+            when(roleRepository.findByRoleCode("user")).thenReturn(Optional.empty());
+            when(adminProperties.getUsername()).thenReturn("admin");
 
             service.onAccountRegistered(event);
+            service.onAccountRegistered(event);
 
-            verify(userRepository, never()).save(any(User.class));
+            verify(userRepository).save(any(User.class));
+            verify(roleRepository).findByRoleCode("user");
         }
 
         @Test

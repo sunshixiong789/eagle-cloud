@@ -34,7 +34,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
  * </ul>
  * 依赖方向: {@code interfaces -> application -> domain <- infrastructure}
  *
- * <p>注解一律用 <b>全限定名字符串</b> 匹配: Lombok 是 {@code compileOnly},不在测试 classpath 上。
+ * <p>源码保留的 Lombok 注解由 Checkstyle 校验。
  *
  * <p><strong>运行</strong>
  * <pre>gradle :eagle-services:eagle-auth-service:test --tests "*LayeredArchitectureTest"</pre>
@@ -42,7 +42,6 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 @DisplayName("DDD 分层约束验证")
 class LayeredArchitectureTest {
 
-    private static final String ENTITY = "jakarta.persistence.Entity";
     private static final String ENUMERATED = "jakarta.persistence.Enumerated";
     private static final String AGGREGATE_ROOT = "com.eagle.datajpa.base.BaseAggregateRoot";
 
@@ -96,17 +95,6 @@ class LayeredArchitectureTest {
     @Nested
     @DisplayName("聚合根与实体")
     class AggregateRules {
-
-        @Test
-        @DisplayName("JPA 实体不得标注 @Data 或 @Builder")
-        void entitiesShouldNotUseDataOrBuilder() {
-            check(noClasses().that().areAnnotatedWith(ENTITY)
-                    .should().beAnnotatedWith("lombok.Data")
-                    .orShould().beAnnotatedWith("lombok.Builder")
-                    .because("实体需静态工厂 + 业务方法改状态,不暴露 setter(见 rules/00-core.md)")
-                    .allowEmptyShould(true)
-                    );
-        }
 
         @Test
         @DisplayName("领域模型不得暴露 public setter")

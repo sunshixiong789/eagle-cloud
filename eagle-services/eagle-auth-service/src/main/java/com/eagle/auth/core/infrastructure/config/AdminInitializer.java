@@ -13,6 +13,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Objects;
+
 /**
  * 管理员账号初始化器
  * <p>
@@ -38,13 +40,14 @@ public class AdminInitializer implements ApplicationRunner {
     @Transactional(rollbackFor = Exception.class)
     public void run(ApplicationArguments args) {
         String username = adminProperties.getUsername();
+        String password = Objects.requireNonNull(adminProperties.getPassword(), "管理员密码未完成配置绑定");
 
         accountRepository.findByUsername(username).ifPresentOrElse(
-                this::recognizeExistingAdmin, () -> createAdmin(username));
+                account -> recognizeExistingAdmin(account, password), () -> createAdmin(username, password));
     }
 
-    private void createAdmin(String username) {
-        String encodedPassword = passwordEncoder.encode(adminProperties.getPassword());
+    private void createAdmin(String username, String password) {
+        String encodedPassword = passwordEncoder.encode(password);
         String phone = adminProperties.getPhone();
 
         // 处理可选字段(空字符串转为 null)
@@ -62,9 +65,9 @@ public class AdminInitializer implements ApplicationRunner {
         log.info("管理员账号初始化成功, username: {}, accountId: {}", username, saved.getId());
     }
 
-    private void recognizeExistingAdmin(Account account) {
+    private void recognizeExistingAdmin(Account account, String password) {
         if (!account.isBootstrapAdmin() && !account.isPasswordLoginDisabled()
-                && passwordEncoder.matches(adminProperties.getPassword(), account.getPassword())) {
+                && passwordEncoder.matches(password, account.getPassword())) {
             account.markBootstrapAdmin();
             accountRepository.save(account);
         }

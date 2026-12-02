@@ -16,17 +16,12 @@
 | 客户端消息发送前缀（`@MessageMapping`） | `/message`                                                      |
 | 广播订阅前缀                       | `/topic`                                                        |
 | 点对点订阅前缀（用户专属）                | `/user`（实际下行：`/user/queue/xxx`）                                 |
-| 心跳                           | 10 000 ms（服务端 ↔ 客户端）                                            |
 | 跨域                           | `application.yml: eagle.websocket.allowed-origins`（生产必须收敛到具体域名） |
 
-### 鉴权（握手阶段）
+### 鉴权
 
-仅支持 **JWT Bearer Token** 一种鉴权方式。握手必须携带有效的 JWT，token 的传输位置有两个候选（二选一，按下列优先级匹配）：
-
-1. URL 查询参数：`/ws-stomp?token={JWT}`（浏览器场景，因 WebSocket 握手不允许自定义 Header）
-2. HTTP Header：`Authorization: Bearer {JWT}`（非浏览器客户端）
-
-服务端由 `WebSocketAuthHandshakeInterceptor` 解析 token 并放入 session attributes，校验失败的连接会被拒绝。
+客户端在 STOMP `CONNECT` 帧中发送 `Authorization: Bearer <JWT>`。
+`realtime` 模块验证 JWT 并将用户 ID 绑定到 STOMP 会话。
 
 ---
 
@@ -52,11 +47,10 @@
 
 | 订阅目的地                 | 谁会收到    | Payload                             | 触发来源                                                                                   |
 |-----------------------|---------|-------------------------------------|----------------------------------------------------------------------------------------|
-| `/topic/public`       | 所有订阅者   | [`ChatMessage`](#chatmessage)       | 客户端调用 `/message/broadcast-message`，或服务端业务代码调用 `WebSocketSessionManager.broadcast(...)` |
+| `/topic/public`       | 所有订阅者   | [`ChatMessage`](#chatmessage)       | 客户端调用 `/message/broadcast-message` |
 | `/user/queue/private` | 仅当前登录用户 | [`PrivateMessage`](#privatemessage) | 其他用户发送 `/message/message-to-one`                                                       |
 
-> 自定义业务推送可继续按 `eagle-websocket-starter` 的 `WebSocketSessionManager.broadcast / sendToUser` 扩展；
-> 新增 destination 时请同步更新本文档。
+站内信订阅 `/user/queue/messages`，全员公告订阅 `/topic/announcements`。
 
 ---
 
@@ -111,12 +105,11 @@ import SockJS from 'sockjs-client';
 import { Client } from '@stomp/stompjs';
 
 const client = new Client({
-  webSocketFactory: () =>
-    new SockJS(`/system/ws-stomp?token=${encodeURIComponent(accessToken)}`),
+  webSocketFactory: () => new SockJS('/system/ws-stomp'),
+  connectHeaders: { Authorization: `Bearer ${accessToken}` },
   reconnectDelay: 5000,
   heartbeatIncoming: 10000,
   heartbeatOutgoing: 10000,
-  debug: (msg) => console.debug('[STOMP]', msg),
 });
 
 client.onConnect = () => {
@@ -154,9 +147,9 @@ client.activate();
 
 ```bash
 # wscat（裸 WebSocket，不走 SockJS）
-wscat -c "ws://localhost/ws-stomp/websocket?token=${ACCESS_TOKEN}"
+wscat -c "ws://localhost/ws-stomp/websocket"
 
-# 一旦连上，按 STOMP 1.2 帧格式手工发送 CONNECT / SEND / SUBSCRIBE 帧（仅做联通性验证）
+# CONNECT 帧中添加 Authorization: Bearer <JWT>
 ```
 
 ---

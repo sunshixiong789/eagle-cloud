@@ -7,4 +7,5 @@ dependencies {
     // 预编译脚本在 plugins 块中按 ID 应用外部插件，插件实现由此加入构建逻辑的类路径。
     implementation "org.springframework.boot:spring-boot-gradle-plugin:${libs.versions.springBoot.get()}"
     implementation "org.graalvm.buildtools:native-gradle-plugin:${libs.versions.graalvmNativePlugin.get()}"
+    implementation "net.ltgt.errorprone:net.ltgt.errorprone.gradle.plugin:${libs.versions.errorPronePlugin.get()}"
 }

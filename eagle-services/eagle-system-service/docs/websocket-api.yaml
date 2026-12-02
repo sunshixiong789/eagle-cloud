@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: |
     System 模块基于 STOMP over WebSocket 的实时消息接口。
-    由 `eagle-websocket-starter` 提供基础设施，`ChatController` 作为业务入口。
+    `realtime` 模块持有连接并提供 `ChatController` 聊天入口。
     Swagger/OpenAPI 不支持 WebSocket，因此独立用 AsyncAPI 维护。
   contact:
     name: system 模块
@@ -112,10 +112,8 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: |
-        唯一鉴权方式：JWT Bearer Token。握手时必须携带有效 JWT，token 传输位置二选一：
-          - URL 查询参数：`/ws-stomp?token=<JWT>`（浏览器场景，WebSocket 握手不允许自定义 Header）
-          - HTTP Header：`Authorization: Bearer <JWT>`（非浏览器客户端）
-        服务端由 `WebSocketAuthHandshakeInterceptor` 解析并校验，失败拒绝连接。
+        客户端在 STOMP CONNECT 帧中发送 `Authorization: Bearer <JWT>`。
+        服务端验证 JWT 后将用户 ID 绑定到 STOMP 会话。
 
   messages:
     ChatMessage:

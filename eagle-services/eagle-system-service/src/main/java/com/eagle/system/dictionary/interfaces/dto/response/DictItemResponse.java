@@ -1,5 +1,7 @@
 package com.eagle.system.dictionary.interfaces.dto.response;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -21,6 +23,11 @@ public record DictItemResponse(
         String status,
         String remarks,
         LocalDateTime createTime,
-        List<DictItemResponse> children
+        @Nullable List<DictItemResponse> children
 ) {
+    public DictItemResponse {
+        if (children != null) {
+            children = List.copyOf(children);
+        }
+    }
 }

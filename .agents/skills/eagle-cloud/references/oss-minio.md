@@ -3,7 +3,13 @@ name: eagle-oss-minio
 description: Use when implementing object storage (MinIO/local) in eagle-cloud projects — StorageService interface (upload/download/delete/getUrl), bucket/object key design, file upload validation
 ---
 
-# eagle-oss-minio-starter — 对象存储（MinIO / 本地文件系统）
+# Eagle System 文件存储
+
+`system.file` 通过 `FileStoragePort` 读写文件内容，适配器位于 `file.infrastructure.storage`，支持 `local` 和 `minio` 两种存储。部署仍使用 `eagle.storage.*`，业务文件 API 仍使用 `/api/files`。读取存量文件时以元数据中持久化的 bucket 和 object key 为准。
+
+## 外部调用方兼容
+
+下面的 Starter 用法适用于仍依赖其 Maven 坐标的外部消费方。System 自身直接依赖 MinIO SDK。
 
 ## 何时使用
 

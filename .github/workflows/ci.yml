@@ -12,50 +12,6 @@ jobs:
   build-and-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: postgres
-          POSTGRES_USER: eagle
-          POSTGRES_PASSWORD: eagle-ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U eagle -d postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-      redis:
-        image: redis:8.6.1-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-      rabbitmq:
-        image: rabbitmq:4.2-management
-        env:
-          RABBITMQ_DEFAULT_USER: eagle
-          RABBITMQ_DEFAULT_PASS: eagle-ci
-        ports:
-          - 5672:5672
-        options: >-
-          --health-cmd "rabbitmq-diagnostics -q check_running"
-          --health-interval 5s
-          --health-timeout 10s
-          --health-retries 12
-      consul:
-        image: hashicorp/consul:1.20
-        ports:
-          - 8500:8500
-        options: >-
-          --health-cmd "consul info"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
 
     steps:
       - uses: actions/checkout@v6.0.2
@@ -68,22 +24,5 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6.0.0
       - name: Build, verify coverage and stage Docker artifacts
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" build jacocoTestCoverageVerification stageBootJar
-      - name: Initialize disposable databases and Redis
-        env:
-          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
-          REDIS_CONTAINER_ID: ${{ job.services.redis.id }}
-          SMOKE_REDIS_PASSWORD: eagle-ci
-        run: |
-          docker exec -i "$POSTGRES_CONTAINER_ID" psql -X -U eagle -d postgres \
-            < eagle-services/postgres-init/init-databases-dev.sql
-          docker exec "$REDIS_CONTAINER_ID" redis-cli -e CONFIG SET requirepass "$SMOKE_REDIS_PASSWORD"
-      - name: Start System, Auth and Gateway with the production profile
-        env:
-          SMOKE_DB_USERNAME: eagle
-          SMOKE_DB_PASSWORD: eagle-ci
-          SMOKE_REDIS_PASSWORD: eagle-ci
-          SMOKE_RABBITMQ_USERNAME: eagle
-          SMOKE_RABBITMQ_PASSWORD: eagle-ci
-          SMOKE_CONSUL_HOST: 127.0.0.1
-          SMOKE_CONSUL_PORT: 8500
-        run: bash eagle-services/smoke-test.sh
+      - name: Run production smoke test suite
+        run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" :eagle-services:smokeTest

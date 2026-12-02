@@ -1,7 +1,7 @@
 package com.eagle.system.message.infrastructure.push;
 
 import com.eagle.system.message.domain.model.UserMessageCreatedEvent;
-import com.eagle.websocket.session.WebSocketSessionManager;
+import com.eagle.system.message.domain.port.RealtimePushPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -29,7 +29,7 @@ public class WebSocketRealtimePushListener {
     /** 客户端订阅路径：{@code /user/queue/messages}（Spring 自动加 {@code /user/{userId}/} 前缀）。 */
     private static final String DESTINATION = "/queue/messages";
 
-    private final WebSocketSessionManager webSocketSessionManager;
+    private final RealtimePushPort realtimePushPort;
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -41,7 +41,7 @@ public class WebSocketRealtimePushListener {
                     "title", event.getTitle(),
                     "content", event.getContent()
             );
-            webSocketSessionManager.sendToUser(String.valueOf(event.getUserId()), DESTINATION, payload);
+            realtimePushPort.sendToUser(String.valueOf(event.getUserId()), DESTINATION, payload);
             log.debug("user-message pushed via WebSocket: id={}, userId={}",
                     event.getMessageId(), event.getUserId());
         } catch (Exception e) {

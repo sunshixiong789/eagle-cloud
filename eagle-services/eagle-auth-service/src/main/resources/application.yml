@@ -219,11 +219,6 @@ eagle:
   amqp:
     consumer-group: auth_consumer
     exchange-prefix: ${RABBITMQ_EXCHANGE_PREFIX:dev_}
-  websocket:
-    endpoint: /ws-stomp
-    app-prefix: /message
-    topic-prefix: /topic
-    user-prefix: /user
   oauth:
     issuer: ${EAGLE_OAUTH_ISSUER}
     machine-clients:

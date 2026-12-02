@@ -1,10 +1,10 @@
 package com.eagle.system.file.application.service;
 
-import com.eagle.oss.service.StorageService;
 import com.eagle.resource.server.util.SecurityUtils;
 import com.eagle.system.file.application.mapper.FileMapper;
 import com.eagle.system.file.domain.model.aggregate.FileMetadata;
 import com.eagle.system.file.domain.model.enums.FileErrorCode;
+import com.eagle.system.file.domain.port.FileStoragePort;
 import com.eagle.system.file.domain.repository.FileMetadataRepository;
 import com.eagle.system.file.infrastructure.config.FileStorageProperties;
 import com.eagle.system.file.interfaces.dto.response.FileMetadataResponse;
@@ -24,7 +24,7 @@ import java.util.UUID;
 /**
  * 文件应用服务
  *
- * <p>编排校验 + 持久化元数据 + 调用底层 {@link StorageService}。
+ * <p>编排校验、持久化元数据，并通过 {@link FileStoragePort} 存取文件内容。
  *
  * @author sunshixiong
  */
@@ -36,7 +36,7 @@ public class FileApplicationService {
     private static final DateTimeFormatter DATE_PATH = DateTimeFormatter.ofPattern("yyyy/MM/dd");
 
     private final FileMetadataRepository fileRepository;
-    private final StorageService storageService;
+    private final FileStoragePort storageService;
     private final FileStorageProperties properties;
     private final FileMapper fileMapper;
 

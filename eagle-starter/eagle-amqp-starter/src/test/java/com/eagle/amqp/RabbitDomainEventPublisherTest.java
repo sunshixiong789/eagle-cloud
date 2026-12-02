@@ -1,5 +1,6 @@
 package com.eagle.amqp;
 
+import com.eagle.amqp.exception.AmqpErrorCode;
 import com.eagle.amqp.properties.AmqpProperties;
 import com.eagle.amqp.publisher.RabbitDomainEventPublisher;
 import com.eagle.common.event.BaseEvent;
@@ -18,10 +19,15 @@ import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Duration;
+import java.util.concurrent.TimeoutException;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("发布等待 broker confirm")
@@ -34,12 +40,14 @@ class RabbitDomainEventPublisherTest {
     @Mock
     private ConnectionFactory connectionFactory;
 
+    private AmqpProperties properties;
     private RabbitDomainEventPublisher publisher;
 
     @BeforeEach
     void setUp() {
+        properties = new AmqpProperties();
         publisher = new RabbitDomainEventPublisher(
-                rabbitTemplate, rabbitAdmin, connectionFactory, new AmqpProperties(), new ObjectMapper());
+                rabbitTemplate, rabbitAdmin, connectionFactory, properties, new ObjectMapper());
     }
 
     @Test
@@ -63,6 +71,19 @@ class RabbitDomainEventPublisherTest {
         completeConfirm(true, true);
         assertThatThrownBy(() -> publisher.publish("demo", new SampleEvent()))
                 .isInstanceOf(ServiceException.class);
+    }
+
+    @Test
+    @DisplayName("消息已发出但确认超时时向调用方报告失败")
+    void shouldReportFailureWithoutResendingWhenConfirmTimesOut() {
+        properties.setPublisherConfirmTimeout(Duration.ZERO);
+
+        assertThatThrownBy(() -> publisher.publish("demo", new SampleEvent()))
+                .isInstanceOfSatisfying(ServiceException.class, error -> {
+                    assertThat(error.getErrorCode()).isEqualTo(AmqpErrorCode.PUBLISH_FAILED);
+                    assertThat(error.getCause()).isInstanceOf(TimeoutException.class);
+                });
+        verify(rabbitTemplate).send(anyString(), anyString(), any(Message.class), any(CorrelationData.class));
     }
 
     private void completeConfirm(boolean ack, boolean returned) {

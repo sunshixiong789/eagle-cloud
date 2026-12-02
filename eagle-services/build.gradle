@@ -1,0 +1,45 @@
+plugins {
+    id 'jvm-test-suite'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+def serviceNames = ['system', 'auth', 'gateway']
+def serviceJars = serviceNames.collect { service ->
+    layout.projectDirectory.file("eagle-${service}-service/build/docker/application.jar")
+}
+
+testing {
+    suites {
+        smokeTest(JvmTestSuite) {
+            useJUnitJupiter()
+            dependencies {
+                implementation platform(project(':eagle-bom'))
+                implementation 'org.assertj:assertj-core'
+                implementation 'org.awaitility:awaitility'
+                implementation 'org.jspecify:jspecify'
+                implementation 'org.testcontainers:testcontainers'
+                implementation 'tools.jackson.core:jackson-databind'
+            }
+            targets {
+                all {
+                    testTask.configure {
+                        description = 'Tests the packaged services with the production profile and disposable containers.'
+                        dependsOn serviceNames.collect { ":eagle-services:eagle-${it}-service:stageBootJar" }
+                        inputs.files(serviceJars, layout.projectDirectory.file('postgres-init/init-databases-dev.sql'))
+                                .withPathSensitivity(PathSensitivity.RELATIVE)
+                        systemProperty 'eagle.smoke.servicesDir', layout.projectDirectory.asFile.absolutePath
+                        doNotTrackState('The suite verifies freshly started services and infrastructure')
+                        testLogging {
+                            events 'passed', 'skipped', 'failed'
+                            showStandardStreams = true
+                        }
+                        timeout = Duration.ofMinutes(10)
+                    }
+                }
+            }
+        }
+    }
+}

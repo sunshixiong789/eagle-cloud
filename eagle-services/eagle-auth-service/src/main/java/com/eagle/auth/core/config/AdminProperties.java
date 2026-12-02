@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 import org.springframework.validation.annotation.Validated;
@@ -36,7 +37,7 @@ public class AdminProperties {
      */
     @NotBlank(message = "管理员密码不能为空，请设置环境变量 EAGLE_ADMIN_PASSWORD")
     @Size(min = 8, message = "管理员密码长度不能少于 8 位")
-    private String password;
+    private @Nullable String password;
 
     /**
      * 管理员姓名

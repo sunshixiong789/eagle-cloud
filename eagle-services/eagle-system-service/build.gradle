@@ -7,12 +7,12 @@ dependencies {
     implementation project(':eagle-starter:eagle-data-jpa-starter')
     implementation project(':eagle-starter:eagle-resource-server-starter')
     implementation project(':eagle-starter:eagle-redis-starter')
-    implementation project(':eagle-starter:eagle-websocket-starter')
+    implementation 'org.springframework.boot:spring-boot-starter-websocket'
     implementation project(':eagle-starter:eagle-amqp-starter')
     implementation project(':eagle-starter:eagle-resilience-starter')
 
     // 文件对象存储、API 文档、操作审计、Auth 内部接口调用与分布式链路追踪。
-    implementation project(':eagle-starter:eagle-oss-minio-starter')
+    implementation 'io.minio:minio'
     implementation project(':eagle-starter:eagle-openapi-starter')
     implementation project(':eagle-starter:eagle-audit-log-starter')
     implementation project(':eagle-starter:eagle-restclient-starter')

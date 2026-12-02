@@ -36,6 +36,7 @@ core/
 | `com.eagle.system.dictionary` | eagle-system-service | `{}`（完全隔离） |
 | `com.eagle.system.file` | eagle-system-service | 未声明 |
 | `com.eagle.system.message` | eagle-system-service | `{}`（完全隔离） |
+| `com.eagle.system.realtime` | eagle-system-service | `message::realtime-push` |
 | `com.eagle.auth.core` | **eagle-auth-service** | `{}`（完全隔离） |
 
 由此推出两条：

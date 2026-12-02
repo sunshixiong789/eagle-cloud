@@ -54,7 +54,9 @@ public class PaymentProperties {
 
 ## 空安全
 
-新增模块的 `package-info.java` 加 JSpecify `@NullMarked`（现有 23 个 package 已加）。
+- 新增 Java 包在自己的 `package-info.java` 声明 JSpecify `@NullMarked`。父包的标注范围到该包为止，子包需独立声明。
+- 用 JSpecify `@Nullable` 表达契约允许的空值，区分容器可空与元素可空，例如 `@Nullable List<String>` 和 `List<@Nullable String>`。
+- Gradle 的 `compileJava` 在已标注的生产代码中用 NullAway 校验这些契约。框架注入、反序列化和存量接口按照真实契约标注，外部输入在边界验证。
 
 ## DDD 命名（只列非显然项）
 
@@ -92,8 +94,19 @@ class OrderApplicationServiceTest {
 - 方法名 `should{行为}When{前提}`，配 `@DisplayName` 写中文
 - 断言用 AssertJ `assertThat`，不用 JUnit 原生 `assertEquals`
 - **不连真实 DB / Redis / RabbitMQ / Consul / 网络**；starter 自动配置用 `ApplicationContextRunner`
-- 需要真实基础设施的 smoke test 标 `@Disabled("manual infrastructure test")`
+- 需要真实基础设施的集成/冒烟测试放入显式测试套件（如 `:eagle-services:smokeTest`），不进入默认 `test` / `check`
 - 禁止：测试间依赖执行顺序、用 `Thread.sleep()` 等异步结果（用 Awaitility）
+
+### 高风险变更的验收
+
+| 改动 | 至少验证的失败或边界场景 |
+|---|---|
+| MQ 消费、幂等写入 | 同一事件或业务键实际执行两次，持久化写入与副作用各发生一次。涉及重投递时再验证首次失败后的重试结果。 |
+| 跨服务写入、重试和补偿 | 模拟下游已经接受写入但调用方超时，验证用同一幂等键恢复时的最终状态，或验证失败交由既定补偿路径处理。 |
+| API、集成事件或持久化契约 | 用变更前固定的 payload 或数据样例运行新代码，验证必需字段、缺省值及错误码；涉及滚动升级时覆盖实际存在的新旧版本交叉组合。 |
+| 过期、冻结和重试窗口 | 注入 `Clock` 或显式传入业务时间，用固定时钟或固定时间值验证临界点前后及恰好命中的行为。 |
+
+PR 自测记录具体场景、命令及结果。涉及真实基础设施的断言进入显式集成或冒烟测试。
 
 | 变更类型 | 必跑 |
 |---|---|

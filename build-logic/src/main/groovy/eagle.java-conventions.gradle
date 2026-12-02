@@ -2,10 +2,20 @@
 plugins {
     id 'java-library'
     id 'jacoco'
+    id 'checkstyle'
+    id 'net.ltgt.errorprone'
 }
+
+def versions = extensions.getByType(VersionCatalogsExtension).named('libs')
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+checkstyle {
+    toolVersion = versions.findVersion('checkstyle').get().requiredVersion
+    configDirectory = rootProject.layout.projectDirectory.dir('config/checkstyle')
+    sourceSets = [project.sourceSets.main]
 }
 
 jacoco {
@@ -27,6 +37,9 @@ def bom = dependencies.platform(dependencies.project(path: ':eagle-bom'))
 ].each { dependencies.add(it, bom) }
 
 dependencies {
+    errorprone "com.google.errorprone:error_prone_core:${versions.findVersion('errorProne').get().requiredVersion}"
+    errorprone "com.uber.nullaway:nullaway:${versions.findVersion('nullAway').get().requiredVersion}"
+
     implementation 'org.springframework.boot:spring-boot-starter'
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
@@ -40,8 +53,17 @@ dependencies {
 }
 
 // Starter 不应用 Boot 插件，显式保留 Spring 按参数名注入所需的元数据。
+tasks.withType(JavaCompile).configureEach {
+    options.errorprone.enabled = name == 'compileJava'
+}
 tasks.named('compileJava') {
     options.compilerArgs += ['-parameters', '-Xlint:all,-processing']
+    options.errorprone {
+        disableAllChecks = true
+        error 'NullAway'
+        option 'NullAway:OnlyNullMarked', true
+        option 'NullAway:JSpecifyMode', true
+    }
 }
 
 tasks.withType(Javadoc).configureEach {
@@ -99,7 +121,6 @@ def minimumInstructionCoverage = [
         'eagle-restclient-starter'     : 0.92,
         'eagle-scheduler-starter'      : 0.95,
         'eagle-tracing-starter'        : 0.95,
-        'eagle-websocket-starter'      : 0.61,
 ][project.name]
 
 tasks.named('jacocoTestCoverageVerification', JacocoCoverageVerification) {

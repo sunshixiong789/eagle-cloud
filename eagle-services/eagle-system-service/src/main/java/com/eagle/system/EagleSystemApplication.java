@@ -1,7 +1,6 @@
 package com.eagle.system;
 
 import com.eagle.audit.config.EnableEagleAuditLogController;
-import com.eagle.websocket.config.EnableEagleWebSocketCluster;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -19,12 +18,13 @@ import java.util.Optional;
  * <p>
  * 模块划分(Spring Modulith 有界上下文):
  * <ul>
- *   <li>{@code base}    — 系统公共基础设施与聊天入口</li>
+ *   <li>{@code base}    — 系统公共基础设施</li>
  *   <li>{@code userrole} — 用户资料、角色分配与授权查询</li>
  *   <li>{@code operations} — 看板、服务状态与在线用户管理</li>
  *   <li>{@code log} — 系统日志、登录日志、操作审计记录</li>
  *   <li>{@code dictionary} — 字典与字典项管理</li>
  *   <li>{@code message} — 站内消息中心(平台级横切,不依赖业务模块)</li>
+ *   <li>{@code realtime} — STOMP 长连接、聊天与实时投递</li>
  *   <li>{@code file}    — 文件管理(元数据 + OSS 集成)</li>
  * </ul>
  * <p>
@@ -46,7 +46,6 @@ import java.util.Optional;
 @ConfigurationPropertiesScan
 @EnableCaching
 @EnableEagleAuditLogController
-@EnableEagleWebSocketCluster
 public class EagleSystemApplication {
 
     private final Environment env;

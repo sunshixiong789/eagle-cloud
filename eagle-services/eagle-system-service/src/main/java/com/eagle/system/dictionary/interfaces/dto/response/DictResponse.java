@@ -1,5 +1,7 @@
 package com.eagle.system.dictionary.interfaces.dto.response;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -18,11 +20,17 @@ public record DictResponse(
         String status,
         String remarks,
         LocalDateTime createTime,
-        List<DictItemResponse> items
+        @Nullable List<DictItemResponse> items
 ) {
 
+    public DictResponse {
+        if (items != null) {
+            items = List.copyOf(items);
+        }
+    }
+
     /** 返回一个仅替换 items 的副本 —— 用于「先查字典、再挂载字典项」的两步组装。 */
-    public DictResponse withItems(List<DictItemResponse> newItems) {
+    public DictResponse withItems(@Nullable List<DictItemResponse> newItems) {
         return new DictResponse(id, dictType, dictName, description, systemFlag,
                 status, remarks, createTime, newItems);
     }

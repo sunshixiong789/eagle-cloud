@@ -17,10 +17,8 @@
  * <ul>
  *   <li>{@code allowedDependencies = {}} — 不依赖任何业务模块</li>
  *   <li>不订阅任何业务集成事件，仅订阅唯一通用 topic {@code user_message_send}</li>
- *   <li>不暴露 {@code @NamedInterface} — 同进程其他模块也只能通过发布集成事件触达，
- *       未来抽出独立 message-service 时发布方零代码改动</li>
+ *   <li>业务消息仍通过集成事件进入，仅向实时推送适配器开放出站 Port</li>
  *   <li>{@code user_message} 表不与任何其他表 JOIN，仅含 {@code user_id} 字段</li>
- *   <li>实时推送通过基础设施 starter（{@code WebSocketSessionManager}），不依赖 base 模块</li>
  * </ul>
  *
  * @author sunshixiong

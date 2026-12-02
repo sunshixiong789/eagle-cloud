@@ -71,8 +71,6 @@ public class AuthWebSecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(FORM_LOGIN_PATHS).permitAll()
                         .requestMatchers(BUSINESS_PUBLIC_PATHS).permitAll()
-                        // SockJS HTTP 探针公开，连接鉴权由 STOMP CONNECT 拦截器负责。
-                        .requestMatchers("/ws-stomp/**").permitAll()
                         .requestMatchers(INFRASTRUCTURE_PUBLIC_PATHS).permitAll()
                         .requestMatchers("/actuator/**").hasRole("admin")
                         .anyRequest().authenticated())

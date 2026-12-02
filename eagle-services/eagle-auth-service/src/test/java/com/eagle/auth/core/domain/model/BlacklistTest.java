@@ -12,7 +12,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BlacklistTest {
 
@@ -38,11 +37,14 @@ class BlacklistTest {
     }
 
     @Test
-    @DisplayName("应识别已过期记录")
-    void shouldDetectExpired() {
-        Blacklist b = Blacklist.create(BlacklistType.IP, "1.1.1.1", null,
-                LocalDateTime.now().minusMinutes(1), null, null);
-        assertTrue(b.isExpired(LocalDateTime.now()));
+    @DisplayName("仅在晚于截止时间时判定黑名单过期")
+    void shouldExpireOnlyAfterDeadline() {
+        var deadline = LocalDateTime.of(2026, 1, 1, 12, 0);
+        var entry = Blacklist.create(BlacklistType.IP, "1.1.1.1", null, deadline, null, null);
+
+        assertThat(entry.isExpired(deadline.minusNanos(1))).isFalse();
+        assertThat(entry.isExpired(deadline)).isFalse();
+        assertThat(entry.isExpired(deadline.plusNanos(1))).isTrue();
     }
 
     @Test
@@ -50,6 +52,6 @@ class BlacklistTest {
     void shouldTreatNullExpiresAsPermanent() {
         Blacklist b = Blacklist.create(BlacklistType.IP, "1.1.1.1", null,
                 null, null, null);
-        assertFalse(b.isExpired(LocalDateTime.now().plusYears(10)));
+        assertFalse(b.isExpired(LocalDateTime.of(2036, 1, 1, 12, 0)));
     }
 }
