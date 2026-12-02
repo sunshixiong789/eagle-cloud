@@ -1,6 +1,6 @@
 ---
 name: eagle-resource-server
-description: Use when implementing OAuth2 resource server (JWT-protected service) in eagle-cloud projects — @EnableEagleResourceServer, EagleAuthentication, SecurityUtils (getCurrentUser/getCurrentUserId/hasRole/hasAnyRole), @PreAuthorize, EagleUser principal
+description: Use when implementing OAuth2 resource server (JWT-protected service) in eagle-cloud projects — EagleAuthentication, SecurityUtils (getCurrentUser/getCurrentUserId/hasRole/hasAnyRole), @PreAuthorize, EagleUser principal
 ---
 
 # eagle-resource-server-starter — OAuth2 资源服务器（JWT 鉴权 + EagleUser 注入）
@@ -36,7 +36,7 @@ OpenAPI UI is also web-stack specific. Use `eagle-openapi-starter` for shared
 OpenAPI customizations, and add the matching SpringDoc UI artifact for the
 selected web stack.
 
-> ⚠️ **必填**:挂上 `@EnableEagleResourceServer` 后,`spring.security.oauth2.resourceserver.jwt.issuer-uri`
+> ⚠️ **必填**:引入本 starter 后,`spring.security.oauth2.resourceserver.jwt.issuer-uri`
 > 或 `jwk-set-uri` 必须配其一,否则 Spring 找不到 `JwtDecoder`,启动失败。
 > `issuer-uri` 启动时立即拉 `/.well-known/openid-configuration`(auth-server 必须可达);
 > `jwk-set-uri` 懒加载,本地联调更友好。**值必须是完整 URL(带 `http://` / `https://`)**,
@@ -68,11 +68,10 @@ eagle.openapi:
 > - 高级用法（`?` 单字符匹配、自定义正则）只在 PathPattern 可用，Ant 不支持
 > - `eagle.resource-server.permit-paths` 同一份配置文件在 Servlet/WebFlux 服务都用时，应避免使用 `?` 单字符匹配等仅 PathPattern 支持的高级语法
 
-主应用类加 `@EnableEagleResourceServer`：
+引入 starter 即通过 Spring Boot `AutoConfiguration.imports` 自动生效，无需额外注解：
 
 ```java
 
-@EnableEagleResourceServer
 @SpringBootApplication
 public class OrderServerApplication {
 }
@@ -84,7 +83,6 @@ public class OrderServerApplication {
 
 | 类 / 注解                            | 说明                                                                                                                                                  |
 |-----------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
-| `@EnableEagleResourceServer`      | 启用资源服务器（与 Spring Boot 自动配置等效，二选一）                                                                                                                   |
 | `EagleAuthentication`             | 自定义 `Authentication`，`getPrincipal()` 返回 `EagleUser`                                                                                                |
 | `EagleJwtAuthenticationConverter` | JWT → `EagleAuthentication` 转换器                                                                                                                     |
 | `SecurityUtils`                   | 静态：`getAuthentication() / getCurrentUser() / getCurrentUserId() / getCurrentUsername() / getCurrentDeptId() / hasRole(role) / hasAnyRole(roles...)` |
@@ -96,7 +94,6 @@ public class OrderServerApplication {
 
 ```java
 
-@EnableEagleResourceServer
 @SpringBootApplication
 public class OrderServerApplication {
 }
@@ -187,7 +184,7 @@ JWT 解码走 `spring.security.oauth2.resourceserver.jwt.issuer-uri` 或 `jwk-se
 
 ## 常见错误
 
-- ❌ 引入 starter + `@EnableEagleResourceServer` 却**没配 issuer-uri / jwk-set-uri** → ✅ 必须二选一,
+- ❌ 引入 starter 却**没配 issuer-uri / jwk-set-uri** → ✅ 必须二选一,
   否则启动失败(找不到 `JwtDecoder`)
 - ❌ `issuer-uri: 172.27.0.155:8081`(裸 host:port) → ✅ 必须带 scheme:`http://172.27.0.155:8081`
 - ❌ Controller 漏 `@PreAuthorize` → ✅ 必须显式声明

@@ -1,5 +1,7 @@
 package com.eagle.system;
 
+import com.eagle.audit.config.EnableEagleAuditLogController;
+import com.eagle.websocket.config.EnableEagleWebSocketCluster;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -39,6 +41,8 @@ import java.util.Optional;
 @SpringBootApplication
 @ConfigurationPropertiesScan
 @EnableCaching
+@EnableEagleAuditLogController
+@EnableEagleWebSocketCluster
 public class EagleSystemApplication {
 
     private final Environment env;

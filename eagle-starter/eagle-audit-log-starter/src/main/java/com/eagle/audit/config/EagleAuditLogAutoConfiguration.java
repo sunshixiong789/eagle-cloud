@@ -21,7 +21,7 @@ import tools.jackson.databind.ObjectMapper;
  * <ul>
  *   <li>{@link EagleAuditLogJpaAutoConfiguration} — JPA 持久化(类路径有 JpaRepository)</li>
  *   <li>{@link EagleAuditLogSecurityAutoConfiguration} — Security 用户上下文(类路径有 SecurityContextHolder + JWT)</li>
- *   <li>{@link EagleAuditLogControllerAutoConfiguration} — 查询 Controller({@code eagle.audit-log.controller-enabled=true})</li>
+ *   <li>{@link EagleAuditLogControllerAutoConfiguration} — 查询 Controller(主类标注 {@link EnableEagleAuditLogController})</li>
  * </ul>
  *
  * <p>嵌套优先级:Jpa/Security 自动配置标注 {@code @AutoConfigureBefore},

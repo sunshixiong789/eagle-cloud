@@ -23,11 +23,9 @@ implementation project(':eagle-starter:eagle-id-generator-starter')
 
 ```yaml
 eagle.id-generator:
-  enabled: true
   type: SNOWFLAKE                # 默认 IdGenerator 实现：SNOWFLAKE / UUID / TSID
   worker-id: ${WORKER_ID:1}      # Snowflake workerId，0–31，集群内唯一
   datacenter-id: ${DC_ID:1}      # Snowflake dataCenterId，0–31
-  enable-facade: true            # 同时注册 IdGeneratorFacade 和 OrderNoGenerator
   tsid:
     node-id: 1                   # TSID 节点 ID（依 nodeBits 决定）
     node-bits: 10                # 8/10/12 → 256/1024/4096 节点
@@ -123,12 +121,10 @@ public String generateInviteCode() {
 
 | key                                       | 类型      | 默认          | 说明                                       |
 |-------------------------------------------|---------|-------------|------------------------------------------|
-| `eagle.id-generator.enabled`              | boolean | `true`      | 总开关                                      |
 | `eagle.id-generator.type`                 | enum    | `SNOWFLAKE` | 默认 IdGenerator：`SNOWFLAKE / UUID / TSID` |
 | `eagle.id-generator.worker-id`            | long    | `1`         | Snowflake workerId（集群唯一）                 |
 | `eagle.id-generator.datacenter-id`        | long    | `1`         | Snowflake dataCenterId                   |
 | `eagle.id-generator.sequence`             | long    | `0`         | 序列起始（兼容字段）                               |
-| `eagle.id-generator.enable-facade`        | boolean | `true`      | 同时注册 Facade + OrderNoGenerator           |
 | `eagle.id-generator.tsid.node-id`         | int     | `1`         | TSID 节点 ID                               |
 | `eagle.id-generator.tsid.node-bits`       | int     | `10`        | TSID 节点位数                                |
 | `eagle.id-generator.nano-id.default-size` | int     | `21`        | NanoId 默认长度                              |

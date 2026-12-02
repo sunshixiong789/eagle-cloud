@@ -83,6 +83,8 @@ ObjectMapper mapper = new ObjectMapper();   // tools.jackson.databind.ObjectMapp
 判据：条件应表达「**装配哪一种**」或「**配了这个才有意义**」，而不是「**要不要装**」。
 使用方要禁用某个 starter，正确做法是移除依赖，或用 `spring.autoconfigure.exclude`。
 
+默认不开启、需服务显式声明的按需子能力（例如 `@EnableEagleAuditLogController`、`@EnableEagleWebSocketCluster`），采用 Spring Boot 风格启用注解：**`@EnableEagleXxx` `@Import` Marker 配置类注册 `Marker` Bean，对应的 `@AutoConfiguration` 仍通过 `AutoConfiguration.imports` 排序并使用 `@ConditionalOnBean(Marker.class)` 门控**，避免破坏自动配置加载顺序。
+
 ### util 类必须显式 `@Bean` 注册
 
 starter 里的工具类只标 `@Component` **不会**被业务服务扫到（业务服务的 `@ComponentScan`

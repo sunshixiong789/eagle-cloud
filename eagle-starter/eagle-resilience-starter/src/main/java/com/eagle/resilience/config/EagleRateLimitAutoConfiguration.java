@@ -8,7 +8,6 @@ import org.aspectj.lang.annotation.Aspect;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
@@ -27,7 +26,7 @@ import org.springframework.context.annotation.Configuration;
  * <p>registry 均以空配置创建：具体阈值由每个 {@code @RateLimit} 注解在首次调用时
  * 按资源名注册，因此这里不需要（也不应该）预设全局默认阈值。
  *
- * <p>可通过 {@code eagle.resilience.rate-limit.enabled=false} 整体关闭。
+ * <p>引入 starter 即自动装配；如不需要可通过 {@code spring.autoconfigure.exclude} 排除本配置。
  *
  * @author eagle
  * @see com.eagle.resilience.annotation.RateLimit
@@ -40,8 +39,6 @@ import org.springframework.context.annotation.Configuration;
         }
 )
 @ConditionalOnClass({RateLimiterRegistry.class, Aspect.class})
-@ConditionalOnProperty(name = "eagle.resilience.rate-limit.enabled",
-        havingValue = "true", matchIfMissing = true)
 public class EagleRateLimitAutoConfiguration {
 
     @Bean

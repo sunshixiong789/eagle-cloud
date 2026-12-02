@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 审计日志查询接口。
  *
- * <p>消费方启用 {@code eagle.audit-log.controller-enabled=true} 后自动注册。
+ * <p>消费方标注 {@link com.eagle.audit.config.EnableEagleAuditLogController} 后自动注册。
  * 权限由 {@code eagle.audit-log.permit-role}(默认 admin)控制。
  *
  * <p>路径前缀 {@code /audit-logs}。

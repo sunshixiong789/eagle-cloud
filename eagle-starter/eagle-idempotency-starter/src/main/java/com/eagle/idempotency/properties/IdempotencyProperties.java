@@ -10,7 +10,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * <pre>
  * eagle:
  *   idempotency:
- *     enabled: true
  *     token-expire-seconds: 300
  *     result-cache-seconds: 86400
  *     key-prefix: "eagle:idempotency:"

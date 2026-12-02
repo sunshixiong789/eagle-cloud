@@ -146,8 +146,7 @@ disconnectUser(userId);
 
 ## 集群部署
 
-多实例需用 Redis Pub/Sub（`eagle-redis-starter` 的 `RedissonTopicUtil`）做跨实例消息分发；离线消息走
-`RedisOfflineMessageStore`（默认）。
+多实例集群消息广播需在主应用类标注 `@EnableEagleWebSocketCluster`（同时引入 `eagle-redis-starter` 提供 `RedissonClient`），可通过 `eagle.websocket.cluster.topic` 自定义 Redis Topic（默认 `eagle:ws:cluster`）；离线消息走 `RedisOfflineMessageStore`（默认）。
 
 ## 常见错误
 

@@ -58,14 +58,20 @@ class EagleResilienceAutoConfigurationTest {
     }
 
     @Test
-    @DisplayName("关闭 rate-limit 时不装配 RateLimitAspect")
-    void shouldDisableRateLimitWhenConfiguredFalse() {
+    @DisplayName("允许业务方自定义 RateLimiterRegistry 和 RateLimitAspect 覆盖默认装配")
+    void shouldAllowCustomRateLimitBeansToOverrideDefaults() {
+        RateLimiterRegistry customRegistry = RateLimiterRegistry.ofDefaults();
+        RateLimitAspect customAspect = new RateLimitAspect(customRegistry, BulkheadRegistry.ofDefaults());
+
         contextRunner
-                .withPropertyValues("eagle.resilience.rate-limit.enabled=false")
-                .run(context -> assertThat(context)
-                        .hasSingleBean(CircuitBreakerRegistry.class)
-                        .doesNotHaveBean(RateLimitAspect.class)
-                        .doesNotHaveBean(RateLimiterRegistry.class)
-                        .doesNotHaveBean(BulkheadRegistry.class));
+                .withBean(RateLimiterRegistry.class, () -> customRegistry)
+                .withBean(RateLimitAspect.class, () -> customAspect)
+                .run(context -> {
+                    assertThat(context).hasSingleBean(RateLimiterRegistry.class);
+                    assertThat(context.getBean(RateLimiterRegistry.class)).isSameAs(customRegistry);
+                    assertThat(context).hasSingleBean(RateLimitAspect.class);
+                    assertThat(context.getBean(RateLimitAspect.class)).isSameAs(customAspect);
+                    assertThat(context).hasSingleBean(BulkheadRegistry.class);
+                });
     }
 }

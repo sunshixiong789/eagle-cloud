@@ -49,11 +49,6 @@ public class ResourceServerProperties {
     public static class TokenBlacklist {
 
         /**
-         * 是否启用 Redis Token 撤销黑名单校验，默认 true（需类路径与容器中存在 StringRedisTemplate）。
-         */
-        private boolean enabled = true;
-
-        /**
          * Redis 黑名单 Key 前缀，需与授权服务器撤销写入保持一致。
          */
         private String keyPrefix = "token:blacklist:";

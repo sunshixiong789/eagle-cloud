@@ -11,11 +11,7 @@ import java.util.List;
 /**
  * {@link OnlineUserPort} 的空实现（当 Redis 不可用时的降级方案）。
  *
- * <p>此实现在以下情况生效：
- * <ul>
- *   <li>没有 Redis 连接时（OnlineUserAdapter 创建失败）</li>
- *   <li>或通过配置 {@code eagle.online-user.enabled=false} 显式禁用</li>
- * </ul>
+ * <p>当容器中不存在 {@link OnlineUserAdapter}（例如没有 Redis 连接）时生效。
  *
  * @author sunshixiong
  */

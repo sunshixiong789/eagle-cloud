@@ -20,7 +20,6 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -89,12 +88,11 @@ public class WebSocketAutoConfiguration {
     }
 
     /**
-     * 多实例集群消息分发配置（需启用 {@code eagle.websocket.cluster.enabled=true} 且存在 Redisson）。
+     * 多实例集群消息分发配置（需在主类或配置类标注 {@link EnableEagleWebSocketCluster} 且存在 Redisson）。
      */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass(RedissonClient.class)
-    @ConditionalOnBean(RedissonClient.class)
-    @ConditionalOnProperty(prefix = "eagle.websocket.cluster", name = "enabled", havingValue = "true")
+    @ConditionalOnBean({WebSocketClusterMarkerConfiguration.Marker.class, RedissonClient.class})
     static class ClusterDispatcherConfiguration {
 
         @Bean

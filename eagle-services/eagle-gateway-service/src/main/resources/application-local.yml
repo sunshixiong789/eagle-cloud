@@ -29,8 +29,6 @@ eagle:
   gateway:
     openapi:
       discovery-enabled: false                  # 本地无注册中心，关闭服务发现聚合
-    routes:
-      enabled: false                            # 本地无注册中心，关闭服务发现路由生成；走上方静态路由
 
 # 本地手动聚合 Swagger 文档源
 springdoc:

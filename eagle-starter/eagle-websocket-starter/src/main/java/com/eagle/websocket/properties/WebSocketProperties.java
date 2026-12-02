@@ -53,11 +53,6 @@ public class WebSocketProperties {
     public static class Cluster {
 
         /**
-         * 是否开启基于 Redis Pub/Sub 的跨实例点对点/广播分发，默认 false。
-         */
-        private boolean enabled = false;
-
-        /**
          * 集群 WebSocket 消息分发 Redis Topic 名称。
          */
         private String topic = "eagle:ws:cluster";

@@ -11,7 +11,6 @@ import com.eagle.idgenerator.util.IdGeneratorFacade;
 import com.eagle.idgenerator.util.IdGeneratorUtil;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
@@ -27,7 +26,7 @@ import org.springframework.context.annotation.Primary;
  *   <li>{@link NanoIdGenerator} — NanoId 短字符串</li>
  *   <li>{@link IdGenerator} — 默认 long ID 生成器，由 {@code eagle.id-generator.type} 决定</li>
  *   <li>{@link IdGeneratorUtil} — 静态工具类</li>
- *   <li>{@link OrderNoGenerator} / {@link IdGeneratorFacade} — 业务门面（可关闭）</li>
+ *   <li>{@link OrderNoGenerator} / {@link IdGeneratorFacade} — 业务门面</li>
  * </ul>
  *
  * <p>通过 {@code eagle.id-generator.type=snowflake|uuid|tsid} 切换默认实现。
@@ -107,20 +106,12 @@ public class IdGeneratorAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    @ConditionalOnProperty(
-            name = "eagle.id-generator.enable-facade",
-            havingValue = "true",
-            matchIfMissing = true)
     public OrderNoGenerator orderNoGenerator(IdGenerator idGenerator) {
         return new OrderNoGenerator(idGenerator);
     }
 
     @Bean
     @ConditionalOnMissingBean
-    @ConditionalOnProperty(
-            name = "eagle.id-generator.enable-facade",
-            havingValue = "true",
-            matchIfMissing = true)
     public IdGeneratorFacade idGeneratorFacade(
             IdGenerator idGenerator,
             UuidIdGenerator uuidIdGenerator,

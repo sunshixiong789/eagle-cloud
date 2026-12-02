@@ -15,8 +15,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 /**
  * 资源服务器自动配置入口。
  *
- * <p>通过 Spring Boot SPI（{@code AutoConfiguration.imports}）自动激活，
- * 或通过 {@link EnableEagleResourceServer} 注解手动激活，两者效果相同。
+ * <p>通过 Spring Boot SPI（{@code AutoConfiguration.imports}）引入即自动生效。
  *
  * <p>注册以下配置：
  * <ul>

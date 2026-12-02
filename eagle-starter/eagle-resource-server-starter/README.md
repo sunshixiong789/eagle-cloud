@@ -54,7 +54,7 @@ eagle:
 
 默认已放行：`/public/**`、`/actuator/health`、`/actuator/info`、`/swagger-ui/**`、`/v3/api-docs/**`。
 
-主类可加 `@EnableEagleResourceServer`（与自动配置等效，二选一即可）。
+引入 starter 即自动生效，无需额外注解。
 
 **不要**再写这些已失效的键：
 

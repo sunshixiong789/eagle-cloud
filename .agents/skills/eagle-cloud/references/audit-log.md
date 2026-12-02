@@ -22,11 +22,12 @@ implementation project(':eagle-starter:eagle-data-jpa-starter')
 ```yaml
 eagle:
   audit-log:
-    enabled: true
-    log-args: true          # 全局：是否记录请求参数
-    log-result: false       # 全局：是否记录返回值
-    async: true             # 异步写入（默认 true，用 taskExecutor 池）
+    permit-role: admin          # 查询接口所需角色（需主类标注 @EnableEagleAuditLogController）
+    max-args-length: 2000       # 请求参数序列化截断长度
+    max-result-length: 2000     # 返回值序列化截断长度
 ```
+
+如需暴露 `/audit-logs` 分页与详情查询接口，请在主应用类或配置类上标注 `@EnableEagleAuditLogController`。
 
 ## 核心 API
 

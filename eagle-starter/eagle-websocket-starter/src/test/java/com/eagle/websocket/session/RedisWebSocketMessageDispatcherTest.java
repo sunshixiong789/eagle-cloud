@@ -48,7 +48,6 @@ class RedisWebSocketMessageDispatcherTest {
     void setUp() {
         objectMapper = new ObjectMapper();
         properties = new WebSocketProperties();
-        properties.getCluster().setEnabled(true);
         properties.getCluster().setTopic("eagle:ws:test");
         dispatcher = new RedisWebSocketMessageDispatcher(
                 redissonClient, messagingTemplate, objectMapper, properties);

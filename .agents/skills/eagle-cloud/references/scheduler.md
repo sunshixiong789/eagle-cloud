@@ -25,7 +25,6 @@ implementation project(':eagle-starter:eagle-scheduler-starter')
 
 ```yaml
 eagle.xxl-job:
-  enabled: true
   admin-addresses: ${XXL_ADMIN:http://xxl-job-admin:8080/xxl-job-admin}
   access-token: ${XXL_TOKEN:}
   app-name: ${spring.application.name}
@@ -112,7 +111,6 @@ Cron: 0 */5 * * * ?
 
 | key                                | 类型      | 默认                                    | 说明       |
 |------------------------------------|---------|---------------------------------------|----------|
-| `eagle.xxl-job.enabled`            | boolean | `true`                                | 总开关      |
 | `eagle.xxl-job.admin-addresses`    | String  | `http://localhost:8080/xxl-job-admin` | 调度中心     |
 | `eagle.xxl-job.access-token`       | String  | `""`                                  | 访问令牌     |
 | `eagle.xxl-job.app-name`           | String  | `""`                                  | 执行器名     |

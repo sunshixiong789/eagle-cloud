@@ -26,7 +26,7 @@ import java.util.List;
  * 资源服务器安全配置。
  *
  * <p>不带 {@code @Configuration}，不参与 component scan。
- * 通过 {@link EnableEagleResourceServer} 或 {@link ResourceServerAutoConfiguration} 显式 {@code @Import} 激活。
+ * 通过 {@link ResourceServerAutoConfiguration} 显式 {@code @Import} 激活。
  *
  * <p>默认放行路径：
  * <ul>

@@ -6,7 +6,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -15,16 +14,13 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 /**
  * 为默认 {@code jwtDecoder} Bean 自动增强 Redis 撤销黑名单校验。
  *
+ * <p>类路径存在 {@link StringRedisTemplate} 时自动装配；若容器中无 {@link StringRedisTemplate} Bean，
+ * {@link BlacklistCheckingJwtDecoder} 将自动透传底层 {@link JwtDecoder}。
+ *
  * @author eagle
  */
 @AutoConfiguration
 @ConditionalOnClass(name = "org.springframework.data.redis.core.StringRedisTemplate")
-@ConditionalOnProperty(
-        prefix = "eagle.resource-server.token-blacklist",
-        name = "enabled",
-        havingValue = "true",
-        matchIfMissing = true
-)
 @EnableConfigurationProperties(ResourceServerProperties.class)
 public class TokenBlacklistAutoConfiguration {
 

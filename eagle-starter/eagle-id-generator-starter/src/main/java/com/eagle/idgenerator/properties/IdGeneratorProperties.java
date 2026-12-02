@@ -10,7 +10,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * <pre>
  * eagle:
  *   id-generator:
- *     enabled: true
  *     type: snowflake          # 默认 IdGenerator 实现：snowflake / uuid / tsid
  *     worker-id: 1             # 雪花算法 workerId，范围 0-31
  *     datacenter-id: 1         # 雪花算法 dataCenterId，范围 0-31
@@ -56,10 +55,6 @@ public class IdGeneratorProperties {
      * 序列号起始值（当前 Snowflake 实现不使用此项，保留以兼容旧配置）
      */
     private long sequence = 0L;
-    /**
-     * 是否同时注册 {@code OrderNoGenerator} 和 {@code IdGeneratorFacade}，默认启用。
-     */
-    private boolean enableFacade = true;
 
     /**
      * 默认 IdGenerator 实现类型

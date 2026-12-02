@@ -25,7 +25,6 @@ implementation project(':eagle-starter:eagle-redis-starter')   // Token 存储�
 
 ```yaml
 eagle.idempotency:
-  enabled: true
   token-expire-seconds: 300        # Token 模式有效期 5 min
   result-cache-seconds: 86400      # BUSINESS_KEY / RESULT_CACHE 缓存 24h
   key-prefix: "eagle:idempotency:"
@@ -97,7 +96,6 @@ public OrderResponse createV2(...) { ...}
 
 | key                                      | 类型      | 默认                   | 说明             |
 |------------------------------------------|---------|----------------------|----------------|
-| `eagle.idempotency.enabled`              | boolean | `true`               | 总开关            |
 | `eagle.idempotency.token-expire-seconds` | long    | `300`                | Token 有效期      |
 | `eagle.idempotency.result-cache-seconds` | long    | `86400`              | 业务键 / 结果缓存 TTL |
 | `eagle.idempotency.key-prefix`           | String  | `eagle:idempotency:` | Redis Key 前缀   |

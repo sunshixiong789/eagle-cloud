@@ -13,6 +13,7 @@ import org.redisson.api.RedissonClient;
 import org.redisson.client.codec.StringCodec;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.context.annotation.Configuration;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,17 +33,21 @@ class WebSocketAutoConfigurationTest {
             .withBean(ObjectMapper.class, ObjectMapper::new);
 
     @Test
-    @DisplayName("默认装配 LocalWebSocketMessageDispatcher")
+    @DisplayName("未标注 @EnableEagleWebSocketCluster 时即使存在 RedissonClient 也默认装配 LocalWebSocketMessageDispatcher")
     void shouldUseLocalDispatcherByDefault() {
-        contextRunner.run(context -> {
-            assertThat(context).hasSingleBean(WebSocketMessageDispatcher.class);
-            assertThat(context).hasSingleBean(LocalWebSocketMessageDispatcher.class);
-            assertThat(context).doesNotHaveBean(RedisWebSocketMessageDispatcher.class);
-        });
+        RedissonClient redissonClient = Mockito.mock(RedissonClient.class);
+
+        contextRunner
+                .withBean(RedissonClient.class, () -> redissonClient)
+                .run(context -> {
+                    assertThat(context).hasSingleBean(WebSocketMessageDispatcher.class);
+                    assertThat(context).hasSingleBean(LocalWebSocketMessageDispatcher.class);
+                    assertThat(context).doesNotHaveBean(RedisWebSocketMessageDispatcher.class);
+                });
     }
 
     @Test
-    @DisplayName("启用 cluster 且存在 RedissonClient 时装配 RedisWebSocketMessageDispatcher")
+    @DisplayName("标注 @EnableEagleWebSocketCluster 且存在 RedissonClient 时装配 RedisWebSocketMessageDispatcher")
     void shouldUseRedisDispatcherWhenClusterEnabled() {
         RedissonClient redissonClient = Mockito.mock(RedissonClient.class);
         RTopic topic = Mockito.mock(RTopic.class);
@@ -50,11 +55,28 @@ class WebSocketAutoConfigurationTest {
 
         contextRunner
                 .withBean(RedissonClient.class, () -> redissonClient)
-                .withPropertyValues("eagle.websocket.cluster.enabled=true")
+                .withUserConfiguration(EnableClusterConfig.class)
                 .run(context -> {
                     assertThat(context).hasSingleBean(WebSocketMessageDispatcher.class);
                     assertThat(context).hasSingleBean(RedisWebSocketMessageDispatcher.class);
                     assertThat(context).doesNotHaveBean(LocalWebSocketMessageDispatcher.class);
                 });
+    }
+
+    @Test
+    @DisplayName("标注 @EnableEagleWebSocketCluster 但无 RedissonClient 时降级装配 LocalWebSocketMessageDispatcher")
+    void shouldFallbackToLocalDispatcherWithoutRedissonWhenClusterAnnotationPresent() {
+        contextRunner
+                .withUserConfiguration(EnableClusterConfig.class)
+                .run(context -> {
+                    assertThat(context).hasSingleBean(WebSocketMessageDispatcher.class);
+                    assertThat(context).hasSingleBean(LocalWebSocketMessageDispatcher.class);
+                    assertThat(context).doesNotHaveBean(RedisWebSocketMessageDispatcher.class);
+                });
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @EnableEagleWebSocketCluster
+    static class EnableClusterConfig {
     }
 }

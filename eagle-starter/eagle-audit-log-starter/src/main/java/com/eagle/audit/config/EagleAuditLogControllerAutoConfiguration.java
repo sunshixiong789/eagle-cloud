@@ -5,9 +5,9 @@ import com.eagle.audit.interfaces.controller.AuditLogController;
 import com.eagle.audit.repository.AuditLogRepository;
 import jakarta.persistence.EntityManager;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -19,7 +19,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
  * <ul>
  *   <li>Servlet Web 应用</li>
  *   <li>类路径有 JPA(查询需 Repository)</li>
- *   <li>{@code eagle.audit-log.controller-enabled=true}(默认 false,避免误暴露)</li>
+ *   <li>主类或配置类标注 {@link EnableEagleAuditLogController}(默认不暴露,避免误暴露)</li>
  * </ul>
  *
  * @author eagle
@@ -27,7 +27,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 @AutoConfiguration(after = EagleAuditLogJpaAutoConfiguration.class)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass({JpaRepository.class, EntityManager.class})
-@ConditionalOnProperty(prefix = "eagle.audit-log", name = "controller-enabled", havingValue = "true")
+@ConditionalOnBean(EagleAuditLogControllerMarkerConfiguration.Marker.class)
 public class EagleAuditLogControllerAutoConfiguration {
 
     @Bean
