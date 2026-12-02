@@ -1,15 +1,12 @@
 package com.eagle.system.base.application.service;
 
-import com.eagle.system.base.domain.model.enums.LogType;
 import com.eagle.system.base.domain.model.enums.RoleStatus;
-import com.eagle.system.base.domain.repository.LogRepository;
-import com.eagle.system.base.domain.repository.LoginTrendProjection;
+import com.eagle.system.log.application.query.LogQueries;
 import com.eagle.system.base.domain.repository.RoleRepository;
 import com.eagle.system.base.domain.repository.UserRepository;
 import com.eagle.system.base.infrastructure.config.AdminProperties;
 import com.eagle.system.base.infrastructure.remote.AuthClientFacade;
 import com.eagle.system.base.interfaces.dto.response.DashboardStatsResponse;
-import com.eagle.system.base.interfaces.dto.response.LoginTrendItem;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -17,9 +14,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.time.LocalDate;
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -33,7 +27,7 @@ class DashboardApplicationServiceTest {
     @Mock
     RoleRepository roleRepository;
     @Mock
-    LogRepository logRepository;
+    LogQueries logQueries;
     @Mock
     MonitorApplicationService monitorApplicationService;
     @Mock
@@ -42,11 +36,6 @@ class DashboardApplicationServiceTest {
     AdminProperties adminProperties;
     @InjectMocks
     DashboardApplicationService service;
-
-    // ----- Mockito helpers for shorter call sites -----
-    private static <T> T mock(Class<T> type) {
-        return org.mockito.Mockito.mock(type);
-    }
 
     private static <T> T eq(T value) {
         return org.mockito.ArgumentMatchers.eq(value);
@@ -65,11 +54,7 @@ class DashboardApplicationServiceTest {
             when(roleRepository.count()).thenReturn(8L);
             when(roleRepository.countByStatus(RoleStatus.NORMAL)).thenReturn(6L);
             // today=20 vs yesterday=10 → +100.0%
-            when(logRepository.countByLogTypeAndPeriod(eq(LogType.LOGIN), any(), any()))
-                    .thenReturn(20L, 10L);
-            when(logRepository.countByLogTypeAndPeriod(eq(LogType.EXCEPTION), any(), any()))
-                    .thenReturn(1L);
-            when(logRepository.countByPeriod(any(), any())).thenReturn(200L);
+            when(logQueries.countsForDay(any())).thenReturn(new LogQueries.DailyCounts(20, 10, 200, 1));
             when(monitorApplicationService.countOnlineUsers()).thenReturn(3L);
 
             DashboardStatsResponse stats = service.getStats();
@@ -93,11 +78,7 @@ class DashboardApplicationServiceTest {
             when(userRepository.countByCreateTimeSinceAndUsernameNot(any(), eq("admin"))).thenReturn(0L);
             when(roleRepository.count()).thenReturn(0L);
             when(roleRepository.countByStatus(any())).thenReturn(0L);
-            when(logRepository.countByLogTypeAndPeriod(eq(LogType.LOGIN), any(), any()))
-                    .thenReturn(0L, 0L);
-            when(logRepository.countByLogTypeAndPeriod(eq(LogType.EXCEPTION), any(), any()))
-                    .thenReturn(0L);
-            when(logRepository.countByPeriod(any(), any())).thenReturn(0L);
+            when(logQueries.countsForDay(any())).thenReturn(new LogQueries.DailyCounts(0, 0, 0, 0));
             when(monitorApplicationService.countOnlineUsers()).thenReturn(0L);
 
             DashboardStatsResponse stats = service.getStats();
@@ -112,58 +93,12 @@ class DashboardApplicationServiceTest {
             when(userRepository.countByCreateTimeSinceAndUsernameNot(any(), eq("admin"))).thenReturn(0L);
             when(roleRepository.count()).thenReturn(0L);
             when(roleRepository.countByStatus(any())).thenReturn(0L);
-            when(logRepository.countByLogTypeAndPeriod(eq(LogType.LOGIN), any(), any()))
-                    .thenReturn(5L, 0L);
-            when(logRepository.countByLogTypeAndPeriod(eq(LogType.EXCEPTION), any(), any()))
-                    .thenReturn(0L);
-            when(logRepository.countByPeriod(any(), any())).thenReturn(0L);
+            when(logQueries.countsForDay(any())).thenReturn(new LogQueries.DailyCounts(5, 0, 0, 0));
             when(monitorApplicationService.countOnlineUsers()).thenReturn(0L);
 
             DashboardStatsResponse stats = service.getStats();
             assertEquals(100.0, stats.todayLoginVsYesterday());
             assertEquals(0L, stats.onlineUserCount());
-        }
-    }
-
-    @Nested
-    @DisplayName("getLoginTrend")
-    class LoginTrend {
-        @Test
-        @DisplayName("应限制负数Days")
-        void shouldClampNegativeDays() {
-            when(logRepository.findLoginTrendByPeriod(any(), any(), any())).thenReturn(List.of());
-            List<LoginTrendItem> trend = service.getLoginTrend(-5);
-            assertEquals(1, trend.size());
-        }
-
-        @Test
-        @DisplayName("应限制TooMany")
-        void shouldClampTooMany() {
-            when(logRepository.findLoginTrendByPeriod(any(), any(), any())).thenReturn(List.of());
-            List<LoginTrendItem> trend = service.getLoginTrend(500);
-            assertEquals(90, trend.size());
-        }
-
-        @Test
-        @DisplayName("应填充Zeros")
-        void shouldFillZeros() {
-            when(logRepository.findLoginTrendByPeriod(any(), any(), any())).thenReturn(List.of());
-            List<LoginTrendItem> trend = service.getLoginTrend(3);
-            assertEquals(3, trend.size());
-            assertEquals(0L, trend.get(0).count());
-        }
-
-        @Test
-        @DisplayName("应保留ProjectionCounts")
-        void shouldPreserveProjectionCounts() {
-            LocalDate today = LocalDate.now();
-            LoginTrendProjection p = mock(LoginTrendProjection.class);
-            when(p.getDate()).thenReturn(today);
-            when(p.getCount()).thenReturn(7L);
-            when(logRepository.findLoginTrendByPeriod(any(), any(), any())).thenReturn(List.of(p));
-
-            List<LoginTrendItem> trend = service.getLoginTrend(3);
-            assertEquals(7L, trend.get(2).count());
         }
     }
 }

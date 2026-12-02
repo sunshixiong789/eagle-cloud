@@ -1,7 +1,7 @@
 /**
  * 系统管理模块(System Bounded Context)
  * <p>
- * 职责:用户、角色、权限、部门、菜单、岗位、系统日志的管理。
+ * 职责:用户、角色、权限、部门、菜单、岗位、监控与看板。
  * <p>
  * <strong>与 auth-service 的关系(跨服务集成,已拆分为独立服务)</strong>
  * <ul>
@@ -23,7 +23,8 @@
  * @author sunshixiong
  */
 @ApplicationModule(
-        displayName = "系统管理模块"
+        displayName = "系统管理模块",
+        allowedDependencies = {"log::query", "log::dead-letter"}
 )
 @NullMarked
 package com.eagle.system.base;

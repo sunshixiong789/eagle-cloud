@@ -29,7 +29,8 @@ core/
 
 | 模块 | 所属服务 | allowedDependencies |
 |---|---|---|
-| `com.eagle.system.base` | eagle-system-service | 未声明（默认全开） |
+| `com.eagle.system.base` | eagle-system-service | `log::query`、`log::dead-letter` |
+| `com.eagle.system.log` | eagle-system-service | `{}`（完全隔离） |
 | `com.eagle.system.dictionary` | eagle-system-service | `{}`（完全隔离） |
 | `com.eagle.system.file` | eagle-system-service | 未声明 |
 | `com.eagle.system.message` | eagle-system-service | `{}`（完全隔离） |
@@ -38,7 +39,7 @@ core/
 由此推出两条：
 
 - **system ↔ auth 是跨服务调用**，走 HTTP client（`infrastructure/remote/`）+ 集成事件，**不是** `auth::port` 这类 Named Interface
-- `dictionary`、`message` 与 `auth.core` 已声明 `{}`，**新增任何跨模块 import 都会让架构测试失败** —— 需要协作就加 Port 或走事件，不要去放宽 `allowedDependencies`
+- `log`、`dictionary`、`message` 与 `auth.core` 已声明 `{}`，**新增任何跨模块 import 都会让架构测试失败** —— 需要协作就加 Port 或走事件，不要去放宽 `allowedDependencies`
 
 ## 跨域协作（只有两条合法路径）
 

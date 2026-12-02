@@ -86,14 +86,26 @@ class RemoteAuthorizationAdapterTest {
     class NotFoundPath {
 
         @Test
-        @DisplayName("远程 404 → 返回 empty,不写缓存、不触发降级")
-        void shouldReturnEmptyOn404() {
+        @DisplayName("远程确认用户不存在时应返回空并清除该账号快照")
+        void shouldClearSnapshotWhenRemoteUserMissing() {
             when(client.findByAccountId(ACCOUNT_ID))
                     .thenThrow(new NotFoundException(stubCode(), "user not found"));
 
             Optional<AuthorizationInfo> result = adapter.findAuthorizationInfo(ACCOUNT_ID);
 
             assertThat(result).isEmpty();
+            verify(redisTemplate).delete(CACHE_KEY);
+            verify(redisTemplate, never()).opsForValue();
+        }
+
+        @Test
+        @DisplayName("远程确认用户不存在时，即使清理缓存失败也返回空授权")
+        void shouldReturnEmptyWhenSnapshotEvictionFails() {
+            when(client.findByAccountId(ACCOUNT_ID))
+                    .thenThrow(new NotFoundException(stubCode(), "user not found"));
+            when(redisTemplate.delete(CACHE_KEY)).thenThrow(new RuntimeException("redis down"));
+
+            assertThat(adapter.findAuthorizationInfo(ACCOUNT_ID)).isEmpty();
             verify(redisTemplate, never()).opsForValue();
         }
     }

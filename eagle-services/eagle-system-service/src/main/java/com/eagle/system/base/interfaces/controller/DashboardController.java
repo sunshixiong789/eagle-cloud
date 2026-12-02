@@ -2,8 +2,8 @@ package com.eagle.system.base.interfaces.controller;
 
 import com.eagle.system.base.application.service.DashboardApplicationService;
 import com.eagle.system.base.interfaces.dto.response.DashboardStatsResponse;
-import com.eagle.system.base.interfaces.dto.response.LogSummaryItem;
-import com.eagle.system.base.interfaces.dto.response.LoginTrendItem;
+import com.eagle.system.log.application.query.LogSummaryItem;
+import com.eagle.system.log.application.query.LoginTrendItem;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;

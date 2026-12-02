@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * AuthorizationQueryApplicationService 为 auth-service 提供 /internal/authorization/{accountId} 数据,
- * 单元测试覆盖:找不到用户、无角色、有角色、profile 缺失四种路径。
+ * 单元测试覆盖:找不到用户、角色分配和启停状态，以及缺失的用户资料。
  */
 @ExtendWith(MockitoExtension.class)
 class AuthorizationQueryApplicationServiceTest {
@@ -88,6 +88,21 @@ class AuthorizationQueryApplicationServiceTest {
 
             AuthorizationView view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
             assertEquals(Set.of("admin", "operator"), view.roleCodes());
+        }
+
+        @Test
+        @DisplayName("已分配的角色停用后，授权查询只返回仍启用的角色")
+        void shouldExcludeDisabledRolesWhenQueryingAssignedRoles() {
+            User user = sampleUser(Set.of(1L, 2L));
+            Role active = Role.create("Operator", "operator", null, 1);
+            Role disabled = Role.create("Reviewer", "reviewer", null, 2);
+            disabled.disable();
+            when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
+            when(roleRepository.findAllById(user.getRoleIds())).thenReturn(List.of(active, disabled));
+
+            AuthorizationView view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
+
+            assertEquals(Set.of("operator"), view.roleCodes());
         }
 
         @Test

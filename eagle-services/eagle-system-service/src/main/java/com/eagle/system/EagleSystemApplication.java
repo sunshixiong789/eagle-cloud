@@ -19,7 +19,8 @@ import java.util.Optional;
  * <p>
  * 模块划分(Spring Modulith 有界上下文):
  * <ul>
- *   <li>{@code base}    — 系统管理域,用户、角色、权限、部门、菜单、岗位、系统日志</li>
+ *   <li>{@code base}    — 系统管理域,用户、角色、权限、部门、菜单、岗位、监控与看板</li>
+ *   <li>{@code log} — 系统日志、登录日志、操作审计记录</li>
  *   <li>{@code dictionary} — 字典与字典项管理</li>
  *   <li>{@code message} — 站内消息中心(平台级横切,不依赖业务模块)</li>
  *   <li>{@code file}    — 文件管理(元数据 + OSS 集成)</li>

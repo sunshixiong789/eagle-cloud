@@ -6,11 +6,9 @@ import com.eagle.system.base.application.mapper.UserMapper;
 import com.eagle.system.base.domain.model.Role;
 import com.eagle.system.base.domain.model.User;
 import com.eagle.system.base.domain.model.enums.Gender;
-import com.eagle.system.base.domain.model.enums.LogStatus;
-import com.eagle.system.base.domain.model.enums.LogType;
 import com.eagle.system.base.domain.model.enums.UserErrorCode;
 import com.eagle.system.base.domain.model.valueobject.UserProfile;
-import com.eagle.system.base.domain.repository.LogRepository;
+import com.eagle.system.log.application.query.LogQueries;
 import com.eagle.system.base.domain.repository.RoleRepository;
 import com.eagle.system.base.domain.repository.UserRepository;
 import com.eagle.system.base.domain.service.RoleValidationService;
@@ -66,7 +64,7 @@ class UserApplicationServiceTest {
     @Mock
     RoleRepository roleRepository;
     @Mock
-    LogRepository logRepository;
+    LogQueries logQueries;
     @Mock
     AuthClientFacade authClientFacade;
     @Mock
@@ -149,8 +147,7 @@ class UserApplicationServiceTest {
                     .thenReturn(new PageImpl<>(List.of(user)));
             when(userMapper.toResponse(user)).thenReturn(base);
             when(roleRepository.findAllById(user.getRoleIds())).thenReturn(List.of(admin));
-            when(logRepository.findLatestCreateTimeByUsernameAndLogTypeAndStatus(
-                    "alice", LogType.LOGIN, LogStatus.SUCCESS)).thenReturn(Optional.of(lastLoginAt));
+            when(logQueries.latestSuccessfulLogin("alice")).thenReturn(Optional.of(lastLoginAt));
             when(authClientFacade.listJtisByAccount(ACCOUNT_ID)).thenReturn(List.of("jti-1"));
             when(authClientFacade.findBlacklistByAccountId(ACCOUNT_ID))
                     .thenReturn(ResponseEntity.ok(new AccountBlacklistSnapshot(300L, ACCOUNT_ID.toString())));
@@ -212,8 +209,7 @@ class UserApplicationServiceTest {
                     any(PageRequest.class))).thenReturn(new PageImpl<>(List.of(first, second)));
             when(userMapper.toResponse(first)).thenReturn(firstResponse);
             when(userMapper.toResponse(second)).thenReturn(secondResponse);
-            when(logRepository.findLatestCreateTimeByUsernameAndLogTypeAndStatus(
-                    any(), any(), any())).thenReturn(Optional.empty());
+            when(logQueries.latestSuccessfulLogin(any())).thenReturn(Optional.empty());
             when(authClientFacade.listJtisByAccount(ACCOUNT_ID)).thenReturn(List.of());
             when(authClientFacade.listJtisByAccount(201L)).thenReturn(List.of());
             when(authClientFacade.findBlacklistByAccountId(ACCOUNT_ID))

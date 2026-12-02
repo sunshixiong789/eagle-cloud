@@ -2,16 +2,8 @@ package com.eagle.system.base.application.service;
 
 import com.eagle.audit.annotation.AuditLog;
 import com.eagle.common.exception.codes.OperationErrorCode;
-import com.eagle.system.base.domain.model.enums.LogStatus;
 import com.eagle.system.base.infrastructure.remote.AuthClientFacade;
 import com.eagle.system.base.infrastructure.remote.dto.OnlineUserSnapshot;
-import com.eagle.system.base.domain.model.enums.LogType;
-import com.eagle.system.base.domain.repository.LogRepository;
-import com.eagle.system.base.interfaces.dto.request.LogQueryRequest;
-import com.eagle.system.base.interfaces.dto.request.LoginLogQueryRequest;
-import com.eagle.system.base.interfaces.dto.response.LogResponse;
-import com.eagle.system.base.interfaces.dto.response.LoginLogItemResponse;
-import com.eagle.system.base.interfaces.dto.response.LoginLogStatsResponse;
 import com.eagle.system.base.interfaces.dto.response.OnlineUserListResponse;
 import com.eagle.system.base.interfaces.dto.response.OnlineUserResponse;
 import com.eagle.system.base.interfaces.dto.response.ServiceInstanceInfo;
@@ -20,19 +12,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,20 +29,14 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 监控应用服务：在线用户管理、登录日志统计、服务注册中心探测。
+ * 监控应用服务：在线用户管理、服务注册中心探测。
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class MonitorApplicationService {
 
-    private static final Sort DEFAULT_LOGIN_LOG_SORT = Sort.by(
-            Sort.Order.desc("createTime"),
-            Sort.Order.desc("id"));
-
     private final AuthClientFacade authClientFacade;
-    private final LogApplicationService logApplicationService;
-    private final LogRepository logRepository;
     private final DiscoveryClient discoveryClient;
 
     /**
@@ -139,10 +120,6 @@ public class MonitorApplicationService {
         return b.isAfter(a) ? incoming : existing;
     }
 
-    // -------------------------------------------------------------------------
-    // 登录日志
-    // -------------------------------------------------------------------------
-
     @AuditLog(module = "系统监控", action = "强制下线用户")
     public void forceLogout(String tokenId) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
@@ -156,41 +133,6 @@ public class MonitorApplicationService {
     // -------------------------------------------------------------------------
     // 服务注册中心监控
     // -------------------------------------------------------------------------
-
-    @Transactional(readOnly = true)
-    public LoginLogStatsResponse queryLoginLogs(LoginLogQueryRequest request, Pageable pageable) {
-        LocalDateTime todayStart = LocalDate.now().atStartOfDay();
-        LocalDateTime tomorrowStart = todayStart.plusDays(1);
-
-        LogQueryRequest logRequest = new LogQueryRequest(
-                LogType.LOGIN.name(),
-                "FAIL".equals(request.status()) ? "FAILURE" : request.status(),
-                request.username(),
-                null,
-                request.ip(),
-                request.startTime(),
-                request.endTime());
-
-        long todayTotal = logRepository.countByLogTypeAndPeriod(LogType.LOGIN, todayStart, tomorrowStart);
-        long todayFail = logRepository.countByLogTypeAndStatusAndPeriod(
-                LogType.LOGIN, LogStatus.FAILURE, todayStart, tomorrowStart);
-        long todayUniqueUsers = logRepository.countDistinctUsernameByLogTypeAndPeriod(
-                LogType.LOGIN, todayStart, tomorrowStart);
-
-        return new LoginLogStatsResponse(
-                todayTotal,
-                todayFail,
-                todayUniqueUsers,
-                logApplicationService.queryLogs(logRequest, withDefaultLoginLogSort(pageable))
-                        .map(this::toLoginLogItem));
-    }
-
-    private static Pageable withDefaultLoginLogSort(Pageable pageable) {
-        if (pageable.getSort().isSorted()) {
-            return pageable;
-        }
-        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), DEFAULT_LOGIN_LOG_SORT);
-    }
 
     /**
      * 从 Nacos 拉取所有服务，并并行探测每个服务第一个健康实例的 actuator 指标。
@@ -301,42 +243,6 @@ public class MonitorApplicationService {
             log.debug("actuator health probe failed [{}]: {}", baseUrl, e.getMessage());
             return null;
         }
-    }
-
-    // -------------------------------------------------------------------------
-    // 登录日志私有映射
-    // -------------------------------------------------------------------------
-
-    private LoginLogItemResponse toLoginLogItem(LogResponse log) {
-        return new LoginLogItemResponse(
-                log.id(),
-                log.userId(),
-                log.username(),
-                log.remoteAddr(),
-                parseBrowser(log.userAgent()),
-                parseOs(log.userAgent()),
-                "FAILURE".equals(log.status()) ? "FAIL" : log.status(),
-                log.createTime() != null ? log.createTime().toString() : null,
-                log.exception());
-    }
-
-    private String parseBrowser(String ua) {
-        if (ua == null) return "Unknown";
-        if (ua.contains("Edg")) return "Edge";
-        if (ua.contains("Chrome")) return "Chrome";
-        if (ua.contains("Firefox")) return "Firefox";
-        if (ua.contains("Safari")) return "Safari";
-        return "Unknown";
-    }
-
-    private String parseOs(String ua) {
-        if (ua == null) return "Unknown";
-        if (ua.contains("Windows")) return "Windows";
-        if (ua.contains("Macintosh") || ua.contains("Mac OS X")) return "macOS";
-        if (ua.contains("Linux")) return "Linux";
-        if (ua.contains("Android")) return "Android";
-        if (ua.contains("iPhone") || ua.contains("iPad")) return "iOS";
-        return "Unknown";
     }
 
     private String getCurrentJti(Authentication auth) {

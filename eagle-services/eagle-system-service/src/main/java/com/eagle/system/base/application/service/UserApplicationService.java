@@ -3,12 +3,10 @@ package com.eagle.system.base.application.service;
 import com.eagle.audit.annotation.AuditLog;
 import com.eagle.system.base.application.mapper.UserMapper;
 import com.eagle.system.base.domain.model.User;
-import com.eagle.system.base.domain.model.enums.LogStatus;
-import com.eagle.system.base.domain.model.enums.LogType;
 import com.eagle.system.base.domain.model.enums.RoleStatus;
 import com.eagle.system.base.domain.model.enums.UserErrorCode;
 import com.eagle.system.base.domain.model.valueobject.UserProfile;
-import com.eagle.system.base.domain.repository.LogRepository;
+import com.eagle.system.log.application.query.LogQueries;
 import com.eagle.system.base.domain.repository.RoleRepository;
 import com.eagle.system.base.domain.repository.UserRepository;
 import com.eagle.system.base.domain.repository.UserSpecification;
@@ -65,7 +63,7 @@ public class UserApplicationService {
     private final UserMapper userMapper;
     private final RoleValidationService roleValidationService;
     private final RoleRepository roleRepository;
-    private final LogRepository logRepository;
+    private final LogQueries logQueries;
     private final AuthClientFacade authClientFacade;
     private final AdminProperties adminProperties;
 
@@ -185,9 +183,7 @@ public class UserApplicationService {
     }
 
     private UserResponse toListResponse(User user) {
-        LocalDateTime lastLogin = logRepository
-                .findLatestCreateTimeByUsernameAndLogTypeAndStatus(
-                        user.getUsername(), LogType.LOGIN, LogStatus.SUCCESS)
+        LocalDateTime lastLogin = logQueries.latestSuccessfulLogin(user.getUsername())
                 .orElse(null);
         AccountBlacklistSnapshot blacklist = findBlacklist(user);
 

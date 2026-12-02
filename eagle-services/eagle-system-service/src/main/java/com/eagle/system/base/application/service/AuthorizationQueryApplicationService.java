@@ -40,6 +40,7 @@ public class AuthorizationQueryApplicationService {
         if (!user.getRoleIds().isEmpty()) {
             List<Role> roles = roleRepository.findAllById(user.getRoleIds());
             roleCodes = roles.stream()
+                    .filter(Role::isActive)
                     .map(Role::getRoleCode)
                     .collect(Collectors.toSet());
         }

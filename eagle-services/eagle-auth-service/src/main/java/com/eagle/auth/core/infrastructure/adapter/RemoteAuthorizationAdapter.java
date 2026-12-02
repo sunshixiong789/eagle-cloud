@@ -31,11 +31,11 @@ import java.util.Set;
  *   <li>{@code fallbackMethod} 在熔断开路 / 重试耗尽 / 下游不可达时,读取 Redis 缓存里
  *       该 accountId <em>最近一次成功</em>的授权快照(TTL 24h),保证认证流程不被下游故障击穿</li>
  *   <li>HTTP 404 ({@link NotFoundException}):意味着"账号无关联 User"——这是<strong>业务正常</strong>
- *       结果,直接返回 {@code empty()},<em>不</em>计入熔断器失败、<em>不</em>触发降级</li>
+ *       结果,清理该账号的历史快照并返回 {@code empty()},<em>不</em>计入熔断器失败、<em>不</em>触发降级</li>
  * </ul>
  *
  * <p><strong>缓存键</strong>: {@code eagle:auth:authorization:{accountId}},值是 {@link AuthorizationInfoDto}
- * 的 JSON。每次成功调用都覆盖写一份(write-through);失败时只读不写。
+ * 的 JSON。查到用户时覆盖快照，用户不存在时清除快照，降级读取不延长有效期。
  *
  * @author sunshixiong
  */
@@ -60,7 +60,11 @@ public class RemoteAuthorizationAdapter implements AuthorizationPort {
         try {
             dto = systemAuthorizationClient.findByAccountId(accountId);
         } catch (NotFoundException ex) {
-            // 业务正常:账号无关联 User → 返回 empty,不触发降级、不计入熔断
+            try {
+                redisTemplate.delete(cacheKey(accountId));
+            } catch (RuntimeException cacheEx) {
+                log.warn("authorization cache eviction failed: accountId={}", accountId, cacheEx);
+            }
             log.debug("authorization not found, accountId={}", accountId);
             return Optional.empty();
         }
