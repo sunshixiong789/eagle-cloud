@@ -8,7 +8,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -37,7 +36,6 @@ public class SmsController {
 
     @Operation(summary = "发送短信验证码", description = "向指定手机号发送验证码（带 IP 级 / 手机号级双重频控）")
     @PostMapping("/code")
-    @PreAuthorize("permitAll()")
     public ResponseEntity<Void> sendCode(@Parameter(description = "手机号", required = true)
                                          @RequestParam String phone) {
         validatePhone(phone);
@@ -48,7 +46,6 @@ public class SmsController {
 
     @Operation(summary = "发送找回密码验证码", description = "验证手机号已绑定账号后发送重置密码验证码")
     @PostMapping("/code/reset")
-    @PreAuthorize("permitAll()")
     public ResponseEntity<Void> sendResetCode(@Parameter(description = "手机号", required = true)
                                               @RequestParam String phone) {
         validatePhone(phone);

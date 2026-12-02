@@ -1,9 +1,9 @@
 package com.eagle.auth.core.interfaces.controller.internal;
 
+import com.eagle.auth.core.application.service.AccountQueryApplicationService;
+import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.Account;
 import com.eagle.auth.core.domain.model.enums.AccountStatus;
-import com.eagle.auth.core.domain.repository.AccountRepository;
-import com.eagle.auth.core.config.AdminProperties;
 import com.eagle.common.exception.NotFoundException;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -15,7 +15,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -33,9 +32,7 @@ class AccountInternalControllerTest {
     private static final String PHONE = "17708080863";
 
     @Mock
-    private AccountRepository accountRepository;
-    @Mock
-    private AdminProperties adminProperties;
+    private AccountQueryApplicationService accountQueryService;
     @Mock
     private Account account;
     @Mock
@@ -46,7 +43,7 @@ class AccountInternalControllerTest {
     @Test
     @DisplayName("命中账号应返回 accountId/username/phone, FROZEN 映射 locked=true")
     void shouldReturnSnapshotWithLockedWhenFrozen() {
-        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
+        when(accountQueryService.getById(ACCOUNT_ID)).thenReturn(account);
         when(account.getId()).thenReturn(ACCOUNT_ID);
         when(account.getUsername()).thenReturn("17708080863");
         when(account.getPhone()).thenReturn("17708080863");
@@ -63,7 +60,7 @@ class AccountInternalControllerTest {
     @Test
     @DisplayName("ACTIVE 账号 locked=false")
     void shouldReturnUnlockedWhenActive() {
-        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
+        when(accountQueryService.getById(ACCOUNT_ID)).thenReturn(account);
         when(account.getStatus()).thenReturn(AccountStatus.ACTIVE);
 
         assertThat(controller.findById(ACCOUNT_ID).locked()).isFalse();
@@ -72,17 +69,18 @@ class AccountInternalControllerTest {
     @Test
     @DisplayName("账号不存在应抛 NotFoundException(下游 404)")
     void shouldThrowNotFoundWhenAbsent() {
-        when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.empty());
+        when(accountQueryService.getById(ACCOUNT_ID))
+                .thenThrow(AuthErrorCode.ACCOUNT_NOT_FOUND.toNotFoundException());
 
         assertThatThrownBy(() -> controller.findById(ACCOUNT_ID))
                 .isInstanceOf(NotFoundException.class);
     }
 
     @Test
-    @DisplayName("批量查询应忽略不存在账号并按 accountId 排序返回")
+    @DisplayName("批量查询应按应用服务返回顺序映射为快照")
     void shouldReturnExistingSnapshotsInAccountIdOrder() {
-        when(accountRepository.findAllById(Set.of(ACCOUNT_ID, 8L)))
-                .thenReturn(List.of(secondAccount, account));
+        when(accountQueryService.listByIdsSorted(Set.of(ACCOUNT_ID, 8L)))
+                .thenReturn(List.of(account, secondAccount));
         when(account.getId()).thenReturn(ACCOUNT_ID);
         when(account.getUsername()).thenReturn("17708080863");
         when(account.getPhone()).thenReturn("17708080863");
@@ -113,10 +111,10 @@ class AccountInternalControllerTest {
     }
 
     @Test
-    @DisplayName("单个手机号命中应返回账号快照(单查复用批量端点,手机号不进 URL)")
+    @DisplayName("单个手机号命中应返回账号快照")
     void shouldReturnSnapshotWhenPhoneMatches() {
         Set<String> phones = Set.of(PHONE);
-        when(accountRepository.findByPhoneIn(phones)).thenReturn(List.of(account));
+        when(accountQueryService.listByPhonesSorted(phones)).thenReturn(List.of(account));
         when(account.getId()).thenReturn(ACCOUNT_ID);
         when(account.getUsername()).thenReturn("phone_a1b2c3d4");
         when(account.getPhone()).thenReturn(PHONE);
@@ -134,20 +132,20 @@ class AccountInternalControllerTest {
     }
 
     @Test
-    @DisplayName("手机号未注册应返回空列表(调用方据此走挂起分支,不是异常路径)")
+    @DisplayName("手机号未注册应返回空列表")
     void shouldReturnEmptyWhenPhoneAbsent() {
         Set<String> phones = Set.of(PHONE);
-        when(accountRepository.findByPhoneIn(phones)).thenReturn(List.of());
+        when(accountQueryService.listByPhonesSorted(phones)).thenReturn(List.of());
 
         assertThat(controller.findBatchByPhones(
                 new AccountInternalController.AccountPhoneBatchRequest(phones))).isEmpty();
     }
 
     @Test
-    @DisplayName("按手机号批量查询应忽略未注册号码并按 accountId 排序返回")
+    @DisplayName("按手机号批量查询应映射有序账号快照")
     void shouldReturnExistingSnapshotsByPhonesInAccountIdOrder() {
         Set<String> phones = Set.of(PHONE, "18800000008");
-        when(accountRepository.findByPhoneIn(phones)).thenReturn(List.of(secondAccount, account));
+        when(accountQueryService.listByPhonesSorted(phones)).thenReturn(List.of(account, secondAccount));
         when(account.getId()).thenReturn(ACCOUNT_ID);
         when(account.getUsername()).thenReturn("phone_a1b2c3d4");
         when(account.getPhone()).thenReturn(PHONE);

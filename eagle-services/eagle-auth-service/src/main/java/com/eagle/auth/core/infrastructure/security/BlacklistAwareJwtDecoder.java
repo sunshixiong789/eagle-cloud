@@ -1,6 +1,7 @@
 package com.eagle.auth.core.infrastructure.security;
 
 import com.eagle.auth.core.domain.port.OnlineUserPort;
+import com.eagle.resource.server.config.RevocationAwareJwtDecoder;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import jakarta.annotation.PostConstruct;
@@ -21,7 +22,7 @@ import org.springframework.stereotype.Component;
  * @author sunshixiong
  */
 @Component
-public class BlacklistAwareJwtDecoder implements JwtDecoder {
+public class BlacklistAwareJwtDecoder implements RevocationAwareJwtDecoder {
 
     private final JWKSource<SecurityContext> jwkSource;
     private final OnlineUserPort onlineUserPort;

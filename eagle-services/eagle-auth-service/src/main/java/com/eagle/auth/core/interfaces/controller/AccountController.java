@@ -50,7 +50,6 @@ public class AccountController {
     @Operation(summary = "用户自主注册")
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("permitAll()")
     public Map<String, Long> register(@Valid @RequestBody RegisterAccountRequest request) {
         Long accountId = accountApplicationService.register(
                 request.username(), request.password(), request.phone(),
@@ -61,7 +60,6 @@ public class AccountController {
     @Operation(summary = "管理员创建账号")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("isAuthenticated()")
     public Map<String, Long> createAccount(@Valid @RequestBody CreateAccountRequest request) {
         Long accountId = accountApplicationService.createAccount(
                 request.username(), request.password(), request.phone(),
@@ -72,7 +70,6 @@ public class AccountController {
     @Operation(summary = "短信验证码重置密码")
     @PostMapping("/password/reset")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("permitAll()")
     public void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         accountApplicationService.resetPasswordByPhone(
                 request.phone(), request.code(), request.newPassword());

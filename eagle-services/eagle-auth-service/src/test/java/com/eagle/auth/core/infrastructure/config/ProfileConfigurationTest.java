@@ -203,6 +203,9 @@ class ProfileConfigurationTest {
                 assertThatThrownBy(() -> env.getProperty("eagle.remember-me.key"))
                         .as("prod 的 remember-me key 不该有兜底默认值")
                         .isInstanceOf(PlaceholderResolutionException.class);
+                assertThatThrownBy(() -> env.getProperty("eagle.resource-server.internal-token"))
+                        .as("prod 的 internal-token 不该有兜底默认值")
+                        .isInstanceOf(PlaceholderResolutionException.class);
             });
         }
     }

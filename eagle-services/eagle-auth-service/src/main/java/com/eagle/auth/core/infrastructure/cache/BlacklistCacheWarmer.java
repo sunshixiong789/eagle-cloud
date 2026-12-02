@@ -4,7 +4,7 @@ import com.eagle.auth.core.domain.model.Blacklist;
 import com.eagle.auth.core.domain.repository.BlacklistRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import com.eagle.auth.core.config.BlacklistProperties;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -24,13 +24,11 @@ public class BlacklistCacheWarmer {
 
     private final BlacklistRepository repository;
     private final BlacklistCacheStore cacheStore;
-
-    @Value("${eagle.auth.blacklist.cache-warm-on-startup:true}")
-    private boolean enabled;
+    private final BlacklistProperties properties;
 
     @EventListener(ApplicationReadyEvent.class)
     public void warmUp() {
-        if (!enabled) {
+        if (!properties.isCacheWarmOnStartup()) {
             log.info("blacklist cache warmer disabled");
             return;
         }

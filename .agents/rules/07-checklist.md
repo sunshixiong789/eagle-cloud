@@ -39,10 +39,10 @@
 
 | 规则 | 存量违例 | 位置 |
 |---|---|---|
-| Controller 不注入 `Repository` | **1 处** | `AccountInternalController.accountRepository`（`LoginController` / `WechatWebLoginController` 的 `SecurityContextRepository` 是 Spring Security 的上下文存储，非数据仓储，不计入） |
-| 禁 `@PreAuthorize("isAuthenticated()")` | **13 处** | 各 Controller |
-| 禁 `@PreAuthorize("permitAll()")` | **4 处** | 各 Controller |
-| 禁 `@Value` 注入配置 | **2 处** | `BlacklistCacheWarmer`、`EagleAuditLogJpaAutoConfiguration` |
+| Controller 不注入 `Repository` | **0 处**（已清零） | `AccountInternalController` 已改为注入 `AccountQueryApplicationService`（`LoginController` / `WechatWebLoginController` 的 `SecurityContextRepository` 是 Spring Security 的上下文存储，非数据仓储，不计入） |
+| 禁 `@PreAuthorize("isAuthenticated()")` | **0 处**（已清零） | — |
+| 禁 `@PreAuthorize("permitAll()")` | **0 处**（已清零） | — |
+| 禁 `@Value` 注入配置 | **0 处**（已清零） | `BlacklistCacheWarmer` 已改为 `@ConfigurationProperties`、`EagleAuditLogJpaAutoConfiguration` 已改为 `Environment` |
 | JPA 实体禁 `@Data` / `@Builder` | **1 处** | `AuditLogRecord`（starter 内部持久化记录，非领域聚合根） |
 | 错误码号段不得冲突 | **2 组 / 共 7 个码** | `40001-40003`(File/Idempotency)、`90001-90004`(Lock/Ai) |
 | 资源不存在用 `toNotFoundException()` | `toDomainException` 98 次 vs `toNotFoundException` 4 次，存在语义漂移 | 全局 |

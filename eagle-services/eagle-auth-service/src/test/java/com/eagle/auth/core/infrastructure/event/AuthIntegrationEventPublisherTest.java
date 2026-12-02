@@ -60,4 +60,15 @@ class AuthIntegrationEventPublisherTest {
 
         verify(systemUserSyncClient).deleteByAccountId(88L);
     }
+
+    @Test
+    void shouldRethrowWhenBothMqAndHttpFallbackFailForOutboxRetry() {
+        doThrow(AmqpErrorCode.PUBLISH_FAILED.toServiceException())
+                .when(publisher).publish(eq("eagle_auth_events"), eq("account.deleted"), any());
+        doThrow(new RuntimeException("http down"))
+                .when(systemUserSyncClient).deleteByAccountId(88L);
+
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> bridge.onAccountDeleted(new AccountDeletedEvent(88L)));
+    }
 }

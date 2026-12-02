@@ -4,16 +4,21 @@ import com.eagle.auth.core.infrastructure.security.BlacklistAwareJwtDecoder;
 import com.eagle.auth.core.infrastructure.security.LoginRateLimitFilter;
 import com.eagle.common.constant.SecurityConstants;
 import com.eagle.resource.server.config.EagleJwtAuthenticationConverter;
+import com.eagle.resource.server.config.InternalTokenAuthenticationFilter;
+import com.eagle.resource.server.properties.ResourceServerProperties;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.util.StringUtils;
 
 /**
  * Business and web endpoint security for auth-service.
@@ -73,21 +78,34 @@ public class AuthWebSecurityConfig {
             BlacklistAwareJwtDecoder jwtDecoder,
             EagleJwtAuthenticationConverter jwtAuthenticationConverter,
             UserDetailsService userDetailsService,
-            RememberMeProperties rememberMeProperties) throws Exception {
+            RememberMeProperties rememberMeProperties,
+            ResourceServerProperties resourceServerProperties,
+            ObjectProvider<InternalTokenAuthenticationFilter> internalTokenFilterProvider) throws Exception {
+        boolean internalTokenConfigured = StringUtils.hasText(resourceServerProperties.getInternalToken());
+        internalTokenFilterProvider.ifAvailable(
+                filter -> http.addFilterBefore(filter, BearerTokenAuthenticationFilter.class));
         http
                 // JWT 无状态，必须禁用 CSRF
                 .csrf(AbstractHttpConfigurer::disable)
                 .securityContext(sc -> sc.securityContextRepository(securityContextRepository))
-                .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(FORM_LOGIN_PATHS).permitAll()
-                        .requestMatchers(BUSINESS_PUBLIC_PATHS).permitAll()
-                        .requestMatchers(INTERNAL_PATHS).permitAll()
-                        // SockJS 探针 (/ws-stomp/info) 是普通 HTTP GET，浏览器 XHR 无法注入自定义 header，
-                        // 必须放行 HTTP 层鉴权；连接鉴权由 STOMP CONNECT 帧的 ChannelInterceptor 负责。
-                        .requestMatchers("/ws-stomp/**").permitAll()
-                        .requestMatchers(INFRASTRUCTURE_PUBLIC_PATHS).permitAll()
-                        .requestMatchers("/actuator/**").hasRole("admin")
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(authorize -> {
+                    authorize
+                            .requestMatchers(FORM_LOGIN_PATHS).permitAll()
+                            .requestMatchers(BUSINESS_PUBLIC_PATHS).permitAll();
+                    if (internalTokenConfigured) {
+                        authorize.requestMatchers(INTERNAL_PATHS)
+                                .hasAuthority(SecurityConstants.INTERNAL_SCOPE_AUTHORITY);
+                    } else {
+                        authorize.requestMatchers(INTERNAL_PATHS).permitAll();
+                    }
+                    authorize
+                            // SockJS 探针 (/ws-stomp/info) 是普通 HTTP GET，浏览器 XHR 无法注入自定义 header，
+                            // 必须放行 HTTP 层鉴权；连接鉴权由 STOMP CONNECT 帧的 ChannelInterceptor 负责。
+                            .requestMatchers("/ws-stomp/**").permitAll()
+                            .requestMatchers(INFRASTRUCTURE_PUBLIC_PATHS).permitAll()
+                            .requestMatchers("/actuator/**").hasRole("admin")
+                            .anyRequest().authenticated();
+                })
                 .addFilterBefore(loginRateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .formLogin(form -> form.loginPage("/login").permitAll())
                 // 登录页"记住我"勾选（input name="remember-me"，Spring 默认参数名）签发 hash-token Cookie：

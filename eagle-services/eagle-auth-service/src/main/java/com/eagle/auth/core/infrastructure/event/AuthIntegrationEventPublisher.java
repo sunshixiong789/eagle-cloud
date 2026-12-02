@@ -10,10 +10,8 @@ import com.eagle.auth.core.infrastructure.remote.SystemUserSyncClient;
 import com.eagle.amqp.publisher.DomainEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Async;
+import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.Optional;
 
@@ -60,8 +58,7 @@ public class AuthIntegrationEventPublisher {
     private final DomainEventPublisher publisher;
     private final Optional<SystemUserSyncClient> systemUserSyncClient;
 
-    @Async("taskExecutor")
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @ApplicationModuleListener
     public void onAccountRegistered(AccountRegisteredEvent event) {
         AccountRegisteredIntegrationEvent integration = new AccountRegisteredIntegrationEvent(
                 event.accountId(), event.username(), event.phone(),
@@ -72,7 +69,7 @@ public class AuthIntegrationEventPublisher {
         } catch (RuntimeException mqEx) {
             if (systemUserSyncClient.isEmpty()) {
                 log.error("AMQP publish failed for account.registered, accountId={}", event.accountId(), mqEx);
-                return;
+                throw mqEx;
             }
             // MQ 投递失败(broker 不可达 / gRPC 连接关闭 / 超时等)→ 同步 HTTP 兜底,
             // 保证 base_user 镜像不因 broker 抖动而永久缺失。下游已通过 existsByAccountId
@@ -83,17 +80,15 @@ public class AuthIntegrationEventPublisher {
                 systemUserSyncClient.get().syncFromAccount(integration);
                 log.info("HTTP fallback sync succeeded, accountId={}", event.accountId());
             } catch (RuntimeException httpEx) {
-                // 两条通道都失败 — 此时 user 镜像确实丢了,只能告警让运维介入。
-                // 后续重新登录会触发新的 grant 路径但不会再发 register 事件(已存在 Account),
-                // 需要靠手工 reconcile / 定时任务补救。
-                log.error("Both MQ and HTTP sync failed for accountId={} — base_user mirror lost, "
-                        + "manual reconciliation required", event.accountId(), httpEx);
+                // 两条通道都失败 — 重新抛出异常使 Spring Modulith Outbox 保留未完成记录以便自动重放。
+                log.error("Both MQ and HTTP sync failed for accountId={} — retaining in outbox for retry",
+                        event.accountId(), httpEx);
+                throw httpEx;
             }
         }
     }
 
-    @Async("taskExecutor")
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @ApplicationModuleListener
     public void onAccountDeleted(AccountDeletedEvent event) {
         try {
             publisher.publish(TOPIC, "account.deleted",
@@ -102,7 +97,7 @@ public class AuthIntegrationEventPublisher {
         } catch (RuntimeException mqEx) {
             if (systemUserSyncClient.isEmpty()) {
                 log.error("AMQP publish failed for account.deleted, accountId={}", event.accountId(), mqEx);
-                return;
+                throw mqEx;
             }
             log.warn("AMQP publish failed, falling back to HTTP delete, accountId={}",
                     event.accountId(), mqEx);
@@ -110,23 +105,23 @@ public class AuthIntegrationEventPublisher {
                 systemUserSyncClient.get().deleteByAccountId(event.accountId());
                 log.info("HTTP fallback delete succeeded, accountId={}", event.accountId());
             } catch (RuntimeException httpEx) {
-                log.error("Both MQ and HTTP delete failed for accountId={} — orphan User may remain",
+                log.error("Both MQ and HTTP delete failed for accountId={} — retaining in outbox for retry",
                         event.accountId(), httpEx);
+                throw httpEx;
             }
         }
     }
 
-    @Async("taskExecutor")
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @ApplicationModuleListener
     public void onAccountPhoneChanged(AccountPhoneChangedEvent event) {
         try {
             publisher.publish(TOPIC, "account.phone-changed",
                     new AccountPhoneChangedIntegrationEvent(event.accountId(), event.phone()));
             log.debug("published account.phone-changed, accountId={}", event.accountId());
         } catch (RuntimeException mqEx) {
-            // 本仓库 User 不存手机号；下游副本服务未绑定 queue 时会 unroutable。
             log.error("AMQP publish failed for account.phone-changed, accountId={} — "
-                    + "downstream phone replica was not notified", event.accountId(), mqEx);
+                    + "retaining in outbox for retry", event.accountId(), mqEx);
+            throw mqEx;
         }
     }
 }

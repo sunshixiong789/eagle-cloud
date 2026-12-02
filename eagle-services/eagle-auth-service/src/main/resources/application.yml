@@ -162,6 +162,19 @@ spring:
     publisher-confirm-type: correlated
     publisher-returns: true
 
+  # ---- Spring Modulith Transactional Outbox（由 Flyway 建表）----
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          enabled: false
+      republish-outstanding-events-on-restart: true
+
+  # ---- Java 25 虚拟线程（配合并发上限背压）----
+  threads:
+    virtual:
+      enabled: ${VIRTUAL_THREADS_ENABLED:true}
+
 # ===========================================
 # Eagle 业务配置（仅 auth 域相关）
 # ===========================================
@@ -257,6 +270,12 @@ eagle:
   authorization:
     system:
       enabled: ${EAGLE_AUTHORIZATION_SYSTEM_ENABLED:false}
+  resource-server:
+    internal-token: ${EAGLE_INTERNAL_TOKEN:eagle-dev-internal-token}
+  http-client:
+    internal-token: ${EAGLE_INTERNAL_TOKEN:eagle-dev-internal-token}
+  async:
+    concurrency-limit: ${EAGLE_ASYNC_CONCURRENCY_LIMIT:128}
   message:
     sms:
       endpoint: ${SMS_WEBHOOK_URL:}

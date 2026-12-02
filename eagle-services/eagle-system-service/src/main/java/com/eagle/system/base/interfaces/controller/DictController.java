@@ -75,14 +75,12 @@ public class DictController {
 
     @Operation(summary = "查询字典详情", description = "根据 ID 获取字典详细信息")
     @GetMapping("/{id}")
-    @PreAuthorize("isAuthenticated()")
     public DictResponse getDictById(@Parameter(description = "字典ID") @PathVariable Long id) {
         return dictApplicationService.getDictById(id);
     }
 
     @Operation(summary = "查询字典列表", description = "分页查询所有字典")
     @GetMapping
-    @PreAuthorize("isAuthenticated()")
     public Page<DictResponse> queryDict(@ParameterObject
                                         @Parameter(description = "分页参数（page=页码从0开始, size=每页条数, sort=排序字段）")
                                         @PageableDefault Pageable pageable) {
@@ -91,14 +89,12 @@ public class DictController {
 
     @Operation(summary = "根据类型查询字典", description = "根据字典类型获取字典信息")
     @GetMapping("/type/{dictType}")
-    @PreAuthorize("isAuthenticated()")
     public DictResponse getDictByType(@Parameter(description = "字典类型") @PathVariable String dictType) {
         return dictApplicationService.getDictByType(dictType);
     }
 
     @Operation(summary = "批量查询字典", description = "根据多个字典类型批量查询")
     @GetMapping("/types")
-    @PreAuthorize("isAuthenticated()")
     public List<DictResponse> getDictByTypes(@Parameter(description = "字典类型列表") @RequestParam List<String> dictTypes) {
         return dictApplicationService.getDictByTypes(dictTypes);
     }
@@ -149,14 +145,12 @@ public class DictController {
 
     @Operation(summary = "查询字典项详情", description = "根据 ID 获取字典项详细信息")
     @GetMapping("/{dictId}/items/{itemId}")
-    @PreAuthorize("isAuthenticated()")
     public DictItemResponse getDictItemById(@Parameter(description = "字典ID") @PathVariable Long dictId, @Parameter(description = "字典项ID") @PathVariable Long itemId) {
         return dictApplicationService.getDictItemById(dictId, itemId);
     }
 
     @Operation(summary = "查询字典项列表", description = "获取指定字典下的所有字典项")
     @GetMapping("/{dictId}/items")
-    @PreAuthorize("isAuthenticated()")
     public List<DictItemResponse> queryDictItems(@Parameter(description = "字典ID") @PathVariable Long dictId) {
         return dictApplicationService.queryDictItems(dictId);
     }

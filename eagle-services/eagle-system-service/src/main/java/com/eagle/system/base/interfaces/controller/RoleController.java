@@ -66,14 +66,12 @@ public class RoleController {
 
     @Operation(summary = "查询角色详情", description = "根据 ID 获取角色详细信息")
     @GetMapping("/{id}")
-    @PreAuthorize("isAuthenticated()")
     public RoleResponse getRoleById(@Parameter(description = "角色ID") @PathVariable Long id) {
         return roleApplicationService.getRoleById(id);
     }
 
     @Operation(summary = "查询角色列表", description = "分页查询所有角色")
     @GetMapping
-    @PreAuthorize("isAuthenticated()")
     public Page<RoleResponse> listRoles(@ParameterObject
                                         @Parameter(description = "分页参数（page=页码从0开始, size=每页条数, sort=排序字段）")
                                         @PageableDefault Pageable pageable) {

@@ -1,10 +1,8 @@
 package com.eagle.auth.core.interfaces.controller.internal;
 
-import com.eagle.auth.core.domain.AuthErrorCode;
+import com.eagle.auth.core.application.service.AccountQueryApplicationService;
 import com.eagle.auth.core.domain.model.Account;
 import com.eagle.auth.core.domain.model.enums.AccountStatus;
-import com.eagle.auth.core.domain.repository.AccountRepository;
-import com.eagle.auth.core.config.AdminProperties;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -20,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
@@ -30,7 +27,7 @@ import java.util.Set;
  * <p>主用途：system-service 启动期主动拉 admin Account 兜底，
  * 解决"AccountRegisteredEvent 只首次发布一次、MQ 不可用就永远拿不到"的强耦合。
  *
- * <p>路径前缀 {@code /internal/**} 由网关 + client-credentials scope 鉴权。
+ * <p>路径前缀 {@code /internal/**} 由网关 + {@code X-Internal-Token} 零信任鉴权。
  *
  * @author sunshixiong
  */
@@ -39,8 +36,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class AccountInternalController {
 
-    private final AccountRepository accountRepository;
-    private final AdminProperties adminProperties;
+    private final AccountQueryApplicationService accountQueryService;
 
     /**
      * 按用户名查 Account 快照。Account 不存在时返回 404（client 端 RestClient 错误处理器会
@@ -51,10 +47,7 @@ public class AccountInternalController {
      */
     @GetMapping("/by-username/{username}")
     public AccountSnapshot findByUsername(@PathVariable String username) {
-        Account account = accountRepository.findByUsername(username)
-                .orElseThrow(AuthErrorCode.ACCOUNT_NOT_FOUND::toNotFoundException);
-        return new AccountSnapshot(account.getId(), account.getUsername(), account.getPhone(),
-                account.getStatus() == AccountStatus.FROZEN);
+        return toSnapshot(accountQueryService.getByUsername(username));
     }
 
     /**
@@ -67,10 +60,7 @@ public class AccountInternalController {
      */
     @GetMapping("/{accountId}")
     public AccountSnapshot findById(@PathVariable Long accountId) {
-        Account account = accountRepository.findById(accountId)
-                .orElseThrow(AuthErrorCode.ACCOUNT_NOT_FOUND::toNotFoundException);
-        return new AccountSnapshot(account.getId(), account.getUsername(), account.getPhone(),
-                account.getStatus() == AccountStatus.FROZEN);
+        return toSnapshot(accountQueryService.getById(accountId));
     }
 
     /**
@@ -79,9 +69,8 @@ public class AccountInternalController {
     @Operation(summary = "批量查询内部账号快照", description = "最多查询 100 个账号；不存在的账号 ID 不返回")
     @PostMapping("/batch")
     public List<AccountSnapshot> findBatch(@Valid @RequestBody AccountBatchRequest request) {
-        return accountRepository.findAllById(request.accountIds()).stream()
+        return accountQueryService.listByIdsSorted(request.accountIds()).stream()
                 .map(this::toSnapshot)
-                .sorted(Comparator.comparing(AccountSnapshot::accountId))
                 .toList();
     }
 
@@ -98,9 +87,8 @@ public class AccountInternalController {
             description = "最多查询 100 个手机号；未注册的号码不返回")
     @PostMapping("/by-phones")
     public List<AccountSnapshot> findBatchByPhones(@Valid @RequestBody AccountPhoneBatchRequest request) {
-        return accountRepository.findByPhoneIn(request.phones()).stream()
+        return accountQueryService.listByPhonesSorted(request.phones()).stream()
                 .map(this::toSnapshot)
-                .sorted(Comparator.comparing(AccountSnapshot::accountId))
                 .toList();
     }
 
@@ -108,11 +96,11 @@ public class AccountInternalController {
      * 全量账号数（权威源，不包含初始化管理员）。
      *
      * <p>主用途：system-service Dashboard 统计"总用户数"——auth_account 是注册的事实来源,
-     * 比 base_user 镜像更可靠（后者依赖 RocketMQ 同步链路,broker 抖动期间会偏小）。
+     * 比 base_user 镜像更可靠（后者依赖 MQ 同步链路,broker 抖动期间会偏小）。
      */
     @GetMapping("/count")
     public long count() {
-        return accountRepository.countByUsernameNot(adminProperties.getUsername());
+        return accountQueryService.countNonAdminAccounts();
     }
 
     private AccountSnapshot toSnapshot(Account account) {

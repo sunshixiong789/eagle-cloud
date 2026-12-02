@@ -9,6 +9,7 @@ services_dir=$(cd "$(dirname "$0")" && pwd)
 auth_port=18090
 system_port=18082
 gateway_port=18080
+internal_token="${SMOKE_INTERNAL_TOKEN:-eagle-smoke-internal-token}"
 for service in system auth gateway; do
     if [[ ! -f "$services_dir/eagle-$service-service/build/docker/application.jar" ]]; then
         echo "Run ./gradlew stageBootJar before the smoke test." >&2
@@ -84,6 +85,7 @@ start_service() {
         export SPRING_RABBITMQ_USERNAME="${SMOKE_RABBITMQ_USERNAME:-eagle}"
         export SPRING_RABBITMQ_PASSWORD="$SMOKE_RABBITMQ_PASSWORD"
         export SPRING_RABBITMQ_VIRTUAL_HOST=/
+        export EAGLE_INTERNAL_TOKEN="$internal_token"
         export EAGLE_TRACING_SAMPLING_PROBABILITY=0
         exec java -jar "$artifact" "${launch_args[@]}"
     ) >"$log_file" 2>&1 &
@@ -166,3 +168,35 @@ start_gateway() {
 start_service system "$system_port"
 start_service auth "$auth_port"
 start_gateway
+
+unauth_internal_code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 5 \
+    "http://127.0.0.1:$auth_port/internal/accounts/count")
+if [[ "$unauth_internal_code" != "401" && "$unauth_internal_code" != "403" && "$unauth_internal_code" != "302" ]]; then
+    echo "Expected unauthenticated /internal/** call to be rejected, got HTTP $unauth_internal_code" >&2
+    tail -n 100 "$run_dir/auth.log" >&2
+    exit 1
+fi
+
+curl -fsS --max-time 5 -H "X-Internal-Token: $internal_token" \
+    "http://127.0.0.1:$auth_port/internal/accounts/count" >/dev/null
+
+gateway_internal_code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 5 \
+    -H "X-Internal-Token: $internal_token" \
+    "http://127.0.0.1:$gateway_port/accounts/internal/ping")
+if [[ "$gateway_internal_code" != "403" ]]; then
+    echo "Expected gateway /accounts/internal/** call to return 403, got HTTP $gateway_internal_code" >&2
+    tail -n 100 "$run_dir/gateway.log" >&2
+    exit 1
+fi
+
+curl -fsS --max-time 5 "http://127.0.0.1:$auth_port/.well-known/openid-configuration" | grep -q '"issuer"'
+
+for service in auth system; do
+    if ! grep -q "异步执行器初始化完成(虚拟线程)" "$run_dir/$service.log"; then
+        echo "eagle-$service-service did not initialize virtual-thread async executor" >&2
+        tail -n 100 "$run_dir/$service.log" >&2
+        exit 1
+    fi
+done
+
+echo "All runtime architecture smoke checks passed"
