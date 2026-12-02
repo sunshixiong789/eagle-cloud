@@ -2,6 +2,7 @@ package com.eagle.http.client.config;
 
 import com.eagle.common.http.HttpClientProperties;
 import com.eagle.http.client.error.EagleResponseErrorHandler;
+import com.eagle.http.client.interceptor.InternalTokenClientHttpRequestInterceptor;
 import com.eagle.http.client.interceptor.PropagatingHeadersClientHttpRequestInterceptor;
 import com.eagle.http.client.support.EagleRestClientCustomizer;
 import com.eagle.http.client.support.EagleRestServiceClientFactory;
@@ -24,6 +25,9 @@ import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Eagle RestClient 同步 HTTP 客户端自动配置。
@@ -54,14 +58,22 @@ public class EagleRestClientAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
+    public InternalTokenClientHttpRequestInterceptor internalTokenClientHttpRequestInterceptor(
+            HttpClientProperties properties) {
+        return new InternalTokenClientHttpRequestInterceptor(properties);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
     public EagleRestClientCustomizer eagleRestClientCustomizer(
             HttpClientProperties properties,
             ObjectProvider<PropagatingHeadersClientHttpRequestInterceptor> propagatingHeadersInterceptor,
+            ObjectProvider<InternalTokenClientHttpRequestInterceptor> internalTokenInterceptor,
             EagleResponseErrorHandler errorHandler) {
-        return new EagleRestClientCustomizer(
-                properties,
-                propagatingHeadersInterceptor.stream().<ClientHttpRequestInterceptor>map(i -> i).toList(),
-                errorHandler);
+        List<ClientHttpRequestInterceptor> interceptors = new ArrayList<>();
+        propagatingHeadersInterceptor.ifAvailable(interceptors::add);
+        internalTokenInterceptor.ifAvailable(interceptors::add);
+        return new EagleRestClientCustomizer(properties, List.copyOf(interceptors), errorHandler);
     }
 
     @Bean

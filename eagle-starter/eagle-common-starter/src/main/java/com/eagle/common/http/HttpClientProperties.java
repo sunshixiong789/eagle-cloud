@@ -48,5 +48,10 @@ public class HttpClientProperties {
      */
     private List<String> propagatedHeaders = new ArrayList<>(
             List.of("Authorization", "Accept-Language", "X-Request-Id", "X-Correlation-Id"));
+
+    /**
+     * 服务间调用 {@code /internal/**} 端点时自动附带的内部共享令牌（为空时不注入）。
+     */
+    private String internalToken = "";
 }
 

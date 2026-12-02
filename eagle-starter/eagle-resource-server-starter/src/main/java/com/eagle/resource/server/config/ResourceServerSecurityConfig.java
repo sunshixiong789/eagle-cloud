@@ -1,7 +1,9 @@
 package com.eagle.resource.server.config;
 
+import com.eagle.common.constant.SecurityConstants;
 import com.eagle.resource.server.properties.ResourceServerProperties;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -12,7 +14,9 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -67,17 +71,27 @@ public class ResourceServerSecurityConfig {
     @ConditionalOnMissingBean(SecurityFilterChain.class)
     public SecurityFilterChain resourceServerSecurityFilterChain(
             HttpSecurity http,
-            EagleJwtAuthenticationConverter eagleJwtAuthenticationConverter) throws Exception {
+            EagleJwtAuthenticationConverter eagleJwtAuthenticationConverter,
+            ObjectProvider<InternalTokenAuthenticationFilter> internalTokenFilterProvider) throws Exception {
 
-        String[] permitPaths = buildPermitPaths();
+        boolean internalTokenConfigured = StringUtils.hasText(properties.getInternalToken());
+        String[] permitPaths = buildPermitPaths(internalTokenConfigured);
+
+        internalTokenFilterProvider.ifAvailable(
+                filter -> http.addFilterBefore(filter, BearerTokenAuthenticationFilter.class));
 
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(permitPaths).permitAll()
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(authorize -> {
+                    if (internalTokenConfigured) {
+                        authorize.requestMatchers("/internal/**")
+                                .hasAuthority(SecurityConstants.INTERNAL_SCOPE_AUTHORITY);
+                    }
+                    authorize.requestMatchers(permitPaths).permitAll()
+                            .anyRequest().authenticated();
+                })
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(eagleJwtAuthenticationConverter)));
 
@@ -87,11 +101,16 @@ public class ResourceServerSecurityConfig {
     /**
      * 合并默认白名单与用户自定义白名单。
      */
-    private String[] buildPermitPaths() {
+    private String[] buildPermitPaths(boolean excludeInternalPaths) {
         List<String> all = new ArrayList<>(Arrays.asList(DEFAULT_PERMIT_PATHS));
         List<String> extra = properties.getPermitPaths();
         if (extra != null && !extra.isEmpty()) {
-            all.addAll(extra);
+            for (String path : extra) {
+                if (excludeInternalPaths && ("/internal/**".equals(path) || "/internal".equals(path))) {
+                    continue;
+                }
+                all.add(path);
+            }
         }
         return all.toArray(String[]::new);
     }

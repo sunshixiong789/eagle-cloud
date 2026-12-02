@@ -1,5 +1,6 @@
 package com.eagle.gateway.filter;
 
+import com.eagle.common.constant.SecurityConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -77,7 +78,14 @@ public class InternalPathBlockingGlobalFilter implements GlobalFilter, Ordered {
             return response.writeWith(Mono.just(body));
         }
 
-        return chain.filter(exchange);
+        if (!request.getHeaders().containsHeader(SecurityConstants.INTERNAL_TOKEN_HEADER)) {
+            return chain.filter(exchange);
+        }
+        // 剥离外部请求伪造的内部令牌头，避免透传到下游服务。
+        ServerHttpRequest sanitized = request.mutate()
+                .headers(headers -> headers.remove(SecurityConstants.INTERNAL_TOKEN_HEADER))
+                .build();
+        return chain.filter(exchange.mutate().request(sanitized).build());
     }
 
     private boolean containsInternalSegment(String path) {

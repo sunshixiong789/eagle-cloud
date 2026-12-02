@@ -34,4 +34,33 @@ public class ResourceServerProperties {
      * }</pre>
      */
     private List<String> permitPaths = new ArrayList<>();
+
+    /**
+     * 服务间内部调用共享令牌（为空时不强制校验）。
+     */
+    private String internalToken = "";
+
+    /**
+     * 资源服务器 JWT 撤销黑名单校验配置。
+     */
+    private TokenBlacklist tokenBlacklist = new TokenBlacklist();
+
+    @Data
+    public static class TokenBlacklist {
+
+        /**
+         * 是否启用 Redis Token 撤销黑名单校验，默认 true（需类路径与容器中存在 StringRedisTemplate）。
+         */
+        private boolean enabled = true;
+
+        /**
+         * Redis 黑名单 Key 前缀，需与授权服务器撤销写入保持一致。
+         */
+        private String keyPrefix = "token:blacklist:";
+
+        /**
+         * Redis 不可用时是否放行（fail-open），默认 true 避免基础设施抖动雪崩。
+         */
+        private boolean failOpen = true;
+    }
 }

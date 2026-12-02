@@ -3,15 +3,19 @@ package com.eagle.gateway.filter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -146,6 +150,23 @@ class InternalPathBlockingGlobalFilterTest {
             filter.filter(exchange, chain).block();
 
             verify(chain).filter(exchange);
+        }
+
+        @Test
+        @DisplayName("放行的外部请求应剥离伪造的 X-Internal-Token 请求头")
+        void stripsSpoofedInternalTokenHeader() {
+            MockServerHttpRequest request = MockServerHttpRequest.get("/api/users/me")
+                    .header("X-Internal-Token", "spoofed-token")
+                    .build();
+            MockServerWebExchange exchange = MockServerWebExchange.from(request);
+            GatewayFilterChain chain = mock(GatewayFilterChain.class);
+            when(chain.filter(any())).thenReturn(Mono.empty());
+
+            filter.filter(exchange, chain).block();
+
+            ArgumentCaptor<ServerWebExchange> captor = ArgumentCaptor.forClass(ServerWebExchange.class);
+            verify(chain).filter(captor.capture());
+            assertFalse(captor.getValue().getRequest().getHeaders().containsHeader("X-Internal-Token"));
         }
     }
 

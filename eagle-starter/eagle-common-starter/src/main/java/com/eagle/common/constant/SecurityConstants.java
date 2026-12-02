@@ -50,6 +50,14 @@ public final class SecurityConstants {
      * JWT Claim：头像 URL — 对应 OIDC Core {@code picture}
      */
     public static final String DETAILS_AVATAR = "picture";
+    /**
+     * 服务间内部调用共享令牌请求头
+     */
+    public static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";
+    /**
+     * 服务间内部调用统一权限标识
+     */
+    public static final String INTERNAL_SCOPE_AUTHORITY = "SCOPE_internal";
 
     private SecurityConstants() {
     }

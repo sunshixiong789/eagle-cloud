@@ -1,1 +1,2 @@
 com.eagle.resource.server.config.ResourceServerAutoConfiguration
+com.eagle.resource.server.config.TokenBlacklistAutoConfiguration
