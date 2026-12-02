@@ -30,7 +30,7 @@
 
 ## 测试与注释
 
-- 默认测试不得依赖真实数据库、Redis、Nacos、RabbitMQ、网络或文件系统；使用 Mockito、Fake 或 fixture 隔离基础设施。
+- 默认测试不得依赖真实数据库、Redis、Consul、RabbitMQ、网络或文件系统；使用 Mockito、Fake 或 fixture 隔离基础设施。
 - 基础设施相关测试必须放入显式、单独执行的集成或冒烟测试集。
 - 修复缺陷时补充能复现问题的测试，测试名表达业务场景和预期结果。
 - 注释保持克制，只在复杂业务规则、架构约束、兼容性处理或非直观副作用处，用简短中文说明原因和边界。
@@ -51,6 +51,7 @@
 | Spring Boot 4、Jackson 3、Starter、HTTP 客户端 | `06-boot4.md` |
 | 高频陷阱、存量违例、PR 自检 | `07-checklist.md` |
 | 内聚、耦合、可维护性 | `08-quality.md` |
+| WebFlux、响应式、网关边界、Filter 顺序 | `09-reactive-gateway.md` |
 
 只读取本次任务相关规则。Eagle 专有 API、配置、架构边界和踩坑记录必须遵守；与当前代码不一致时，以代码和测试为准并指出差异。
 

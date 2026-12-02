@@ -151,9 +151,16 @@ http.csrf().disable().and().authorizeRequests()...
 | Hibernate | 7.4.x（由 Boot 管理，使用 `jakarta.persistence.*`） |
 | 校验注解 | `jakarta.validation.*` |
 
-- AOT 任务仅在 `nativeCompile` / `processAot` 时启用，日常 `gradle build` 不跑
+- AOT 任务仅在显式传入 `-Peagle.native=true`（或 `native*` / `*aot*` 任务）时启用，日常 `gradle build` 不跑
 - Hibernate 7.4 已弃用双向关联字节码增强，不再启用 `enableAssociationManagement`
 - Mockito 以 JVM Agent 方式加载（规避 JDK 21+ 动态 Agent 警告）
+
+## Gradle 9/10 构建约定与 GraalVM Native / AOT
+
+- 模块构建统一应用 `build-logic` 约定插件（`eagle.java-conventions` / `eagle.service-conventions` / `eagle.starter-conventions` / `eagle.publishing-conventions`）和 Version Catalog（`libs`），**禁止**在子模块 `build.gradle` 重复手写 Java toolchain、JaCoCo、Checkstyle、NullAway 等基础配置。
+- 仓库已开启 `enableFeaturePreview('NO_IMPLICIT_LOOKUP_IN_PARENT_PROJECTS')`（Gradle 10 语义），禁止依赖父项目隐式查找扩展或任务。
+- `compileJava` 开启 `-Xlint:all,-processing` 与 Error Prone NullAway（`OnlyNullMarked` + `JSpecifyMode`），新建生产包务必在 `package-info.java` 标注 `@NullMarked`。
+- 可执行服务接入了 `org.graalvm.buildtools.native`（日常构建自动关闭 AOT 任务，仅在 `native*` / `*aot*` 时启用）；避免随意新增无提示的动态反射、动态代理或运行时字节码生成，确需使用时补充 AOT hint。
 
 ## 不确定时
 

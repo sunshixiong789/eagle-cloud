@@ -126,7 +126,10 @@ auth-service                         system-service
 
 ```bash
 ./gradlew :eagle-services:eagle-system-service:stageBootJar
-docker build -t eagle/system-service:1.9.0 eagle-services/eagle-system-service
+docker build -f eagle-services/Dockerfile \
+  --build-arg JAR_FILE=eagle-system-service/build/docker/application.jar \
+  --build-arg SERVER_PORT=8082 \
+  -t eagle/system-service:1.9.0 eagle-services
 ```
 
 compose 只注入引导参数（`CONSUL_*` / `SERVER_PORT` / `DB_NAME=eagle_system` / `JAVA_OPTS`）。其余见 [`../docs/consul-config.md`](../docs/consul-config.md)。

@@ -56,14 +56,14 @@ services:
       - POSTGRES_DB=${DB_NAME:-eagle_system}
       - POSTGRES_USER=${DB_USERNAME:-eagle}
       - POSTGRES_PASSWORD=${DB_PASSWORD:-eagle123456}
-      # AUTH_DB_NAME 由 postgres-init/01-create-auth-db.sh 读取，用于创建附属库
+      # AUTH_DB_NAME 由 postgres-init/init-databases.sql 读取，用于创建附属库
       - AUTH_DB_NAME=${AUTH_DB_NAME:-eagle_auth}
       - TZ=${TZ:-Asia/Shanghai}
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      # 首次启动创建 Auth 空库，服务各自通过 Flyway 建表
+      # 首次启动创建空库，服务各自通过 Flyway 建表
       # 仅在 postgres-data 卷为空时触发；若需要重建：docker compose down -v
-      - ./postgres-init/01-create-auth-db.sh:/docker-entrypoint-initdb.d/01-create-auth-db.sh:ro
+      - ./postgres-init/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
     # 开发本地最低配:三库(eagle_system/eagle_auth/eagle_payment)+ shared_buffers 默认 128m,512m 足够
     mem_limit: 512m
     mem_reservation: 256m
@@ -161,11 +161,20 @@ services:
       start_period: 30s
 
   # 认证服务（OAuth2 Authorization Server + 微信/短信登录）
-  # 独立库 eagle_auth（由 postgres-init/01-create-auth-db.sh 首次启动时创建）
+  # 独立库 eagle_auth（由 postgres-init/init-databases.sql 首次启动时创建）
   auth:
     build:
-      context: ./eagle-auth-service
+      context: .
       dockerfile: Dockerfile
+      args:
+        JAR_FILE: eagle-auth-service/build/docker/application.jar
+        SERVER_PORT: 9090
+        DEFAULT_JAVA_OPTS: >-
+          -server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0
+          -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=96m -XX:MaxDirectMemorySize=128m
+          -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1
+          -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump
+          -Dfile.encoding=UTF-8
     image: eagle-auth:1.0.0
     pull_policy: build           # 本地构建镜像，禁止 docker compose up 时去 registry 拉
     container_name: eagle-auth
@@ -223,8 +232,17 @@ services:
   # 系统服务
   system:
     build:
-      context: ./eagle-system-service
+      context: .
       dockerfile: Dockerfile
+      args:
+        JAR_FILE: eagle-system-service/build/docker/application.jar
+        SERVER_PORT: 8082
+        DEFAULT_JAVA_OPTS: >-
+          -server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0
+          -XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=128m -XX:MaxDirectMemorySize=512m
+          -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1
+          -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump
+          -Dfile.encoding=UTF-8
     image: eagle-system:1.0.0
     pull_policy: build           # 本地构建镜像，禁止 docker compose up 时去 registry 拉
     container_name: eagle-system
@@ -283,8 +301,17 @@ services:
   # 网关服务（放在最后：依赖 auth + system 注册到 Consul 后才能完成路由 lb）
   gateway:
     build:
-      context: ./eagle-gateway-service
+      context: .
       dockerfile: Dockerfile
+      args:
+        JAR_FILE: eagle-gateway-service/build/docker/application.jar
+        SERVER_PORT: 8080
+        DEFAULT_JAVA_OPTS: >-
+          -server --enable-native-access=ALL-UNNAMED -XX:+UseContainerSupport -XX:MaxRAMPercentage=40.0
+          -XX:InitialRAMPercentage=20.0 -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m
+          -XX:MaxDirectMemorySize=640m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200
+          -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1 -XX:+ExitOnOutOfMemoryError
+          -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump -Dfile.encoding=UTF-8
     image: eagle-gateway:1.0.0
     pull_policy: build           # 本地构建镜像，禁止 docker compose up 时去 registry 拉
     container_name: eagle-gateway

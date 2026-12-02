@@ -59,12 +59,11 @@ com/eagle/eagle-bom/2.0.0-SNAPSHOT/
 ```groovy
 repositories {
     mavenLocal()                                      // 优先查本地
-    maven { url = uri('https://maven.aliyun.com/repository/public') }
     mavenCentral()
 }
 ```
 
-> ⚠️ **生产构建禁用 mavenLocal**：本地缓存可能含未审计内容，CI / 生产构建不应启用。
+> ⚠️ **生产构建禁用 mavenLocal**：本地缓存可能含未审计内容，CI / 生产构建不应启用。国内镜像建议在用户级 `~/.gradle/init.d/` 中配置，不写进仓库 `settings.gradle`。
 
 ---
 
@@ -295,8 +294,7 @@ repositories {
             password = findProperty('nexusPassword') ?: System.getenv('NEXUS_PASSWORD')
         }
     }
-    // 2. 阿里云镜像加速（中央仓库代理）
-    maven { url = uri('https://maven.aliyun.com/repository/public') }
+    // 2. 官方中央仓库（国内如需镜像加速，可在 ~/.gradle/init.d/ 中全局配置）
     mavenCentral()
 }
 

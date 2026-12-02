@@ -15,13 +15,14 @@
     - [异常处理规范](#异常处理规范)
 - [功能使用说明](#功能使用说明)
     - [Spring Cache 注解缓存](#spring-cache-注解缓存)
-    - [分布式锁 RedisLockUtil](#分布式锁-redislockutil)
+    - [缓存保护 CacheProtectionUtil](#缓存保护-cacheprotectionutil)
+    - [分布式锁 DistributedLock](#分布式锁-distributedlock)
     - [限流 RedisRateLimiter](#限流-redisratelimiter)
     - [Redisson 限流 RedissonRateLimiterUtil](#redisson-限流-redissonratelimiterutil)
     - [原子计数 RedissonAtomicUtil](#原子计数-redissonatomicutil)
     - [布隆过滤器 RedissonBloomFilterUtil](#布隆过滤器-redissonbloomfilterutil)
     - [延迟队列 RedissonDelayedQueueUtil](#延迟队列-redissondelayedqueueutil)
-    - [发布订阅 RedissonTopicUtil](#发布订阅-redissontopiutil)
+    - [发布订阅 RedissonTopicUtil](#发布订阅-redissontopicutil)
 - [工具选型指南](#工具选型指南)
 - [常见问题](#常见问题)
 
@@ -35,7 +36,8 @@
 |--------|---------------------------------|----------------------------------------|
 | 缓存     | `RedisCacheManager`（自动配置）       | Spring Cache 注解驱动，支持 JSON 序列化、按域配置 TTL |
 | 缓存     | `RedisTemplate<String, Object>` | 低层级操作，key 为 String，value 为 JSON        |
-| 分布式锁   | `RedisLockUtil`                 | 基于 Redisson `RLock`，支持自动释放             |
+| 缓存保护   | `CacheProtectionUtil`           | Mutex 单飞防击穿、空值占位防穿透、TTL 随机抖动防雪崩        |
+| 分布式锁   | `DistributedLock`（`RedisDistributedLock`） | 基于 Redisson `RLock` 实现 `DistributedLock` 接口，支持自动释放 |
 | 限流（轻量） | `RedisRateLimiter`              | Lua 脚本实现令牌桶 + 滑动窗口                     |
 | 限流（持久） | `RedissonRateLimiterUtil`       | Redisson `RRateLimiter`，支持全局/单节点模式     |
 | 原子计数   | `RedissonAtomicUtil`            | 基于 `RAtomicLong`，CAS 无锁操作              |
@@ -73,13 +75,12 @@ dependencies {
 
 模块通过 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 注册以下两个自动配置类：
 
-| 配置类                      | 条件                                              | 注册的 Bean                                                                 |
-|--------------------------|-------------------------------------------------|--------------------------------------------------------------------------|
-| `RedisCacheConfig`       | `RedisConnectionFactory` 存在                     | `redisObjectMapper`、`redisJsonSerializer`、`RedisTemplate`、`CacheManager` |
-| `RedisAutoConfiguration` | `RedisOperations` 存在（在 `RedisCacheConfig` 之后加载） | 无额外 Bean（入口类）                                                            |
+| 配置类 | 条件 | 注册的 Bean |
+|---|---|---|
+| `RedisCacheConfig` | `RedisConnectionFactory` 存在且 `spring.cache.type=redis`（缺省匹配） | `redisObjectMapper`、`redisJsonSerializer`、`RedisTemplate`、`CacheManager` |
+| `RedisAutoConfiguration` | `RedisOperations` 存在（在 `RedisCacheConfig` 之后加载） | `redisDistributedLock`（`DistributedLock`，条件 `eagle.lock.type=redis`，缺省匹配）、`redissonTopicUtil`、`redissonBloomFilterUtil`、`redissonAtomicUtil`、`redissonRateLimiterUtil`、`redissonDelayedQueueUtil`、`cacheProtectionUtil`、`redisRateLimiter` |
 
-所有工具类（`RedisLockUtil`、`RedisRateLimiter` 等）均通过 `@Component` 注册为 Bean，引入模块后可直接
-`@RequiredArgsConstructor` 注入使用。
+上述 8 个工具/实现类均由 `RedisAutoConfiguration` 通过 `@Bean`（`@ConditionalOnMissingBean`）显式注册（类本身不带 `@Component`），引入模块后可直接 `@RequiredArgsConstructor` 注入使用。
 
 **Bean 覆盖：** 若项目有特殊需求，可声明同名 Bean 覆盖默认实现：
 
@@ -130,13 +131,16 @@ eagle:
 
 ### 配置项说明
 
-| 配置项                             | 类型                      | 默认值    | 说明                                                       |
-|---------------------------------|-------------------------|--------|----------------------------------------------------------|
-| `eagle.redis.default-ttl`       | `Duration`              | `30m`  | 所有未单独配置的缓存的过期时间                                          |
-| `eagle.redis.cache-null-values` | `boolean`               | `true` | 为 `true` 时，查询结果为 null 也会缓存（防缓存穿透）；为 `false` 时，null 结果不缓存 |
-| `eagle.redis.key-prefix`        | `String`                | `""`   | 全局 key 前缀，设置后 key 格式变为 `{prefix}{cacheName}::{key}`      |
-| `eagle.redis.transaction-aware` | `boolean`               | `true` | 开启后，`@CacheEvict` 等写操作在当前事务提交后才执行，防止事务回滚导致的缓存/DB 不一致     |
-| `eagle.redis.cache-ttls`        | `Map<String, Duration>` | `{}`   | 按缓存域名称配置独立 TTL，key 为 `@Cacheable(value = "...")` 中的值     |
+| 配置项 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `eagle.redis.default-ttl` | `Duration` | `30m` | 所有未单独配置的缓存的过期时间 |
+| `eagle.redis.cache-null-values` | `boolean` | `true` | 为 `true` 时，查询结果为 null 也会缓存（防缓存穿透）；为 `false` 时，null 结果不缓存 |
+| `eagle.redis.key-prefix` | `String` | `""` | 全局 key 前缀，设置后 key 格式变为 `{prefix}{cacheName}::{key}` |
+| `eagle.redis.transaction-aware` | `boolean` | `true` | 开启后，`@CacheEvict` 等写操作在当前事务提交后才执行，防止事务回滚导致的缓存/DB 不一致 |
+| `eagle.redis.cache-ttls` | `Map<String, Duration>` | `{}` | 按缓存域名称配置独立 TTL，key 为 `@Cacheable(value = "...")` 中的值 |
+| `eagle.redis.allowed-type-prefixes` | `List<String>` | `["com.eagle.", "java.util.", "java.time.", "java.math.", "java.lang.", "org.springframework.data.domain."]` | Redis JSON 多态反序列化允许的类型包名前缀白名单 |
+| `eagle.lock.type` | `String` / `enum` | `REDIS`（缺省匹配） | 为 `redis` 或未配置时注册 `RedisDistributedLock` Bean |
+| `spring.cache.type` | `String` | `redis`（缺省匹配） | 为 `redis` 或未配置时激活 `RedisCacheConfig` |
 
 ### Redisson 连接配置
 
@@ -179,7 +183,7 @@ Redisson 连接由 `redisson-spring-boot-starter` 自动读取 `spring.data.redi
 | `RedisTemplate` | `StringRedisSerializer` | JSON（含 `@class` 类型信息） |
 | `CacheManager`  | `StringRedisSerializer` | JSON（含 `@class` 类型信息） |
 
-Value 使用带类型信息的 JSON（`DefaultTyping.NON_FINAL`），反序列化时可还原为原始类型，不会变成 `LinkedHashMap`。
+Value 使用 Jackson 3（`tools.jackson.databind.ObjectMapper`）带类型信息的 JSON（`DefaultTyping.NON_FINAL_AND_RECORDS`），并结合 `eagle.redis.allowed-type-prefixes` 配置的 `BasicPolymorphicTypeValidator` 包前缀白名单以及 `normalizeRoot()` 对不可变顶层集合（如 `List.of()`、`Map.of()`）做安全归一化，反序列化时可还原为原始类型，不会变成 `LinkedHashMap`。
 
 **注意：** Redis 专用 `ObjectMapper`（Bean 名 `redisObjectMapper`）与 Spring MVC 全局 `ObjectMapper` 完全隔离，修改 MVC 的
 Jackson 配置不会影响 Redis 序列化行为。
@@ -276,13 +280,13 @@ public void updateUser(Long userId, UpdateUserRequest request) {
 
 ```java
 // ✅ 直接调用，锁失败时全局处理器返回 500
-redisLockUtil.tryLock("order:create:" + userId, () -> {
+distributedLock.tryLock("order:create:" + userId, () -> {
     orderRepository.save(order);
 });
 
 // ❌ 不需要手动处理锁失败
 try {
-    redisLockUtil.tryLock(...);
+    distributedLock.tryLock(...);
 } catch (ServiceException e) {
     return "系统繁忙";
 }
@@ -332,7 +336,42 @@ public class UserApplicationService {
 
 ---
 
-### 分布式锁 RedisLockUtil
+### 缓存保护 CacheProtectionUtil
+
+封装热点缓存三大防护能力：
+
+| 方法 | 说明 |
+|---|---|
+| `getWithMutex(key, ttl, loader, type)` | Mutex 互斥锁单飞重建缓存防击穿；`loader` 返回 `null` 时自动写 `__NULL__` 空占位符（TTL 5m）防穿透 |
+| `jitter(baseTtl, jitterRatio)` | 在基础 TTL 上叠加 `±jitterRatio` 随机抖动防雪崩 |
+| `evict(key)` | 删除缓存 key |
+
+```java
+@Service
+@RequiredArgsConstructor
+public class ProductCacheService {
+
+    private final CacheProtectionUtil cacheProtection;
+    private final ProductRepository productRepository;
+
+    public ProductResponse getDetail(Long productId) {
+        return cacheProtection.getWithMutex(
+                "product:detail:" + productId,
+                cacheProtection.jitter(Duration.ofMinutes(30), 0.2),
+                () -> productRepository.findById(productId)
+                        .map(ProductResponse::from)
+                        .orElse(null),
+                ProductResponse.class
+        );
+    }
+}
+```
+
+---
+
+### 分布式锁 DistributedLock
+
+本 starter 提供 `DistributedLock` 接口（定义于 `eagle-common-starter`）的 Redisson 实现 `RedisDistributedLock`。
 
 #### 适用场景
 
@@ -359,11 +398,11 @@ public class UserApplicationService {
 @RequiredArgsConstructor
 public class OrderApplicationService {
 
-    private final RedisLockUtil redisLockUtil;
+    private final DistributedLock distributedLock;
 
     // 有返回值（默认 waitTime=3s, leaseTime=30s）
     public OrderResponse createOrder(Long userId, CreateOrderRequest request) {
-        return redisLockUtil.tryLock("order:create:" + userId, () -> {
+        return distributedLock.tryLock("order:create:" + userId, () -> {
             // 幂等校验
             if (orderRepository.existsByRequestId(request.getRequestId())) {
                 throw OrderErrorCode.DUPLICATE_ORDER.toDomainException();
@@ -376,7 +415,7 @@ public class OrderApplicationService {
 
     // 无返回值（自定义等待 5 秒，持锁 60 秒）
     public void syncInventory() {
-        redisLockUtil.tryLock("sync:inventory", 5, 60, () -> {
+        distributedLock.tryLock("sync:inventory", 5L, 60L, () -> {
             inventorySyncService.syncFromWarehouse();
         });
     }
@@ -452,7 +491,7 @@ public class WechatNotifyService {
         // 微信 API 全局每秒不超过 100 次（多实例合计）
         boolean acquired = rateLimiterUtil.tryAcquire(
             "wechat:template-msg",
-            100, 1, RateIntervalUnit.SECONDS,
+            100, Duration.ofSeconds(1),
             RateType.OVERALL, 1
         );
         if (!acquired) {
@@ -463,10 +502,12 @@ public class WechatNotifyService {
 }
 ```
 
+其他方法：`tryAcquire(key, rate, rateInterval)`、`tryAcquire(key, rate, rateInterval, permits)`、`availablePermits(key)`、`delete(key)`。
+
 > **注意：** 修改限流速率前需先删除旧限流器，否则 `trySetRate` 对已存在的限流器无效：
 > ```java
 > rateLimiterUtil.delete("wechat:template-msg");   // 先删除
-> rateLimiterUtil.tryAcquire("wechat:template-msg", newRate, ...);  // 再创建
+> rateLimiterUtil.tryAcquire("wechat:template-msg", newRate, Duration.ofSeconds(1));  // 再创建
 > ```
 
 ---
@@ -477,12 +518,12 @@ public class WechatNotifyService {
 
 #### 适用场景
 
-| 场景          | 方法                        |
-|-------------|---------------------------|
-| 库存扣减（防超卖）   | `decrementIfSufficient`   |
-| 积分 / 余额消费   | `decrementIfSufficient`   |
-| 计数器（浏览量、点赞） | `increment` / `addAndGet` |
-| CAS 版本控制    | `compareAndSet`           |
+| 场景          | 方法                                    |
+|-------------|---------------------------------------|
+| 库存扣减（防超卖）   | `decrementIfSufficient`               |
+| 积分 / 余额消费   | `decrementIfSufficient`               |
+| 计数器（浏览量、点赞） | `increment` / `addAndGet` / `getAndSet` |
+| CAS 版本控制    | `compareAndSet`                       |
 
 #### 完整示例：库存管理
 
@@ -534,11 +575,11 @@ public void createOrder(CreateOrderRequest request) {
 `decrementIfSufficient` 内部使用 **CAS 自旋**，无需加锁：
 
 - **大库存 + 高并发**（如电商普通商品）→ 直接使用 `decrementIfSufficient`，无锁效率高
-- **极小库存 + 极高并发**（如秒杀 1 件）→ 配合 `RedisLockUtil` 悲观锁，减少无效自旋：
+- **极小库存 + 极高并发**（如秒杀 1 件）→ 配合 `DistributedLock` 悲观锁，减少无效自旋：
 
 ```java
 // 秒杀场景：先加锁再扣减，避免大量 CAS 自旋
-redisLockUtil.tryLock("seckill:sku:" + skuId, 1, 5, () -> {
+distributedLock.tryLock("seckill:sku:" + skuId, 1L, 5L, () -> {
     if (!atomicUtil.decrementIfSufficient("stock:sku:" + skuId, 1)) {
         throw OrderErrorCode.INSUFFICIENT_STOCK.toDomainException();
     }
@@ -622,7 +663,7 @@ public void createUser(CreateUserRequest request) {
 
 #### 不适用场景
 
-需要可靠消息投递（持久化、消费确认、死信队列、广播消费）→ 使用 `eagle-rocketmq-starter`。
+需要可靠消息投递（持久化、消费确认、死信队列、广播消费）→ 使用 `eagle-amqp-starter`。
 
 #### 生产者：投递任务
 
@@ -680,7 +721,7 @@ delayedQueue.cancel("order:timeout", orderId);
 
 #### 定时轮询模式（可选）
 
-若不想使用阻塞线程，可用 `@Scheduled` 定时非阻塞轮询：
+若不想使用阻塞线程，可用 `@Scheduled` 定时非阻塞轮询（也支持带超时的 `poll(name, timeout, unit)` 及队列长度 `size(name)`）：
 
 ```java
 @Scheduled(fixedDelay = 500)   // 每 500ms 轮询一次
@@ -741,9 +782,9 @@ public class UserCacheService {
 }
 ```
 
-#### 订阅去重
+#### 订阅去重与管理
 
-相同 `listenerKey` 重复订阅会被忽略，在 `@PostConstruct` 中安全调用：
+相同 `listenerKey` 重复订阅会被忽略，在 `@PostConstruct` 中安全调用；另支持 `unsubscribe(topic, listenerKey)`、`unsubscribeAll(topic)` 与 `countSubscribers(topic)`：
 
 ```java
 // 第二次调用不会重复注册监听器
@@ -757,16 +798,17 @@ topicUtil.subscribe("cache:evict:user", Long.class, "userCacheEvict", listener);
 
 | 需求             | 推荐工具                                       | 备注            |
 |----------------|--------------------------------------------|---------------|
-| 防重复提交、串行执行     | `RedisLockUtil`                            | 悲观锁，适合低并发串行场景 |
+| 防击穿 / 防穿透 / 防雪崩 | `CacheProtectionUtil`                      | Mutex 单飞 + jitter |
+| 防重复提交、串行执行     | `DistributedLock`                          | 悲观锁，适合低并发串行场景 |
 | 库存扣减（大库存）      | `RedissonAtomicUtil.decrementIfSufficient` | CAS 无锁，高并发高效  |
-| 库存扣减（秒杀场景）     | `RedisLockUtil` + `RedissonAtomicUtil`     | 悲观锁减少无效自旋     |
+| 库存扣减（秒杀场景）     | `DistributedLock` + `RedissonAtomicUtil`   | 悲观锁减少无效自旋     |
 | 计数器（浏览量、点赞）    | `RedissonAtomicUtil.increment`             | 原子自增，无需加锁     |
 | 接口 QPS 限流（无状态） | `RedisRateLimiter`                         | 轻量，Lua 脚本     |
 | 对下游服务调用限速      | `RedissonRateLimiterUtil`                  | 支持全局 / 单节点模式  |
 | 防缓存穿透          | `RedissonBloomFilterUtil`                  | 需启动预热，不支持删除   |
 | 延迟任务（超时取消等）    | `RedissonDelayedQueueUtil`                 | 持久化，重启不丢      |
 | 多节点缓存同步        | `RedissonTopicUtil`                        | 广播，允许少量丢失     |
-| 可靠消息（持久化）      | `eagle-rocketmq-starter`                   | 需要确认 / 死信时使用  |
+| 可靠消息（持久化）      | `eagle-amqp-starter`                       | 需要确认 / 死信时使用  |
 
 ---
 
@@ -794,8 +836,8 @@ value 序列化器是 `redisJsonSerializer`。
 A: 配置服务专属前缀：
 
 ```yaml
-eagle.redis.key-prefix: "sys:"  # eagle-system-server
-eagle.redis.key-prefix: "gw:"   # eagle-gateway-server
+eagle.redis.key-prefix: "sys:"  # eagle-system-service
+eagle.redis.key-prefix: "gw:"   # eagle-gateway-service
 ```
 
 最终 key 格式为 `{prefix}{cacheName}::{key}`，如 `sys:USER_CACHE::1001`。

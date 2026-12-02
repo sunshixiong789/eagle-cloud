@@ -1,0 +1,123 @@
+plugins {
+    id 'jvm-test-suite'
+    id 'checkstyle'
+    alias(libs.plugins.errorprone)
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+// 通过官方 Consumable / Resolvable Configuration 解析三服务的 bootJar 产物，避免跨项目穿透 build/。
+def bootJarConfigurations = ['auth', 'system', 'gateway'].collectEntries { service ->
+    def cfg = configurations.create("${service}BootJar") {
+        canBeConsumed = false
+        canBeResolved = true
+        attributes {
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, 'eagle-boot-jar'))
+        }
+    }
+    dependencies.add(cfg.name, dependencies.project(path: ":eagle-services:eagle-${service}-service"))
+    [(service): cfg]
+}
+
+abstract class SmokeTestInputs implements CommandLineArgumentProvider {
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getAuthJar()
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getSystemJar()
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getGatewayJar()
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getDockerfile()
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getPostgresInitScript()
+
+    @Override
+    Iterable<String> asArguments() {
+        [
+                "-Deagle.smoke.authJar=${authJar.get().asFile.absolutePath}",
+                "-Deagle.smoke.systemJar=${systemJar.get().asFile.absolutePath}",
+                "-Deagle.smoke.gatewayJar=${gatewayJar.get().asFile.absolutePath}",
+                "-Deagle.smoke.dockerfile=${dockerfile.get().asFile.absolutePath}",
+                "-Deagle.smoke.postgresInitScript=${postgresInitScript.get().asFile.absolutePath}",
+        ]
+    }
+}
+
+dependencies {
+    errorprone "com.google.errorprone:error_prone_core:${libs.versions.errorProne.get()}"
+    errorprone "com.uber.nullaway:nullaway:${libs.versions.nullAway.get()}"
+}
+
+testing {
+    suites {
+        smokeTest(JvmTestSuite) {
+            useJUnitJupiter()
+            dependencies {
+                implementation platform(project(':eagle-bom'))
+                implementation 'org.assertj:assertj-core'
+                implementation 'org.awaitility:awaitility'
+                implementation 'org.jspecify:jspecify'
+                implementation 'org.testcontainers:testcontainers'
+                implementation 'org.testcontainers:testcontainers-postgresql'
+                implementation 'org.testcontainers:testcontainers-rabbitmq'
+                implementation 'org.testcontainers:testcontainers-consul'
+                implementation 'tools.jackson.core:jackson-databind'
+                runtimeOnly 'ch.qos.logback:logback-classic'
+            }
+            targets {
+                all {
+                    testTask.configure {
+                        description = 'Tests the packaged services with the production profile and disposable containers.'
+                        def smokeInputs = objects.newInstance(SmokeTestInputs)
+                        smokeInputs.authJar.set(layout.file(bootJarConfigurations.auth.elements.map { it.iterator().next().asFile }))
+                        smokeInputs.systemJar.set(layout.file(bootJarConfigurations.system.elements.map { it.iterator().next().asFile }))
+                        smokeInputs.gatewayJar.set(layout.file(bootJarConfigurations.gateway.elements.map { it.iterator().next().asFile }))
+                        smokeInputs.dockerfile.set(rootProject.layout.projectDirectory.file('eagle-services/Dockerfile'))
+                        smokeInputs.postgresInitScript.set(rootProject.layout.projectDirectory.file('eagle-services/postgres-init/init-databases.sql'))
+                        jvmArgumentProviders.add(smokeInputs)
+                        doNotTrackState('The suite verifies freshly started services and infrastructure')
+                        testLogging {
+                            events 'passed', 'skipped', 'failed'
+                            showStandardStreams = true
+                        }
+                        timeout = Duration.ofMinutes(10)
+                    }
+                }
+            }
+        }
+    }
+}
+
+tasks.named('compileSmokeTestJava', JavaCompile) {
+    options.compilerArgs += ['-parameters', '-Xlint:all,-processing']
+    options.errorprone {
+        enabled = true
+        disableAllChecks = true
+        error 'NullAway'
+        option 'NullAway:OnlyNullMarked', true
+        option 'NullAway:JSpecifyMode', true
+    }
+}
+
+// 日常 build 编译并静态检查冒烟测试源码，但不自动启动 Docker 容器。
+checkstyle {
+    toolVersion = libs.versions.checkstyle.get()
+    configDirectory = rootProject.layout.projectDirectory.dir('config/checkstyle')
+    sourceSets = [sourceSets.smokeTest]
+}
+
+tasks.named('check') {
+    dependsOn tasks.named('compileSmokeTestJava'), tasks.named('checkstyleSmokeTest')
+}

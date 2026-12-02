@@ -8,56 +8,37 @@ javaPlatform {
     allowDependencies()
 }
 
-ext {
-    springBootVersion = libs.versions.springBoot.get()
-    springCloudVersion = '2026.0.0'
-    springModulithVersion = '2.2.0'
-    archunitVersion = '1.5.1'
-
-    postgresqlVersion = '42.7.15'
-
-    // 4.8.0 为当前 Maven Central 最新版，仍携带 redisson-spring-data-41；
-    // 在 Spring Data Redis 4.2.0 上常规读写兼容（仅缺新增的 RedisCommandsProvider.jsonCommands()），
-    // 待 Redisson 发布正式适配 Spring Data Redis 4.2 的版本后再升级。
-    redissonVersion = '4.8.0'
-
-    uuidCreatorVersion = '6.1.1'
-    tsidCreatorVersion = '5.2.6'
-    springdocVersion = '3.2.1'
-    minioVersion = '9.0.4'
-    xxlJobVersion = '3.5.0'
-    poiVersion = '6.0.0'
-    dotenvVersion = '5.1.0'
-}
-
 dependencies {
     // Boot BOM 管理框架及常用库，Cloud 和 Modulith BOM 对齐各自的组件（Spring Cloud 2026.0.0 已托管 Resilience4j 2.4.0 及 Boot 4 Starter）。
-    api platform("org.springframework.boot:spring-boot-dependencies:${springBootVersion}")
-    api platform("org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}")
-    api platform("org.springframework.modulith:spring-modulith-bom:${springModulithVersion}")
+    api platform("org.springframework.boot:spring-boot-dependencies:${libs.versions.springBoot.get()}")
+    api platform("org.springframework.cloud:spring-cloud-dependencies:${libs.versions.springCloud.get()}")
+    api platform("org.springframework.modulith:spring-modulith-bom:${libs.versions.springModulith.get()}")
 
     // add('api', ...) 显式调用 ConstraintHandler，避免 IDEA 对 java-platform 动态 api 误报
     constraints {
         // 架构测试使用 ArchUnit，PostgreSQL 驱动由 Eagle 单独对齐版本。
-        add('api', "com.tngtech.archunit:archunit-junit5:${archunitVersion}")
+        add('api', "com.tngtech.archunit:archunit-junit5:${libs.versions.archunit.get()}")
 
-        add('api', "org.postgresql:postgresql:${postgresqlVersion}")
+        add('api', "org.postgresql:postgresql:${libs.versions.postgresql.get()}")
 
-        add('api', "org.redisson:redisson-spring-boot-starter:${redissonVersion}")
+        // 4.8.0 为当前 Maven Central 最新版，仍携带 redisson-spring-data-41；
+        // 在 Spring Data Redis 4.2.0 上常规读写兼容（仅缺新增的 RedisCommandsProvider.jsonCommands()），
+        // 待 Redisson 发布正式适配 Spring Data Redis 4.2 的版本后再升级。
+        add('api', "org.redisson:redisson-spring-boot-starter:${libs.versions.redisson.get()}")
 
         // 统一时间有序 UUID 和 TSID 实现的版本。
-        add('api', "com.github.f4b6a3:uuid-creator:${uuidCreatorVersion}")
-        add('api', "com.github.f4b6a3:tsid-creator:${tsidCreatorVersion}")
+        add('api', "com.github.f4b6a3:uuid-creator:${libs.versions.uuidCreator.get()}")
+        add('api', "com.github.f4b6a3:tsid-creator:${libs.versions.tsidCreator.get()}")
 
         // OpenAPI 公共组件与 Servlet、响应式 UI 使用同一 SpringDoc 版本。
-        add('api', "org.springdoc:springdoc-openapi-starter-common:${springdocVersion}")
-        add('api', "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springdocVersion}")
-        add('api', "org.springdoc:springdoc-openapi-starter-webflux-ui:${springdocVersion}")
+        add('api', "org.springdoc:springdoc-openapi-starter-common:${libs.versions.springdoc.get()}")
+        add('api', "org.springdoc:springdoc-openapi-starter-webmvc-ui:${libs.versions.springdoc.get()}")
+        add('api', "org.springdoc:springdoc-openapi-starter-webflux-ui:${libs.versions.springdoc.get()}")
 
-        add('api', "org.apache.poi:poi-ooxml:${poiVersion}")
-        add('api', "io.minio:minio:${minioVersion}")
-        add('api', "com.xuxueli:xxl-job-core:${xxlJobVersion}")
-        add('api', "me.paulschwarz:spring-dotenv:${dotenvVersion}")
+        add('api', "org.apache.poi:poi-ooxml:${libs.versions.poi.get()}")
+        add('api', "io.minio:minio:${libs.versions.minio.get()}")
+        add('api', "com.xuxueli:xxl-job-core:${libs.versions.xxlJob.get()}")
+        add('api', "me.paulschwarz:spring-dotenv:${libs.versions.dotenv.get()}")
 
         // 消费方导入 BOM 后可按需引用与 BOM 同版本的 Eagle Starter。
         [
@@ -69,7 +50,6 @@ dependencies {
                 'eagle-resource-server-starter',
                 'eagle-tracing-starter',
                 'eagle-amqp-starter',
-                'eagle-oss-minio-starter', // 兼容已发布坐标的外部消费方。
                 'eagle-scheduler-starter',
                 'eagle-resilience-starter',
                 'eagle-encrypt-starter',

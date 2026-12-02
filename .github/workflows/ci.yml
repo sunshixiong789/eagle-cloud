@@ -25,4 +25,4 @@ jobs:
       - name: Build, verify coverage and stage Docker artifacts
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" build jacocoTestCoverageVerification stageBootJar
       - name: Run production smoke test suite
-        run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" :eagle-services:smokeTest
+        run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" :eagle-services:eagle-smoke-test:smokeTest

@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!eagle-*-service/
+eagle-*-service/*
+!eagle-*-service/build/
+eagle-*-service/build/*
+!eagle-*-service/build/docker/

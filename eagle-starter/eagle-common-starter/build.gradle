@@ -1,5 +1,6 @@
 plugins {
     id 'eagle.starter-conventions'
+    id 'java-test-fixtures'
 }
 
 dependencies {
@@ -20,6 +21,11 @@ dependencies {
     compileOnly 'org.apache.tomcat.embed:tomcat-embed-core'
     compileOnly 'io.micrometer:micrometer-core'
 
+    // 为业务服务提供共享的 DDD 分层 ArchUnit 测试基类。
+    testFixturesApi platform(project(':eagle-bom'))
+    testFixturesApi 'com.tngtech.archunit:archunit-junit5'
+    testFixturesApi 'org.junit.jupiter:junit-jupiter-api'
+
     // 在单元测试类路径单独安装可选集成依赖。
     testImplementation 'org.springframework.security:spring-security-core'
     testImplementation 'org.springframework:spring-webmvc'
@@ -27,4 +33,9 @@ dependencies {
     testImplementation 'tools.jackson.core:jackson-databind'
     testImplementation 'org.apache.tomcat.embed:tomcat-embed-core'
     testImplementation 'io.micrometer:micrometer-core'
+}
+
+publishing.publications.named('mavenJava', MavenPublication) {
+    suppressPomMetadataWarningsFor('testFixturesApiElements')
+    suppressPomMetadataWarningsFor('testFixturesRuntimeElements')
 }

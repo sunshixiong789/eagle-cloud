@@ -13,21 +13,20 @@
 
 | 场景 | Starter | 关键能力 |
 |---|---|---|
-| **核心基础（必引）** | [eagle-common-starter](../eagle-starter/eagle-common-starter/USAGE.md) | 基类、异常、领域事件、`DistributedLock` 接口、i18n、压测标记 |
-| **数据访问（JPA）** | [eagle-data-jpa-starter](../eagle-starter/eagle-data-jpa-starter/USAGE.md) | JPA 配置、审计字段、PostgreSQL |
+| **核心基础（必引）** | [eagle-common-starter](../eagle-starter/eagle-common-starter/USAGE.md) | 异常、领域事件、`DistributedLock` 接口、i18n、压测标记、告警 SPI |
+| **数据访问（JPA）** | [eagle-data-jpa-starter](../eagle-starter/eagle-data-jpa-starter/USAGE.md) | JPA 基类（`BaseAggregateRoot` / `BaseEntity`）、审计字段、批处理、PostgreSQL |
 | **缓存 / 锁 / 限流** | [eagle-redis-starter](../eagle-starter/eagle-redis-starter/USAGE.md) | Redisson + Caffeine、击穿 / 穿透防护、布隆过滤器 |
-| **消息队列** | [eagle-amqp-starter](../eagle-starter/eagle-amqp-starter/) | RabbitMQ 领域事件、重试、DLQ |
+| **消息队列** | [eagle-amqp-starter](../eagle-starter/eagle-amqp-starter/USAGE.md) | RabbitMQ 领域事件、重试、DLQ |
 | **分布式 ID** | [eagle-id-generator-starter](../eagle-starter/eagle-id-generator-starter/USAGE.md) | Snowflake / UUID v7 / TSID / 业务单号 |
 | **接口幂等** | [eagle-idempotency-starter](../eagle-starter/eagle-idempotency-starter/USAGE.md) | `@Idempotent`：TOKEN / BUSINESS_KEY / RESULT_CACHE |
 | **OAuth2 资源服务器** | [eagle-resource-server-starter](../eagle-starter/eagle-resource-server-starter/USAGE.md) | JWT 鉴权、`SecurityUtils`、`EagleUser` |
 | **服务间 RPC（同步）** | [eagle-restclient-starter](../eagle-starter/eagle-restclient-starter/USAGE.md) | RestClient + `@HttpExchange`、Token 自动透传、错误转换 |
 | **链路追踪** | [eagle-tracing-starter](../eagle-starter/eagle-tracing-starter/USAGE.md) | Brave / B3 / Zipkin、MDC |
 | **OpenAPI 文档** | [eagle-openapi-starter](../eagle-starter/eagle-openapi-starter/USAGE.md) | SpringDoc 3、分组、JWT Security Scheme |
-| **对象存储（存量兼容）** | [eagle-oss-minio-starter](../eagle-starter/eagle-oss-minio-starter/USAGE.md) | MinIO 与本地存储适配 |
 | **定时任务** | [eagle-scheduler-starter](../eagle-starter/eagle-scheduler-starter/USAGE.md) | XXL-JOB 3.5 |
-| **限流熔断** | [eagle-resilience-starter](../eagle-starter/eagle-resilience-starter/) | `@RateLimit`、Resilience4J 熔断 / 重试 / 超时 |
-| **字段加密** | [eagle-encrypt-starter](../eagle-starter/eagle-encrypt-starter/) | AES-256 JPA `@Convert` |
-| **操作审计** | [eagle-audit-log-starter](../eagle-starter/eagle-audit-log-starter/) | `@AuditLog`、异步落表 |
+| **限流熔断** | [eagle-resilience-starter](../eagle-starter/eagle-resilience-starter/USAGE.md) | `@RateLimit`、Resilience4J 熔断 / 重试 / 超时 |
+| **字段加密** | [eagle-encrypt-starter](../eagle-starter/eagle-encrypt-starter/USAGE.md) | AES-256 JPA `@Convert` |
+| **操作审计** | [eagle-audit-log-starter](../eagle-starter/eagle-audit-log-starter/USAGE.md) | `@AuditLog`、异步落表 |
 
 ## 已移除（不要再引用）
 
@@ -46,6 +45,7 @@
 | `eagle-sentinel-starter` | 已移除；方法级限流用 `eagle-resilience-starter`，网关用 Redis 令牌桶 |
 | `eagle-ai-starter` | 已移除 |
 | `eagle-websocket-starter` | STOMP 长连接和跨实例投递迁入 `system.realtime` |
+| `eagle-oss-minio-starter` | MinIO 与本地存储适配迁入 `system.file` |
 
 ## 推荐组合
 

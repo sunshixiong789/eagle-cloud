@@ -1,22 +1,22 @@
-# eagle-common-starter — 核心基础设施（基类、异常、事件、锁接口）
+# eagle-common-starter — 核心基础设施（异常、事件、锁接口、异步、指标、压测）
 
 ## 何时使用
 
 **所有业务模块的依赖底座**——其他 starter 都依赖此模块。提供：
 
-- DDD 基类：`BaseAggregateRoot<T>`、`BaseEntity`
-- 领域事件基类：`BaseEvent`
-- 异常体系：`AppException` + `ErrorCode` 接口（4 个工厂方法）
+- 领域事件基类：`BaseEvent`（注：JPA 聚合根 `BaseAggregateRoot<T>` 与子实体 `BaseEntity` 位于 `eagle-data-jpa-starter` 的 `com.eagle.datajpa.base`）
+- 异常体系：`AppException` + `ErrorCode` 接口（`Meta` record 与 `meta()`，6 个工厂方法，5 个具体异常类含 `ForbiddenException`）
 - 通用错误码枚举：
   `CommonErrorCode / DataErrorCode / FileErrorCode / OperationErrorCode / ExternalErrorCode / LockErrorCode`
 - 全局异常处理器：Servlet 环境加载 `GlobalExceptionHandler`，WebFlux 环境加载 `ReactiveGlobalExceptionHandler`
-- 异步线程池：`@Bean("taskExecutor")`，启用 `@EnableAsync` + `@EnableScheduling`
-- i18n 静态工具：`MessageSourceUtil`
+- 异步线程池：`@Bean("taskExecutor")`，启用 `@EnableAsync` + `@EnableScheduling`；支持 `spring.threads.virtual.enabled` 切换虚拟线程及 `eagle.async.*` 配置
+- i18n 静态工具与配置：`MessageSourceUtil`、`I18nConfig`（`AcceptHeaderLocaleResolver`，默认 `zh_CN`，支持 `zh_CN / zh_TW / en`）
 - 业务指标：`BusinessMetrics`（Micrometer 封装）
-- 分布式锁抽象：`DistributedLock`（实现由 redis / rocketmq starter 提供）
-- 通用 DTO：`Result<T>`、`ErrorResult`、`EagleUser`
-- 全链路压测上下文：`PressureTestContext` / `PressureTestFilter`
-- Request ID 透传：Servlet 环境加载 `RequestIdMdcFilter`，WebFlux 环境加载 `RequestIdWebFilter`
+- 分布式锁抽象：`DistributedLock`（当前仓库由 `eagle-redis-starter` 提供 `RedisDistributedLock` 实现）
+- 告警 SPI：`AlertService`、`AlertEvent`、`AlertSeverity`、`LoggingAlertService`
+- 日志脱敏工具：`LogMask`（`phone` / `email` / `idCard` / `token`）
+- 通用 DTO 与常量：`Result<T>`、`ErrorResult`、`EagleUser`、`SecurityConstants`、`CacheConstants`、`CommonConstants`、`HttpClientProperties`
+- 全链路压测与上下文透传：Servlet `PressureTestFilter` / `RequestIdMdcFilter`，WebFlux `ReactivePressureTestWebFilter` / `RequestIdWebFilter`，以及 `ContextPropagationConfig`（MDC `requestId` 与 `PressureTestContext` 自动跨线程/Reactor 传播）
 
 ## 依赖与启用
 
@@ -40,50 +40,35 @@ implementation 'org.springframework.boot:spring-boot-starter-webflux'
 
 ## 核心 API
 
-### DDD 基类
+### 领域事件基类
 
-| 类                      | 说明                                                                                                      |
-|------------------------|---------------------------------------------------------------------------------------------------------|
-| `BaseAggregateRoot<T>` | 聚合根：`Long id` + 审计字段 + `@Version Long version` + `registerEvent()`（Spring Data `AbstractAggregateRoot`） |
-| `BaseEntity`           | 子实体：同上但**无事件能力**，`@Getter @Setter`（聚合根级联管理）                                                             |
-| `BaseEvent`            | 领域事件基类：`String eventId`(time-ordered UUID) + `LocalDateTime occurredOn` + `getEventType()`              |
+| 类 | 说明 |
+|---|---|
+| `BaseEvent` | 领域事件基类：`String eventId`（time-ordered UUID）+ `LocalDateTime occurredOn` + `getEventType()` |
 
-**审计字段名**（注意——不是 createdAt/updatedAt）：
-
-```java
-private Long createBy;           // 创建人 ID
-private Long updateBy;           // 更新人 ID
-private LocalDateTime createTime;
-private LocalDateTime updateTime;
-```
+> JPA 持久化基类 `BaseAggregateRoot<T>` 与 `BaseEntity` 已迁入 `eagle-data-jpa-starter`（`com.eagle.datajpa.base`），详见 [`eagle-data-jpa-starter/USAGE.md`](../eagle-data-jpa-starter/USAGE.md)。
 
 ### 异常体系
 
-| 类                   | HTTP | 用途             |
-|---------------------|------|----------------|
-| `AppException`      | —    | 抽象基类           |
-| `NotFoundException` | 404  | 资源不存在          |
-| `ConflictException` | 409  | 业务冲突           |
-| `DomainException`   | 400  | 领域规则违反         |
-| `ServiceException`  | 500  | 基础设施 / 外部服务故障  |
-| `ErrorCode`         | —    | 错误码接口（业务方实现枚举） |
+| 类 | HTTP | 用途 |
+|---|---|---|
+| `AppException` | — | 抽象基类 |
+| `DomainException` | 400 | 领域规则违反 / 参数业务校验失败 |
+| `ForbiddenException` | 403 | 权限不足 / 禁止访问 |
+| `NotFoundException` | 404 | 资源不存在 |
+| `ConflictException` | 409 | 业务状态冲突 / 唯一性冲突 |
+| `ServiceException` | 500 | 基础设施 / 外部服务故障 |
+| `ErrorCode` | — | 错误码接口（业务方实现枚举，覆写 `Meta meta()`） |
 
 ### `ErrorCode` 工厂方法
 
 ```java
 errorCode.toNotFoundException(args...)
-errorCode.
-
-toConflictException(args...)
-errorCode.
-
-toDomainException(args...)
-errorCode.
-
-toServiceException(args...)
-errorCode.
-
-toServiceException(Throwable cause)   // 异常链
+errorCode.toConflictException(args...)
+errorCode.toDomainException(args...)
+errorCode.toForbiddenException(args...)
+errorCode.toServiceException(args...)
+errorCode.toServiceException(Throwable cause)   // 异常链
 ```
 
 ### 分布式锁
@@ -102,41 +87,25 @@ public interface DistributedLock {
 
 参数单位是 **`long` 秒**，**不是 `Duration`**。失败抛 `ServiceException(LockErrorCode.LOCK_ACQUIRE_FAILED)`。
 
-### 工具类
+### 工具类与 SPI
 
-| 类                       | 用途                                                                                                                                                                                                                                                                                                               |
-|-------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `MessageSourceUtil`（静态） | `getMessage(code [, args, defaultMessage, locale])`                                                                                                                                                                                                                                                              |
-| `BusinessMetrics`       | `incrementOrderCreated(channel)` / `incrementPaymentSuccess(method)` / `incrementPaymentFailed(reason)` / `incrementInventoryDeducted(warehouseId)` / `incrementInventoryInsufficient()` / `incrementRateLimited(resource)` / `incrementCircuitBreaker(service)` / `startTimer()` + `recordDuration(op, sample)` |
+| 类 | 用途 |
+|---|---|
+| `MessageSourceUtil`（静态） | `getMessage(code [, args, defaultMessage, locale])` |
+| `BusinessMetrics` | `incrementOrderCreated(channel)` / `incrementOrderCancelled(reason)` / `incrementPaymentSuccess(method)` / `incrementPaymentFailed(reason)` / `incrementInventoryDeducted(warehouseId)` / `incrementInventoryInsufficient()` / `incrementRateLimited(resource)` / `incrementCircuitBreaker(service)` / `startTimer()` + `recordDuration(op, sample)` / `recordDuration(op, durationMs)` |
+| `LogMask`（静态） | `phone(String)` / `email(String)` / `idCard(String)` / `token(String)` 敏感日志脱敏 |
+| `AlertService` | 告警 SPI：`send(AlertEvent)`，默认由 `LoggingAlertService` 注册为兜底 Bean |
 
 ### DTO
 
-| 类           | 用途                                                                                              |
-|-------------|-------------------------------------------------------------------------------------------------|
+| 类 | 用途 |
+|---|---|
 | `Result<T>` | `static success(data)` / `success()` / `error(msg)` / `error(code, msg)`，字段 `code/message/data` |
-| `EagleUser` | 继承 Spring Security `User`，含 `id/name/deptId/deptName/phone`，Long ID 自动序列化为 String               |
+| `EagleUser` | 继承 Spring Security `User`，含 `id`（`Long`，JSON 序列化为 String）、`name`、`phone`、`avatar`、`attributes` |
 
 ## 最小示例
 
 ```java
-// 聚合根
-@Entity
-@Getter
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class Order extends BaseAggregateRoot<Order> {
-    private String orderNo;
-
-    public static Order create(String orderNo) {
-        Order o = new Order();
-        o.orderNo = orderNo;
-        return o;
-    }
-
-    public void cancel() {
-        registerEvent(new OrderCancelledEvent(getId(), orderNo));
-    }
-}
-
 // 领域事件（继承 BaseEvent）
 public class OrderCancelledEvent extends BaseEvent {
     private final Long orderId;
@@ -151,93 +120,83 @@ public class OrderCancelledEvent extends BaseEvent {
 }
 
 // 抛异常
-throw OrderErrorCode.ORDER_NOT_FOUND.
-
-toNotFoundException();
-throw OrderErrorCode.ORDER_TIMEOUT.
-
-toDomainException();
+throw OrderErrorCode.ORDER_NOT_FOUND.toNotFoundException();
+throw OrderErrorCode.ORDER_TIMEOUT.toDomainException();
+throw CommonErrorCode.ACCESS_DENIED.toForbiddenException();
 
 // 分布式锁（Supplier）
-return lock.
-
-tryLock("order:"+orderId, 5L,30L,() ->{
-        return orderService.
-
-process(orderId);
-});
+return lock.tryLock("order:" + orderId, 5L, 30L, () -> orderService.process(orderId));
 
 // 默认参数（wait=3s, lease=30s）
-        lock.
-
-tryLock("user:update:"+userId, () ->userService.
-
-update(userId));
+lock.tryLock("user:update:" + userId, () -> userService.update(userId));
 
 // 业务指标
-        metrics.
-
-incrementOrderCreated("app");
+metrics.incrementOrderCreated("app");
 
 Timer.Sample sample = metrics.startTimer();
-try{
-        inventory.
-
-deduct(...);
-    metrics.
-
-recordDuration("inventory.deduct",sample);
-}catch(
-Exception e){
-        metrics.
-
-incrementInventoryInsufficient();
+try {
+    inventory.deduct(...);
+    metrics.recordDuration("inventory.deduct", sample);
+} catch (Exception e) {
+    metrics.incrementInventoryInsufficient();
     throw e;
 }
 ```
 
 ## 配置项
 
-| key                                     | 类型      | 默认                    | 说明                                  |
-|-----------------------------------------|---------|-----------------------|-------------------------------------|
-| `eagle.lock.type`                       | enum    | `REDIS`               | 锁实现：`REDIS` / `MQ`                  |
-| `eagle.lock.granularity`                | enum    | `PER_KEY`             | MQ 模式锁粒度：`PER_KEY` / `SHARED_TOPIC` |
-| `eagle.lock.topic-prefix`               | String  | `eagle-lock-`         | MQ PER_KEY 模式 topic 前缀              |
-| `eagle.lock.shared-topic`               | String  | `eagle-lock-shared`   | MQ SHARED_TOPIC 模式共用 topic          |
-| `eagle.lock.invisible-duration-seconds` | int     | `30`                  | MQ 锁不可见时长（≈最大持锁）                    |
-| `eagle.lock.consumer-group`             | String  | `eagle-lock-consumer` | MQ 锁消费者组                            |
-| `eagle.lock.keys`                       | List    | `[]`                  | MQ 锁需要管理的 lockKey 列表                |
-| `eagle.lock.auto-init-token`            | boolean | `false`               | 启动时自动发布 token（生产建议 false）           |
-| `eagle.lock.poll-interval-seconds`      | int     | `1`                   | MQ 锁轮询超时                            |
+### 异步线程池配置（`eagle.async.*`）
+
+| key | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `eagle.async.thread-name-prefix` | String | `eagle-async-` | 异步线程名前缀 |
+| `eagle.async.concurrency-limit` | int | `-1` | 虚拟线程模式下最大并发数（`-1` 不限制） |
+| `eagle.async.await-termination-seconds` | int | `30` | 停机等待任务完成时间（秒） |
+
+> 开启 `spring.threads.virtual.enabled=true` 时，`AsyncConfig` 自动切换为虚拟线程 `SimpleAsyncTaskExecutor`；否则注册平台线程池（见下文）。
+
+### 分布式锁配置（`eagle.lock.*`）
+
+> `LockProperties` 中保留了 `MQ` 枚举与字段定义，但当前仓库仅 `eagle-redis-starter` 提供 `DistributedLock` 实现（无 MQ 锁实现）。
+
+| key | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `eagle.lock.type` | enum | `REDIS` | 锁实现类型：`REDIS` / `MQ`（当前仅 `REDIS` 有实现） |
+| `eagle.lock.granularity` | enum | `PER_KEY` | MQ 预留：锁粒度 `PER_KEY` / `SHARED_TOPIC` |
+| `eagle.lock.topic-prefix` | String | `eagle-lock-` | MQ 预留：PER_KEY topic 前缀 |
+| `eagle.lock.shared-topic` | String | `eagle-lock-shared` | MQ 预留：SHARED_TOPIC 共用 topic |
+| `eagle.lock.invisible-duration-seconds` | int | `30` | MQ 预留：锁不可见时长 |
+| `eagle.lock.consumer-group` | String | `eagle-lock-consumer` | MQ 预留：消费者组 |
+| `eagle.lock.keys` | List | `[]` | MQ 预留：管理的 lockKey 列表 |
+| `eagle.lock.auto-init-token` | boolean | `false` | MQ 预留：启动时自动发布 token |
+| `eagle.lock.poll-interval-seconds` | int | `1` | MQ 预留：轮询超时 |
 
 ## 线程池配置
 
-`@Bean("taskExecutor")` 由 `AsyncConfig` 注册：
+`@Bean("taskExecutor")` 由 `AsyncConfig` 注册（`spring.threads.virtual.enabled=false` 时）：
 
-| 参数            | 值                                                    |
-|---------------|------------------------------------------------------|
-| corePoolSize  | CPU 核心数                                              |
-| maxPoolSize   | CPU × 2                                              |
-| queueCapacity | 200                                                  |
-| keepAlive     | 60s                                                  |
-| 拒绝策略          | `CallerRunsPolicy`（背压）                               |
-| 优雅关闭          | `waitForTasksToComplete=true`，`awaitTermination=30s` |
+| 参数 | 值 |
+|---|---|
+| corePoolSize | CPU 核心数 |
+| maxPoolSize | CPU × 2 |
+| queueCapacity | 200 |
+| keepAlive | 60s |
+| 拒绝策略 | `CallerRunsPolicy`（背压） |
+| 优雅关闭 | `waitForTasksToComplete=true`，`awaitTermination=eagle.async.await-termination-seconds`（默认 30s） |
 
 `@Async` 默认使用此池；指定其他池用 `@Async("xxx")`。
 
 ## 常见错误
 
-- ❌ JPA 实体加 `@Data` / `@Builder` → ✅ `@Getter` + `@NoArgsConstructor(PROTECTED)`
-- ❌ 应用服务手动调 publishEvent → ✅ 聚合根 `registerEvent()` + Spring Data 自动收集
 - ❌ 直接抛 `IllegalArgumentException` → ✅ `errorCode.toXxxException()`
-- ❌ 自定义新 Exception 子类 → ✅ 用现有 4 类
+- ❌ 自定义新 Exception 子类 → ✅ 用现有 5 类具体异常（`DomainException` / `ForbiddenException` / `NotFoundException` / `ConflictException` / `ServiceException`）
 - ❌ DistributedLock 传 `Duration` → ✅ 传 `long` 秒
 - ❌ 引用 Bean 名 `eagleTaskExecutor` → ✅ 实际名为 `taskExecutor`
-- ❌ 字段写 `createdAt/updatedAt` → ✅ `createTime/updateTime`
+- ❌ 在 `eagle-common-starter` 中寻找 `BaseAggregateRoot` / `BaseEntity` → ✅ 它们位于 `eagle-data-jpa-starter`（`com.eagle.datajpa.base`）
 
 ## 关联规则
 
-- `.claude/rules/02-architecture.md` — DDD 分层
-- `.claude/rules/03-api-error.md` — 异常体系
-- `.claude/rules/04-data.md` — 事件 + 事务
-- `.claude/rules/00-core.md` — 基类使用规则
+- `.agents/rules/02-architecture.md` — DDD 分层
+- `.agents/rules/03-api-error.md` — 异常体系
+- `.agents/rules/04-data.md` — 事件 + 事务
+- `.agents/rules/00-core.md` — 核心约定

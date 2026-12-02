@@ -57,5 +57,5 @@ dependencies {
     // 主源码用 Modulith 注解声明边界并启用 JDBC Transactional Outbox，测试校验模块依赖和 DDD 分层。
     implementation 'org.springframework.modulith:spring-modulith-starter-jdbc'
     testImplementation 'org.springframework.modulith:spring-modulith-starter-test'
-    testImplementation 'com.tngtech.archunit:archunit-junit5'
+    testImplementation testFixtures(project(':eagle-starter:eagle-common-starter'))
 }

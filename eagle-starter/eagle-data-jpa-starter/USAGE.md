@@ -16,6 +16,8 @@
 implementation project(':eagle-starter:eagle-data-jpa-starter')
 ```
 
+> 默认传递 `runtimeOnly 'org.postgresql:postgresql'` 驱动；`spring-security-core` 为 `compileOnly`。
+
 ```yaml
 spring.datasource:
   url: ${DB_URL:jdbc:postgresql://localhost:5432/eagle}
@@ -25,21 +27,23 @@ spring.datasource:
 spring.jpa:
   hibernate.ddl-auto: validate         # 生产 validate；开发 none
   open-in-view: false
+  show-sql: false                      # 打印 SQL 请使用 Spring Boot 原生配置
 
 eagle.jpa:
   batch-size: 100
   order-inserts: true
   order-updates: true
   slow-query-threshold-millis: 2000
-  show-sql: false
 ```
 
 ## 核心 API
 
-| 类                    | 用途                                                                    |
-|----------------------|-----------------------------------------------------------------------|
-| `JpaConfig`          | `@EnableJpaAuditing` + 自动配置 Hibernate 属性                              |
-| `AuditorAware<Long>` | Bean 自动注册：从 `SecurityContextHolder` 提取 `EagleUser.getId()`，未登录回退 `0L` |
+| 类 | 用途 |
+|---|---|
+| `BaseAggregateRoot<T>` | 聚合根基类（`com.eagle.datajpa.base`）：`Long id` + 审计字段（`createBy / updateBy / createTime / updateTime`）+ `@Version Long version` + `registerEvent()` |
+| `BaseEntity` | 子实体基类（`com.eagle.datajpa.base`）：含 `id`、审计字段与 `@Version`，无领域事件能力 |
+| `JpaConfig` | `@EnableJpaAuditing` + 注册 `eagleHibernatePropertiesConfigurer` |
+| `SecurityAuditorAutoConfiguration` | 仅当类路径存在 Spring Security `Authentication` 时自动注册 `AuditorAware<Long>`（提取 `EagleUser.getId()`，未登录回退 `0L`） |
 
 业务代码用 Spring Data JPA 标准 API：`JpaRepository<T, ID>`、`@Query`、`@EntityGraph`、`Specification`、`Pageable` 等。
 
@@ -49,7 +53,7 @@ eagle.jpa:
    `@CreatedBy / @CreatedDate / @LastModifiedBy / @LastModifiedDate` 字段自动填充
 2. `eagleHibernatePropertiesConfigurer` BeanPostProcessor 在 EntityManagerFactory 初始化前注入：
     - `hibernate.jdbc.batch_size`
-    - `hibernate.order_inserts` / `hibernate.order_updates`
+    - `hibernate.order_inserts` / `hibernate.order_updates`（仅在 `eagle.jpa.batch-size > 0` 时注入）
     - `hibernate.session.events.log.LOG_QUERIES_SLOWER_THAN_MS`
 3. **已通过 `spring.jpa.properties.*` 显式设置的属性优先级更高**
 
@@ -97,13 +101,13 @@ public interface OrderSummary {
 
 ## 配置项
 
-| key                                     | 类型      | 默认      | 说明                       |
-|-----------------------------------------|---------|---------|--------------------------|
-| `eagle.jpa.batch-size`                  | int     | `100`   | Hibernate JDBC 批量大小，0 禁用 |
-| `eagle.jpa.order-inserts`               | boolean | `true`  | 重排批量 INSERT              |
-| `eagle.jpa.order-updates`               | boolean | `true`  | 重排批量 UPDATE              |
-| `eagle.jpa.slow-query-threshold-millis` | long    | `2000`  | 慢 SQL 阈值，0 禁用            |
-| `eagle.jpa.show-sql`                    | boolean | `false` | 控制台输出 SQL（生产 false）      |
+| key | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `eagle.jpa.batch-size` | int | `100` | Hibernate JDBC 批量大小，0 禁用 |
+| `eagle.jpa.order-inserts` | boolean | `true` | 重排批量 INSERT（仅 `batch-size > 0` 时生效） |
+| `eagle.jpa.order-updates` | boolean | `true` | 重排批量 UPDATE（仅 `batch-size > 0` 时生效） |
+| `eagle.jpa.slow-query-threshold-millis` | long | `2000` | 慢 SQL 阈值，0 禁用 |
+| `eagle.jpa.show-sql` | boolean | `false` | 声明属性（`JpaConfig` 当前未将其映射到 `hibernate.show_sql`，请改用 `spring.jpa.show-sql`） |
 
 JPA / Hibernate 标准配置走 `spring.jpa.*` 和 `spring.jpa.properties.hibernate.*`（优先级更高）。
 
@@ -113,9 +117,10 @@ JPA / Hibernate 标准配置走 `spring.jpa.*` 和 `spring.jpa.properties.hibern
 - ❌ `open-in-view: true` → ✅ `false`
 - ❌ 列表返回完整聚合根 → ✅ 投影接口
 - ❌ 跨聚合 `@ManyToMany` → ✅ 存 ID 集合
-- ❌ 未实现 SecurityContext 时审计字段为 null → ✅ AuditorAware 兜底返回 `0L`，但建议项目层完善 `EagleUser` 注入
+- ❌ 未实现 SecurityContext 时审计字段为 null → ✅ 引入 Spring Security 时由 `SecurityAuditorAutoConfiguration` 注册的 `AuditorAware` 兜底返回 `0L`
 - ❌ 实体加 `@Data / @Builder` → ✅ `@Getter` + 静态工厂方法
+- ❌ 审计字段写 `createdAt / updatedAt` → ✅ 基类字段为 `createTime / updateTime / createBy / updateBy`
 
 ## 关联规则
 
-- `.claude/rules/04-data.md`
+- `.agents/rules/04-data.md`

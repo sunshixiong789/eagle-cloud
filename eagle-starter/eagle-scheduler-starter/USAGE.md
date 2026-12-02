@@ -10,7 +10,7 @@
 ## 何时不要使用
 
 - 单机本地任务（用 `@Scheduled`）
-- 业务流程相关延迟（用 RocketMQ 延迟消息 / Redis 延迟队列）
+- 业务流程相关延迟（用 Redis 延迟队列 / AMQP 延迟或定时补偿）
 
 ## 依赖与启用
 
@@ -29,7 +29,7 @@ eagle.xxl-job:
   log-retention-days: 30
 ```
 
-启动后会向调度中心注册 Executor，业务方在调度中心配置任务即可触发。
+启动后会向调度中心注册 Executor，业务方在调度中心配置任务即可触发。本 starter 无 `enabled` 开关，引入即注册 `XxlJobSpringExecutor`。
 
 ## 核心 API（XXL-JOB 原生）
 
@@ -50,6 +50,7 @@ eagle.xxl-job:
 public class OrderJobs {
 
     private final OrderApplicationService orderService;
+    private final OrderRepository orderRepository;
     private final ReportService reportService;
     private final ReportRepository reportRepository;
 
@@ -120,8 +121,7 @@ Cron: 0 */5 * * * ?
 - ❌ 任务执行 > 30 min → ✅ 拆分或分片
 - ❌ 不设置失败告警 → ✅ 调度中心配钉钉/企微
 - ❌ 任务用 `Thread.sleep(很长)` → ✅ 拆分多次执行 + 状态记录
-- ❌ 多租户全量扫描 → ✅ 任务参数声明 `tenantId` + 强制设置上下文
 
 ## 关联规则
 
-- `.claude/rules/05-security.md` — `XxlJobHelper.log` vs SLF4J
+- `.agents/rules/05-security.md` — 日志脱敏与安全基线

@@ -34,7 +34,7 @@ core/
 | `com.eagle.system.operations` | eagle-system-service | `log::query` |
 | `com.eagle.system.log` | eagle-system-service | `{}`（完全隔离） |
 | `com.eagle.system.dictionary` | eagle-system-service | `{}`（完全隔离） |
-| `com.eagle.system.file` | eagle-system-service | 未声明 |
+| `com.eagle.system.file` | eagle-system-service | 已声明 `@ApplicationModule`（未显式限定 `{}`，仅允许公开包） |
 | `com.eagle.system.message` | eagle-system-service | `{}`（完全隔离） |
 | `com.eagle.system.realtime` | eagle-system-service | `message::realtime-push` |
 | `com.eagle.auth.core` | **eagle-auth-service** | `{}`（完全隔离） |
@@ -156,18 +156,29 @@ private void onPostPersist() {
 
 ## 事件处理器
 
+按投递可靠性要求选择监听器注解：
+
 ```java
-// ✅ 同域：事务提交后异步
+// ✅ 跨服务可靠投递（Spring Modulith Transactional Outbox）：
+// 接入 spring-modulith-starter-jdbc + event_publication 表的服务（如 eagle-auth-service）
+@ApplicationModuleListener
+public void onAccountRegistered(AccountRegisteredEvent event) {
+    // MQ 与兜底通道全部失败时必须重抛异常，让 Outbox 保留未完成记录以便自动重放
+}
+
+// ✅ 同服务轻量本地副作用：事务提交后异步
 @Async
 @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 public void onOrderPaid(OrderPaidEvent event) { ... }
 
-// ✅ 跨域/跨服务：额外开独立事务，避免级联回滚
+// ✅ 同服务跨域写库：额外开独立事务，避免级联回滚
 @Async
 @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 @Transactional(propagation = Propagation.REQUIRES_NEW)
 public void onAccountRegistered(AccountRegisteredEvent event) { ... }
 ```
+
+使用 `@ApplicationModuleListener` 时，**禁止吞掉最终异常**，否则 Outbox 会把失败事件误标记为已完成。
 
 ## 集成事件契约：字段名是唯一契约
 

@@ -51,7 +51,7 @@
 | 实时推送 | STOMP WebSocket + SSE | — |
 | 容错弹性 | Resilience4J | 2.4.0 |
 | API 文档 | SpringDoc OpenAPI | 3.2.1 |
-| 构建 | Gradle Wrapper（Groovy DSL） | 9.7.1 |
+| 构建 | Gradle Wrapper（Groovy DSL） | 9.9.2 |
 
 ## 项目结构
 
@@ -68,12 +68,14 @@ eagle-cloud/
 │   ├── eagle-auth-service/             # 认证服务（:9090）
 │   ├── eagle-system-service/           # 系统服务（:8082）
 │   ├── eagle-gateway-service/          # API 网关（:8080）
+│   ├── eagle-smoke-test/               # 跨服务生产配置冒烟测试（Testcontainers）
+│   ├── Dockerfile                      # 统一多阶段构建镜像（JAR_FILE / SERVER_PORT 参数化）
 │   ├── docker-compose.yml              # 开发环境：中间件 + 三服务
 │   ├── docker-compose.prod.yml         # 生产应用层
 │   ├── docker-compose.middleware.yml   # 生产中间件（Redis / Consul / RabbitMQ）
 │   └── docker-compose.pg.yml           # 自托管 PostgreSQL
 │
-└── eagle-starter/                      # 可复用 Starter（共 15 个）
+└── eagle-starter/                      # 可复用 Starter（共 14 个）
     │
     │   # ── 基础能力 ──
     ├── eagle-common-starter/           # 基类、异常、领域事件、i18n、压测标记
@@ -96,7 +98,6 @@ eagle-cloud/
     ├── eagle-resilience-starter/       # Resilience4J 熔断 / 重试 / 超时 / 限流
     │
     │   # ── 平台能力 ──
-    ├── eagle-oss-minio-starter/        # 兼容现有外部调用方
     ├── eagle-encrypt-starter/          # AES-256 字段加密
     └── eagle-audit-log-starter/        # @AuditLog 操作审计
 ```
@@ -272,7 +273,7 @@ docker compose -f docker-compose.yml up -d postgres redis consul rabbitmq
 
 ## PostgreSQL 空库初始化
 
-开发 Compose 在首次初始化 PostgreSQL 数据卷时创建 `eagle_system` 和 `eagle_auth`。使用独立 PostgreSQL 时，可用具备建库权限的账号运行 [建库脚本](eagle-services/postgres-init/init-databases-dev.sql)，或为两个服务分别创建空库并配置连接。
+开发 Compose 在首次初始化 PostgreSQL 数据卷时创建 `eagle_system` 和 `eagle_auth`。使用独立 PostgreSQL 时，可用具备建库权限的账号运行 [建库脚本](eagle-services/postgres-init/init-databases.sql)，或为两个服务分别创建空库并配置连接。
 
 Auth 和 System 启动时从各自的 `db/migration` 目录执行 Flyway 迁移，Hibernate 随后通过 `ddl-auto: validate` 校验映射。Auth 的 OAuth2 表也在迁移内。基线面向空库，历史库需单独评估迁移。
 
@@ -332,11 +333,11 @@ Auth 和 System 启动时从各自的 `db/migration` 目录执行 Flyway 迁移�
 # 发布 starter / BOM 到本机 Maven
 ./gradlew publishToMavenLocal
 
-# GraalVM Native Image（会启用 processAot）
-./gradlew :eagle-services:eagle-auth-service:nativeCompile
+# GraalVM Native Image（需显式开启 -Peagle.native=true 启用 AOT）
+./gradlew -Peagle.native=true :eagle-services:eagle-auth-service:nativeCompile
 ```
 
-[CI 工作流](.github/workflows/ci.yml) 使用独立的 PostgreSQL、Redis 和 RabbitMQ，先启动 System，再启动 Auth，并检查两个服务在生产 profile 下的健康与就绪端点。Dockerfile 从 `build/docker/application.jar` 取本次 `stageBootJar` 生成的可执行包。
+[CI 工作流](.github/workflows/ci.yml) 在完成全量构建与覆盖率校验后，通过 `:eagle-services:eagle-smoke-test:smokeTest` 使用 Testcontainers 拉起 PostgreSQL、Redis、RabbitMQ、Consul 及由统一 [Dockerfile](eagle-services/Dockerfile) 构建的三个 `prod` profile 服务容器，验证健康就绪、Consul 配置与服务发现、OAuth2 令牌与跨服务链路。
 
 ## API 网关
 

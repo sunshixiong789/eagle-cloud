@@ -30,9 +30,9 @@ eagle.id-generator:
 
 ## 核心 API
 
-### 默认 `IdGenerator` Bean
+### 默认 `IdGenerator` Bean 与独立生成器 Bean
 
-由 `eagle.id-generator.type` 决定具体实现（SNOWFLAKE / UUID / TSID）：
+默认 `@Primary IdGenerator` Bean 由 `eagle.id-generator.type` 决定（`SNOWFLAKE / UUID / TSID`）；同时自动配置还会各自注册 `SnowflakeIdGenerator`、`UuidIdGenerator`、`TsidIdGenerator`、`NanoIdGenerator`、`OrderNoGenerator` Bean（可直接按具体类型注入）。另外提供 `SegmentIdGenerator`（号段模式 `IdGenerator`，需依赖 `DataSource` 与 `t_id_segment` 表，不自动注册为 Bean，按需手动构造）。
 
 ```java
 public interface IdGenerator {
@@ -45,12 +45,11 @@ public interface IdGenerator {
 ### `IdGeneratorFacade`（注入使用，推荐）
 
 ```java
-// 默认实现
+// 默认实现（受 eagle.id-generator.type 控制）
 long pk = facade.nextId();
-long
 String s = facade.nextIdStr();
 
-// Snowflake
+// 委托给 defaultGenerator.nextId()；若配置为非 SNOWFLAKE 且需强制雪花，请直接注入 SnowflakeIdGenerator
 long sf = facade.snowflakeId();
 
 // UUID v7（time-ordered Unix Epoch）
@@ -61,12 +60,14 @@ UUID uuid = facade.uuidV7();            // 36 位标准格式
 // TSID
 long tsidLong = facade.tsidLong();
 String tsidStr = facade.tsidStr();      // 13 位 Crockford Base32
+Tsid tsid = facade.tsid();              // TSID 对象
 
 // NanoId
 String n = facade.nanoId();             // 21 字符
 String n8 = facade.nanoId(8);           // 8 字符短码
 
-// 业务单号（前缀 + 时间戳 + 随机）
+// 业务单号（{prefix}{yyyyMMdd}{9位序列}，9 位序列取自 defaultGenerator.nextId() % 1_000_000_000L）
+String plainNo = facade.orderNo();      // 无前缀：yyyyMMdd + 9位序列
 String orderNo = facade.orderNo("ORD"); // ORD20260430123456789
 String payNo = facade.payNo();          // 前缀 PAY
 String refundNo = facade.refundNo();    // 前缀 RFD
@@ -76,9 +77,14 @@ String refundNo = facade.refundNo();    // 前缀 RFD
 
 ```java
 long id = IdGeneratorUtil.nextId();
+String idStr = IdGeneratorUtil.nextIdStr();
 String uuid = IdGeneratorUtil.uuid();
-String tsid = IdGeneratorUtil.tsidStr();
-String code = IdGeneratorUtil.nanoId(8);
+UUID uuidV7 = IdGeneratorUtil.uuidV7();
+long tsidLong = IdGeneratorUtil.tsidLong();
+String tsidStr = IdGeneratorUtil.tsidStr();
+Tsid tsid = IdGeneratorUtil.tsid();
+String code = IdGeneratorUtil.nanoId();
+String code8 = IdGeneratorUtil.nanoId(8);
 ```
 
 ⚠️ 静态工具依赖 Spring 启动后初始化（`InitializingBean`），不要在 Spring 加载完成前调用。
@@ -135,4 +141,4 @@ public String generateInviteCode() {
 
 ## 关联规则
 
-- `.claude/rules/04-data.md` — 主键策略
+- `.agents/rules/04-data.md` — 主键策略

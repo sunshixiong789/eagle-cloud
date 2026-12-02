@@ -22,7 +22,7 @@
 `eagle-resource-server-starter` 的 filter chain 已是 `permitPaths.permitAll() + anyRequest().authenticated()`，**默认就要求登录**。由此：
 
 ```java
-// ❌ 多余：filter chain 已强制登录（存量违例 13 处，新代码不得新增）
+// ❌ 多余：filter chain 已强制登录（已清零，由 ArchUnit 门禁自动拦截）
 @PreAuthorize("isAuthenticated()")
 @GetMapping("/me")
 public UserResponse me() { ... }
@@ -33,7 +33,7 @@ public UserResponse me() { ... }
 ```
 
 ```java
-// ❌ 无效：不会让接口变公开，路径不在白名单仍 401（存量违例 4 处）
+// ❌ 无效：不会让接口变公开，路径不在白名单仍 401（已清零，由 ArchUnit 门禁自动拦截）
 @PreAuthorize("permitAll()")
 ```
 
@@ -143,11 +143,12 @@ public enum OrderErrorCode implements ErrorCode {
 
 | 号段 | 归属（括号内为实际占用区间） |
 |---|---|
+| 400–503 | HTTP 标准与服务端通用码 `CommonErrorCode`（位于 `eagle-common-starter`） |
 | 10000–10999 | 用户域 `UserErrorCode`（10001–10014） |
-| 11000–11999 | 认证域 `AuthErrorCode`（11001–11062） |
+| 11000–11999 | 认证域 `AuthErrorCode`（11001–11061） |
 | 12000–15999 | common-starter：`DataErrorCode`(12001–12006) / `OperationErrorCode`(13001–13006) / `FileErrorCode`(14001–14005) / `ExternalErrorCode`(15001–15003) |
 | 16000–16999 | `AmqpErrorCode`（16001–16003，继承自原 rocketmq-starter 号段） |
-| 20000–29999 | 系统管理域 `SystemErrorCode`（20001–20010） |
+| 20000–29999 | 系统管理域共享号段（跳号不重叠）：`SystemErrorCode`(20001–20003, 20005, 20008) / `DictErrorCode`(20004, 20009–20010) / `LogErrorCode`(20006) |
 | 30500–30599 | `MessageErrorCode`(30501–30502) / `AnnouncementErrorCode`(30551–30553) |
 | 40000–40999 | ⚠️ **撞号 `40001-40003`**：`FileErrorCode`(system，40001–40008) 与 `IdempotencyErrorCode`(starter，40001–40003) |
 | 90000–90999 | `LockErrorCode`（90001–90004） |
@@ -163,7 +164,7 @@ public enum OrderErrorCode implements ErrorCode {
 ## i18n
 
 - `messageKey` 格式 `error.{domain}.{result}`，与枚举常量对齐：`ORDER_NOT_FOUND` → `error.order.not_found`
-- **三语文件必须同步**：`messages.properties`(zh_CN) / `messages_en_US` / `messages_zh_TW`
+- **双语文件 key 必须严格同步**：`messages_zh_CN.properties` / `messages_en.properties`（已由 `LayeredArchitectureTest` 与 `I18nMessagesSyncTest` 校验）
 - 占位符用 `{0} {1}`（`MessageFormat`），**不用** `${}`（与 SpEL 冲突）
 - properties 文件必须 UTF-8
 - 第三个构造参数是 i18n 缺失时的兜底

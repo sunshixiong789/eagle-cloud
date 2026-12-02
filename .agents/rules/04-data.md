@@ -88,7 +88,6 @@ H2 / PostgreSQL / Oracle 要求索引名在 schema 内唯一（MySQL 只要表�
 ```
 
 多租户能力已整体移除（见 `05-security.md`），**新表不要再加 `tenant_id` 列**。
-`eagle_audit_log` 上残留的 `tenant_id` 列与 `idx_audit_log_tenant` 索引已无写入方，属历史遗留。
 
 ## 读查询
 
@@ -149,23 +148,19 @@ Page<OrderSummary> findOrderSummaries(Pageable pageable);
 
 # Schema 管理
 
-**Flyway 尚未引入** —— 仓库 0 个 migration 文件，schema 当前由 Hibernate 同步。实际配置：
+**Flyway 已在 `eagle-auth-service` 与 `eagle-system-service` 正式启用**（`spring-boot-starter-flyway` + `flyway-database-postgresql`）。`application.yml` 默认全环境均配置 `spring.jpa.hibernate.ddl-auto: validate`（由 `ProfileConfigurationTest` 锁定，启动期校验实体与表结构匹配）。
 
-| 环境 | `ddl-auto` |
-|---|---|
-| dev / local / test | `update` |
-| **prod** | **`validate`**（启动期校验实体与表结构匹配，运行时禁止改表） |
+**禁止 `ddl-auto: update`。**
 
-**生产禁止 `ddl-auto: update`。**
+**硬规则**：新增或修改 `@Entity` 表结构、字段、索引时，**必须在同服务 `src/main/resources/db/migration/` 下新增 Flyway 迁移脚本**，否则应用启动和 `:eagle-services:smokeTest` 会因 schema validate 失败。
 
-引入 Flyway 后遵循（届时再展开）：
+迁移规范：
 
-- 文件位置 `{module}/src/main/resources/db/migration/`，命名 `V{yyyyMMddHHmm}__{snake_case}.sql`（时间戳版本号，**禁止**顺序数字，多人开发必撞号）
+- 文件位置 `{service}/src/main/resources/db/migration/`，新脚本统一使用时间戳命名 `V{yyyyMMddHHmm}__{snake_case}.sql`（兼容已有历史 `V1__` / `V2__`，**禁止**继续新增顺序数字版本号，多人开发必撞号）
 - **已发布到任何环境的迁移文件不得修改** —— checksum 不匹配会让所有环境启动失败；要改逻辑就新建脚本
 - 迁移脚本同样**禁止** `FOREIGN KEY` / `REFERENCES`
-- Flyway 不支持自动回滚，靠前向修复；PR 描述里必须附回滚 SQL
+- Flyway 不支持自动回滚，靠前向修复；复杂迁移在 PR 描述里附回滚 SQL
 - 加列必须可空或有默认值；大表数据迁移按主键分批 1–10 万行
-- **禁止**迁移与业务代码同 PR
 
 ---
 

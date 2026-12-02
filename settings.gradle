@@ -3,7 +3,6 @@ pluginManagement {
     includeBuild 'build-logic'
 
     repositories {
-        maven { url = uri('https://maven.aliyun.com/repository/gradle-plugin') }
         gradlePluginPortal()
         mavenCentral()
     }
@@ -15,7 +14,6 @@ enableFeaturePreview('NO_IMPLICIT_LOOKUP_IN_PARENT_PROJECTS')
 dependencyResolutionManagement {
     repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
     repositories {
-        maven { url = uri('https://maven.aliyun.com/repository/public') }
         mavenCentral()
     }
 }
@@ -27,6 +25,7 @@ include 'eagle-bom'
 include 'eagle-services:eagle-gateway-service'
 include 'eagle-services:eagle-system-service'
 include 'eagle-services:eagle-auth-service'
+include 'eagle-services:eagle-smoke-test'
 
 include 'eagle-starter:eagle-common-starter'
 include 'eagle-starter:eagle-data-jpa-starter'
@@ -36,7 +35,6 @@ include 'eagle-starter:eagle-redis-starter'
 include 'eagle-starter:eagle-resource-server-starter'
 include 'eagle-starter:eagle-tracing-starter'
 include 'eagle-starter:eagle-amqp-starter'
-include 'eagle-starter:eagle-oss-minio-starter'
 include 'eagle-starter:eagle-scheduler-starter'
 include 'eagle-starter:eagle-resilience-starter'
 include 'eagle-starter:eagle-encrypt-starter'

@@ -182,7 +182,7 @@ return mapper.toResponse(user)
 
 ## 五、复用的归属决策
 
-本仓库有 27 个 starter，最大的耦合风险是**业务概念渗进公共 starter**，一旦渗入，所有服务都被绑死。
+本仓库包含多个公共 starter（当前清单以 `settings.gradle` 为准），最大的耦合风险是**业务概念渗进公共 starter**，一旦渗入，所有服务都被绑死。
 
 | 复用范围 | 归属 |
 |---|---|
@@ -202,8 +202,6 @@ return mapper.toResponse(user)
 ---
 
 ## 六、各层厚度
-
-**实况**：现有 3 个 Controller 直接注入了 `Repository`（分层腐化，已在 ArchUnit 基线内）。
 
 | 层 | 只允许做 | 明确禁止 |
 |---|---|---|
@@ -238,7 +236,7 @@ starter 被多个服务依赖，破坏性变更的成本远高于业务代码：
 - 被替换的旧实现不要用 `@Deprecated` 留在业务模块里（业务模块无外部使用方，直接删）；
   `@Deprecated` 只用于 starter 对外 API（第七节）
 - 注释掉的代码一律删除 —— 历史在 Git 里（`00-core.md` 禁止清单已列）
-- **starter 移除时必须同步清理三处**：规则文本、`skills/{name}/`、`verify-rules.sh` 的类清单与 1c 反向校验。
+- **starter 移除时必须同步清理**：规则文本、`.agents/skills/eagle-cloud/` 路由与 reference、以及相关架构/契约测试。
   最近一次移除 9 个 starter（tenant / rocketmq / dynamic-datasource / elasticsearch / excel /
   notification / seata / sentinel / ai）就是先例 —— 漏掉 skill 会让 AI 继续按已删除的 API 写代码，
   比留着死代码危险得多
@@ -252,7 +250,7 @@ starter 被多个服务依赖，破坏性变更的成本远高于业务代码：
 - [ ] **手写框架已经提供的机制** —— 重试 / 退避 / 死信搬运 / 线程池 / 序列化 / 调度，
       动手前按第四节的顺序找扩展点；顺带确认没有绕开框架的装配路径（那会静默废掉整片配置）
 - [ ] **编造不存在的 API** —— Eagle 专有类拿不准先 `grep` 一个已有用法，不要凭记忆写（`06-boot4.md` 末节）
-- [ ] **防御性 null 检查泛滥** —— 已有 23 个 package 标了 `@NullMarked`，参数默认非空，不要层层 `if (x != null)`
+- [ ] **防御性 null 检查泛滥** —— 生产包已广泛标注 `@NullMarked` 并由 NullAway 校验，参数默认非空，不要层层 `if (x != null)`
 - [ ] **try-catch 让代码"能跑通"** —— 吞异常是 `00-core.md` 禁止清单第一条；不确定异常该不该catch 就上抛
 - [ ] **预留式设计** —— 未被调用的参数、只有一个实现的接口、没人读的配置项，一律不写
 - [ ] **顺手重构无关代码** —— 与本次需求无关的改动不进这个 PR（`00-core.md` Git 一节）
@@ -265,15 +263,18 @@ starter 被多个服务依赖，破坏性变更的成本远高于业务代码：
 
 | 守护 | 覆盖范围 |
 |---|---|
-| `ModulithArchitectureTest` | eagle-system-service、eagle-auth-service |
-| `LayeredArchitectureTest` | eagle-system-service、eagle-auth-service，规则直接执行 |
+| `ModulithArchitectureTest` | `eagle-system-service`、`eagle-auth-service` 模块间边界 |
+| `LayeredArchitectureTest` | `eagle-system-service`、`eagle-auth-service` 共用 `AbstractLayeredArchitectureTest`（`eagle-common-starter` `testFixtures`），规则直接执行 |
+| `ArchitectureBoundaryTest` | `eagle-gateway-service` 业务隔离与响应式非阻塞纯洁性 |
 | `./gradlew checkstyleMain` | 生产源码中的 JPA 实体 Lombok 注解和 `interfaces.dto` 顶层 DTO 声明，随 `check` 和 CI 构建运行 |
 | `./gradlew compileJava` | Error Prone 运行 NullAway，校验已标注的 JSpecify 空值契约 |
+| `./gradlew jacocoTestCoverageVerification` | 各模块指令覆盖率基线 + `*.domain.model` 包 ≥ 60% 分支覆盖率 |
+| `IntegrationEventContractTest` | `eagle-auth-service` / `eagle-system-service` 跨服务集成事件双向契约（`docs/contracts/*.json`） |
+| `ProfileConfigurationTest` | JPA `ddl-auto: validate` 与安全配置基线 |
+| `I18nMessagesSyncTest` | `eagle-common-starter` 双语 i18n key 与错误码唯一性校验 |
 
 已发布的审计 Starter 保留 `AuditLogQueryRequest` 的可变接口和 `AuditLogRecord` 的公开 builder。
 Checkstyle 的豁免仅匹配这两个既有声明，后续迁移遵循 Starter 对外 API 演进规则。
 
-新增 Modulith 服务时，参照 Auth 或 System 添加 `ModulithArchitectureTest` 和 `LayeredArchitectureTest`，
+新增 Modulith 服务时，参照 Auth 或 System 继承 `AbstractLayeredArchitectureTest` 并添加 `ModulithArchitectureTest`，
 配置实际包路径和模块依赖边界。
-
-两份 `LayeredArchitectureTest` 的规则集必须保持一致 —— 改一处就改另一处。

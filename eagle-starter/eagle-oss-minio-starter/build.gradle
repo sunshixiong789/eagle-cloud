@@ -1,9 +1,0 @@
-plugins {
-    id 'eagle.starter-conventions'
-}
-
-dependencies {
-    api project(':eagle-starter:eagle-common-starter')
-    // 自动配置创建 MinioClient，供 StorageService 访问 S3 兼容的对象存储。
-    api 'io.minio:minio'
-}

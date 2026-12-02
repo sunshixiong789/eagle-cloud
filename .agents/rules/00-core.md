@@ -23,7 +23,7 @@ Eagle 自有 API（`DistributedLock` / `CacheProtectionUtil` / `AbstractAmqpList
 ## 配置注入：禁止 `@Value`
 
 ```java
-// ❌ 禁（存量违例 2 处）
+// ❌ 禁（已清零，由 ArchUnit 门禁拦截）
 @Value("${eagle.payment.gateway-url}") private String url;
 
 // ✅ @ConfigurationProperties，Properties 类放 infrastructure/config/
@@ -57,6 +57,11 @@ public class PaymentProperties {
 - 新增 Java 包在自己的 `package-info.java` 声明 JSpecify `@NullMarked`。父包的标注范围到该包为止，子包需独立声明。
 - 用 JSpecify `@Nullable` 表达契约允许的空值，区分容器可空与元素可空，例如 `@Nullable List<String>` 和 `List<@Nullable String>`。
 - Gradle 的 `compileJava` 在已标注的生产代码中用 NullAway 校验这些契约。框架注入、反序列化和存量接口按照真实契约标注，外部输入在边界验证。
+
+## 时间与金额精度
+
+- **时间**：涉及过期、冻结、冷却、重试窗口的业务判断须注入 `java.time.Clock`（禁止在领域或应用服务中散落 `LocalDateTime.now()`）；数据库审计字段沿用 `BaseEntity` 的 `LocalDateTime`，跨系统时间戳优先 `Instant` / ISO 8601。
+- **金额**：统一用 `BigDecimal`，**禁止** `new BigDecimal(double)`（用 `String` 构造或 `BigDecimal.valueOf`）；除法必须显式指定 `RoundingMode`；数值判等用 `compareTo(...) == 0`，**禁止** `equals()`。
 
 ## DDD 命名（只列非显然项）
 
@@ -94,7 +99,7 @@ class OrderApplicationServiceTest {
 - 方法名 `should{行为}When{前提}`，配 `@DisplayName` 写中文
 - 断言用 AssertJ `assertThat`，不用 JUnit 原生 `assertEquals`
 - **不连真实 DB / Redis / RabbitMQ / Consul / 网络**；starter 自动配置用 `ApplicationContextRunner`
-- 需要真实基础设施的集成/冒烟测试放入显式测试套件（如 `:eagle-services:smokeTest`），不进入默认 `test` / `check`
+- 需要真实基础设施的集成/冒烟测试放入显式测试套件（如 `:eagle-services:eagle-smoke-test:smokeTest`），不进入默认 `test` / `check`
 - 禁止：测试间依赖执行顺序、用 `Thread.sleep()` 等异步结果（用 Awaitility）
 
 ### 高风险变更的验收
@@ -108,11 +113,18 @@ class OrderApplicationServiceTest {
 
 PR 自测记录具体场景、命令及结果。涉及真实基础设施的断言进入显式集成或冒烟测试。
 
+### CI 覆盖率、契约与配置门禁
+
+- **JaCoCo 覆盖率门槛**（`eagle.java-conventions`）：各模块均设有指令覆盖率基线，且 `*.domain.model` 包要求 **≥ 60% 分支覆盖率**；修改领域模型分支或公共逻辑后应补齐单测并跑通 `jacocoTestCoverageVerification`。
+- **集成事件契约同步**：修改跨服务集成事件字段后，须执行 `./gradlew :eagle-services:eagle-auth-service:updateEventContracts` 同步 `docs/contracts/*.json`，并跑通 auth / system 两侧 `IntegrationEventContractTest`。
+- **Profile 配置基线**：修改 `application*.yml` 安全或 JPA 配置后，须跑通 `ProfileConfigurationTest`。
+- **CI 完整命令**：`./gradlew build jacocoTestCoverageVerification stageBootJar` 与 `./gradlew :eagle-services:smokeTest`。
+
 | 变更类型 | 必跑 |
 |---|---|
-| 普通变更 | `gradle :eagle-services:{svc}:test` |
-| Modulith 边界 / Named Interface | `gradle :eagle-services:{svc}:test --tests "*ModulithArchitectureTest"` |
-| 公共 starter / BOM / Gradle / 跨模块契约 | `gradle build` |
+| 普通变更 | `./gradlew :eagle-services:{svc}:test` |
+| Modulith 边界 / Named Interface | `./gradlew :eagle-services:{svc}:test --tests "*ModulithArchitectureTest"` |
+| 公共 starter / BOM / Gradle / 跨模块契约 | `./gradlew build jacocoTestCoverageVerification` |
 
 真实模块路径见 `settings.gradle`：`eagle-services:eagle-system-service`、`eagle-auth-service`、`eagle-gateway-service`。
 
@@ -127,7 +139,7 @@ PR 自测记录具体场景、命令及结果。涉及真实基础设施的断�
 
 ## Git
 
-- 主干 `main`，功能分支短生命周期（`feature/` `fix/` `chore/`）
+- 主干 `master`，功能分支短生命周期（`feature/` `fix/` `chore/`）
 - 带 scope 的 Conventional Commits，scope 用模块 / starter / 领域名
 - 业务变更、格式化、重命名、依赖升级**不混在同一 commit**
 - 共享分支禁止 rebase 和 `push --force`（个人分支用 `--force-with-lease`）

@@ -41,7 +41,7 @@ dependencies {
     // 主源码用 Modulith 注解声明边界，测试校验模块依赖和 DDD 分层。
     compileOnly 'org.springframework.modulith:spring-modulith-core'
     testImplementation 'org.springframework.modulith:spring-modulith-starter-test'
-    testImplementation 'com.tngtech.archunit:archunit-junit5'
+    testImplementation testFixtures(project(':eagle-starter:eagle-common-starter'))
 }
 
 // 消费方测试从类路径读取由 Auth 维护的事件契约样例。

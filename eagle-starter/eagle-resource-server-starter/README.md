@@ -9,7 +9,9 @@
 ## 功能
 
 - Spring Security OAuth2 Resource Server（Servlet 与 WebFlux 两套 chain）
-- JWT → `EagleAuthentication`，`principal` 为 `EagleUser`
+- JWT → `EagleAuthentication`，`principal` 为 `EagleUser`（自动拒绝 `token_use=service` 令牌进入用户链）
+- Redis JWT 撤销黑名单校验（类路径存在 `StringRedisTemplate` 时自动启用，配置 `eagle.resource-server.token-blacklist.*`）
+- `/internal/**` 内部调用隔离：默认 Servlet 用户链对 `/internal/**` 执行 `denyAll()`，内部服务链通过 `InternalServiceSecurity` 校验机器凭据
 - 方法级权限：`@PreAuthorize("hasRole('admin')")` 等
 - 公开路径由 yml `eagle.resource-server.permit-paths` 追加（合并默认白名单）
 - 无状态会话；JWT 模式下 CSRF 默认关闭
@@ -50,9 +52,12 @@ eagle:
     permit-paths:
       - /sms/code
       - /accounts/register
+    token-blacklist:
+      key-prefix: "token:blacklist:"
+      fail-open: true
 ```
 
-默认已放行：`/public/**`、`/actuator/health`、`/actuator/info`、`/swagger-ui/**`、`/v3/api-docs/**`。
+默认已放行（8 条）：`/public/**`、`/actuator/health`、`/actuator/info`、`/swagger-ui/**`、`/swagger-ui.html`、`/swagger-resources/**`、`/v3/api-docs/**`、`/webjars/**`。
 
 引入 starter 即自动生效，无需额外注解。
 
@@ -65,7 +70,7 @@ eagle:
 
 ```java
 import com.eagle.resource.server.util.SecurityUtils;
-import com.eagle.resource.server.security.EagleUser;
+import com.eagle.common.dto.EagleUser;
 
 EagleUser user = SecurityUtils.getCurrentUser();
 Long id = SecurityUtils.getCurrentUserId();
@@ -110,4 +115,4 @@ grant_type=sms_code&phone=13800001234&code=123456&client_id=eagleWeb
 
 ## 版本
 
-跟随仓库 BOM：Spring Boot 4.1.x、Spring Security 7、Java 25。
+跟随仓库 BOM：Spring Boot 4.2.0、Spring Security 7、Java 25。

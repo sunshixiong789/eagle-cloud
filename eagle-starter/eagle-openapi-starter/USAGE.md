@@ -7,8 +7,8 @@
 
 ## 何时不要使用
 
-- 纯内部 RPC（已有 Feign 接口契约）
-- WebFlux 网关（不暴露业务 API）
+- 纯内部 RPC（已有 `RestClient` / `@HttpExchange` 内部契约）
+- WebFlux 网关（不暴露业务 API，网关本身做聚合）
 
 ## 依赖与启用
 
@@ -51,7 +51,7 @@ springdoc:
     enabled: true
 ```
 
-`EagleOpenApiAutoConfiguration` 自动注入 `OpenAPI` Bean、JWT Security Scheme，业务方只需用 SpringDoc 注解。
+`EagleOpenApiAutoConfiguration` 自动注入 `OpenAPI` Bean（默认设置 `servers: [{url: "/"}]` 适配网关聚合，并注册 `BearerAuth`（HTTP Bearer JWT）与 `OAuth2`（授权码 + PKCE，`openid` / `profile`）两套 SecurityScheme）以及 `preAuthorizeOperationCustomizer`（根据 `@PreAuthorize` 自动在接口描述中追加 `🔓 公开接口，无需认证` 或 `🔒 ...` 权限要求），业务方只需使用 SpringDoc 注解。
 
 ## 核心注解（来自 SpringDoc）
 
@@ -116,12 +116,12 @@ public record OrderResponse(
 
 ## 配置项
 
-| key                             | 类型     | 默认                    | 说明                                    |
-|---------------------------------|--------|-----------------------|---------------------------------------|
-| `eagle.openapi.title`           | String | `Eagle API`           | 文档标题                                  |
-| `eagle.openapi.version`         | String | `v1.0.0`              | 版本                                    |
-| `eagle.openapi.description`     | String | —                     | 描述                                    |
-| `eagle.openapi.auth-server-url` | String | `http://localhost:80` | OAuth2 授权服务器地址（authorizeUrl/tokenUrl） |
+| key | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `eagle.openapi.title` | String | `Eagle API` | 文档标题 |
+| `eagle.openapi.version` | String | `v1.0.0` | 版本 |
+| `eagle.openapi.description` | String | `null`（回退内置 Markdown 说明） | 描述；未配置时使用包含认证说明与角色表的内置文本 |
+| `eagle.openapi.auth-server-url` | String | `""` | OAuth2 授权服务器基地址；留空时使用相对路径 `/oauth2/authorize` 与 `/oauth2/token`（适配网关聚合） |
 
 ⚠️ **starter 仅 4 个字段**，没有 `enabled` / `groups` 等。
 
@@ -172,5 +172,5 @@ public class OpenApiGroupConfig {
 
 ## 关联规则
 
-- `.claude/rules/03-api-error.md`
-- `.claude/rules/05-security.md` — 生产关闭文档
+- `.agents/rules/03-api-error.md`
+- `.agents/rules/05-security.md` — 生产关闭文档

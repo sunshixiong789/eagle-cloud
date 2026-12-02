@@ -118,8 +118,7 @@ log.info("用户注册 username={}, phone={}, email={}",
 - `ContextPropagationConfig` 的租户传播（现仅传播 MDC `requestId` 与 `PressureTestContext`）
 - `TenantAwareSecurityAuditLogUserProvider`
 
-残留痕迹**不代表能力还在**：`AuditLogRecord` 仍有 `tenant_id` 列与 `idx_audit_log_tenant` 索引，
-但已无写入方，恒为 null；少数类的 Javadoc 里还提到 `TenantContextHolder`，那是历史说明。
+残留痕迹**不代表能力还在**：少数类的 Javadoc 里还提到 `TenantContextHolder`，那是历史说明。
 新表**不要**再加 `tenant_id` 列。
 
 若将来要恢复多租户，须重新引入 starter 并同步重写本节 —— 在那之前，
@@ -136,6 +135,14 @@ private DataScope dataScope = DataScope.SELF;   // ALL / SELF / DEPT / DEPT_AND_
 ```
 
 需要按范围过滤时，在应用服务或 Repository 查询条件里**显式**处理。
+
+---
+
+# 配置分层与 Profile 安全基线
+
+- 默认 `application.yml` 必须保持生产安全基线（`ddl-auto: validate`、不开启生产调试 SQL、生产关闭 Swagger、收紧 CORS）；本地/开发期放宽项只允许写在 `application-local.yml` 或 `application-dev.yml`。
+- 外部配置优先级：**环境变量 > Consul KV（`config/<spring.application.name>,<profile>/data`）> `application-<profile>.yml` > `application.yml`**（本地开发通过 `spring-dotenv` 读取 `.env`，**禁止**提交 `.env`）。
+- 修改安全配置、Profile 或 JPA 配置后，必须跑通 `ProfileConfigurationTest`。
 
 ---
 

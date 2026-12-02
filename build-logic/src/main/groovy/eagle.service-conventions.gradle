@@ -15,6 +15,22 @@ tasks.register('stageBootJar', Sync) {
     rename { 'application.jar' }
 }
 
+// 通过 Outgoing Variant 暴露可执行 bootJar，供冒烟测试等消费方按官方配置依赖解析。
+configurations {
+    bootJarElements {
+        canBeConsumed = true
+        canBeResolved = false
+        attributes {
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, 'eagle-boot-jar'))
+        }
+    }
+}
+
+artifacts {
+    bootJarElements(bootJar)
+}
+
 group = rootProject.group
 version = rootProject.version
 
@@ -24,15 +40,14 @@ dependencies {
     add('developmentOnly', 'org.springframework.boot:spring-boot-devtools')
 }
 
-def nativeRequested = gradle.startParameter.taskNames.any {
-    def taskName = it.tokenize(':').last().toLowerCase()
-    taskName.startsWith('native') || taskName.contains('aot')
-}
+def nativeEnabled = providers.gradleProperty('eagle.native')
+        .map { it.equalsIgnoreCase('true') }
+        .orElse(false)
 
-// Native 插件会把 AOT 任务挂进日常构建，仅在显式请求 native / AOT 时启用。
-if (!nativeRequested) {
-    ['processAot', 'processTestAot', 'collectReachabilityMetadata'].each {
-        tasks.named(it) { enabled = false }
+// Native 插件会把 AOT 任务挂进日常构建，仅在显式传 -Peagle.native=true 时启用。
+['processAot', 'processTestAot', 'collectReachabilityMetadata'].each { taskName ->
+    tasks.named(taskName) {
+        onlyIf('显式开启 -Peagle.native=true') { nativeEnabled.get() }
     }
 }
 

@@ -44,16 +44,15 @@
 | 禁 `@PreAuthorize("permitAll()")` | **0 处**（已清零） | — |
 | 禁 `@Value` 注入配置 | **0 处**（已清零） | `BlacklistCacheWarmer` 已改为 `@ConfigurationProperties`、`EagleAuditLogJpaAutoConfiguration` 已改为 `Environment` |
 | JPA 实体禁 `@Data` / `@Builder` | **1 处** | `AuditLogRecord`（starter 内部持久化记录，非领域聚合根） |
-| 错误码号段不得冲突 | **2 组 / 共 7 个码** | `40001-40003`(File/Idempotency)、`90001-90004`(Lock/Ai) |
+| 错误码号段不得冲突 | **1 组 / 共 3 个码** | `40001-40003`(system `FileErrorCode` / `IdempotencyErrorCode`) |
 | 资源不存在用 `toNotFoundException()` | `toDomainException` 98 次 vs `toNotFoundException` 4 次，存在语义漂移 | 全局 |
 | `sealed` + 模式匹配建模 | 使用数 0（本轮新引入） | 仅约束新代码 |
 
 ## ArchUnit 分层门禁（`LayeredArchitectureTest`）
 
-两个服务各有一份**同规则**的 `LayeredArchitectureTest`，各 10 条。
-**无冻结基线——任何违例直接让测试失败。**
+`eagle-auth-service` 与 `eagle-system-service` 共用 `eagle-common-starter` `testFixtures` 中的 `AbstractLayeredArchitectureTest`，**不再维护两份独立规则**，新增规则一次改动双服务生效。**无冻结基线——任何违例直接让测试失败。**
 
-**改规则时两个测试文件要一起改**，否则规则只在一边生效，另一边会悄悄腐化。
+已纳入自动门禁的条目涵盖：分层依赖方向（`interfaces -> application -> domain <- infrastructure`）、domain 不依赖 Web 框架、聚合根无 public setter、`@Enumerated` 必须 `EnumType.STRING`、Mapper 不依赖 Repository、禁止 `BeanUtils`、应用服务命名、Controller 无 `try-catch`、禁止 `@Value("${...")` 注入配置、禁止冗余/无效 `@PreAuthorize("isAuthenticated()" / "permitAll()")`、禁止物理外键、实体 `@Index` 全局唯一、服务内 `ErrorCode` 唯一性、双语 i18n key 对齐。
 
 ### 存量已清零（2026-08-07）
 
@@ -90,14 +89,15 @@ find eagle-services -path '*interfaces/dto/*.java' -not -path '*/build/*' -not -
 # 三、必跑命令
 
 ```bash
-gradle :eagle-services:eagle-system-service:test                                  # 小改动
-gradle :eagle-services:eagle-system-service:test --tests "*ModulithArchitectureTest"  # Modulith 边界变更
-gradle build                                                                      # 公共 starter / BOM / 跨模块契约
+./gradlew :eagle-services:eagle-system-service:test                                  # 小改动
+./gradlew :eagle-services:eagle-system-service:test --tests "*ModulithArchitectureTest"  # Modulith 边界变更
+./gradlew :eagle-services:eagle-auth-service:updateEventContracts                     # 变更跨服务集成事件后同步契约样例
+./gradlew build jacocoTestCoverageVerification stageBootJar                           # 公共 starter / BOM / 跨模块契约 / CI 等效全检
 ```
 
-一键：`/check-arch`。模块路径以 `settings.gradle` 为准（`eagle-services:eagle-system-service` / `eagle-auth-service` / `eagle-gateway-service`）。
+模块路径以 `settings.gradle` 为准（`eagle-services:eagle-system-service` / `eagle-auth-service` / `eagle-gateway-service`）。
 
-## 静态自检（无输出即合规）
+## 静态自检（跨模块全局复核；单服务规则已由 `LayeredArchitectureTest` 自动覆盖）
 
 ```bash
 # 禁 @Value 注入配置
@@ -144,7 +144,7 @@ done
 - [ ] 请求 DTO 有 Bean Validation + `@Valid`
 - [ ] `Pageable` 三注解齐全（`@ParameterObject` + `@Parameter` + `@PageableDefault`）
 - [ ] 资源不存在抛 `toNotFoundException()` 而非 `toDomainException()`
-- [ ] 新错误码号段不与台账冲突；i18n 三语齐全
+- [ ] 新错误码号段不与台账冲突；i18n 双语（`messages_zh_CN.properties` / `messages_en.properties`）key 同步
 
 ## 数据
 - [ ] 聚合间只存 ID；**无物理外键**
@@ -152,13 +152,15 @@ done
 - [ ] 枚举字段 `EnumType.STRING`
 - [ ] 表名前缀符合 `sys_`/`auth_`/`user_`
 - [ ] 写操作有事务；`@Transactional` 内无远程调用
-- [ ] 生产 `ddl-auto: validate`
+- [ ] 默认 `ddl-auto: validate`；新增或修改 `@Entity` 结构已同步新增 Flyway 迁移脚本
 
 ## 并发 / 事件 / 消息
-- [ ] 领域事件处理器 `@Async + AFTER_COMMIT`；跨域额外 `REQUIRES_NEW`
+- [ ] 领域事件处理器 `@Async + AFTER_COMMIT`（跨域额外 `REQUIRES_NEW`）；Outbox 桥接器使用 `@ApplicationModuleListener` 且失败重抛异常
+- [ ] 跨服务集成事件变更已执行 `updateEventContracts` 并跑通两侧 `IntegrationEventContractTest`
 - [ ] MQ 消费幂等（用 `eventId`）；DLQ 有处理和告警
 - [ ] 消费方自己声明 `XxxMessage`，未 import 生产方 `XxxIntegrationEvent`
 - [ ] `ThreadLocal` / MDC 有 `try/finally` 清理
+- [ ] WebFlux / 网关代码未调用 `.block*()`、未引入 Servlet API（符合 `09-reactive-gateway.md`）
 
 ## 安全
 - [ ] 当前用户走 `SecurityUtils.getCurrentUser()` 或 `@AuthenticationPrincipal EagleUser`，**未用 `Jwt`**
@@ -196,7 +198,8 @@ done
 ## 影响范围
 
 ## 自测
-- [ ] `gradle :eagle-services:{svc}:test`
+- [ ] `./gradlew :eagle-services:{svc}:test`
+- [ ] `./gradlew build jacocoTestCoverageVerification`（公共变更或涉及 `*.domain.model` 分支覆盖率时）
 
 ## 风险与回滚
 

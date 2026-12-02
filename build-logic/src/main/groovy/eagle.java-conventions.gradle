@@ -19,7 +19,7 @@ checkstyle {
 }
 
 jacoco {
-    toolVersion = '0.8.16'
+    toolVersion = versions.findVersion('jacoco').get().requiredVersion
 }
 
 configurations {
@@ -114,7 +114,6 @@ def minimumInstructionCoverage = [
         'eagle-id-generator-starter'   : 0.48,
         'eagle-idempotency-starter'    : 0.69,
         'eagle-openapi-starter'        : 0.74,
-        'eagle-oss-minio-starter'      : 0.17,
         'eagle-redis-starter'          : 0.21,
         'eagle-resilience-starter'     : 0.28,
         'eagle-resource-server-starter': 0.48,

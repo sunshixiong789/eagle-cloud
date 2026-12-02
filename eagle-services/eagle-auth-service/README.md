@@ -161,7 +161,10 @@ Token 撤销与在线态走 Redis：`token:blacklist:{jti}`、`account:online:{a
 
 ```bash
 ./gradlew :eagle-services:eagle-auth-service:stageBootJar
-docker build -t eagle/auth-service:1.9.0 eagle-services/eagle-auth-service
+docker build -f eagle-services/Dockerfile \
+  --build-arg JAR_FILE=eagle-auth-service/build/docker/application.jar \
+  --build-arg SERVER_PORT=9090 \
+  -t eagle/auth-service:1.9.0 eagle-services
 ```
 
 compose 库名固定 `DB_NAME=eagle_auth`。引导参数与 ACL 见 [`../docs/consul-config.md`](../docs/consul-config.md)。

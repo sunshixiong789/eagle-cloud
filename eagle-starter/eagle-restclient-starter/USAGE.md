@@ -14,8 +14,7 @@
 implementation project(':eagle-starter:eagle-restclient-starter')
 ```
 
-无需 `@EnableFeignClients`。引入 starter 后，`RestClient.Builder`、`EagleRestServiceClientFactory`
-和全局 `RestClientCustomizer` 自动生效。
+引入 starter 后，`RestClient.Builder`、`EagleRestServiceClientFactory`、`eagleHttpServiceProxyFactory`、`loadBalancedRestClientBuilder`（`defaultCandidate = false`，直接注入需加 `@Qualifier("loadBalancedRestClientBuilder")`）与全局 `RestClientCustomizer` 自动生效；当引入 `spring-boot-starter-security-oauth2-client` 并存在 `ClientRegistrationRepository` 与 `OAuth2AuthorizedClientService` 时，还会自动装配 `EagleOAuth2RestServiceClientFactory`。
 
 ```yaml
 eagle:
@@ -34,13 +33,14 @@ eagle:
 
 ## 核心能力
 
-| 能力        | 默认行为                                                              |
-|-----------|-------------------------------------------------------------------|
-| Header 透传 | 从当前 Servlet 请求透传 `Authorization`、`Accept-Language` 等配置项           |
-| 压测标记      | `PressureTestContext` 标记存在时透传 `X-Eagle-Gray: true`                |
-| 错误转换      | 4xx / 5xx 转为项目 `AppException`，提取下游 `ErrorResult.message`          |
-| 服务发现      | 自动提供 `loadBalancedRestClientBuilder` 与 `createLoadBalancedClient` |
-| 观测链路      | 复用 Spring Boot RestClient / Micrometer Observation 自动配置           |
+| 能力 | 默认行为 |
+|---|---|
+| Header 透传 | `PropagatingHeadersClientHttpRequestInterceptor` 从当前 Servlet 请求透传配置项；当 `SecurityContext` 中为服务机器令牌（`token_use=service`）时**自动不透传 `Authorization`**，也支持 `withoutAuthorization()` 显式剥离 |
+| 压测标记 | `PressureTestContext` 标记存在时透传 `X-Eagle-Gray: true` |
+| 错误转换 | 4xx / 5xx 转为项目 `AppException`，提取下游 `ErrorResult.message` |
+| 服务发现与代理工厂 | `EagleRestServiceClientFactory` 提供 `createLoadBalancedClient` 与 `createClient(type)` / `createClient(type, baseUrl)` / `createClient(type, RestClient)` |
+| 内部 OAuth2 客户端凭据 | `EagleOAuth2RestServiceClientFactory.createLoadBalancedClient(serviceType, serviceId, registrationId)` 绑定应用级 `client_credentials` 令牌并自动剥离入站用户 `Authorization` |
+| 观测链路 | 复用 Spring Boot RestClient / Micrometer Observation 自动配置 |
 
 ## 声明式服务间调用
 
@@ -69,9 +69,19 @@ public interface InventoryClient {
 @Configuration(proxyBeanMethods = false)
 class RemoteClientConfiguration {
 
+    // 1) 普通服务间调用（透传当前用户上下文）
     @Bean
     InventoryClient inventoryClient(EagleRestServiceClientFactory factory) {
         return factory.createLoadBalancedClient(InventoryClient.class, "eagle-inventory-service");
+    }
+
+    // 2) 内部 /internal/** 服务间调用（需引入 spring-boot-starter-security-oauth2-client）
+    //    要求 registrationId 配置 grant-type=client_credentials 且 client-secret 非空，
+    //    会自动剥离入站 Authorization 并使用独立的无重定向 token 端点 RestClient
+    @Bean
+    AuthInternalClient authInternalClient(EagleOAuth2RestServiceClientFactory oauth2Factory) {
+        return oauth2Factory.createLoadBalancedClient(
+                AuthInternalClient.class, "eagle-auth-service", "system-to-auth");
     }
 }
 ```
@@ -125,11 +135,12 @@ RestClient wechatRestClient(RestClient.Builder builder) {
 - 分页查询：HTTP Service Interface 暂不使用 `Pageable` 自动展开，显式声明 `page`、`size`、`sort` 参数。
 - 文件上传：使用 `RestClient` + `MultipartBodyBuilder`，不要塞进通用 RPC 接口。
 - 流式下载：使用 `RestClient.exchange(...)` 自行处理响应流。
-- 异步任务 / 定时任务：没有入站 Servlet 请求时不会透传用户 Token，按业务使用服务账号 Token。
+- 异步任务 / 定时任务：没有入站 Servlet 请求时不会透传用户 Token，后台任务调用内部接口推荐使用 `EagleOAuth2RestServiceClientFactory`（OAuth2 `client_credentials`）。
+- 直接注入 `loadBalancedRestClientBuilder`：该 Bean 声明了 `defaultCandidate = false`，直接注入须加 `@Qualifier("loadBalancedRestClientBuilder")`。
 - 本地事务负责本地状态变更，跨服务通过领域事件和消息队列实现最终一致性。
 - 降级策略：失败默认上抛，降级由调用方应用服务按业务语义处理。
 
 ## 关联规则
 
-- `.claude/rules/06-boot4.md` — HTTP Client 位置 / 错误处理 / `RestClient` 取代 `RestTemplate`
-- `.claude/rules/05-security.md` — JWT 透传
+- `.agents/rules/06-boot4.md` — HTTP Client 位置 / 错误处理 / `RestClient`
+- `.agents/rules/05-security.md` — JWT 透传与内部客户端凭据

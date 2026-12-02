@@ -10,24 +10,28 @@
 
 ## 模块能力
 
-| 组件                                               | 说明                                              |
-|--------------------------------------------------|-------------------------------------------------|
-| `PropagatingHeadersClientHttpRequestInterceptor` | 透传 `Authorization`、`Accept-Language`、请求 ID、压测标记（servlet 入站环境） |
-| `EagleResponseErrorHandler`                      | 将下游 HTTP 错误转换为项目异常体系                            |
-| `EagleRestClientCustomizer`                      | 为所有自动配置的 `RestClient.Builder` 注入超时、拦截器、错误处理     |
-| `EagleRestServiceClientFactory`                  | 创建 Spring HTTP Service Interface 同步代理           |
+| 组件 | 说明 |
+|---|---|
+| `PropagatingHeadersClientHttpRequestInterceptor` | 透传 `Authorization`、`Accept-Language`、请求 ID、压测标记（servlet 入站环境；机器令牌 `token_use=service` 时自动跳过 `Authorization` 透传，并提供 `withoutAuthorization()`） |
+| `EagleResponseErrorHandler` | 将下游 HTTP 错误转换为项目异常体系 |
+| `EagleRestClientCustomizer` | 为所有自动配置的 `RestClient.Builder` 注入超时、拦截器、错误处理 |
+| `EagleRestServiceClientFactory` | 创建 Spring HTTP Service Interface 同步代理（`createLoadBalancedClient` / `createClient` 重载） |
+| `EagleOAuth2RestServiceClientFactory` | 当存在 `OAuth2ClientAutoConfiguration` 与 `ClientRegistrationRepository` / `OAuth2AuthorizedClientService` 时由 `EagleOAuth2RestClientAutoConfiguration` 自动装配，绑定 `client_credentials` 应用令牌（要求 `clientSecret` 非空）并剥离入站 `Authorization` |
 
-auth 与 system 的内部 HTTP 接口使用 `EagleOAuth2RestServiceClientFactory.createLoadBalancedClient(type, serviceId, registrationId)`。服务应用引入 `spring-boot-starter-security-oauth2-client`，按调用方向配置 Spring OAuth2 Client 注册。机器客户端以应用身份获取并复用令牌，后台任务也能调用；目标服务验证受众与操作 scope。
+auth 与 system 的内部 HTTP 接口使用 `EagleOAuth2RestServiceClientFactory.createLoadBalancedClient(type, serviceId, registrationId)`。服务应用引入 `spring-boot-starter-security-oauth2-client`，按调用方向配置 Spring OAuth2 Client 注册（token 端点使用独立的 `HttpRedirects.DONT_FOLLOW` + `OAuth2ErrorResponseErrorHandler` 客户端）。机器客户端以应用身份获取并复用令牌，后台任务也能调用；目标服务验证受众与操作 scope。另外，自动配置的 `loadBalancedRestClientBuilder` 带有 `defaultCandidate = false`，直接注入需使用 `@Qualifier("loadBalancedRestClientBuilder")`。
 
 ## 依赖关系
 
 ```text
 eagle-restclient-starter
-├── eagle-common-starter              ← 提供 HttpClientProperties（与 webclient-starter 共享）
+├── eagle-common-starter              ← 提供 HttpClientProperties
 ├── spring-boot-restclient
 ├── spring-cloud-starter-loadbalancer
 ├── spring-web                        ← 不再拖 Tomcat / Spring MVC
-└── jakarta.servlet-api               ← compileOnly，运行时由 servlet 服务自身提供
+├── jakarta.servlet-api               ← compileOnly，运行时由 servlet 服务自身提供
+├── jackson-databind                  ← compileOnly，运行时由消费方提供
+├── spring-security-oauth2-client     ← compileOnly，按需引入激活 EagleOAuth2RestClientAutoConfiguration
+└── spring-security-oauth2-resource-server ← compileOnly，按需识别服务令牌
 ```
 
 ## 快速开始

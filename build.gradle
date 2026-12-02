@@ -1,6 +1,6 @@
 plugins {
     // 提供 dependencyUpdates 任务，集中检查依赖更新。
-    id 'io.github.ben-manes.versions' version '0.67.0'
+    alias(libs.plugins.versions)
 }
 
 group = 'com.eagle'

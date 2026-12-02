@@ -159,7 +159,10 @@ Client ──→ Gateway
 
 ```bash
 ./gradlew :eagle-services:eagle-gateway-service:stageBootJar
-docker build -t eagle/gateway-service:1.9.0 eagle-services/eagle-gateway-service
+docker build -f eagle-services/Dockerfile \
+  --build-arg JAR_FILE=eagle-gateway-service/build/docker/application.jar \
+  --build-arg SERVER_PORT=8080 \
+  -t eagle/gateway-service:1.9.0 eagle-services
 ```
 
 compose 注入的引导变量：`SPRING_PROFILES_ACTIVE` / `CONSUL_*` / `REDIS_DATABASE` / `JAVA_OPTS`。其余配置进 Consul KV。

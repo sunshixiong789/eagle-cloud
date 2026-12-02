@@ -12,7 +12,7 @@
 
 - 单机本地缓存（直接 Caffeine）
 - 强一致性事务场景（DB + 唯一约束）
-- 持久化消息队列（用 RocketMQ）
+- 持久化消息队列（用 RabbitMQ / `eagle-amqp-starter`）
 
 ## 依赖与启用
 
@@ -43,10 +43,10 @@ eagle.redis:
 | `CacheProtectionUtil`      | `getWithMutex(key, ttl, loader, type)` 防击穿；`jitter(base, ratio)` 防雪崩；`evict(key)`                                                    |
 | `RedissonBloomFilterUtil`  | `init(name, expected, falseProb)` / `add` / `contains` / `addAll` / `count` / `delete`                                               |
 | `RedisRateLimiter`（Lua）    | `tryAcquire(key, capacity, rate)` 令牌桶 / `tryAcquireWindow(key, max, window)` 滑动窗口                                                    |
-| `RedissonRateLimiterUtil`  | `tryAcquire(key, rate, interval)` / 全参版含 `RateType.OVERALL/PER_CLIENT` 与 permits                                                     |
-| `RedissonAtomicUtil`       | `initIfAbsent` / `increment` / `decrement` / `addAndGet` / **`decrementIfSufficient`（CAS 防超扣）** / `compareAndSet` / `get` / `delete` |
+| `RedissonRateLimiterUtil`  | `tryAcquire(key, rate, interval)` / `tryAcquire(key, rate, interval, permits)` / 全参版含 `RateType.OVERALL/PER_CLIENT` 与 permits / `delete(key)` / `availablePermits(key)` |
+| `RedissonAtomicUtil`       | `initIfAbsent` / `increment` / `decrement` / `addAndGet` / `getAndSet` / **`decrementIfSufficient`（CAS 防超扣）** / `compareAndSet` / `get` / `delete` |
 | `RedissonDelayedQueueUtil` | `offer(name, item, delay, unit)` / `take(name)` 阻塞 / `poll(name [, timeout, unit])` / `cancel` / `size`                              |
-| `RedissonTopicUtil`        | `publish(topic, msg)` / `subscribe(topic, type, listenerKey, listener)` / `unsubscribe` / `countSubscribers`                         |
+| `RedissonTopicUtil`        | `publish(topic, msg)` / `subscribe(topic, type, listenerKey, listener)` / `unsubscribe` / `unsubscribeAll` / `countSubscribers`        |
 | `RedisDistributedLock`     | `DistributedLock` 默认实现（Bean 自动注册，业务注入 `DistributedLock` 即可）                                                                          |
 
 Spring 缓存：`@Cacheable / @CacheEvict / @Caching` 直接用。
@@ -110,13 +110,16 @@ public class UserService {
 
 ## 配置项
 
-| key                             | 类型       | 默认     | 说明                 |
-|---------------------------------|----------|--------|--------------------|
-| `eagle.redis.default-ttl`       | Duration | `30m`  | 默认 TTL             |
-| `eagle.redis.cache-null-values` | boolean  | `true` | 缓存 null（防穿透）       |
-| `eagle.redis.key-prefix`        | String   | `""`   | Key 前缀             |
-| `eagle.redis.transaction-aware` | boolean  | `true` | 事务提交后才写缓存          |
-| `eagle.redis.cache-ttls`        | Map      | `{}`   | 按 cacheName 独立 TTL |
+| key | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `eagle.redis.default-ttl` | Duration | `30m` | 默认 TTL |
+| `eagle.redis.cache-null-values` | boolean | `true` | 缓存 null（防穿透） |
+| `eagle.redis.key-prefix` | String | `""` | Key 前缀 |
+| `eagle.redis.transaction-aware` | boolean | `true` | 事务提交后才写缓存 |
+| `eagle.redis.cache-ttls` | Map | `{}` | 按 cacheName 独立 TTL |
+| `eagle.redis.allowed-type-prefixes` | `List<String>` | `["com.eagle.", "java.util.", "java.time.", "java.math.", "java.lang.", "org.springframework.data.domain."]` | Redis JSON 多态反序列化允许的类型包名前缀白名单 |
+| `eagle.lock.type` | String / enum | `REDIS`（缺省匹配） | 为 `redis` 或未配置时装配 `RedisDistributedLock` |
+| `spring.cache.type` | String | `redis`（缺省匹配） | 为 `redis` 或未配置时装配 `RedisCacheConfig` |
 
 Redis 连接走 Spring Boot 标准 `spring.data.redis.*`。
 
@@ -132,4 +135,4 @@ Redis 连接走 Spring Boot 标准 `spring.data.redis.*`。
 
 ## 关联规则
 
-- `.claude/rules/04-data.md` — 事件驱动失效
+- `.agents/rules/04-data.md` — 事件驱动失效
