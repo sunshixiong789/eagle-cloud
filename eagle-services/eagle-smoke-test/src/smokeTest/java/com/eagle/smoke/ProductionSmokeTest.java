@@ -76,6 +76,24 @@ class ProductionSmokeTest {
     }
 
     @Test
+    @DisplayName("管理员注册产生一条按账号排序的 Outbox 记录并完成投递")
+    void shouldCompleteBootstrapRegistrationInOutbox() {
+        await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> {
+            try (var connection = SERVICES.authDatabase(); var statement = connection.createStatement();
+                 var rows = statement.executeQuery("""
+                         SELECT r.status FROM outbox_record r JOIN auth_account a
+                           ON r.record_key = 'account-' || a.id
+                         WHERE a.bootstrap_admin AND r.handler_id = 'auth.account.registered'
+                           AND r.payload::jsonb #>> '{identity,eventId}' IS NOT NULL
+                         """)) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString(1)).isEqualTo("COMPLETED");
+                assertThat(rows.next()).isFalse();
+            }
+        });
+    }
+
+    @Test
     @DisplayName("Gateway 使用 Consul 的 CORS 配置并注册服务，拒绝内部路径并校验 WebSocket 跨域")
     void shouldUseConsulAndBlockInternalRoutes() throws Exception {
         var preflight = request(SERVICES.gateway(), "/actuator/health")

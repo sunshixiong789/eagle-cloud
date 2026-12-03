@@ -159,9 +159,8 @@ private void onPostPersist() {
 按投递可靠性要求选择监听器注解：
 
 ```java
-// ✅ 跨服务可靠投递（Spring Modulith Transactional Outbox）：
-// 接入 spring-modulith-starter-jdbc + event_publication 表的服务（如 eagle-auth-service）
-@ApplicationModuleListener
+// 跨服务可靠投递：@Externalized 事件在业务事务中进入 Namastack Outbox。
+@OutboxHandler(id = "auth.account.registered")
 public void onAccountRegistered(AccountRegisteredEvent event) {
     // MQ 与兜底通道全部失败时必须重抛异常，让 Outbox 保留未完成记录以便自动重放
 }
@@ -178,7 +177,7 @@ public void onOrderPaid(OrderPaidEvent event) { ... }
 public void onAccountRegistered(AccountRegisteredEvent event) { ... }
 ```
 
-使用 `@ApplicationModuleListener` 时，**禁止吞掉最终异常**，否则 Outbox 会把失败事件误标记为已完成。
+使用 `@OutboxHandler` 或 `@ApplicationModuleListener` 时，**禁止吞掉最终异常**，否则 Outbox 会把失败事件误标记为已完成。
 
 ## 集成事件契约：字段名是唯一契约
 
@@ -242,7 +241,7 @@ AMQP 的 `*` 只匹配恰好一个单词，照搬会静默收不到消息。
 
 `eagle-seata-starter` 已移除，**不存在 `@GlobalTransactional`**。跨服务一致性只有一条路径：
 
-> 本地事务内 `registerEvent()` → AFTER_COMMIT 发集成事件 → 消费方幂等处理 → 失败由补偿任务收敛
+> 账号跨服务事件通过 `registerEvent()` 注册，同事务写入 Outbox。提交后后台投递，消费方幂等处理，重试耗尽时告警。
 
 多步骤跨聚合流程用**编排器**统一控制步骤与补偿，**禁止**用链式 `@EventListener`（状态难追踪、补偿无保证）。
 超时未收敛的流程由定时任务（`eagle-scheduler-starter`）扫描处理。

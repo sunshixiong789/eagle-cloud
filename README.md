@@ -23,7 +23,7 @@
 - **接口幂等** — `TOKEN` / `BUSINESS_KEY` / `RESULT_CACHE` 三种模式，注解驱动
 - **分布式 ID** — Snowflake / UUID v7 / TSID / NanoId，以及订单号 / 支付单号语义生成
 - **流量治理** — 网关 Redis 限流（集群级）+ `eagle-resilience-starter` 的 `@RateLimit`（单实例）
-- **跨服务一致性** — 本地事务 + AFTER_COMMIT 发 AMQP（`publish()` 等 broker confirm，nack / 不可路由抛失败）+ 关键路径 HTTP 降级 + 消费方幂等；**没有 Seata / outbox**
+- **跨服务一致性** — 认证服务在业务事务内通过 Spring Modulith 将账号事件写入 Namastack Outbox，提交后由后台投递 RabbitMQ。注册和删除支持 HTTP 兜底。接入与告警见 [Outbox Starter](eagle-starter/eagle-outbox-starter/USAGE.md)。
 - **实时推送** — STOMP WebSocket + SSE，离线消息存储
 - **容错弹性** — Resilience4J 熔断 / 重试 / 超时
 - **字段级加密** — AES-256 JPA `AttributeConverter`，`@Convert` 渐进迁移
@@ -75,7 +75,7 @@ eagle-cloud/
 │   ├── docker-compose.middleware.yml   # 生产中间件（Redis / Consul / RabbitMQ）
 │   └── docker-compose.pg.yml           # 自托管 PostgreSQL
 │
-└── eagle-starter/                      # 可复用 Starter（共 14 个）
+└── eagle-starter/                      # 可复用 Starter（共 15 个）
     │
     │   # ── 基础能力 ──
     ├── eagle-common-starter/           # 基类、异常、领域事件、i18n、压测标记
@@ -90,6 +90,7 @@ eagle-cloud/
     │
     │   # ── 消息与任务 ──
     ├── eagle-amqp-starter/             # RabbitMQ（领域事件 / 重试 / DLQ）
+    ├── eagle-outbox-starter/           # Namastack JDBC Outbox、记录保留与指标
     ├── eagle-scheduler-starter/        # XXL-JOB
     │
     │   # ── 高并发 ──

@@ -4,10 +4,6 @@ plugins {
     id 'eagle.publishing-conventions'
 }
 
-publishing {
-    publications {
-        register('mavenJava', MavenPublication) {
-            from components.java
-        }
-    }
+publishing.publications.register('mavenJava', MavenPublication) { publication ->
+    publication.from(components.named('java').get())
 }

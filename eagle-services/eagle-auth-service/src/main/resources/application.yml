@@ -176,9 +176,11 @@ spring:
     publisher-confirm-type: correlated
     publisher-returns: true
 
-  # ---- Spring Modulith Transactional Outbox（由 Flyway 建表）----
+  # 本地事务监听器和历史重放继续使用 event_publication。
   modulith:
     events:
+      externalization:
+        mode: outbox
       jdbc:
         schema-initialization:
           enabled: false
@@ -188,6 +190,16 @@ spring:
   threads:
     virtual:
       enabled: ${VIRTUAL_THREADS_ENABLED:true}
+
+# Namastack 使用同一数据源与事务管理器，DDL 统一由 Flyway 管理。
+namastack:
+  outbox:
+    jdbc:
+      schema-initialization:
+        enabled: false
+    retry:
+      policy: exponential
+      max-retries: 8
 
 # ===========================================
 # Eagle 业务配置（仅 auth 域相关）

@@ -14,7 +14,7 @@ description: Use when working across service bounded contexts, Spring Modulith m
 | BOM 与构建约定 | `eagle-bom`、`build-logic` | 统一版本对齐与 4 个约定插件：`eagle.java-conventions`、`eagle.service-conventions`、`eagle.starter-conventions`、`eagle.publishing-conventions` |
 | 业务与基础设施服务 | `eagle-system-service`、`eagle-auth-service`、`eagle-gateway-service` | 系统域单体模块化服务、认证授权核心服务、WebMVC 网关服务 |
 | 端到端冒烟测试 | `eagle-smoke-test` | `JvmTestSuite`（`smokeTest`），消费三服务 `bootJar` 产物配合 Testcontainers 验证 PostgreSQL / RabbitMQ / Consul |
-| 现役 Starter（14 个） | `common`、`data-jpa`、`restclient`、`openapi`、`redis`、`resource-server`、`tracing`、`amqp`、`scheduler`、`resilience`、`encrypt`、`audit-log`、`idempotency`、`id-generator` | 均以 `eagle-{name}-starter` 命名；已移除的 Starter 不得再引用 |
+| 现役 Starter（15 个） | `common`、`data-jpa`、`restclient`、`openapi`、`redis`、`resource-server`、`tracing`、`amqp`、`outbox`、`scheduler`、`resilience`、`encrypt`、`audit-log`、`idempotency`、`id-generator` | 均以 `eagle-{name}-starter` 命名；已移除的 Starter 不得再引用 |
 
 ## 二、`eagle-system-service` Spring Modulith 8 模块地图
 
@@ -36,7 +36,7 @@ description: Use when working across service bounded contexts, Spring Modulith m
 - **单一有界上下文**：业务代码全部位于 `com.eagle.auth.core`（`allowedDependencies = {}`），应用根包 `com.eagle.auth` 仅放 `EagleAuthApplication` 与 `@Modulithic` 声明，避免 `ApplicationModules.verify()` 将 DDD 四层误判为模块循环依赖。
 - **平级配置包**：`com.eagle.auth.core.config` 与四层平级存放 `@ConfigurationProperties` 绑定类，避免 `interfaces` / `application` 读取配置时触发跨层依赖告警。
 - **跨服务集成方式**：
-  - **异步事件**：通过 Spring Modulith Outbox（`@ApplicationModuleListener`）从事件发布表桥接到 RabbitMQ exchange `eagle_auth_events`。修改集成事件字段后，须执行 `./gradlew :eagle-services:eagle-auth-service:updateEventContracts` 同步 `docs/contracts/*.json`，并跑通两侧 `IntegrationEventContractTest`。
+  - **异步事件**：通过 Spring Modulith / Namastack（`@Externalized`、`@OutboxHandler`）从 `outbox_record` 投递到 RabbitMQ exchange `eagle_auth_events`。修改集成事件字段后，须执行 `./gradlew :eagle-services:eagle-auth-service:updateEventContracts` 同步 `docs/contracts/*.json`，并跑通两侧 `IntegrationEventContractTest`。
   - **内部 HTTP 端点**：通过 OAuth2 `client_credentials` + `InternalServiceSecurity` 保护 `/internal/**` 端点，供 `eagle-system-service` 调用；`auth` 自身通过 `EagleOAuth2RestServiceClientFactory` 调用 `system` 的 `/internal/authorization/{accountId}`。
 
 ## 四、`eagle-gateway-service`（Gateway WebMVC）与 `eagle-smoke-test`

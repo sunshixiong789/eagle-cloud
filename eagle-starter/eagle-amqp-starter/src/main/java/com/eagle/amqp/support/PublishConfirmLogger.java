@@ -14,14 +14,8 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
  *   <li>nack（本类）：broker <b>压根没收下</b> —— 磁盘写满、内存告警、队列所在节点不可用</li>
  * </ul>
  *
- * <p><b>为什么必须记</b>：{@code spring.rabbitmq.publisher-confirm-type=correlated} 只是打开了
- * confirm 通道，不注册回调等于没开 —— {@code send()} 是即发即忘，不等确认就返回。
- * 而本项目的集成事件都在 {@code @Async @TransactionalEventListener(AFTER_COMMIT)} 里发出：
- * 数据库事务<b>已经提交</b>，此时消息没进 broker 就是永久丢失，且异步线程里的失败连调用栈都回不去。
- *
- * <p><b>本类只负责让失败可见，不负责补偿。</b> 要做到"发出去就一定不丢"，需要 outbox 表
- * （业务事务内落一行待发记录，发送成功后标记，定时扫描重投）—— 那是架构层面的改造。
- * 在此之前，这条 ERROR 日志是唯一能发现丢失的途径，务必接入告警。
+ * <p>回调记录 broker 的 nack 原因。发布器等待 confirm 并将失败抛给调用方。
+ * 认证服务的 Outbox 处理器负责重试或 HTTP 兜底。
  *
  * @author eagle
  */

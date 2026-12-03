@@ -142,6 +142,11 @@ final class ProductionServices implements AutoCloseable {
                 (USERNAME + ":" + middlewarePassword).getBytes(StandardCharsets.UTF_8));
     }
 
+    Connection authDatabase() throws SQLException {
+        return DriverManager.getConnection("jdbc:postgresql://%s:%d/eagle_auth"
+                .formatted(postgres.getHost(), postgres.getMappedPort(POSTGRES_PORT)), USERNAME, middlewarePassword);
+    }
+
     Connection systemDatabase() throws SQLException {
         return DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
     }

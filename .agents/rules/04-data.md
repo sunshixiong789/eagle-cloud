@@ -117,7 +117,7 @@ Page<OrderSummary> findOrderSummaries(Pageable pageable);
 - **禁止**在 `@Transactional` 内调用远程服务 —— 远程慢会长期持有 DB 连接，远程失败不该触发 DB 回滚
   - 拆法：事务内 `registerEvent()`，由 AFTER_COMMIT 异步触发远程
   - `eagle-seata-starter` 已移除，**不存在** `@GlobalTransactional`；跨服务一致性走
-    「本地事务 + `registerEvent` + AFTER_COMMIT 发集成事件 + 消费方幂等」，失败靠补偿任务收敛
+    「本地事务 + `registerEvent` + Outbox 异步投递 + 消费方幂等」，认证服务由 Namastack 管理重试
 - 事务方法不得被同类内部调用（Spring AOP 代理限制）
 
 ## 锁

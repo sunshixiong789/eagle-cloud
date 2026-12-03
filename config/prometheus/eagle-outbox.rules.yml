@@ -1,0 +1,17 @@
+groups:
+  - name: eagle-outbox
+    rules:
+      - alert: EagleOutboxDeliveryDelayed
+        expr: max without (instance, pod) (eagle_outbox_oldest_pending_seconds) > 300
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox 最老待投递事件已超过 5 分钟"
+      - alert: EagleOutboxDeliveryFailed
+        expr: max without (instance, pod) (outbox_records{outbox_record_status="failed"}) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Outbox 存在耗尽重试的事件，请按业务键排查投递失败原因"

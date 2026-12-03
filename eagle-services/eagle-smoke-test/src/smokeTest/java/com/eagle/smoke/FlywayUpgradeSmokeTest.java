@@ -73,9 +73,11 @@ class FlywayUpgradeSmokeTest {
                     """)).containsExactly("7101:historical-user:authorization_code:fixture-access:fixture-refresh");
             assertThat(query(connection, """
                     SELECT version FROM flyway_schema_history WHERE success AND version NOT IN ('1', '2')
-                    """)).contains("202612010000", "202612010001", "202612020000");
+                    """)).contains("202612010000", "202612010001", "202612020000", "202612030001");
             assertThat(query(connection, "SELECT to_regclass('event_publication')::text"))
                     .containsExactly("event_publication");
+            assertThat(query(connection, "SELECT to_regclass('outbox_record')::text"))
+                    .containsExactly("outbox_record");
         }
         assertThat(latest.migrate().migrationsExecuted).isZero();
     }

@@ -1,6 +1,8 @@
 package com.eagle.auth.core.domain.event;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * 账号注册事件（跨域集成事件）
@@ -10,6 +12,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @author sunshixiong
  */
+@Externalized(AccountEventIdentity.OUTBOX_TARGET)
 public record AccountRegisteredEvent(
         // 账号 ID
         Long accountId,
@@ -27,6 +30,11 @@ public record AccountRegisteredEvent(
         @Nullable String avatar,
 
         // 邮箱（可选，传入时写入 User）
-        @Nullable String email
+        @Nullable String email,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable AccountEventIdentity identity
 ) {
+    public AccountRegisteredEvent(Long accountId, String username, @Nullable String phone, @Nullable String nickname,
+                                  @Nullable String avatar, @Nullable String email) {
+        this(accountId, username, phone, nickname, avatar, email, AccountEventIdentity.create());
+    }
 }

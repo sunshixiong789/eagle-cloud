@@ -1,53 +1,24 @@
 package com.eagle.auth.core.infrastructure.event;
 
+import com.eagle.amqp.publisher.DomainEventPublisher;
 import com.eagle.auth.core.domain.event.AccountDeletedEvent;
+import com.eagle.auth.core.domain.event.AccountEventIdentity;
 import com.eagle.auth.core.domain.event.AccountPhoneChangedEvent;
 import com.eagle.auth.core.domain.event.AccountRegisteredEvent;
 import com.eagle.auth.core.infrastructure.event.integration.AccountDeletedIntegrationEvent;
 import com.eagle.auth.core.infrastructure.event.integration.AccountPhoneChangedIntegrationEvent;
 import com.eagle.auth.core.infrastructure.event.integration.AccountRegisteredIntegrationEvent;
 import com.eagle.auth.core.infrastructure.remote.SystemUserSyncClient;
-import com.eagle.amqp.publisher.DomainEventPublisher;
+import com.eagle.common.event.BaseEvent;
+import io.namastack.outbox.annotation.OutboxHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.modulith.events.ApplicationModuleListener;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
 
-/**
- * Auth 域跨服务集成事件桥接器。
- *
- * <p>把 auth 内部的领域事件（record）转换为 {@code extends BaseEvent} 的集成事件，发布到
- * AMQP exchange {@code eagle_auth_events}（routing key 按事件类型区分），供 system-service /
- * 其他下游服务消费。
- *
- * <p>当前发布的跨服务集成事件:
- * <ul>
- *   <li>{@code account.registered} — system-service 据此创建 User 镜像</li>
- *   <li>{@code account.deleted}    — system-service 据此清理 User 镜像</li>
- *   <li>{@code account.phone-changed} — 手机号变更广播</li>
- * </ul>
- *
- * <p>其余 auth 内部领域事件（{@link com.eagle.auth.core.domain.event.AccountFrozenEvent}、
- * {@link com.eagle.auth.core.domain.event.AccountUnfrozenEvent}、
- * {@link com.eagle.auth.core.domain.event.BlacklistAddedEvent}、
- * {@link com.eagle.auth.core.domain.event.BlacklistRemovedEvent}）<strong>不</strong>出域,
- * 由 {@link AccountSecurityEventHandler} / {@link BlacklistCacheSyncHandler} 处理强制下线、
- * 缓存同步等本地副作用。若未来确有下游服务需要订阅,再在本类追加 publish 方法。
- *
- * <p>领域事件内部 handler 与本桥接器并行不冲突。
- *
- * <p>所有发布在 {@code AFTER_COMMIT} 阶段触发并 {@code @Async}，主事务无任何同步阻塞。
- *
- * <p><strong>Topic 命名约定</strong>:本 topic 故意<em>不</em>拼 {@code eagle.amqp.exchange-prefix},
- * 走字面 {@code eagle_auth_events}(环境通过独立 broker 集群 / vhost 隔离,
- * topic 名本身不带 env 前缀,见 rules/15-messaging.md)。
- * 消费侧 {@code AccountRegisteredConsumer} / {@code AccountDeletedConsumer} 必须严格一致,
- * 不要在 {@code getTopic()} 里拼 prefix。
- *
- * @author sunshixiong
- */
+/** 将持久化的账号事件投递到 RabbitMQ。注册和删除可由 HTTP 同步完成交付。 */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -58,11 +29,12 @@ public class AuthIntegrationEventPublisher {
     private final DomainEventPublisher publisher;
     private final Optional<SystemUserSyncClient> systemUserSyncClient;
 
-    @ApplicationModuleListener
+    @OutboxHandler(id = "auth.account.registered")
     public void onAccountRegistered(AccountRegisteredEvent event) {
         AccountRegisteredIntegrationEvent integration = new AccountRegisteredIntegrationEvent(
                 event.accountId(), event.username(), event.phone(),
                 event.nickname(), event.avatar(), event.email());
+        restoreIdentity(integration, event.identity());
         try {
             publisher.publish(TOPIC, "account.registered", integration);
             log.debug("published account.registered, accountId={}", event.accountId());
@@ -71,16 +43,14 @@ public class AuthIntegrationEventPublisher {
                 log.error("AMQP publish failed for account.registered, accountId={}", event.accountId(), mqEx);
                 throw mqEx;
             }
-            // MQ 投递失败(broker 不可达 / gRPC 连接关闭 / 超时等)→ 同步 HTTP 兜底,
-            // 保证 base_user 镜像不因 broker 抖动而永久缺失。下游已通过 existsByAccountId
-            // + DB 唯一索引兜住幂等,即使后续 MQ 恢复重投递也不会重复创建 user。
+            // 下游按账号 ID 幂等，可承接 broker 确认超时后的 HTTP 补投。
             log.warn("AMQP publish failed, falling back to HTTP sync, accountId={}",
                     event.accountId(), mqEx);
             try {
                 systemUserSyncClient.get().syncFromAccount(integration);
                 log.info("HTTP fallback sync succeeded, accountId={}", event.accountId());
             } catch (RuntimeException httpEx) {
-                // 两条通道都失败 — 重新抛出异常使 Spring Modulith Outbox 保留未完成记录以便自动重放。
+                // 两条通道都失败 — 重新抛出异常使 Outbox 按退避策略重试。
                 log.error("Both MQ and HTTP sync failed for accountId={} — retaining in outbox for retry",
                         event.accountId(), httpEx);
                 throw httpEx;
@@ -88,11 +58,12 @@ public class AuthIntegrationEventPublisher {
         }
     }
 
-    @ApplicationModuleListener
+    @OutboxHandler(id = "auth.account.deleted")
     public void onAccountDeleted(AccountDeletedEvent event) {
+        var integration = new AccountDeletedIntegrationEvent(event.accountId());
+        restoreIdentity(integration, event.identity());
         try {
-            publisher.publish(TOPIC, "account.deleted",
-                    new AccountDeletedIntegrationEvent(event.accountId()));
+            publisher.publish(TOPIC, "account.deleted", integration);
             log.debug("published account.deleted, accountId={}", event.accountId());
         } catch (RuntimeException mqEx) {
             if (systemUserSyncClient.isEmpty()) {
@@ -112,16 +83,25 @@ public class AuthIntegrationEventPublisher {
         }
     }
 
-    @ApplicationModuleListener
+    @OutboxHandler(id = "auth.account.phone-changed")
     public void onAccountPhoneChanged(AccountPhoneChangedEvent event) {
+        var integration = new AccountPhoneChangedIntegrationEvent(event.accountId(), event.phone());
+        restoreIdentity(integration, event.identity());
         try {
-            publisher.publish(TOPIC, "account.phone-changed",
-                    new AccountPhoneChangedIntegrationEvent(event.accountId(), event.phone()));
+            publisher.publish(TOPIC, "account.phone-changed", integration);
             log.debug("published account.phone-changed, accountId={}", event.accountId());
         } catch (RuntimeException mqEx) {
             log.error("AMQP publish failed for account.phone-changed, accountId={} — "
                     + "retaining in outbox for retry", event.accountId(), mqEx);
             throw mqEx;
+        }
+    }
+
+    private static void restoreIdentity(BaseEvent integration, @Nullable AccountEventIdentity identity) {
+        // 旧发布表中的消息尚无 identity，保留它们原有的投递语义。
+        if (identity != null) {
+            integration.setEventId(identity.eventId());
+            integration.setOccurredOn(identity.occurredOn());
         }
     }
 }

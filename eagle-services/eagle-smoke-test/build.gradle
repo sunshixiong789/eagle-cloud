@@ -1,3 +1,5 @@
+import org.gradle.api.plugins.jvm.JvmTestSuite
+
 plugins {
     id 'jvm-test-suite'
     id 'checkstyle'
@@ -9,13 +11,13 @@ java {
 }
 
 // 通过官方 dependencyScope / resolvable 角色分离解析三服务的 bootJar 产物，避免跨项目穿透 build/。
-def bootJarConfigurations = ['auth', 'system', 'gateway'].collectEntries { service ->
+def serviceJars = ['auth', 'system', 'gateway'].collectEntries { service ->
     def scope = configurations.dependencyScope("${service}BootJar")
     def files = configurations.resolvable("${service}BootJarFiles") {
         extendsFrom(scope.get())
         attributes {
-            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
-            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, 'eagle-boot-jar'))
+            attribute(Category.CATEGORY_ATTRIBUTE, named(Category.CATEGORY_ATTRIBUTE.type, Category.LIBRARY))
+            attribute(Usage.USAGE_ATTRIBUTE, named(Usage.USAGE_ATTRIBUTE.type, 'eagle-boot-jar'))
         }
     }
     dependencies.add(scope.name, dependencies.project(path: ":eagle-services:eagle-${service}-service"))
@@ -23,17 +25,17 @@ def bootJarConfigurations = ['auth', 'system', 'gateway'].collectEntries { servi
 }
 
 abstract class SmokeTestInputs implements CommandLineArgumentProvider {
-    @InputFile
+    @InputFiles
     @PathSensitive(PathSensitivity.NONE)
-    abstract RegularFileProperty getAuthJar()
+    abstract ConfigurableFileCollection getAuthJar()
 
-    @InputFile
+    @InputFiles
     @PathSensitive(PathSensitivity.NONE)
-    abstract RegularFileProperty getSystemJar()
+    abstract ConfigurableFileCollection getSystemJar()
 
-    @InputFile
+    @InputFiles
     @PathSensitive(PathSensitivity.NONE)
-    abstract RegularFileProperty getGatewayJar()
+    abstract ConfigurableFileCollection getGatewayJar()
 
     @InputFile
     @PathSensitive(PathSensitivity.NONE)
@@ -46,9 +48,9 @@ abstract class SmokeTestInputs implements CommandLineArgumentProvider {
     @Override
     Iterable<String> asArguments() {
         [
-                "-Deagle.smoke.authJar=${authJar.get().asFile.absolutePath}",
-                "-Deagle.smoke.systemJar=${systemJar.get().asFile.absolutePath}",
-                "-Deagle.smoke.gatewayJar=${gatewayJar.get().asFile.absolutePath}",
+                "-Deagle.smoke.authJar=${authJar.singleFile.absolutePath}",
+                "-Deagle.smoke.systemJar=${systemJar.singleFile.absolutePath}",
+                "-Deagle.smoke.gatewayJar=${gatewayJar.singleFile.absolutePath}",
                 "-Deagle.smoke.dockerfile=${dockerfile.get().asFile.absolutePath}",
                 "-Deagle.smoke.postgresInitScript=${postgresInitScript.get().asFile.absolutePath}",
         ]
@@ -60,46 +62,38 @@ dependencies {
     errorprone "com.uber.nullaway:nullaway:${libs.versions.nullAway.get()}"
 }
 
-testing {
-    suites {
-        smokeTest(JvmTestSuite) {
-            useJUnitJupiter()
-            dependencies {
-                implementation platform(project(':eagle-bom'))
-                implementation 'org.assertj:assertj-core'
-                implementation 'org.awaitility:awaitility'
-                implementation 'org.flywaydb:flyway-database-postgresql'
-                implementation 'org.jspecify:jspecify'
-                implementation 'org.testcontainers:testcontainers'
-                implementation 'org.testcontainers:testcontainers-postgresql'
-                implementation 'org.testcontainers:testcontainers-rabbitmq'
-                implementation 'org.testcontainers:testcontainers-consul'
-                implementation 'tools.jackson.core:jackson-databind'
-                runtimeOnly 'ch.qos.logback:logback-classic'
-                runtimeOnly 'org.postgresql:postgresql'
-            }
-            targets {
-                all {
-                    testTask.configure {
-                        description = 'Tests the packaged services with the production profile and disposable containers.'
-                        def smokeInputs = objects.newInstance(SmokeTestInputs)
-                        smokeInputs.authJar.set(layout.file(bootJarConfigurations.auth.flatMap { it.elements }.map { it.iterator().next().asFile }))
-                        smokeInputs.systemJar.set(layout.file(bootJarConfigurations.system.flatMap { it.elements }.map { it.iterator().next().asFile }))
-                        smokeInputs.gatewayJar.set(layout.file(bootJarConfigurations.gateway.flatMap { it.elements }.map { it.iterator().next().asFile }))
-                        smokeInputs.dockerfile.set(rootProject.layout.projectDirectory.file('eagle-services/Dockerfile'))
-                        smokeInputs.postgresInitScript.set(rootProject.layout.projectDirectory.file('eagle-services/postgres-init/init-databases.sql'))
-                        jvmArgumentProviders.add(smokeInputs)
-                        doNotTrackState('The suite verifies freshly started services and infrastructure')
-                        testLogging {
-                            events 'passed', 'skipped', 'failed'
-                            showStandardStreams = true
-                        }
-                        timeout = Duration.ofMinutes(10)
-                    }
-                }
-            }
-        }
+testing.suites.register('smokeTest', JvmTestSuite)
+
+dependencies {
+    smokeTestImplementation platform(project(':eagle-bom'))
+    smokeTestImplementation 'org.assertj:assertj-core'
+    smokeTestImplementation 'org.awaitility:awaitility'
+    smokeTestImplementation 'org.flywaydb:flyway-database-postgresql'
+    smokeTestImplementation 'org.jspecify:jspecify'
+    smokeTestImplementation 'org.testcontainers:testcontainers'
+    smokeTestImplementation 'org.testcontainers:testcontainers-postgresql'
+    smokeTestImplementation 'org.testcontainers:testcontainers-rabbitmq'
+    smokeTestImplementation 'org.testcontainers:testcontainers-consul'
+    smokeTestImplementation 'tools.jackson.core:jackson-databind'
+    smokeTestRuntimeOnly 'ch.qos.logback:logback-classic'
+    smokeTestRuntimeOnly 'org.postgresql:postgresql'
+}
+
+tasks.named('smokeTest', Test) {
+    description = 'Tests the packaged services with the production profile and disposable containers.'
+    def smokeInputs = objects.newInstance(SmokeTestInputs)
+    smokeInputs.authJar.from(serviceJars.auth)
+    smokeInputs.systemJar.from(serviceJars.system)
+    smokeInputs.gatewayJar.from(serviceJars.gateway)
+    smokeInputs.dockerfile.set(rootProject.layout.projectDirectory.file('eagle-services/Dockerfile'))
+    smokeInputs.postgresInitScript.set(rootProject.layout.projectDirectory.file('eagle-services/postgres-init/init-databases.sql'))
+    jvmArgumentProviders.add(smokeInputs)
+    doNotTrackState('The suite verifies freshly started services and infrastructure')
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        showStandardStreams = true
     }
+    timeout = Duration.ofMinutes(10)
 }
 
 tasks.named('compileSmokeTestJava', JavaCompile) {

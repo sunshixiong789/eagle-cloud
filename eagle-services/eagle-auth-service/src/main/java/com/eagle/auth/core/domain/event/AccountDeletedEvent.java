@@ -1,5 +1,9 @@
 package com.eagle.auth.core.domain.event;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.events.Externalized;
+
 /**
  * 账号删除事件（跨域集成事件）
  * <p>
@@ -8,8 +12,13 @@ package com.eagle.auth.core.domain.event;
  *
  * @author sunshixiong
  */
+@Externalized(AccountEventIdentity.OUTBOX_TARGET)
 public record AccountDeletedEvent(
         // 被删除的账号 ID
-        Long accountId
+        Long accountId,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable AccountEventIdentity identity
 ) {
+    public AccountDeletedEvent(Long accountId) {
+        this(accountId, AccountEventIdentity.create());
+    }
 }

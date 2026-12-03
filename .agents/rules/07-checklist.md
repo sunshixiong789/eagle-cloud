@@ -155,7 +155,7 @@ done
 - [ ] 默认 `ddl-auto: validate`；新增或修改 `@Entity` 结构已同步新增 Flyway 迁移脚本
 
 ## 并发 / 事件 / 消息
-- [ ] 领域事件处理器 `@Async + AFTER_COMMIT`（跨域额外 `REQUIRES_NEW`）；Outbox 桥接器使用 `@ApplicationModuleListener` 且失败重抛异常
+- [ ] 领域事件处理器 `@Async + AFTER_COMMIT`（跨域额外 `REQUIRES_NEW`）；跨服务 Outbox 使用 `@Externalized` 与 `@OutboxHandler` 且失败重抛异常
 - [ ] 跨服务集成事件变更已执行 `updateEventContracts` 并跑通两侧 `IntegrationEventContractTest`
 - [ ] MQ 消费幂等（用 `eventId`）；DLQ 有处理和告警
 - [ ] 消费方自己声明 `XxxMessage`，未 import 生产方 `XxxIntegrationEvent`

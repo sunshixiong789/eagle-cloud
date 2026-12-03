@@ -54,7 +54,8 @@ dependencies {
     implementation 'com.github.ben-manes.caffeine:caffeine'
     runtimeOnly 'me.paulschwarz:spring-dotenv'
 
-    // 主源码用 Modulith 注解声明边界并启用 JDBC Transactional Outbox，测试校验模块依赖和 DDD 分层。
+    // JDBC 登记本地事务监听器，跨服务事件使用 Modulith 的 Namastack 外发模式。
+    implementation project(':eagle-starter:eagle-outbox-starter')
     implementation 'org.springframework.modulith:spring-modulith-starter-jdbc'
     testImplementation 'org.springframework.modulith:spring-modulith-starter-test'
     testImplementation testFixtures(project(':eagle-starter:eagle-common-starter'))

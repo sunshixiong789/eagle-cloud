@@ -23,7 +23,7 @@ publishing {
                     : nexusValue('nexusReleaseUrl', 'NEXUS_RELEASE_URL')
             if (repositoryUrl) {
                 url = uri(repositoryUrl)
-                allowInsecureProtocol = repositoryUrl.startsWith('http://')
+                allowInsecureProtocol = 'http'.equalsIgnoreCase(url.scheme)
             }
             credentials {
                 username = nexusValue('nexusUsername', 'NEXUS_USERNAME')

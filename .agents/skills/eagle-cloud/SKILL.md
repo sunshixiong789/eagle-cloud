@@ -21,7 +21,7 @@ description: Eagle Cloud 底座项目的统一开发知识入口。用于开发�
 |---|---|
 | 服务模块地图、`eagle-system-service` 8 模块、`eagle-auth-service`、Spring Modulith / `@NamedInterface` / Port、Gateway WebMVC、`smokeTest`、`build-logic` / Checkstyle / NullAway / JaCoCo 门禁 | `references/service-modules.md` |
 | DDD 基类、聚合根、实体、异常（含 `ForbiddenException`）、错误码、领域事件、`LogMask`、`AlertService`、`EagleAsyncProperties`、通用 DTO | `references/common.md` |
-| RabbitMQ、AMQP、跨服务领域事件、Modulith Outbox（`@ApplicationModuleListener`）、消费者、重试、DLQ | `references/amqp.md`；事件模型同时读 `references/common.md` |
+| RabbitMQ、AMQP、跨服务领域事件、Modulith / Namastack Outbox（`@OutboxHandler`）、消费者、重试、DLQ | `references/amqp.md`；事件模型同时读 `references/common.md` |
 | 操作审计、`@AuditLog`、`eagle_audit_log`、审计查询（`@EnableEagleAuditLogController`） | `references/audit-log.md` |
 | JPA、Hibernate、Repository、审计字段、批处理、慢 SQL | `references/data-jpa.md` |
 | JPA 敏感字段加密、AES、`EncryptedStringConverter` | `references/encrypt.md`；同时读 `references/data-jpa.md` |
@@ -48,6 +48,6 @@ description: Eagle Cloud 底座项目的统一开发知识入口。用于开发�
 
 ## 内容边界
 
-- `references/` 汇总当前 14 个现役 Starter 与业务服务模块（含 `system.file`、`system.realtime` 等模块级能力）的用法、配置、示例和限制。
+- `references/` 汇总当前 15 个现役 Starter 与业务服务模块（含 `system.file`、`system.realtime` 等模块级能力）的用法、配置、示例和限制。
 - 所有生产 Java `interface`（含示例代码中的接口契约）及其公开方法须附带中文 Javadoc，以通过 `checkstyleMain` 门禁。
 - 文档中若提及已移除组件仅作为迁移或避坑说明，使用前必须以当前代码、`settings.gradle` 和测试为准。

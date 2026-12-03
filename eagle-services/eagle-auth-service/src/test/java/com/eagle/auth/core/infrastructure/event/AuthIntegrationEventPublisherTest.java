@@ -76,6 +76,18 @@ class AuthIntegrationEventPublisherTest {
         assertThat(requests.getAllValues())
                 .extracting(AccountRegisteredIntegrationEvent::getAccountId)
                 .containsExactly(88L, 88L);
+        assertThat(requests.getAllValues()).allSatisfy(message -> {
+            assertThat(message.getEventId()).isEqualTo(event.identity().eventId());
+            assertThat(message.getOccurredOn()).isEqualTo(event.identity().occurredOn());
+        });
+    }
+
+    @Test
+    void shouldDeserializeLegacyRegistrationWithoutCreatingNewIdentity() {
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        var old = json.readValue("{\"accountId\":88,\"username\":\"alice\"}", AccountRegisteredEvent.class);
+        assertThat(old.identity()).isNull();
+        assertThat(json.writeValueAsString(old)).doesNotContain("identity");
     }
 
     @Test

@@ -4,7 +4,12 @@ build/
 !**/src/test/**/build/
 
 ### IntelliJ IDEA ###
-.idea
+.idea/
+!/.idea/
+/.idea/*
+!/.idea/dictionaries/
+/.idea/dictionaries/*
+!/.idea/dictionaries/eagle.xml
 *.iws
 *.iml
 *.ipr

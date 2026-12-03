@@ -1,6 +1,6 @@
 ---
 name: eagle-amqp
-description: Use when working with RabbitMQ/Spring AMQP in eagle-cloud projects — DomainEventPublisher (publish), AbstractAmqpListener (extend with getTopic/getEventClass/handle, NOT @RabbitListener), AbstractDlqListener, ExchangeNaming, Spring Modulith Outbox bridge (@ApplicationModuleListener), and cross-service contract sync
+description: Use when working with RabbitMQ/Spring AMQP in eagle-cloud projects — DomainEventPublisher (publish), AbstractAmqpListener (extend with getTopic/getEventClass/handle, NOT @RabbitListener), AbstractDlqListener, ExchangeNaming, Spring Modulith / Namastack Outbox bridge (@Externalized, @OutboxHandler), and cross-service contract sync
 ---
 
 # eagle-amqp-starter — RabbitMQ 领域事件发布 / 死信处理
@@ -77,8 +77,8 @@ DLQ        {queue}.dlq                          主 queue 声明 x-dead-letter-e
 
 ```java
 // 1) 领域事件发布：推荐使用 Spring Modulith Outbox 桥接（如 eagle-auth-service）
-//    聚合根通过 registerEvent(...) 发出事件 → Spring Modulith 落库 event_publication →
-//    @ApplicationModuleListener 异步桥接到 DomainEventPublisher.publish(...)，失败重抛由 Modulith 重试，
+//    聚合根通过 registerEvent(...) 发出 @Externalized 事件 → 同事务写入 outbox_record →
+//    @OutboxHandler 使用持久化的事件 ID 投递到 RabbitMQ，失败重抛，由 Namastack 退避重试，
 //    关键路径可结合 HTTP 降级兜底。
 @Component
 @RequiredArgsConstructor
@@ -86,7 +86,7 @@ class AuthIntegrationEventPublisher {
 
     private final DomainEventPublisher eventPublisher;
 
-    @ApplicationModuleListener
+    @OutboxHandler(id = "auth.account.registered")
     void on(AccountRegisteredDomainEvent event) {
         eventPublisher.publish("eagle_auth_events", "account.registered",
                 new AccountRegisteredIntegrationEvent(...));

@@ -15,7 +15,7 @@ java {
 checkstyle {
     toolVersion = versions.findVersion('checkstyle').get().requiredVersion
     configDirectory = rootProject.layout.projectDirectory.dir('config/checkstyle')
-    sourceSets = [project.sourceSets.main]
+    setSourceSets([project.sourceSets.main])
 }
 
 jacoco {
@@ -56,7 +56,7 @@ dependencies {
 tasks.withType(JavaCompile).configureEach {
     options.errorprone.enabled = name == 'compileJava'
 }
-tasks.named('compileJava') {
+tasks.named('compileJava', JavaCompile) {
     options.compilerArgs += ['-parameters', '-Xlint:all,-processing']
     options.errorprone {
         disableAllChecks = true
@@ -78,7 +78,7 @@ tasks.withType(Javadoc).configureEach {
 
 // 测试 JVM 启动时加载 Mockito agent，避免运行中动态附加。
 def mockitoAgentClasspath = configurations.named('mockitoAgent')
-tasks.named('test') {
+tasks.named('test', Test) {
     useJUnitPlatform()
     jvmArgumentProviders.add({
         ["-javaagent:${mockitoAgentClasspath.get().asPath}", '-Xshare:off']

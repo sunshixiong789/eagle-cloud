@@ -9,7 +9,7 @@
 
 - 同模块 / 同进程内事件 → 使用 Spring `ApplicationEvent`
 - 强一致性同步 RPC → 使用 `eagle-restclient-starter`（`RestClient` + `@HttpExchange`）
-- 需要本地事务与发消息强原子性 → 本平台**无 outbox / 半消息**，采用本地事务内 `registerEvent()` + `@TransactionalEventListener(phase = AFTER_COMMIT)` 调 `publish()`（等待 broker confirm）+ 关键路径 HTTP 降级 + 消费方按 `eventId` 幂等
+- 跨服务可靠投递使用 [Outbox Starter](../eagle-outbox-starter/USAGE.md)。后台处理器调用本 Starter 的发布接口，等待 broker confirm 并处理不可路由返回。
 - 延迟消息 / 顺序消息 / MQ 分布式锁 → 未提供；延迟队列与分布式锁使用 `eagle-redis-starter`
 
 ## 依赖与启用
