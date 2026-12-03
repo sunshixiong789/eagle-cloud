@@ -118,8 +118,15 @@ public record OrderResponse(
 | `eagle.openapi.version`         | String | `v1.0.0`              | 版本                                    |
 | `eagle.openapi.description`     | String | —                     | 描述                                    |
 | `eagle.openapi.auth-server-url` | String | `""` | OAuth2 授权服务器地址（authorizeUrl/tokenUrl） |
+| `eagle.openapi.exclude-internal-paths` | boolean | `true` | 是否自动剔除 `/internal/**` 内部服务路径 |
 
-⚠️ **starter 仅 4 个字段**，没有 `enabled` / `groups` 等；网关 `eagle-gateway-service` 通过 `springdoc.swagger-ui.urls` 聚合各微服务文档。
+⚠️ **starter 仅 5 个字段**，没有 `enabled` / `groups` 等；网关 `eagle-gateway-service` 通过 Consul metadata `spring-doc`（或本地 `static-targets`）聚合各微服务文档。
+
+## 接口版本与弃用标注（`@ApiDeprecation`）
+
+对准备下线的老版本端点或控制器标记 `@ApiDeprecation(since, sunset, replacement, reason)`：
+- 运行时由 `eagle-common-starter` 的 `ApiDeprecationInterceptor` 自动返回 `Deprecation: true`、`Sunset` 与 `Link: <replacement>; rel="successor-version"` 响应头；
+- 文档层由 `apiDeprecationOperationCustomizer` 自动将 OpenAPI 操作标为 `deprecated: true` 并追加迁移提示。
 
 ## 生产关闭文档暴露
 

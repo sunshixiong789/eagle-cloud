@@ -46,7 +46,7 @@ eagle.idempotency:
 | `IdempotencyTokenResolver` | Token 请求头解析 SPI（Servlet 提供默认实现） |
 | `IdempotencyAspect` | 幂等切面 |
 | `IdempotencyTokenController` | `GET /idempotency/token` 接口 |
-| `IdempotencyErrorCode` | `IDEMPOTENCY_TOKEN_MISSING(40001)`、`IDEMPOTENCY_TOKEN_INVALID(40002)`、`IDEMPOTENCY_DUPLICATE_REQUEST(40003)`（均为 HTTP 400 `DomainException`） |
+| `IdempotencyErrorCode` | `IDEMPOTENCY_TOKEN_MISSING(18001)`、`IDEMPOTENCY_TOKEN_INVALID(18002)`、`IDEMPOTENCY_DUPLICATE_REQUEST(18003)`（均为 HTTP 400 `DomainException`） |
 
 ## 最小示例
 

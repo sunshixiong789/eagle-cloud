@@ -35,4 +35,9 @@ public class OpenApiProperties {
      * 直连调试场景下建议填写具体地址，如 {@code http://localhost:8080}。
      */
     private String authServerUrl = "";
+
+    /**
+     * 是否自动从生成的 OpenAPI 文档中剔除 {@code /internal/**} 内部服务接口，默认开启。
+     */
+    private boolean excludeInternalPaths = true;
 }

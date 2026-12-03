@@ -12,6 +12,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -76,12 +79,16 @@ public class OAuth2TokenConfig {
      * @return JWKSource
      */
     @Bean
-    public JWKSource<SecurityContext> jwkSource() throws Exception {
+    public JWKSource<SecurityContext> jwkSource(Environment environment) throws Exception {
         KeyStore keyStore = KeyStore.getInstance("PKCS12");
         char[] password = jwtKeyProperties.getKeystorePassword().toCharArray();
         var keystoreLocation = java.util.Objects.requireNonNull(
                 jwtKeyProperties.getKeystoreLocation(),
                 "eagle.jwt.keystore-location must not be null");
+        if (environment.acceptsProfiles(Profiles.of("prod")) && keystoreLocation instanceof ClassPathResource) {
+            throw new IllegalStateException(
+                    "生产环境禁止使用 classpath 内置 JWT 密钥库，请通过 EAGLE_JWT_KEYSTORE_LOCATION 挂载外部 file: 密钥文件");
+        }
         try (InputStream is = keystoreLocation.getInputStream()) {
             keyStore.load(is, password);
         }

@@ -62,7 +62,25 @@ description: Use when working across service bounded contexts, Spring Modulith m
 ./gradlew :eagle-services:eagle-auth-service:updateEventContracts         # 同步跨服务集成事件契约
 ./gradlew build jacocoTestCoverageVerification                            # 公共契约 / Starter / Gradle 变更全检
 ./gradlew :eagle-services:eagle-smoke-test:smokeTest                      # 显式端到端冒烟测试
+./gradlew -p build-logic test verifyServiceTemplate                       # 脚手架生成器单测与防腐蚀端到端校验
+./gradlew publishPluginsToMavenLocal                                      # 发布 com.eagle.{service,java,starter} 插件到本机 Maven
+./gradlew publishPluginsToNexus                                           # 发布约定插件（含内置 checkstyle.xml）到 Nexus
 ```
+
+## 六、新建微服务脚手架（`scaffoldService`）
+
+新增业务微服务时**优先使用 Gradle 脚手架任务**生成标准底座（自动补齐 `@NullMarked`、`@Modulithic` + `@ApplicationModule`、四套 Profile 与隔离管理端口、ECS 日志、双语 i18n、`LayeredArchitectureTest`、`ModulithArchitectureTest`、`ProfileConfigurationTest` 及接入清单），不要手工复制旧服务代码：
+
+```bash
+# 仓库内新增服务（生成到 eagle-services/eagle-order-service）
+./gradlew scaffoldService -Pname=order -Pport=8083 -PmgmtPort=18083 -PerrorCodeBase=50000 -Pfeatures=jpa,redis,amqp,idempotency
+
+# 外部独立仓库生成（如 ease-mind）
+./gradlew scaffoldService -Pmode=standalone -PtargetDir=../ease-mind/ease-order-service \
+  -Pgroup=com.easemind -PbasePackage=com.easemind.order -Pname=order -Pport=8083 -PmgmtPort=18083 -Pfeatures=jpa,redis
+```
+
+可选 `features`（逗号分隔）：`jpa`、`redis`、`amqp`、`idempotency`（自动带 `redis`）、`id-generator`、`resilience`、`audit-log`、`encrypt`、`scheduler`、`outbox`（自动带 `jpa`）。
 
 ## 关联规则
 

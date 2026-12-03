@@ -48,9 +48,28 @@ public class GatewayRateLimitProperties {
     );
 
     /**
+     * API Key 限流维度读取的请求头名。
+     */
+    private String apiKeyHeader = "X-Api-Key";
+
+    /**
      * 按路径前缀覆盖默认限流阈值的规则列表。
      */
     private List<Rule> rules = new ArrayList<>();
+
+    /**
+     * 限流统计维度。
+     */
+    public enum KeyDimension {
+        /** 按客户端 IP 限流（默认）。 */
+        IP,
+        /** 按认证主体（JWT sub claim）限流，匿名或解析失败回退 IP。 */
+        USER,
+        /** 按请求头 API Key 限流，缺失回退 IP。 */
+        API_KEY,
+        /** 全路由共享全局桶。 */
+        GLOBAL
+    }
 
     /**
      * 单条限流规则配置。
@@ -77,5 +96,10 @@ public class GatewayRateLimitProperties {
          * 令牌填充速率（每秒请求数）。
          */
         private double refillRate = 5.0;
+
+        /**
+         * 限流维度（默认按客户端 IP）。
+         */
+        private KeyDimension dimension = KeyDimension.IP;
     }
 }

@@ -19,7 +19,7 @@ description: Eagle Cloud 底座项目的统一开发知识入口。用于开发�
 
 | 任务或关键词 | 必读文档 |
 |---|---|
-| 服务模块地图、`eagle-system-service` 8 模块、`eagle-auth-service`、Spring Modulith / `@NamedInterface` / Port、Gateway WebMVC、`smokeTest`、`build-logic` / Checkstyle / NullAway / JaCoCo 门禁 | `references/service-modules.md` |
+| 服务模块地图、`eagle-system-service` 8 模块、`eagle-auth-service`、Spring Modulith / `@NamedInterface` / Port、Gateway WebMVC、`smokeTest`、`build-logic` / Checkstyle / NullAway / JaCoCo 门禁、新建微服务脚手架（`scaffoldService` / `verifyServiceTemplate`） | `references/service-modules.md` |
 | DDD 基类、聚合根、实体、异常（含 `ForbiddenException`）、错误码、领域事件、`LogMask`、`AlertService`、`EagleAsyncProperties`、通用 DTO | `references/common.md` |
 | RabbitMQ、AMQP、跨服务领域事件、Modulith / Namastack Outbox（`@OutboxHandler`）、消费者、重试、DLQ | `references/amqp.md`；事件模型同时读 `references/common.md` |
 | 操作审计、`@AuditLog`、`eagle_audit_log`、审计查询（`@EnableEagleAuditLogController`） | `references/audit-log.md` |
@@ -34,7 +34,7 @@ description: Eagle Cloud 底座项目的统一开发知识入口。用于开发�
 | OAuth2 Resource Server、JWT、权限、`@PreAuthorize`、当前用户、`InternalServiceSecurity`（`/internal/**`）、黑名单撤销检查 | `references/resource-server.md` |
 | Servlet 同步服务调用、`RestClient`、`@HttpExchange`、Header 透传、内部服务 OAuth2 Client Credentials（`EagleOAuth2RestServiceClientFactory`） | `references/restclient.md` |
 | XXL-JOB、分布式定时任务、分片任务 | `references/scheduler.md` |
-| Trace、Span、Brave、B3、Zipkin、MDC | `references/tracing.md` |
+| Trace、Span、OpenTelemetry、OTLP、W3C TraceContext、Tempo、Prometheus、MDC | `references/tracing.md` |
 | `system.realtime` / `system.message` 实时推送、WebSocket、STOMP、`ChatPushPort` / `RealtimePushPort`、离线消息 | `references/websocket.md`；集群消息涉及 Redis 时再读 `references/redis.md` |
 | 用户明确说“按 eagle flow 走”“启动 eagle flow”或“走 eagle flow” | `references/feature-flow.md` |
 

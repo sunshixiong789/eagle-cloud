@@ -8,7 +8,9 @@ import org.junit.jupiter.api.Test;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -41,6 +43,24 @@ class PressureTestContextTest {
         @DisplayName("默认State：应Befalse")
         void defaultState_shouldBeFalse() {
             assertFalse(PressureTestContext.isPressureTest());
+            assertFalse(PressureTestContext.isGray());
+            assertNull(PressureTestContext.getGrayTag());
+        }
+
+        @Test
+        @DisplayName("支持任意灰度标签并兼容 false/blank 清理")
+        void setGrayTag_supportsCanaryAndIgnoresFalseOrBlank() {
+            PressureTestContext.setGrayTag(" canary ");
+            assertTrue(PressureTestContext.isGray());
+            assertFalse(PressureTestContext.isPressureTest());
+            assertEquals("canary", PressureTestContext.getGrayTag());
+
+            PressureTestContext.setGrayTag("false");
+            assertFalse(PressureTestContext.isGray());
+            assertNull(PressureTestContext.getGrayTag());
+
+            PressureTestContext.setGrayTag("  ");
+            assertFalse(PressureTestContext.isGray());
         }
     }
 

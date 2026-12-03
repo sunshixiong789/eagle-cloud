@@ -1,0 +1,26 @@
+nameOverride: eagle-auth-service
+fullnameOverride: eagle-auth-service
+
+image:
+  repository: ghcr.io/eagle-cloud/eagle-auth-service
+  tag: "2.0.0"
+
+service:
+  port: 9090
+
+management:
+  port: 19090
+
+extraEnv:
+  - name: EAGLE_JWT_KEYSTORE_LOCATION
+    value: "file:/etc/eagle/jwt-keystore.p12"
+
+# 部署前请创建包含 jwt-keystore.p12 的 Kubernetes Secret，并取消以下注释挂载：
+# extraVolumes:
+#   - name: jwt-keystore
+#     secret:
+#       secretName: eagle-jwt-keystore
+# extraVolumeMounts:
+#   - name: jwt-keystore
+#     mountPath: /etc/eagle
+#     readOnly: true

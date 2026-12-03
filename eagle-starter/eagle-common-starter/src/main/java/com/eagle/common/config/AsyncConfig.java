@@ -5,12 +5,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.aop.interceptor.AsyncUncaughtExceptionHandler;
 import org.springframework.aop.interceptor.SimpleAsyncUncaughtExceptionHandler;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
+import org.springframework.core.task.TaskDecorator;
 import org.springframework.scheduling.annotation.AsyncConfigurer;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -81,6 +84,8 @@ public class AsyncConfig implements AsyncConfigurer {
 
     private final EagleAsyncProperties properties;
 
+    private final ObjectProvider<TaskDecorator> taskDecoratorProvider;
+
     /**
      * 缓存唯一的执行器实例。
      * <p>
@@ -90,6 +95,15 @@ public class AsyncConfig implements AsyncConfigurer {
      * 用 {@code volatile + 双检锁} 保证整个 ApplicationContext 内只有一个实例。
      */
     private volatile @Nullable Executor cachedExecutor;
+
+    /**
+     * 默认异步任务上下文装饰器，透传 MDC、灰度标记与 Micrometer/OpenTelemetry 上下文。
+     */
+    @Bean
+    @ConditionalOnMissingBean(TaskDecorator.class)
+    public TaskDecorator eagleContextPropagatingTaskDecorator() {
+        return new EagleContextPropagatingTaskDecorator();
+    }
 
     /**
      * 默认异步任务执行器，Bean 名称为 "taskExecutor"
@@ -135,6 +149,7 @@ public class AsyncConfig implements AsyncConfigurer {
     private SimpleAsyncTaskExecutor buildVirtualThreadExecutor() {
         SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor(properties.getThreadNamePrefix());
         executor.setVirtualThreads(true);
+        executor.setTaskDecorator(resolveTaskDecorator());
         int concurrencyLimit = properties.getConcurrencyLimit();
         if (concurrencyLimit > 0) {
             // 达到上限后提交线程被节流阻塞，等价于平台线程池的 CallerRunsPolicy 背压
@@ -158,6 +173,7 @@ public class AsyncConfig implements AsyncConfigurer {
         executor.setQueueCapacity(QUEUE_CAPACITY);
         executor.setKeepAliveSeconds(KEEP_ALIVE_SECONDS);
         executor.setThreadNamePrefix(properties.getThreadNamePrefix());
+        executor.setTaskDecorator(resolveTaskDecorator());
         // 拒绝策略：调用者线程执行，起背压作用
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         // 等待所有任务完成再关闭，避免应用关闭时丢失事件
@@ -167,5 +183,9 @@ public class AsyncConfig implements AsyncConfigurer {
         log.info("异步线程池初始化完成(平台线程): core={}, max={}, queue={}",
                 CORE_POOL_SIZE, MAX_POOL_SIZE, QUEUE_CAPACITY);
         return executor;
+    }
+
+    private TaskDecorator resolveTaskDecorator() {
+        return taskDecoratorProvider.getIfUnique(EagleContextPropagatingTaskDecorator::new);
     }
 }

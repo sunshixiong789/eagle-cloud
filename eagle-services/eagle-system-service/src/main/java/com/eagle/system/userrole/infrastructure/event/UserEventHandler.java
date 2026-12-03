@@ -19,7 +19,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * <p>
  * 来自 auth-service 的跨服务集成事件(AccountRegistered / AccountDeleted)
  * 改由 {@code AccountRegisteredConsumer} / {@code AccountDeletedConsumer}
- * 通过 RocketMQ 消费,业务逻辑下沉至 {@code AccountEventApplicationService}。
+ * 通过 RabbitMQ / AMQP 消费,业务逻辑下沉至 {@code AccountEventApplicationService}。
  *
  * @author sunshixiong
  */

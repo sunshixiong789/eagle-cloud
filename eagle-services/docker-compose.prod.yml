@@ -134,6 +134,8 @@ services:
     restart: unless-stopped
     ports:
       - "9090:9090"
+    expose:
+      - "19090"
     networks:
       - eagle-network
     mem_limit: 2g
@@ -141,6 +143,9 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-prod}
       - SERVER_PORT=${AUTH_SERVER_PORT:-9090}
+      - MANAGEMENT_PORT=${AUTH_MANAGEMENT_PORT:-19090}
+      # 生产强制外部挂载 JWT 密钥库文件（如 /etc/eagle/jwt-keystore.p12 -> 容器内只读挂载 + file:/etc/eagle/jwt-keystore.p12）
+      - EAGLE_JWT_KEYSTORE_LOCATION
       # Consul (外部集群端点,无默认值 → fail-fast)
       - CONSUL_HOST=${CONSUL_HOST:-172.27.0.155}
       - CONSUL_PORT=${CONSUL_PORT:-8500}
@@ -169,7 +174,7 @@ services:
       - auth-logs:/app/logs
     logging: *default-logging
     healthcheck:
-      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/actuator/health" ]
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:19090/actuator/health" ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -202,6 +207,8 @@ services:
     restart: unless-stopped
     ports:
       - "8082:8082"
+    expose:
+      - "18082"
     networks:
       - eagle-network
     mem_limit: 4g
@@ -209,6 +216,7 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-prod}
       - SERVER_PORT=${SERVER_PORT:-8082}
+      - MANAGEMENT_PORT=${SYSTEM_MANAGEMENT_PORT:-18082}
       # Consul
       - CONSUL_HOST=${CONSUL_HOST:-172.27.0.155}
       - CONSUL_PORT=${CONSUL_PORT:-8500}
@@ -237,7 +245,7 @@ services:
       - system-storage:/data/eagle/storage
     logging: *default-logging
     healthcheck:
-      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8082/actuator/health" ]
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:18082/actuator/health" ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -268,12 +276,15 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+    expose:
+      - "18080"
     networks:
       - eagle-network
     mem_limit: 2g
     mem_reservation: 1g
     environment:
       - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-prod}
+      - MANAGEMENT_PORT=${GATEWAY_MANAGEMENT_PORT:-18080}
       - CONSUL_HOST=${CONSUL_HOST:-172.27.0.155}
       - CONSUL_PORT=${CONSUL_PORT:-8500}
       - CONSUL_DISCOVERY_ENABLED=${CONSUL_DISCOVERY_ENABLED:-true}
@@ -295,7 +306,7 @@ services:
       - gateway-logs:/app/logs
     logging: *default-logging
     healthcheck:
-      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/actuator/health" ]
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:18080/actuator/health" ]
       interval: 30s
       timeout: 10s
       retries: 3

@@ -1,0 +1,152 @@
+package com.eagle.build.scaffold;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@DisplayName("ServiceScaffoldGenerator")
+class ServiceScaffoldGeneratorTest {
+
+    @Test
+    @DisplayName("in-repo 模式生成四层结构、约定插件与 Flyway 脚本且不生成 settings.gradle")
+    void generatesInRepoService(@TempDir Path tempDir) throws IOException {
+        Path repoRoot = createFakeRepoRoot(tempDir.resolve("repo"));
+        Path targetDir = tempDir.resolve("out/eagle-order-service");
+
+        ScaffoldSpec spec = new ScaffoldSpec(
+                "order",
+                ScaffoldMode.IN_REPO,
+                "com.eagle",
+                "com.eagle.order",
+                "core",
+                8083,
+                18083,
+                50000,
+                ScaffoldFeature.parseCsv("jpa,redis,amqp"),
+                "2.0.0-SNAPSHOT",
+                Map.of(),
+                targetDir,
+                false);
+
+        ServiceScaffoldGenerator.GenerateResult result = new ServiceScaffoldGenerator(repoRoot).generate(spec);
+
+        assertFalse(Files.exists(targetDir.resolve("settings.gradle")));
+        assertFalse(Files.exists(targetDir.resolve("Dockerfile")));
+        assertTrue(Files.exists(targetDir.resolve("build.gradle")));
+        String buildGradle = Files.readString(targetDir.resolve("build.gradle"));
+        assertTrue(buildGradle.contains("id 'eagle.service-conventions'"));
+        assertTrue(buildGradle.contains("project(':eagle-starter:eagle-data-jpa-starter')"));
+        assertTrue(buildGradle.contains("project(':eagle-starter:eagle-redis-starter')"));
+        assertTrue(buildGradle.contains("project(':eagle-starter:eagle-amqp-starter')"));
+
+        assertTrue(Files.exists(targetDir.resolve("src/main/java/com/eagle/order/EagleOrderApplication.java")));
+        assertTrue(Files.exists(targetDir.resolve("src/main/java/com/eagle/order/core/package-info.java")));
+        assertTrue(Files.exists(targetDir.resolve("src/main/java/com/eagle/order/core/domain/model/enums/OrderErrorCode.java")));
+        assertTrue(Files.exists(targetDir.resolve("src/main/java/com/eagle/order/core/interfaces/dto/OrderStatusResponse.java")));
+        assertTrue(Files.exists(targetDir.resolve("src/main/resources/application-prod.yml")));
+        assertTrue(Files.exists(targetDir.resolve("src/main/resources/db/migration/V1__init.sql")));
+        assertTrue(Files.exists(targetDir.resolve("src/test/java/com/eagle/order/LayeredArchitectureTest.java")));
+        assertTrue(Files.exists(targetDir.resolve("src/test/java/com/eagle/order/ModulithArchitectureTest.java")));
+        assertTrue(Files.exists(targetDir.resolve("src/test/java/com/eagle/order/ProfileConfigurationTest.java")));
+        assertTrue(result.integrationChecklist().contains("include 'eagle-services:eagle-order-service'"));
+        assertTrue(result.integrationChecklist().contains("CREATE DATABASE eagle_order;"));
+    }
+
+    @Test
+    @DisplayName("standalone 模式生成独立工程、com.eagle.service 一行插件与 Dockerfile（无需复制 checkstyle.xml）")
+    void generatesStandaloneService(@TempDir Path tempDir) throws IOException {
+        Path repoRoot = createFakeRepoRoot(tempDir.resolve("repo"));
+        Path targetDir = tempDir.resolve("ease-payment-service");
+
+        ScaffoldSpec spec = new ScaffoldSpec(
+                "payment",
+                ScaffoldMode.STANDALONE,
+                "com.easemind",
+                "com.easemind.payment",
+                "core",
+                8084,
+                18084,
+                60000,
+                ScaffoldFeature.parseCsv("audit-log,idempotency"),
+                "2.0.0-SNAPSHOT",
+                Map.of("springBoot", "4.2.0", "nullAway", "0.14.4"),
+                targetDir,
+                false);
+
+        new ServiceScaffoldGenerator(repoRoot).generate(spec);
+
+        assertTrue(Files.exists(targetDir.resolve("settings.gradle")));
+        assertTrue(Files.exists(targetDir.resolve("Dockerfile")));
+        assertFalse(Files.exists(targetDir.resolve("config/checkstyle/checkstyle.xml")));
+        String buildGradle = Files.readString(targetDir.resolve("build.gradle"));
+        assertTrue(buildGradle.contains("id 'com.eagle.service' version '2.0.0-SNAPSHOT'"));
+        assertTrue(buildGradle.contains("com.eagle:eagle-audit-log-starter"));
+        assertTrue(buildGradle.contains("com.eagle:eagle-idempotency-starter"));
+        assertTrue(buildGradle.contains("com.eagle:eagle-redis-starter"));
+
+        String settingsGradle = Files.readString(targetDir.resolve("settings.gradle"));
+        assertTrue(settingsGradle.contains("mavenLocal()"));
+
+        String appClass = Files.readString(
+                targetDir.resolve("src/main/java/com/easemind/payment/EaglePaymentApplication.java"));
+        assertTrue(appClass.contains("@EnableEagleAuditLogController"));
+        assertTrue(appClass.contains("@EnableCaching"));
+    }
+
+    @Test
+    @DisplayName("特性解析自动展开传递依赖（idempotency -> redis，outbox -> jpa）")
+    void expandsTransitiveFeatures() {
+        Set<ScaffoldFeature> expanded = ScaffoldFeature.parseCsv("idempotency,outbox");
+        assertTrue(expanded.contains(ScaffoldFeature.IDEMPOTENCY));
+        assertTrue(expanded.contains(ScaffoldFeature.REDIS));
+        assertTrue(expanded.contains(ScaffoldFeature.OUTBOX));
+        assertTrue(expanded.contains(ScaffoldFeature.JPA));
+    }
+
+    @Test
+    @DisplayName("参数校验拒绝非法名称、保留名、裸 com.eagle 包、撞号段及非空目录覆盖")
+    void validatesInputsAndRefusesNonEmptyOverwrite(@TempDir Path tempDir) throws IOException {
+        Path repoRoot = createFakeRepoRoot(tempDir.resolve("repo"));
+        Path nonEmpty = tempDir.resolve("existing");
+        Files.createDirectories(nonEmpty);
+        Files.writeString(nonEmpty.resolve("keep.txt"), "keep");
+
+        assertThrows(IllegalArgumentException.class, () -> new ScaffoldSpec(
+                "auth", ScaffoldMode.IN_REPO, "com.eagle", "com.eagle.auth2", "core",
+                8083, 18083, 50000, Set.of(), "2.0.0", Map.of(), nonEmpty, false));
+        assertThrows(IllegalArgumentException.class, () -> new ScaffoldSpec(
+                "order", ScaffoldMode.IN_REPO, "com.eagle", "com.eagle", "core",
+                8083, 18083, 50000, Set.of(), "2.0.0", Map.of(), nonEmpty, false));
+        assertThrows(IllegalArgumentException.class, () -> new ScaffoldSpec(
+                "order", ScaffoldMode.IN_REPO, "com.eagle", "com.eagle.order", "core",
+                8083, 8083, 50000, Set.of(), "2.0.0", Map.of(), nonEmpty, false));
+        assertThrows(IllegalArgumentException.class, () -> new ScaffoldSpec(
+                "order", ScaffoldMode.IN_REPO, "com.eagle", "com.eagle.order", "core",
+                8083, 18083, 49999, Set.of(), "2.0.0", Map.of(), nonEmpty, false));
+
+        ScaffoldSpec spec = new ScaffoldSpec(
+                "order", ScaffoldMode.IN_REPO, "com.eagle", "com.eagle.order", "core",
+                8083, 18083, 50000, Set.of(), "2.0.0", Map.of(), nonEmpty, false);
+        assertThrows(IllegalStateException.class, () -> new ServiceScaffoldGenerator(repoRoot).generate(spec));
+        assertEquals("EagleOrderApplication", spec.applicationClassName());
+    }
+
+    private static Path createFakeRepoRoot(Path root) throws IOException {
+        Files.createDirectories(root.resolve("config/checkstyle"));
+        Files.writeString(root.resolve("config/checkstyle/checkstyle.xml"), "<module name=\"Checker\"/>");
+        Files.createDirectories(root.resolve("eagle-services"));
+        Files.writeString(root.resolve("eagle-services/Dockerfile"), "FROM eclipse-temurin:25-jre-alpine\n");
+        return root;
+    }
+}

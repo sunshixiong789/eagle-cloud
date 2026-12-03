@@ -1,0 +1,11 @@
+{
+  "tokenId" : "jti-001",
+  "userId" : 1001,
+  "username" : "alice",
+  "ip" : "127.0.0.1",
+  "loginTime" : "2026-01-01T10:00:00",
+  "lastActiveTime" : "2026-01-01T10:05:00",
+  "browser" : "Chrome",
+  "os" : "macOS",
+  "expiresIn" : 3600
+}

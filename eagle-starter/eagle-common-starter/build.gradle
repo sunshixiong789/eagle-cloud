@@ -16,6 +16,8 @@ dependencies {
     compileOnlyApi 'tools.jackson.core:jackson-databind'
     compileOnly 'org.apache.tomcat.embed:tomcat-embed-core'
     compileOnly 'io.micrometer:micrometer-core'
+    compileOnly 'io.micrometer:context-propagation'
+    compileOnly 'org.springframework.cloud:spring-cloud-loadbalancer'
 
     // 为业务服务提供共享的 DDD 分层 ArchUnit 测试基类。
     testFixturesApi platform(project(':eagle-bom'))
@@ -28,6 +30,8 @@ dependencies {
     testImplementation 'tools.jackson.core:jackson-databind'
     testImplementation 'org.apache.tomcat.embed:tomcat-embed-core'
     testImplementation 'io.micrometer:micrometer-core'
+    testImplementation 'io.micrometer:context-propagation'
+    testImplementation 'org.springframework.cloud:spring-cloud-starter-loadbalancer'
 }
 
 publishing.publications.named('mavenJava', MavenPublication) {

@@ -13,10 +13,10 @@
 - i18n 静态工具与配置：`MessageSourceUtil`、`I18nConfig`（`AcceptHeaderLocaleResolver`，默认 `zh_CN`，支持 `zh_CN / zh_TW / en`）
 - 业务指标：`BusinessMetrics`（Micrometer 封装）
 - 分布式锁抽象：`DistributedLock`（当前仓库由 `eagle-redis-starter` 提供 `RedisDistributedLock` 实现）
-- 告警 SPI：`AlertService`、`AlertEvent`、`AlertSeverity`、`LoggingAlertService`
+- 告警 SPI：`AlertService`、`AlertEvent`、`AlertSeverity`、`LoggingAlertService`、`WebhookAlertService`、`WebhookFormat`、`AlertWebhookProperties`
 - 日志脱敏工具：`LogMask`（`phone` / `email` / `idCard` / `token`）
 - 通用 DTO 与常量：`Result<T>`、`ErrorResult`、`EagleUser`、`SecurityConstants`、`CacheConstants`、`CommonConstants`、`HttpClientProperties`
-- 全链路压测与上下文透传：`PressureTestFilter` / `RequestIdMdcFilter`（MDC `requestId` 与 `PressureTestContext`）
+- 全链路灰度 / 压测与上下文透传：`PressureTestFilter` / `PressureTestContext`（支持 `X-Eagle-Gray: true` 或灰度标签如 `canary`、MDC `gray`）、`GrayLoadBalancerAutoConfiguration`（配合 Consul `metadata.gray` 全链路灰度路由）、`RequestIdMdcFilter`
 
 ## 依赖与启用
 
@@ -74,6 +74,8 @@ public interface DistributedLock {
     default <T> T tryLock(String lockKey, Supplier<T> supplier);     // 默认 wait=3s, lease=30s
 
     default void tryLock(String lockKey, Runnable runnable);
+
+    default boolean tryRunIfAbsent(String lockKey, long leaseTime, Runnable runnable); // wait=0 非阻塞抢锁（定时任务并发防重）
 }
 ```
 
@@ -86,7 +88,7 @@ public interface DistributedLock {
 | `MessageSourceUtil`（静态） | `getMessage(code [, args, defaultMessage, locale])` |
 | `BusinessMetrics` | `incrementOrderCreated(channel)` / `incrementOrderCancelled(reason)` / `incrementPaymentSuccess(method)` / `incrementPaymentFailed(reason)` / `incrementInventoryDeducted(warehouseId)` / `incrementInventoryInsufficient()` / `incrementRateLimited(resource)` / `incrementCircuitBreaker(service)` / `startTimer()` + `recordDuration(op, sample)` / `recordDuration(op, durationMs)` |
 | `LogMask`（静态） | `phone(String)` / `email(String)` / `idCard(String)` / `token(String)` 敏感日志脱敏 |
-| `AlertService` | 告警 SPI：`send(AlertEvent)`，默认由 `LoggingAlertService` 注册为兜底 Bean |
+| `AlertService` | 告警 SPI：`send(AlertEvent)`，默认由 `LoggingAlertService` 注册为兜底 Bean；配置 `eagle.alert.webhook.url` 后自动切换为 `WebhookAlertService` |
 
 ### DTO
 
@@ -137,6 +139,19 @@ try {
 
 ## 配置项
 
+### Webhook 告警配置（`eagle.alert.webhook.*`）
+
+> 遵循 Starter 无总开关约定：配置了 `eagle.alert.webhook.url` 即自动激活 `WebhookAlertService`（同时仍委托 `LoggingAlertService` 保留结构化日志）。
+
+| key | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `eagle.alert.webhook.url` | String | — | Webhook 接收地址（飞书/钉钉/企微/Slack/自建）；不配则仅记日志 |
+| `eagle.alert.webhook.format` | enum | `GENERIC` | 载荷格式：`GENERIC` / `FEISHU` / `DINGTALK` / `WECOM` / `SLACK` |
+| `eagle.alert.webhook.bearer-token` | String | — | 可选鉴权 Bearer Token |
+| `eagle.alert.webhook.min-severity` | enum | `ERROR` | 触发 Webhook 推送的最低级别 |
+| `eagle.alert.webhook.connect-timeout` | Duration | `3s` | 连接超时 |
+| `eagle.alert.webhook.read-timeout` | Duration | `5s` | 请求超时 |
+
 ### 异步线程池配置（`eagle.async.*`）
 
 | key | 类型 | 默认 | 说明 |
@@ -146,6 +161,7 @@ try {
 | `eagle.async.await-termination-seconds` | int | `30` | 停机等待任务完成时间（秒） |
 
 > 开启 `spring.threads.virtual.enabled=true` 时，`AsyncConfig` 自动切换为虚拟线程 `SimpleAsyncTaskExecutor`；否则注册平台线程池（见下文）。
+> 两种模式下均默认装配 `EagleContextPropagatingTaskDecorator`，自动将主线程的 MDC（`traceId` / `spanId` / `requestId` / `gray`）、`PressureTestContext` 灰度标签以及 Micrometer / OpenTelemetry 上下文透传到异步线程并在结束时安全清理。
 
 ### 分布式锁配置（`eagle.lock.*`）
 

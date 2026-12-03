@@ -4,12 +4,12 @@ plugins {
 
 dependencies {
     api project(':eagle-starter:eagle-common-starter')
-    // Actuator 集成 Micrometer Observation，由 Brave 处理链路追踪。
+    // Actuator 集成 Micrometer Observation，由 OpenTelemetry 处理链路追踪，并暴露 Prometheus 指标格式。
     api 'org.springframework.boot:spring-boot-starter-actuator'
-    api 'org.springframework.boot:spring-boot-micrometer-tracing-brave'
-    api 'io.micrometer:micrometer-tracing-bridge-brave'
+    api 'io.micrometer:micrometer-registry-prometheus'
+    api 'org.springframework.boot:spring-boot-micrometer-tracing-opentelemetry'
+    api 'io.micrometer:micrometer-tracing-bridge-otel'
 
-    // Zipkin 批量上报 Span，OkHttp 承载 HTTP 传输。
-    api 'io.zipkin.reporter2:zipkin-reporter-brave'
-    api 'io.zipkin.reporter2:zipkin-sender-okhttp3'
+    // OTLP Span 导出（适配 Tempo / OpenTelemetry Collector / Jaeger）。
+    api 'io.opentelemetry:opentelemetry-exporter-otlp'
 }

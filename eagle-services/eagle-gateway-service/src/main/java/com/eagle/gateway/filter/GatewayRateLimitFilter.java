@@ -1,7 +1,10 @@
 package com.eagle.gateway.filter;
 
 import com.eagle.common.dto.ErrorResult;
+import com.eagle.gateway.config.GatewayDynamicGovernanceService;
+import com.eagle.gateway.config.GatewayDynamicGovernanceService.RateLimitOverride;
 import com.eagle.gateway.config.GatewayRateLimitProperties;
+import com.eagle.gateway.config.GatewayRateLimitProperties.KeyDimension;
 import com.eagle.gateway.config.GatewayRateLimitProperties.Rule;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -10,20 +13,24 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.core.Ordered;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 
@@ -81,14 +88,27 @@ public class GatewayRateLimitFilter extends OncePerRequestFilter implements Orde
     private final GatewayRateLimitProperties properties;
     private final ObjectProvider<StringRedisTemplate> redisTemplateProvider;
     private final ObjectMapper objectMapper;
+    private final @Nullable GatewayDynamicGovernanceService governanceService;
     private final AntPathMatcher pathMatcher = new AntPathMatcher();
 
+    @Autowired
     public GatewayRateLimitFilter(GatewayRateLimitProperties properties,
                                   ObjectProvider<StringRedisTemplate> redisTemplateProvider,
-                                  ObjectMapper objectMapper) {
+                                  ObjectMapper objectMapper,
+                                  ObjectProvider<GatewayDynamicGovernanceService> governanceServiceProvider) {
         this.properties = properties;
         this.redisTemplateProvider = redisTemplateProvider;
         this.objectMapper = objectMapper;
+        this.governanceService = governanceServiceProvider.getIfAvailable();
+    }
+
+    GatewayRateLimitFilter(GatewayRateLimitProperties properties,
+                           ObjectProvider<StringRedisTemplate> redisTemplateProvider,
+                           ObjectMapper objectMapper) {
+        this.properties = properties;
+        this.redisTemplateProvider = redisTemplateProvider;
+        this.objectMapper = objectMapper;
+        this.governanceService = null;
     }
 
     @SuppressWarnings("rawtypes")
@@ -126,7 +146,8 @@ public class GatewayRateLimitFilter extends OncePerRequestFilter implements Orde
         String path = request.getRequestURI();
         BucketSpec bucket = resolveBucket(path);
         String clientIp = resolveClientIp(request);
-        String redisKey = KEY_PREFIX + bucket.name() + ":" + clientIp;
+        String dimensionKey = resolveDimensionKey(request, bucket.dimension(), clientIp);
+        String redisKey = KEY_PREFIX + bucket.name() + ":" + dimensionKey;
         long ttlSeconds = Math.max(60L, (long) Math.ceil(bucket.capacity() / Math.max(bucket.refillRate(), 0.001) * 2.0));
 
         List<?> result;
@@ -197,10 +218,58 @@ public class GatewayRateLimitFilter extends OncePerRequestFilter implements Orde
                 matched = rule;
             }
         }
-        if (matched != null) {
-            return new BucketSpec(matched.getName(), matched.getCapacity(), matched.getRefillRate());
+        BucketSpec base = matched != null
+                ? new BucketSpec(matched.getName(), matched.getCapacity(), matched.getRefillRate(), matched.getDimension())
+                : new BucketSpec("default", properties.getDefaultCapacity(), properties.getDefaultRefillRate(), KeyDimension.IP);
+        if (governanceService == null) {
+            return base;
         }
-        return new BucketSpec("default", properties.getDefaultCapacity(), properties.getDefaultRefillRate());
+        RateLimitOverride override = governanceService.findRateLimitOverride(base.name());
+        if (override == null) {
+            return base;
+        }
+        Integer ovCap = override.capacity();
+        Double ovRate = override.refillRate();
+        KeyDimension ovDim = override.dimension();
+        int capacity = (ovCap != null && ovCap > 0) ? ovCap : base.capacity();
+        double refillRate = (ovRate != null && ovRate > 0) ? ovRate : base.refillRate();
+        KeyDimension dimension = ovDim != null ? ovDim : base.dimension();
+        return new BucketSpec(base.name(), capacity, refillRate, dimension);
+    }
+
+    private String resolveDimensionKey(HttpServletRequest request, KeyDimension dimension, String clientIp) {
+        return switch (dimension) {
+            case IP -> clientIp;
+            case USER -> {
+                String subject = extractJwtSubject(request);
+                yield subject != null ? "user:" + subject : "ip:" + clientIp;
+            }
+            case API_KEY -> {
+                String apiKey = request.getHeader(properties.getApiKeyHeader());
+                yield (apiKey != null && !apiKey.isBlank()) ? "key:" + apiKey.trim() : "ip:" + clientIp;
+            }
+            case GLOBAL -> "global";
+        };
+    }
+
+    private @Nullable String extractJwtSubject(HttpServletRequest request) {
+        String auth = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (auth == null || auth.length() <= 7 || !auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            return null;
+        }
+        String token = auth.substring(7).trim();
+        String[] parts = token.split("\\.");
+        if (parts.length != 3 || parts[1].isBlank()) {
+            return null;
+        }
+        try {
+            byte[] decoded = Base64.getUrlDecoder().decode(parts[1]);
+            JsonNode claims = objectMapper.readTree(decoded);
+            String sub = claims.path("sub").asString();
+            return (sub != null && !sub.isBlank()) ? sub.trim() : null;
+        } catch (RuntimeException ex) {
+            return null;
+        }
     }
 
     private String resolveClientIp(HttpServletRequest request) {
@@ -227,6 +296,6 @@ public class GatewayRateLimitFilter extends OncePerRequestFilter implements Orde
         return Ordered.HIGHEST_PRECEDENCE + 15;
     }
 
-    private record BucketSpec(String name, int capacity, double refillRate) {
+    private record BucketSpec(String name, int capacity, double refillRate, KeyDimension dimension) {
     }
 }

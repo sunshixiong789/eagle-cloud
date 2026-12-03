@@ -57,6 +57,7 @@ class ProfileConfigurationTest {
                 assertThat(env.getProperty("eagle.gateway.openapi.static-targets.system"))
                         .isEqualTo("http://localhost:8082");
                 assertThat(env.getProperty("eagle.gateway.rate-limit.enabled")).isEqualTo("false");
+                assertThat(env.getProperty("management.server.port")).isNull();
             });
         }
     }
@@ -73,6 +74,7 @@ class ProfileConfigurationTest {
                 assertThat(env.getProperty("eagle.gateway.routes.system-uri")).isEqualTo("lb://system");
                 assertThat(env.getProperty("management.endpoints.web.exposure.include"))
                         .contains("loggers", "env", "mappings", "gateway");
+                assertThat(env.getProperty("management.server.port")).isNull();
             });
         }
     }
@@ -90,6 +92,8 @@ class ProfileConfigurationTest {
                 assertThat(env.getProperty("eagle.gateway.openapi.discovery-enabled")).isEqualTo("false");
                 assertThat(env.getProperty("management.endpoints.web.exposure.include"))
                         .isEqualTo("health,info,prometheus");
+                assertThat(env.getProperty("management.server.port")).isEqualTo("18080");
+                assertThat(env.getProperty("logging.structured.format.console")).isEqualTo("ecs");
                 assertThat(env.getProperty("eagle.gateway.cors.allowed-origin-patterns"))
                         .isEqualTo("https://eagle.example.com");
                 assertThat(env.getProperty("spring.cloud.gateway.server.webmvc.websocket.allowed-origin-patterns"))

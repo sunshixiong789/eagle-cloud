@@ -3,11 +3,15 @@ plugins {
 }
 
 def eventContractsDirectory = rootProject.layout.projectDirectory.dir('docs/contracts')
+def internalContractsDirectory = rootProject.layout.projectDirectory.dir('docs/contracts/internal')
 
-// 测试从类路径读取提交到仓库的事件契约样例。
+// 测试从类路径读取提交到仓库的事件与内部 HTTP API 契约样例。
 tasks.named('processTestResources', ProcessResources) {
     from(eventContractsDirectory) {
         into 'event-contracts'
+    }
+    from(internalContractsDirectory) {
+        into 'internal-contracts'
     }
 }
 

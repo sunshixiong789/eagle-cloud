@@ -47,6 +47,9 @@ class ProductionSmokeTest {
     private static final String AUTH_EXCHANGE = "prod_eagle_auth_events";
     private static final String REGISTRATION_QUEUE = AUTH_EXCHANGE + ".system_account_registered";
     private static final long RETRY_ACCOUNT_ID = 900001L;
+    private static final long DELETED_ACCOUNT_ID = 900002L;
+    private static final long BLOCKED_ACCOUNT_ID = 900003L;
+    private static final long CONCURRENT_DELETED_ACCOUNT_ID = 900004L;
 
     @AutoClose
     private static final ProductionServices SERVICES = new ProductionServices();
@@ -62,17 +65,32 @@ class ProductionSmokeTest {
     }
 
     @Test
-    @DisplayName("三服务健康和就绪，Auth 发布 OIDC 元数据，两个业务服务使用虚拟线程")
+    @DisplayName("三服务隔离管理端口健康/就绪/Prometheus 可用，业务端口不暴露 Actuator，且输出 ECS JSON 日志")
     void shouldExposeHealthAndProductionRuntime() throws IOException, InterruptedException {
-        for (URI service : List.of(SERVICES.auth(), SERVICES.system(), SERVICES.gateway())) {
-            assertThat(getJson(service, "/actuator/health").path("status").asString()).isEqualTo("UP");
-            assertThat(getJson(service, "/actuator/health/readiness").path("status").asString()).isEqualTo("UP");
+        for (URI management : List.of(
+                SERVICES.authManagement(), SERVICES.systemManagement(), SERVICES.gatewayManagement())) {
+            assertThat(getJson(management, "/actuator/health").path("status").asString()).isEqualTo("UP");
+            assertThat(getJson(management, "/actuator/health/readiness").path("status").asString()).isEqualTo("UP");
+            String prometheus = send(HTTP, request(management, "/actuator/prometheus"), 200).body();
+            assertThat(prometheus).contains("jvm_memory_used_bytes");
         }
+        send(HTTP, request(SERVICES.gateway(), "/actuator/prometheus"), 404);
+        send(HTTP, request(SERVICES.gateway(), "/actuator/health"), 404);
+
         assertThat(getJson(SERVICES.auth(), "/.well-known/openid-configuration").path("issuer").asString())
                 .isEqualTo(ProductionServices.AUTH_ISSUER);
-        assertThat(SERVICES.authLogs()).contains("异步执行器初始化完成(虚拟线程)");
-        assertThat(SERVICES.systemLogs()).contains("异步执行器初始化完成(虚拟线程)");
-        assertThat(SERVICES.gatewayLogs()).doesNotContain("LoadBalancerCaffeineWarnLogger");
+        assertThat(SERVICES.authLogs())
+                .contains("异步执行器初始化完成(虚拟线程)")
+                .contains("\"@timestamp\"")
+                .contains("\"service\":{\"name\":\"auth\"");
+        assertThat(SERVICES.systemLogs())
+                .contains("异步执行器初始化完成(虚拟线程)")
+                .contains("\"@timestamp\"")
+                .contains("\"service\":{\"name\":\"system\"");
+        assertThat(SERVICES.gatewayLogs())
+                .contains("\"@timestamp\"")
+                .contains("\"service\":{\"name\":\"gateway-server\"")
+                .doesNotContain("LoadBalancerCaffeineWarnLogger");
     }
 
     @Test
@@ -94,9 +112,154 @@ class ProductionSmokeTest {
     }
 
     @Test
+    @DisplayName("HTTP 删除先到时，之后重复的 MQ 和 HTTP 注册都不能重建用户")
+    void shouldKeepAccountDeletedAcrossDeliveryChannels() throws IOException, InterruptedException, SQLException {
+        String token = serviceToken("auth-to-system", "users.sync", SERVICES.authToSystemSecret());
+        String userPath = "/internal/users/from-account";
+        send(HTTP, authorized(SERVICES.system(), userPath + "/" + DELETED_ACCOUNT_ID, token).DELETE(), 204);
+
+        String eventId = UUID.randomUUID().toString();
+        var payload = Map.of("eventId", eventId, "accountId", DELETED_ACCOUNT_ID, "username", "smoke-deleted-user");
+        var idleQueue = await().atMost(Duration.ofSeconds(30)).until(ProductionSmokeTest::registrationQueue,
+                queue -> acknowledged(queue) > 0 && queue.path("messages").asLong() == 0);
+        long before = acknowledged(idleQueue);
+        publishRegistration(eventId, JSON.writeValueAsString(payload));
+        publishRegistration(eventId, JSON.writeValueAsString(payload));
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertRegistrationAcknowledged(before + 2));
+        send(HTTP, postJson(authorized(SERVICES.system(), userPath, token), payload), 204);
+
+        try (var connection = SERVICES.systemDatabase();
+             var statement = connection.prepareStatement("SELECT 1 FROM sys_user WHERE account_id = ?")) {
+            statement.setLong(1, DELETED_ACCOUNT_ID);
+            try (var rows = statement.executeQuery()) {
+                assertThat(rows.next()).isFalse();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("注册等待同账号的删除事务提交，随后读取删除标记")
+    void shouldWaitForConcurrentDeletionBeforeRegistering() throws IOException, InterruptedException, SQLException {
+        String token = serviceToken("auth-to-system", "users.sync", SERVICES.authToSystemSecret());
+        try (var connection = SERVICES.systemDatabase(); var statement = connection.prepareStatement(
+                "INSERT INTO sys_account_lifecycle (account_id, deleted) VALUES (?, true)")) {
+            connection.setAutoCommit(false);
+            statement.setLong(1, CONCURRENT_DELETED_ACCOUNT_ID);
+            assertThat(statement.executeUpdate()).isEqualTo(1);
+
+            var request = postJson(authorized(SERVICES.system(), "/internal/users/from-account", token),
+                    Map.of("accountId", CONCURRENT_DELETED_ACCOUNT_ID, "username", "smoke-concurrent-deletion"));
+            var response = HTTP.sendAsync(request.build(), HttpResponse.BodyHandlers.discarding());
+            await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5))
+                    .untilAsserted(() -> assertThat(response).isNotDone());
+            connection.commit();
+            await().atMost(Duration.ofSeconds(10)).until(response::isDone);
+            assertThat(response.join().statusCode()).isEqualTo(204);
+        }
+        try (var connection = SERVICES.systemDatabase();
+             var statement = connection.prepareStatement("SELECT 1 FROM sys_user WHERE account_id = ?")) {
+            statement.setLong(1, CONCURRENT_DELETED_ACCOUNT_ID);
+            try (var rows = statement.executeQuery()) {
+                assertThat(rows.next()).isFalse();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("归档退役的改号失败记录后，引擎投递同键的删除事件")
+    void shouldDeliverDeletionAfterArchivingRetiredPhoneChange() throws IOException, InterruptedException, SQLException {
+        String token = serviceToken("auth-to-system", "users.sync", SERVICES.authToSystemSecret());
+        var registration = postJson(authorized(SERVICES.system(), "/internal/users/from-account", token),
+                Map.of("accountId", BLOCKED_ACCOUNT_ID, "username", "smoke-blocked-user"));
+        send(HTTP, registration, 204);
+
+        String failedId = UUID.randomUUID().toString();
+        String deletionId = UUID.randomUUID().toString();
+        // 模拟已用完退避预算的历史记录，让末次投递真实经过 RabbitMQ 的不可路由返回。
+        insertOutboxRecord(failedId, "phone-changed", "AccountPhoneChangedEvent",
+                JSON.writeValueAsString(Map.of("accountId", BLOCKED_ACCOUNT_ID, "phone", "13900000000")), 10, 8);
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(outboxStatus(failedId)).isEqualTo("FAILED"));
+        insertOutboxRecord(deletionId, "deleted", "AccountDeletedEvent",
+                JSON.writeValueAsString(Map.of("accountId", BLOCKED_ACCOUNT_ID)), 0, 0);
+
+        await().during(Duration.ofSeconds(3)).atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(outboxStatus(deletionId)).isEqualTo("NEW"));
+        assertThat(archivePhoneChange(deletionId)).isZero();
+        assertThat(archivePhoneChange(failedId)).isEqualTo(1L);
+        assertThat(archivePhoneChange(failedId)).isZero();
+        try (var connection = SERVICES.authDatabase(); var statement = connection.prepareStatement("""
+                SELECT handler_id, reason FROM eagle_outbox_retired_record
+                WHERE record_id = ? AND record_data #>> '{payload}' IS NOT NULL
+                  AND (record_data ->> 'payload')::jsonb ->> 'accountId' = ?
+                """)) {
+            statement.setString(1, failedId);
+            statement.setString(2, Long.toString(BLOCKED_ACCOUNT_ID));
+            try (var rows = statement.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString(1)).isEqualTo("auth.account.phone-changed");
+                assertThat(rows.getString(2)).isEqualTo("smoke: no subscribers for phone changes");
+            }
+        }
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(outboxStatus(deletionId)).isEqualTo("COMPLETED"));
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            try (var connection = SERVICES.systemDatabase();
+                 var statement = connection.prepareStatement("SELECT 1 FROM sys_user WHERE account_id = ?")) {
+                statement.setLong(1, BLOCKED_ACCOUNT_ID);
+                try (var rows = statement.executeQuery()) {
+                    assertThat(rows.next()).isFalse();
+                }
+            }
+        });
+    }
+
+    private static void insertOutboxRecord(String id, String handler, String type, String payload,
+                                           int ageSeconds, int failureCount) throws SQLException {
+        try (var connection = SERVICES.authDatabase(); var statement = connection.prepareStatement("""
+                INSERT INTO outbox_record (id, status, record_key, record_type, payload, created_at,
+                    next_retry_at, failure_count, partition_no, handler_id)
+                VALUES (?, 'NEW', ?, ?, ?, CURRENT_TIMESTAMP - ? * INTERVAL '1 second', CURRENT_TIMESTAMP,
+                    ?, (SELECT min(partition_number) FROM outbox_partition), ?)
+                """)) {
+            statement.setString(1, id);
+            statement.setString(2, "account-" + BLOCKED_ACCOUNT_ID);
+            statement.setString(3, "com.eagle.auth.core.domain.event." + type);
+            statement.setString(4, payload);
+            statement.setInt(5, ageSeconds);
+            statement.setInt(6, failureCount);
+            statement.setString(7, "auth.account." + handler);
+            assertThat(statement.executeUpdate()).isEqualTo(1);
+        }
+    }
+
+    private static long archivePhoneChange(String id) throws SQLException {
+        try (var connection = SERVICES.authDatabase(); var statement = connection.prepareStatement(
+                "SELECT eagle_archive_retired_phone_change(?, ?)")) {
+            statement.setString(1, id);
+            statement.setString(2, "smoke: no subscribers for phone changes");
+            try (var rows = statement.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                return rows.getLong(1);
+            }
+        }
+    }
+
+    private static String outboxStatus(String id) throws SQLException {
+        try (var connection = SERVICES.authDatabase(); var statement = connection.prepareStatement(
+                "SELECT status FROM outbox_record WHERE id = ?")) {
+            statement.setString(1, id);
+            try (var rows = statement.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                return rows.getString(1);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("Gateway 使用 Consul 的 CORS 配置并注册服务，拒绝内部路径并校验 WebSocket 跨域")
     void shouldUseConsulAndBlockInternalRoutes() throws Exception {
-        var preflight = request(SERVICES.gateway(), "/actuator/health")
+        var preflight = request(SERVICES.gateway(), "/system/monitor/online-users")
                 .header("Origin", ProductionServices.CORS_ORIGIN)
                 .header("Access-Control-Request-Method", "GET")
                 .method("OPTIONS", HttpRequest.BodyPublishers.noBody());

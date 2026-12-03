@@ -105,6 +105,7 @@ spring:
         metadata:
           spring-doc: system
           spring-doc-name: System Server
+          gray: ${EAGLE_GRAY_TAG:}
         # tags 仅供 Consul UI / DNS 侧筛选，不参与网关聚合
         tags:
           - spring-doc=system

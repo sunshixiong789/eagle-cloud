@@ -52,7 +52,7 @@ eagle.idempotency:
 | `IdempotencyAspect` | 幂等切面 |
 | `IdempotencyTokenController` | Token 申请接口：`GET /idempotency/token` |
 | `IdempotencyProperties` | 绑定 `eagle.idempotency.*` |
-| `IdempotencyErrorCode` | 错误码（重复请求 → 409） |
+| `IdempotencyErrorCode` | 错误码 `18001–18003`（`DomainException` → HTTP 400） |
 
 ## 最小示例
 

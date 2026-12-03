@@ -5,44 +5,69 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.MeterBinder;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.support.TransactionOperations;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 
 class OutboxMaintenance implements MeterBinder {
 
     private final JdbcClient jdbc;
+    private final TransactionOperations transaction;
+    private final String claimSql;
     private final String purgeSql;
     private final String oldestSql;
     private final OutboxRetentionProperties retention;
+    private final Clock clock;
 
-    OutboxMaintenance(JdbcClient jdbc, String recordTable, OutboxRetentionProperties retention) {
+    OutboxMaintenance(JdbcClient jdbc, TransactionOperations transaction, String recordTable,
+                      OutboxRetentionProperties retention, Clock clock) {
         this.jdbc = jdbc;
+        this.transaction = transaction;
         this.retention = retention;
-        // 多实例共用一张表，单条语句认领并删除一批，避免争用或长事务。
+        this.clock = clock;
+        this.claimSql = """
+                SELECT id FROM %s WHERE status = 'COMPLETED' AND completed_at < :cutoff
+                ORDER BY completed_at, id LIMIT :batch FOR UPDATE SKIP LOCKED
+                """.formatted(recordTable);
         this.purgeSql = """
-                DELETE FROM %1$s WHERE id IN (
-                    SELECT id FROM %1$s
-                    WHERE status = 'COMPLETED' AND completed_at < now() - :age * interval '1 millisecond'
-                    ORDER BY completed_at, id LIMIT :batch FOR UPDATE SKIP LOCKED
-                )
+                DELETE FROM %s WHERE id IN (:ids) AND status = 'COMPLETED'
                 """.formatted(recordTable);
         this.oldestSql = """
-                SELECT coalesce(extract(epoch FROM now() - min(created_at)), 0)
-                FROM %s WHERE status = 'NEW'
+                SELECT min(created_at) FROM %s WHERE status = 'NEW'
                 """.formatted(recordTable);
     }
 
     @Scheduled(fixedDelayString = "${eagle.outbox.retention.interval:PT1M}",
             initialDelayString = "${eagle.outbox.retention.interval:PT1M}")
     void purgeCompleted() {
-        jdbc.sql(purgeSql).param("age", retention.completedAge().toMillis())
-                .param("batch", retention.batchSize()).update();
+        var cutoff = Timestamp.from(clock.instant().minus(retention.completedAge()));
+        // 锁和删除共用事务，其他实例可同时跳过这批记录。
+        transaction.executeWithoutResult(status -> {
+            var ids = jdbc.sql(claimSql).param("cutoff", cutoff).param("batch", retention.batchSize())
+                    .query(String.class).list();
+            if (!ids.isEmpty()) {
+                jdbc.sql(purgeSql).param("ids", ids).update();
+            }
+        });
     }
 
     @Override
     public void bindTo(MeterRegistry registry) {
-        Gauge.builder("eagle.outbox.oldest.pending", this,
-                        maintenance -> maintenance.jdbc.sql(oldestSql).query(Double.class).single())
+        Gauge.builder("eagle.outbox.oldest.pending", this, OutboxMaintenance::oldestPendingSeconds)
                 .baseUnit("seconds")
                 .description("Age of the oldest outstanding Outbox record")
                 .register(registry);
+    }
+
+    private double oldestPendingSeconds() {
+        return jdbc.sql(oldestSql).query(Timestamp.class).optional()
+                .map(Timestamp::toInstant).map(this::ageInSeconds).orElse(0.0);
+    }
+
+    private double ageInSeconds(Instant createdAt) {
+        return Math.max(0.0, Duration.between(createdAt, clock.instant()).toMillis() / 1000.0);
     }
 }

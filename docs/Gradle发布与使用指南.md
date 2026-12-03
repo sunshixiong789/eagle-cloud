@@ -9,6 +9,7 @@
 | 模块                 | 类型                    | groupId     | artifactId             | 用途                           |
 |--------------------|-----------------------|-------------|------------------------|------------------------------|
 | `eagle-bom`        | BOM (`java-platform`) | `com.eagle` | `eagle-bom`            | 统一管理项目所有依赖版本                 |
+| `build-logic`      | Gradle 约定插件         | `com.eagle` | `eagle-build-logic`    | 发布 `com.eagle.service` / `com.eagle.java` / `com.eagle.starter`（内置 `checkstyle.xml` 与门禁） |
 | `eagle-starter:*`  | 库 (`jar`)             | `com.eagle` | `eagle-{name}-starter` | Spring Boot Starter，供业务方按需引入 |
 | `eagle-services:*` | 可执行应用 (`bootJar`)     | `com.eagle` | `eagle-{name}-service` | 通过 Docker 镜像分发                 |
 
@@ -40,6 +41,9 @@ gradle :eagle-starter:eagle-redis-starter:publishToMavenLocal
 
 # 发布 BOM 和所有 Starter
 gradle publishToMavenLocal
+
+# 发布 Gradle 约定插件（com.eagle.service / com.eagle.java / com.eagle.starter）到本地仓库
+./gradlew publishPluginsToMavenLocal
 ```
 
 ### 产物位置
@@ -117,6 +121,9 @@ gradle :eagle-starter:eagle-redis-starter:publishMavenJavaPublicationToNexusRepo
 
 # 发布 BOM 和所有 Starter 到 Nexus
 gradle publishAllPublicationsToNexusRepository
+
+# 发布 Gradle 约定插件（含内置 checkstyle.xml、NullAway、JaCoCo 与 Boot/Native 配置）到 Nexus
+./gradlew publishPluginsToNexus
 ```
 
 可以用以下命令将 BOM 和 Starter 发布到所有已注册的发布仓库。发布到本机 Maven 缓存使用 `publishToMavenLocal`。
@@ -260,11 +267,41 @@ gradle publishAllPublicationsToCentralPortalRepository
 
 ## 五、消费方接入指南
 
-### 场景 1：新建独立 Spring Boot 项目，使用 Eagle 体系
+### 场景 1：新建独立 Spring Boot 服务，使用 Eagle 插件 + Starter
+
+> 推荐直接用 `./gradlew scaffoldService -Pmode=standalone ...` 一键生成下列完整工程；手工接入时只需一行 `id 'com.eagle.service'` 插件即可自动继承 Java 25、NullAway、Checkstyle（内置规则，无需复制 `checkstyle.xml`）、JaCoCo、`eagle-bom` 约束及 `stageBootJar`。
 
 #### 项目级 `settings.gradle`
 
 ```groovy
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        maven {
+            url = 'https://nexus.your-domain.com/repository/maven-public/'
+            credentials {
+                username = findProperty('nexusUsername') ?: System.getenv('NEXUS_USERNAME')
+                password = findProperty('nexusPassword') ?: System.getenv('NEXUS_PASSWORD')
+            }
+        }
+        mavenCentral()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+    repositories {
+        maven {
+            url = 'https://nexus.your-domain.com/repository/maven-public/'
+            credentials {
+                username = findProperty('nexusUsername') ?: System.getenv('NEXUS_USERNAME')
+                password = findProperty('nexusPassword') ?: System.getenv('NEXUS_PASSWORD')
+            }
+        }
+        mavenCentral()
+    }
+}
+
 rootProject.name = 'my-business-app'
 ```
 
@@ -272,47 +309,23 @@ rootProject.name = 'my-business-app'
 
 ```groovy
 plugins {
-    id 'java'
-    id 'org.springframework.boot' version '4.2.0'
+    id 'com.eagle.service' version '2.0.0-SNAPSHOT'
 }
 
 group = 'com.example'
 version = '0.1.0-SNAPSHOT'
 
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
-    }
-}
-
-repositories {
-    // 1. 公司 Nexus（Eagle 产物所在地）
-    maven {
-        url = 'https://nexus.your-domain.com/repository/maven-public/'  // group 仓库聚合 release+snapshot+proxy
-        credentials {
-            username = findProperty('nexusUsername') ?: System.getenv('NEXUS_USERNAME')
-            password = findProperty('nexusPassword') ?: System.getenv('NEXUS_PASSWORD')
-        }
-    }
-    // 2. 官方中央仓库（国内如需镜像加速，可在 ~/.gradle/init.d/ 中全局配置）
-    mavenCentral()
-}
-
 dependencies {
-    // 关键：先引入 BOM，后续依赖无需写版本
-    implementation platform('com.eagle:eagle-bom:2.0.0-SNAPSHOT')
-
-    // Eagle Starter 按需引入（无版本号）
+    // 插件已自动接入 eagle-bom 与 spring-boot-starter / lombok / test 等基础配置，按需引入 Starter 即可
+    implementation 'com.eagle:eagle-common-starter'
     implementation 'com.eagle:eagle-redis-starter'
     implementation 'com.eagle:eagle-data-jpa-starter'
     implementation 'com.eagle:eagle-resource-server-starter'
 
-    // 任何 BOM 管理过的第三方依赖也无需版本
-    implementation 'org.springframework.boot:spring-boot-starter-web'
-    implementation 'cn.hutool:hutool-all'
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     runtimeOnly 'org.postgresql:postgresql'
 
-    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation testFixtures('com.eagle:eagle-common-starter')
 }
 ```
 

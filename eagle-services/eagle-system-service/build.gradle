@@ -44,9 +44,12 @@ dependencies {
     testImplementation testFixtures(project(':eagle-starter:eagle-common-starter'))
 }
 
-// 消费方测试从类路径读取由 Auth 维护的事件契约样例。
+// 消费方测试从类路径读取由 Auth 维护的事件与内部 HTTP API 契约样例。
 tasks.named('processTestResources', ProcessResources) {
     from(rootProject.layout.projectDirectory.dir('docs/contracts')) {
         into 'event-contracts'
+    }
+    from(rootProject.layout.projectDirectory.dir('docs/contracts/internal')) {
+        into 'internal-contracts'
     }
 }

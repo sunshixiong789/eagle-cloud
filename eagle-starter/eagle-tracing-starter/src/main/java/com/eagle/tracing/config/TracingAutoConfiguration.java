@@ -1,33 +1,37 @@
 package com.eagle.tracing.config;
 
-import brave.TracingCustomizer;
-import brave.sampler.Sampler;
 import com.eagle.tracing.properties.TracingProperties;
 import io.micrometer.tracing.Tracer;
 import io.micrometer.tracing.handler.DefaultTracingObservationHandler;
+import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporter;
+import io.opentelemetry.exporter.otlp.http.trace.OtlpHttpSpanExporterBuilder;
+import io.opentelemetry.sdk.trace.export.SpanExporter;
+import io.opentelemetry.sdk.trace.samplers.Sampler;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.micrometer.tracing.autoconfigure.MicrometerTracingAutoConfiguration;
-import org.springframework.boot.micrometer.tracing.brave.autoconfigure.BraveAutoConfiguration;
+import org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.OpenTelemetryTracingAutoConfiguration;
+import org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.SdkTracerProviderBuilderCustomizer;
+import org.springframework.boot.opentelemetry.autoconfigure.OpenTelemetrySdkAutoConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
-import zipkin2.reporter.BytesMessageSender;
-import zipkin2.reporter.brave.AsyncZipkinSpanHandler;
-import zipkin2.reporter.okhttp3.OkHttpSender;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /**
- * 分布式链路追踪自动配置。
+ * 分布式链路追踪自动配置（OpenTelemetry / W3C TraceContext / OTLP）。
  *
- * <p>集成 Micrometer Tracing + Brave + Zipkin，提供：
+ * <p>集成 Micrometer Tracing + OpenTelemetry SDK + OTLP HTTP Exporter，提供：
  * <ul>
- *   <li>Zipkin OkHttpSender（按需启用，Spring 管理生命周期）</li>
- *   <li>AsyncZipkinSpanHandler（将 Span 异步上报至 Zipkin）</li>
- *   <li>DefaultTracingObservationHandler（回退注册，Spring Boot Tracing 存在时由其提供）</li>
+ *   <li>{@link SdkTracerProviderBuilderCustomizer}（将 {@code eagle.tracing.sampling-probability} 接入 OpenTelemetry 采样器）</li>
+ *   <li>{@link OtlpHttpSpanExporter}（当 {@code eagle.tracing.otlp.endpoint} 非空时按需激活并由 Boot 自动挂入 {@code BatchSpanProcessor}）</li>
+ *   <li>{@link DefaultTracingObservationHandler}（回退注册，Boot Tracing 存在时由其提供）</li>
  * </ul>
  *
  * @author eagle
@@ -35,7 +39,8 @@ import zipkin2.reporter.okhttp3.OkHttpSender;
 @Slf4j
 @AutoConfiguration(
         after = {
-                BraveAutoConfiguration.class,
+                OpenTelemetrySdkAutoConfiguration.class,
+                OpenTelemetryTracingAutoConfiguration.class,
                 MicrometerTracingAutoConfiguration.class
         }
 )
@@ -44,13 +49,14 @@ import zipkin2.reporter.okhttp3.OkHttpSender;
 public class TracingAutoConfiguration {
 
     /**
-     * 将 {@code eagle.tracing.sampling-probability} 接入 Boot 的 Brave 自动配置。
+     * 将 {@code eagle.tracing.sampling-probability} 接入 Boot 的 OpenTelemetry 自动配置。
      */
     @Bean
-    @ConditionalOnClass(TracingCustomizer.class)
+    @ConditionalOnClass(SdkTracerProviderBuilderCustomizer.class)
     @ConditionalOnMissingBean(name = "eagleTracingSamplerCustomizer")
-    public TracingCustomizer eagleTracingSamplerCustomizer(TracingProperties properties) {
-        return builder -> builder.sampler(Sampler.create(properties.getSamplingProbability()));
+    public SdkTracerProviderBuilderCustomizer eagleTracingSamplerCustomizer(TracingProperties properties) {
+        Sampler sampler = Sampler.parentBased(Sampler.traceIdRatioBased(properties.getSamplingProbability()));
+        return builder -> builder.setSampler(sampler);
     }
 
     /**
@@ -66,32 +72,47 @@ public class TracingAutoConfiguration {
     }
 
     /**
-     * Zipkin 上报配置，仅在配置了 {@code eagle.tracing.zipkin.endpoint} 时激活。
-     * OkHttpSender 和 AsyncZipkinSpanHandler 均注册为 Spring Bean，确保 Context 关闭时资源正确释放。
+     * OTLP HTTP/protobuf Span 导出配置，仅在 {@code eagle.tracing.otlp.endpoint} 配置且非空白时激活。
      */
     @Configuration(proxyBeanMethods = false)
-    @ConditionalOnProperty(name = "eagle.tracing.zipkin.endpoint")
-    static class ZipkinConfiguration {
+    @ConditionalOnClass(OtlpHttpSpanExporter.class)
+    @Conditional(NonBlankOtlpEndpointCondition.class)
+    static class OtlpConfiguration {
 
         /**
-         * Zipkin HTTP 发送器，Context 关闭时由 Spring 调用 {@code close()} 释放连接池。
+         * OTLP HTTP SpanExporter，关闭应用上下文时由 Spring 自动调用 {@code SpanExporter.close()} 刷新并释放资源。
          */
         @Bean
-        @ConditionalOnMissingBean(BytesMessageSender.class)
-        public OkHttpSender okHttpSender(TracingProperties properties) {
-            String endpoint = properties.getZipkin().getEndpoint();
-            log.info("[Eagle Tracing] Zipkin enabled, endpoint: {}", endpoint);
-            return OkHttpSender.create(endpoint);
+        @ConditionalOnMissingBean(SpanExporter.class)
+        public OtlpHttpSpanExporter eagleOtlpHttpSpanExporter(TracingProperties properties) {
+            TracingProperties.Otlp otlp = properties.getOtlp();
+            String endpoint = otlp.getEndpoint();
+            if (endpoint == null || endpoint.isBlank()) {
+                throw new IllegalStateException("eagle.tracing.otlp.endpoint must not be blank when OtlpConfiguration is active");
+            }
+            OtlpHttpSpanExporterBuilder builder = OtlpHttpSpanExporter.builder()
+                    .setEndpoint(endpoint)
+                    .setTimeout(otlp.getTimeout());
+            String compression = otlp.getCompression();
+            if (!compression.isBlank()) {
+                builder.setCompression(compression);
+            }
+            otlp.getHeaders().forEach(builder::addHeader);
+            log.info("[Eagle Tracing] OTLP HTTP exporter enabled, endpoint: {}", endpoint);
+            return builder.build();
         }
+    }
 
-        /**
-         * Zipkin Span Handler，将 Trace 数据异步写入 Zipkin。
-         * 依赖上方 {@link OkHttpSender} Bean，Context 关闭时自动 flush 并释放。
-         */
-        @Bean
-        @ConditionalOnMissingBean
-        public AsyncZipkinSpanHandler zipkinSpanHandler(BytesMessageSender sender) {
-            return AsyncZipkinSpanHandler.newBuilder(sender).build();
+    /**
+     * 仅当 {@code eagle.tracing.otlp.endpoint} 存在且非空白字符串时匹配，
+     * 防止运维占位符 {@code ${EAGLE_TRACING_OTLP_ENDPOINT:}} 解析为空串时误激活导出器。
+     */
+    static final class NonBlankOtlpEndpointCondition implements Condition {
+
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            String endpoint = context.getEnvironment().getProperty("eagle.tracing.otlp.endpoint");
+            return endpoint != null && !endpoint.isBlank();
         }
     }
 }

@@ -1,6 +1,7 @@
 plugins {
     // 提供 dependencyUpdates 任务，集中检查依赖更新。
     alias(libs.plugins.versions)
+    id 'eagle.scaffold-conventions'
 }
 
 group = 'com.eagle'

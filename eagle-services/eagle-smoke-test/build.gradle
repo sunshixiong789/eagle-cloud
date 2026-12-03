@@ -63,17 +63,30 @@ dependencies {
     errorprone "com.uber.nullaway:nullaway:${libs.versions.nullAway.get()}"
 
     smokeTestImplementation platform(project(':eagle-bom'))
+    smokeTestImplementation project(':eagle-starter:eagle-outbox-starter')
     smokeTestImplementation 'org.assertj:assertj-core'
     smokeTestImplementation 'org.awaitility:awaitility'
     smokeTestImplementation 'org.flywaydb:flyway-database-postgresql'
+    smokeTestImplementation 'io.micrometer:micrometer-core'
+    smokeTestImplementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    smokeTestImplementation 'org.springframework.modulith:spring-modulith-starter-jdbc'
     smokeTestImplementation 'org.jspecify:jspecify'
     smokeTestImplementation 'org.testcontainers:testcontainers'
     smokeTestImplementation 'org.testcontainers:testcontainers-postgresql'
+    smokeTestImplementation 'org.testcontainers:testcontainers-mysql'
     smokeTestImplementation 'org.testcontainers:testcontainers-rabbitmq'
     smokeTestImplementation 'org.testcontainers:testcontainers-consul'
     smokeTestImplementation 'tools.jackson.core:jackson-databind'
     smokeTestRuntimeOnly 'ch.qos.logback:logback-classic'
+    smokeTestRuntimeOnly 'com.mysql:mysql-connector-j'
+    smokeTestRuntimeOnly 'org.flywaydb:flyway-mysql'
     smokeTestRuntimeOnly 'org.postgresql:postgresql'
+}
+
+tasks.named('processSmokeTestResources', ProcessResources) {
+    from(rootProject.layout.projectDirectory.file('eagle-services/eagle-auth-service/src/main/resources/db/migration/V202612030001__create_namastack_outbox.sql')) {
+        into 'outbox/postgresql'
+    }
 }
 
 tasks.named('smokeTest', Test) {
@@ -85,6 +98,7 @@ tasks.named('smokeTest', Test) {
     smokeInputs.dockerfile.set(rootProject.layout.projectDirectory.file('eagle-services/Dockerfile'))
     smokeInputs.postgresInitScript.set(rootProject.layout.projectDirectory.file('eagle-services/postgres-init/init-databases.sql'))
     jvmArgumentProviders.add(smokeInputs)
+    systemProperty 'eagle.smoke.startupTimeout', providers.gradleProperty('eagleSmokeStartupTimeout').getOrElse('PT2M')
     doNotTrackState('The suite verifies freshly started services and infrastructure')
     testLogging {
         events 'passed', 'skipped', 'failed'

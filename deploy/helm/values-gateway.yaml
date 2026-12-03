@@ -1,0 +1,16 @@
+nameOverride: eagle-gateway-service
+fullnameOverride: eagle-gateway-service
+
+image:
+  repository: ghcr.io/eagle-cloud/eagle-gateway-service
+  tag: "2.0.0"
+
+service:
+  port: 8080
+
+management:
+  port: 18080
+
+extraEnv:
+  - name: CORS_ALLOWED_ORIGINS
+    value: "https://app.example.com"

@@ -78,7 +78,7 @@ public class AccountInternalController {
      * 按手机号批量查询账号快照。未注册的号码不返回，调用方用差集识别未注册号码。
      *
      * <p>单个手机号查询也走本端点（集合传一个元素）——手机号属敏感字段，放在请求体里
-     * 避免进入 URL、access log 与 Referer（见 rules/12-security.md）。
+     * 避免进入 URL、access log 与 Referer（见 .agents/rules/05-security.md）。
      *
      * <p>注意手机号账号的 {@code username} 是 {@code "phone_" + shortHash(phone)}，
      * 不是手机号本身，所以 {@link #findByUsername(String)} 无法用于按手机号查账号。

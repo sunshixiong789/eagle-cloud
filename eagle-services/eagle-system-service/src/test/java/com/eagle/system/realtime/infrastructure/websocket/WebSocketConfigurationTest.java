@@ -34,7 +34,7 @@ class WebSocketConfigurationTest {
         contextRunner.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context.getBean("stompWebSocketHandlerMapping", AbstractUrlHandlerMapping.class)
-                    .getHandlerMap()).containsKey("/ws-stomp/**");
+                    .getHandlerMap()).containsKeys("/ws-stomp", "/ws-stomp/**");
             assertThat(context.getBean(SimpleBrokerMessageHandler.class).getDestinationPrefixes())
                     .contains("/topic", "/queue");
             assertThat(context.getBean(WebSocketMessageDispatcher.class))

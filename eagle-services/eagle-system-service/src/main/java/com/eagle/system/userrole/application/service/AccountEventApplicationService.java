@@ -1,45 +1,24 @@
 package com.eagle.system.userrole.application.service;
 
+import com.eagle.system.userrole.application.event.AccountDeletedMessage;
+import com.eagle.system.userrole.application.event.AccountRegisteredMessage;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
+import com.eagle.system.userrole.domain.port.AccountLifecyclePort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
 import com.eagle.system.userrole.infrastructure.config.AdminProperties;
-import com.eagle.system.userrole.application.event.AccountDeletedMessage;
-import com.eagle.system.userrole.application.event.AccountRegisteredMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.CacheManager;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/**
- * 处理来自 auth-service 的账号集成事件(RocketMQ 消费侧业务逻辑)。
- * <p>
- * 拆服务前为 base/infrastructure/event/UserEventHandler 里的两个
- * {@code @TransactionalEventListener},拆分后改由 RocketMQ Consumer 触发。
- * <p>
- * <strong>幂等策略</strong>:
- * <ul>
- *   <li>register: 先查 {@code existsByAccountId} 跳过显式重复;并发场景下 DB 层 {@code account_id}
- *       唯一索引(见 {@code User} 实体 {@code @Index(unique = true)})兜底,
- *       并发 INSERT 会抛 {@link DataIntegrityViolationException} 被本服务转换为静默跳过(已是预期的重复)</li>
- *   <li>delete: {@code findByAccountId} 找不到即跳过(级联删除已生效)</li>
- * </ul>
- * <p>
- * <strong>不引入 Redis SETNX 幂等</strong>: SETNX 与 JPA 事务跨事务域,占位先于事务回滚会导致
- * 后续重投递被假成功跳过 → 永不进 DLQ → 静默丢失。DB unique 约束是唯一可靠的幂等防线。
- * <p>
- * <strong>角色分配策略</strong>: 创建 User 时按 username 是否等于 {@code eagle.admin.username}
- * 决定分配 user / user+admin 角色,与 auth-service 端 {@code AdminInitializer} 通过相同
- * 环境变量 {@code EAGLE_ADMIN_USERNAME} 联动。该判断下沉到事件消费现场,无需 system-service
- * 启动期同步等待跨服务事件投递。
- */
+/** 统一处理 RabbitMQ 和 HTTP 投递的账号事件，在同一事务中维护生命周期状态和用户副本。 */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -53,6 +32,7 @@ public class AccountEventApplicationService {
     private static final String SUPER_ADMIN_ROLE_CODE = "super_admin";
 
     private final UserRepository userRepository;
+    private final AccountLifecyclePort accountLifecycle;
     private final RoleRepository roleRepository;
     private final CacheManager cacheManager;
     private final AdminProperties adminProperties;
@@ -64,6 +44,10 @@ public class AccountEventApplicationService {
         if (accountId == null || username == null) {
             log.warn("AccountRegisteredMessage missing required fields, skipped: eventId={}, accountId={}, username={}",
                     event.getEventId(), accountId, username);
+            return;
+        }
+        if (accountLifecycle.lockAndCheckDeleted(accountId)) {
+            log.debug("Skipping registration for deleted accountId: {}", accountId);
             return;
         }
         if (userRepository.existsByAccountId(accountId)) {
@@ -80,14 +64,7 @@ public class AccountEventApplicationService {
             user.updateContact(event.getEmail());
         }
         assignInitialRoles(user, username);
-        try {
-            userRepository.save(user);
-        } catch (DataIntegrityViolationException ex) {
-            // existsByAccountId 与 save 之间的并发窗口被 unique 约束兜住 — 已是预期重复,静默跳过
-            log.debug("concurrent insert detected for accountId={}, treated as duplicate",
-                    accountId);
-            return;
-        }
+        userRepository.save(user);
         log.info("User created from AccountRegisteredMessage, accountId: {}, username: {}",
                 accountId, username);
     }
@@ -133,6 +110,7 @@ public class AccountEventApplicationService {
             log.warn("AccountDeletedMessage missing accountId, skipped: eventId={}", event.getEventId());
             return;
         }
+        accountLifecycle.lockAndMarkDeleted(accountId);
         userRepository.findByAccountId(accountId).ifPresent(user -> {
             userRepository.delete(user);
             var cache = cacheManager.getCache("USER_NAME");

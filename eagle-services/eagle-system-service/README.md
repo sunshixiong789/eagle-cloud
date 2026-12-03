@@ -37,11 +37,13 @@ Consul 注册名 **`system`**。compose 默认监听 `:8082`；基线 yml 未注
 
 ```
 eagle-data-jpa-starter
+eagle-redis-starter
 eagle-resource-server-starter
 eagle-amqp-starter
 eagle-resilience-starter
 eagle-openapi-starter
 eagle-audit-log-starter
+eagle-tracing-starter
 eagle-restclient-starter          # lb://auth 内部 API
 
 spring-boot-starter-webmvc
@@ -78,17 +80,18 @@ export CONSUL_TOKEN=<service-token>
 auth-service                         system-service
      │                                      │
      │  AMQP  account.registered / deleted  │
-     │ ───────────────────────────────────▶ │  创建 / 删除 User
+     │ ───────────────────────────────────▶ │  创建 / 删除 User（含 HTTP /internal/users/from-account 兜底）
      │                                      │
      │  HTTP  GET /internal/authorization/{id}
-     │ ◀─────────────────────────────────── │  JWT claims（姓名 + 角色码）
+     │ ───────────────────────────────────▶ │  JWT claims（姓名 + 角色码）
      │                                      │
+     │  HTTP  /internal/accounts/**         │
      │  HTTP  /internal/online-users/**     │
      │  HTTP  /internal/account-blacklist/**
-     │ ───────────────────────────────────▶ │  管理端在线用户 / 黑名单
+     │ ◀─────────────────────────────────── │  管理端账号 / 在线用户 / 黑名单
 ```
 
-消费方在本模块独立声明 `AccountRegisteredMessage` 等，不 import auth 的 `*IntegrationEvent`。契约文件在仓库 `docs/contracts/`。
+消费方在本模块独立声明 `AccountRegisteredMessage` 等，不 import auth 的 `*IntegrationEvent`。集成事件与同步内部接口契约分别维护在仓库 `docs/contracts/` 与 `docs/contracts/internal/`。
 
 ## 关键配置
 
@@ -110,7 +113,7 @@ auth-service                         system-service
 |---|---|
 | `local` | Consul KV 开、discovery 关。可用 `LOCAL_*` 指向本机中间件 |
 | `dev` | 注册到 Consul，连容器网络内的 postgres / redis / rabbitmq |
-| `prod` | `ddl-auto=validate`，Swagger 关闭 |
+| `prod` | `ddl-auto=validate`，Swagger 关闭，管理端口独立隔离（`MANAGEMENT_PORT:18082`），启用 ECS JSON 日志 |
 
 `local` 连接共享开发库时，可设置 `SPRING_FLYWAY_ENABLED=false`，仅校验已应用的表结构。
 
@@ -120,6 +123,7 @@ auth-service                         system-service
 ./gradlew :eagle-services:eagle-system-service:test
 ./gradlew :eagle-services:eagle-system-service:test --tests "*ModulithArchitectureTest"
 ./gradlew :eagle-services:eagle-system-service:test --tests "*LayeredArchitectureTest"
+./gradlew :eagle-services:eagle-system-service:test --tests "*InternalApiContractTest"
 ```
 
 ## 容器化
@@ -129,7 +133,7 @@ auth-service                         system-service
 docker build -f eagle-services/Dockerfile \
   --build-arg JAR_FILE=eagle-system-service/build/docker/application.jar \
   --build-arg SERVER_PORT=8082 \
-  -t eagle/system-service:1.9.0 eagle-services
+  -t eagle/system-service:2.0.0 eagle-services
 ```
 
 compose 只注入引导参数（`CONSUL_*` / `SERVER_PORT` / `DB_NAME=eagle_system` / `JAVA_OPTS`）。其余见 [`../docs/consul-config.md`](../docs/consul-config.md)。

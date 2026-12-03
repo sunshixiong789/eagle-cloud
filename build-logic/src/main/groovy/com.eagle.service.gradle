@@ -1,0 +1,4 @@
+// 对外发布的语义化插件别名，供外部业务仓库通过 id 'com.eagle.service' 一行接入全部服务构建门禁。
+plugins {
+    id 'eagle.service-conventions'
+}

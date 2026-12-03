@@ -13,11 +13,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.MDC;
 
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -105,6 +109,43 @@ class PressureTestFilterTest {
             invokeFilter(request, response, filterChain);
 
             assertTrue(markedDuringFilter.get());
+        }
+
+        @Test
+        @DisplayName("支持灰度版本标签（如 canary）写入上下文与 MDC，并在结束后清理")
+        void doFilter_shouldSupportCanaryTagAndCleanMdc() throws Exception {
+            when(request.getHeader(PressureTestContext.PRESSURE_TEST_HEADER)).thenReturn("canary");
+            AtomicReference<String> tagInChain = new AtomicReference<>();
+            AtomicReference<String> mdcInChain = new AtomicReference<>();
+
+            doAnswer(invocation -> {
+                tagInChain.set(PressureTestContext.getGrayTag());
+                mdcInChain.set(MDC.get(PressureTestContext.MDC_GRAY_KEY));
+                return null;
+            }).when(filterChain).doFilter(any(), any());
+
+            invokeFilter(request, response, filterChain);
+
+            assertEquals("canary", tagInChain.get());
+            assertEquals("canary", mdcInChain.get());
+            assertNull(PressureTestContext.getGrayTag());
+            assertNull(MDC.get(PressureTestContext.MDC_GRAY_KEY));
+        }
+
+        @Test
+        @DisplayName("非法字符的灰度头应被忽略")
+        void doFilter_shouldIgnoreInvalidTagHeader() throws Exception {
+            when(request.getHeader(PressureTestContext.PRESSURE_TEST_HEADER)).thenReturn("canary bad\nheader");
+            AtomicBoolean grayInChain = new AtomicBoolean(true);
+
+            doAnswer(invocation -> {
+                grayInChain.set(PressureTestContext.isGray());
+                return null;
+            }).when(filterChain).doFilter(any(), any());
+
+            invokeFilter(request, response, filterChain);
+
+            assertFalse(grayInChain.get());
         }
     }
 

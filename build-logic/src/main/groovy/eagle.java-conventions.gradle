@@ -1,4 +1,6 @@
 // 服务与 Starter 共用的 Java 编译、注解处理、单元测试和覆盖率配置。
+import com.eagle.build.EagleConventionsSupport
+
 plugins {
     id 'java-library'
     id 'jacoco'
@@ -6,20 +8,23 @@ plugins {
     id 'net.ltgt.errorprone'
 }
 
-def versions = extensions.getByType(VersionCatalogsExtension).named('libs')
-
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
 }
 
+def localCheckstyleDir = rootProject.layout.projectDirectory.dir('config/checkstyle')
 checkstyle {
-    toolVersion = versions.findVersion('checkstyle').get().requiredVersion
-    configDirectory = rootProject.layout.projectDirectory.dir('config/checkstyle')
+    toolVersion = EagleConventionsSupport.version('checkstyle')
+    if (localCheckstyleDir.file('checkstyle.xml').asFile.exists()) {
+        configDirectory = localCheckstyleDir
+    } else {
+        config = resources.text.fromString(EagleConventionsSupport.checkstyleXml())
+    }
     setSourceSets([project.sourceSets.main])
 }
 
 jacoco {
-    toolVersion = versions.findVersion('jacoco').get().requiredVersion
+    toolVersion = EagleConventionsSupport.version('jacoco')
 }
 
 configurations {
@@ -29,7 +34,7 @@ configurations {
 }
 
 // 注解处理、测试等类路径各自解析，显式接入 BOM 以统一版本约束。
-def bom = dependencies.platform(dependencies.project(path: ':eagle-bom'))
+def bom = dependencies.platform(EagleConventionsSupport.resolveBomDependency(project))
 [
         'implementation', 'compileOnly', 'runtimeOnly', 'annotationProcessor',
         'testImplementation', 'testCompileOnly',
@@ -37,8 +42,8 @@ def bom = dependencies.platform(dependencies.project(path: ':eagle-bom'))
 ].each { dependencies.add(it, bom) }
 
 dependencies {
-    errorprone "com.google.errorprone:error_prone_core:${versions.findVersion('errorProne').get().requiredVersion}"
-    errorprone "com.uber.nullaway:nullaway:${versions.findVersion('nullAway').get().requiredVersion}"
+    errorprone "com.google.errorprone:error_prone_core:${EagleConventionsSupport.version('errorProne')}"
+    errorprone "com.uber.nullaway:nullaway:${EagleConventionsSupport.version('nullAway')}"
 
     implementation 'org.springframework.boot:spring-boot-starter'
     compileOnly 'org.projectlombok:lombok'

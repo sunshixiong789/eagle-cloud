@@ -12,8 +12,8 @@ Eagle 平台 **API 网关**，基于 **Spring Cloud Gateway Server WebMVC**（Se
 - **CORS 与 WebSocket 跨域**：由 `GatewayCorsConfig` 注册唯一 Servlet `CorsFilter` 处理 HTTP CORS；`spring.cloud.gateway.server.webmvc.websocket.allowed-origin-patterns` 同步控制 WebSocket 握手跨域
 - **请求增强与可信 IP**：基于 `trusted-proxies` 解析真实客户端 IP，注入 `X-Request-Id` / `X-Real-IP` 及默认安全响应头
 - **内部路径与下游探针拦截**：外部访问任何含 `/internal/`（含编码/矩阵参数绕过）或下游 `/actuator/**` 一律返回标准 `ErrorResult` 403，放行请求剥离 `X-Internal-Token`
-- **边缘限流与熔断重试**：`GatewayRateLimitFilter` 基于 Redis 原子令牌桶按路径规则与 IP 限流；HTTP 路由按需接入 Resilience4j `CircuitBreaker`（统一转 `/fallback/{service}`）与 `GET` 请求重试
-- **链路追踪**：`eagle-tracing-starter`（B3 / Brave / Zipkin）
+- **边缘限流、IP 黑名单与动态治理**：`GatewayIpBlacklistFilter` 支持静态 + Redis Set 热更新黑名单（Caffeine 短 TTL 缓存）；`GatewayRateLimitFilter` 基于 Redis 原子令牌桶支持 `IP` / `USER` / `API_KEY` / `GLOBAL` 多维度限流，并支持通过 Redis Hash 热覆盖阈值与维度；HTTP 路由按需接入 Resilience4j `CircuitBreaker` 与 `GET` 请求重试
+- **链路追踪**：`eagle-tracing-starter`（OpenTelemetry / W3C TraceContext / OTLP + Prometheus）
 - **OpenAPI 聚合**：按 Consul 实例 metadata `spring-doc` 动态发现下游 `/v3/api-docs` 并改写 `servers`
 - **统一错误响应**：路由代理超时 / 下游不可达返回与业务一致的 JSON（504 / 503 / 502）
 
@@ -46,8 +46,9 @@ spring-cloud-starter-consul-config
 | 组件 | 作用 |
 |---|---|
 | `RequestEnrichmentFilter` | 基于可信代理提取客户端 IP，注入 `X-Request-Id` + `X-Real-IP` + 安全响应头，并保持 `X-Request-Id` 单值覆盖 |
+| `GatewayIpBlacklistFilter` + `GatewayDynamicGovernanceService` | 静态 + Redis Set 黑名单拦截（`HIGHEST_PRECEDENCE + 8`）及 Redis Hash 动态限流覆盖 |
 | `InternalPathBlockingFilter` | 拦截含 `/internal/` 与下游 `/actuator/` 的外部请求返回 403；放行请求剥离 `X-Internal-Token` |
-| `GatewayRateLimitFilter` | Redis 原子令牌桶边缘限流（`HIGHEST_PRECEDENCE + 15`） |
+| `GatewayRateLimitFilter` | Redis 原子令牌桶边缘限流（`HIGHEST_PRECEDENCE + 15`，支持 `IP`/`USER`/`API_KEY`/`GLOBAL` 与动态覆盖） |
 | `RequestLoggingFilter` | 回写 `X-Trace-Id` 响应头，记录耗时、状态码与 `traceId`（探活路径 DEBUG 降噪） |
 | `GatewayExceptionHandler` + `GatewayFallbackController` | 将无实例、熔断、超时与断连统一映射为 504 / 503 / 502 JSON |
 | `GatewayOpenApiConfig` + `OpenApiProxyController` | 按 Consul metadata `spring-doc`（或本地 `static-targets`）聚合文档并重写 `servers` |
@@ -128,10 +129,11 @@ Client ──→ Gateway (Servlet + Virtual Threads)
             ├─ 1. RequestIdMdcFilter（HIGHEST_PRECEDENCE，写 MDC）
             ├─ 2. CorsFilter（HIGHEST_PRECEDENCE + 1）
             ├─ 3. RequestEnrichmentFilter（HIGHEST_PRECEDENCE + 5，可信 IP / X-Request-Id / 安全头）
-            ├─ 4. InternalPathBlockingFilter（HIGHEST_PRECEDENCE + 10，拦截 /internal/** 与下游 /actuator/**）
-            ├─ 5. GatewayRateLimitFilter（HIGHEST_PRECEDENCE + 15，Redis 令牌桶限流）
-            ├─ 6. PressureTestFilter（HIGHEST_PRECEDENCE + 20，压测标记）
-            ├─ 7. RequestLoggingFilter（HIGHEST_PRECEDENCE + 30，X-Trace-Id 与耗时日志）
+            ├─ 4. GatewayIpBlacklistFilter（HIGHEST_PRECEDENCE + 8，静态 + Redis 黑名单 IP 拦截）
+            ├─ 5. InternalPathBlockingFilter（HIGHEST_PRECEDENCE + 10，拦截 /internal/** 与下游 /actuator/**）
+            ├─ 6. GatewayRateLimitFilter（HIGHEST_PRECEDENCE + 15，多维度 Redis 令牌桶限流 + 动态覆盖）
+            ├─ 7. PressureTestFilter（HIGHEST_PRECEDENCE + 20，压测/灰度染色标记）
+            ├─ 8. RequestLoggingFilter（HIGHEST_PRECEDENCE + 30，X-Trace-Id 与耗时日志）
             └─→ Gateway WebMVC RouterFunction（lb://auth / lb://system + CircuitBreaker + GET Retry）
                     ├─ RequestIdMdcFilter 读 X-Request-Id → MDC
                     └─ eagle-resource-server-starter 校验 JWT
@@ -165,7 +167,7 @@ Client ──→ Gateway (Servlet + Virtual Threads)
 docker build -f eagle-services/Dockerfile \
   --build-arg JAR_FILE=eagle-gateway-service/build/docker/application.jar \
   --build-arg SERVER_PORT=8080 \
-  -t eagle/gateway-service:1.9.0 eagle-services
+  -t eagle/gateway-service:2.0.0 eagle-services
 ```
 
 compose 注入的引导变量：`SPRING_PROFILES_ACTIVE` / `CONSUL_*` / `JAVA_OPTS`。其余配置进 Consul KV。

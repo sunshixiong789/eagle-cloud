@@ -2,13 +2,25 @@
 
 基于 **DDD（领域驱动设计）+ 六边形架构 + Spring Modulith** 构建的 Spring Boot 模块化单体平台，为后续拆成微服务预留边界。
 
-当前仓库版本 **`1.9.0-SNAPSHOT`**。平台拆成三个可执行服务：
+当前仓库版本 **`2.0.0-SNAPSHOT`**。平台拆成三个可执行服务：
 
 - **eagle-auth-service** — OAuth2 授权服务器、账号生命周期、第三方登录、短信验证码
 - **eagle-system-service** — 用户 / 角色 / 字典 / 日志 / 监控、文件、站内消息、公告
 - **eagle-gateway-service** — API 网关（路由、CORS、Redis 限流、OpenAPI 聚合）
 
 内置完整的 **OAuth2 授权服务器**、**RBAC**、多种登录方式（微信小程序 / App / PC 扫码 / H5、短信验证码、Apple），以及面向高并发的可复用 Starter。
+
+## 新人 5 分钟上手指南
+
+无论你是想直接体验三服务联调，还是基于这个底座新建业务微服务，推荐按以下顺序操作：
+
+1. **先把基础平台跑起来**：见下方 [快速开始](#快速开始)（推荐用 `docker-compose.yml` 一键拉起中间件 + Gateway / Auth / System，或只起中间件后本机 `bootRun`）。
+2. **用脚手架新建你的业务微服务**：不要手动复制代码，直接执行 [`scaffoldService`](#新建业务微服务脚手架-scaffoldservice)，一条命令生成符合 DDD 四层、ArchUnit/Modulith 门禁、隔离管理端口与 OTLP 追踪的标准服务骨架。
+3. **按需拼装可复用 Starter**：查阅 [`docs/EagleStarter集中索引.md`](docs/EagleStarter集中索引.md) 挑选 Starter（幂等、分布式 ID、分布式锁、限流熔断、Outbox、加密、审计等），开发规范与 AI 协作规则统一以 [`AGENTS.md`](AGENTS.md) 为入口。
+4. **验收、压测、监控与上线**：
+   - 运行 `./gradlew build jacocoTestCoverageVerification` 与 `:eagle-services:eagle-smoke-test:smokeTest` 做完整单测 + 容器端到端验收；
+   - 使用 [`perf/k6/`](#压测基线脚本perfk6) 对网关做基线、灰度与限流 429 压测；
+   - 生产可通过 [`docker-compose.observability.yml`](#可观测性与链路追踪prometheus--tempo--grafana) 查看 Prometheus + Tempo + Grafana 全景看板，或使用 [`deploy/helm/`](#kubernetes-部署deployhelm) 部署到 K8s 集群。
 
 ## 特性
 
@@ -19,7 +31,7 @@
 - **RBAC** — 用户、角色、字典、操作日志、在线用户、黑名单
 - **多级缓存** — Redis（Redisson）+ Caffeine，内置穿透 / 击穿 / 雪崩防护
 - **API 网关** — Spring Cloud Gateway；Request ID 全链路注入、Redis 令牌桶限流、Consul 动态路由
-- **统一异常体系** — 类型化异常 + `ErrorCode` 枚举 + 三语 i18n
+- **统一异常体系** — 类型化异常 + `ErrorCode` 枚举 + 双语 i18n（`zh_CN` / `en`）
 - **接口幂等** — `TOKEN` / `BUSINESS_KEY` / `RESULT_CACHE` 三种模式，注解驱动
 - **分布式 ID** — Snowflake / UUID v7 / TSID / NanoId，以及订单号 / 支付单号语义生成
 - **流量治理** — 网关 Redis 限流（集群级）+ `eagle-resilience-starter` 的 `@RateLimit`（单实例）
@@ -28,7 +40,7 @@
 - **容错弹性** — Resilience4J 熔断 / 重试 / 超时
 - **字段级加密** — AES-256 JPA `AttributeConverter`，`@Convert` 渐进迁移
 - **操作审计** — `@AuditLog`，AOP + 异步落表
-- **全链路压测** — `X-Eagle-Gray` 压测标记跨服务透传
+- **全链路灰度 / 压测** — `X-Eagle-Gray` 染色标记透传 + `LoadBalancer` 按 Consul `metadata.gray` 灰度路由与基线隔离
 - **GraalVM Native Image** — 支持原生镜像；日常 `gradle build` 不跑 AOT
 
 ## 技术栈
@@ -57,36 +69,40 @@
 
 ```
 eagle-cloud/
+├── build-logic/                        # Gradle 插件 conventions 与新服务脚手架（scaffoldService）
+├── deploy/
+│   └── helm/                           # Kubernetes 通用服务 Helm Chart 与三服务 values
 ├── eagle-bom/                          # 依赖版本对齐
 ├── docs/
-│   ├── contracts/                      # 跨服务集成事件 JSON 契约
-│   ├── consul-config.md                # Consul KV / ACL（在 eagle-services/docs/）
+│   ├── contracts/                      # 跨服务集成事件与 /internal/** HTTP 契约
 │   ├── EagleStarter集中索引.md
 │   └── Gradle发布与使用指南.md
+├── perf/
+│   └── k6/                             # 网关稳态 / 灰度 / 限流 k6 压测基线脚本
 │
 ├── eagle-services/                     # 可执行服务
 │   ├── eagle-auth-service/             # 认证服务（:9090）
 │   ├── eagle-system-service/           # 系统服务（:8082）
 │   ├── eagle-gateway-service/          # API 网关（:8080）
 │   ├── eagle-smoke-test/               # 跨服务生产配置冒烟测试（Testcontainers）
+│   ├── observability/                  # Prometheus / Alertmanager / Tempo / Grafana 数据源与预置看板
 │   ├── Dockerfile                      # 统一多阶段构建镜像（JAR_FILE / SERVER_PORT 参数化）
 │   ├── docker-compose.yml              # 开发环境：中间件 + 三服务
 │   ├── docker-compose.prod.yml         # 生产应用层
+│   ├── docker-compose.observability.yml # 可选可观测性栈（Prometheus / Alertmanager / Tempo / Grafana）
 │   ├── docker-compose.middleware.yml   # 生产中间件（Redis / Consul / RabbitMQ）
 │   └── docker-compose.pg.yml           # 自托管 PostgreSQL
 │
 └── eagle-starter/                      # 可复用 Starter（共 15 个）
     │
-    │   # ── 基础能力 ──
-    ├── eagle-common-starter/           # 基类、异常、领域事件、i18n、压测标记
+    │   # ── 基础与数据 ──
+    ├── eagle-common-starter/           # 基类、异常、领域事件、i18n、灰度路由/标记、`@ApiDeprecation`
     ├── eagle-data-jpa-starter/         # JPA / Hibernate（审计、PostgreSQL）
     ├── eagle-redis-starter/            # Redis + Caffeine（穿透 / 击穿 / 雪崩）
     ├── eagle-resource-server-starter/  # OAuth2 资源服务器 JWT 验证
     ├── eagle-restclient-starter/       # 同步 RestClient + @HttpExchange
-    ├── eagle-tracing-starter/          # Brave / Zipkin 链路追踪
-    ├── eagle-openapi-starter/          # SpringDoc OpenAPI
-    │
-    │   # ── 数据访问 ──
+    ├── eagle-tracing-starter/          # OpenTelemetry / OTLP / Prometheus 链路追踪
+    ├── eagle-openapi-starter/          # SpringDoc OpenAPI（过滤 /internal/** 与弃用标注）
     │
     │   # ── 消息与任务 ──
     ├── eagle-amqp-starter/             # RabbitMQ（领域事件 / 重试 / DLQ）
@@ -119,6 +135,7 @@ Starter 场景速查与推荐组合见 [`docs/EagleStarter集中索引.md`](docs
 | `com.eagle.system.log`、`com.eagle.system.dictionary` | eagle-system-service | `{}`（完全隔离） |
 | `com.eagle.system.file` | eagle-system-service | 未声明 |
 | `com.eagle.system.message` | eagle-system-service | `{}`（完全隔离） |
+| `com.eagle.system.realtime` | eagle-system-service | `message::realtime-push` |
 | `com.eagle.auth.core` | **eagle-auth-service** | `{}`（完全隔离） |
 
 **auth 已从模块化单体拆为独立服务。** system ↔ auth 走 HTTP client（`infrastructure/remote/`）+ AMQP 集成事件，不再是 Named Interface。事件字段契约在 `docs/contracts/`，由双方各自声明消息类，靠 JSON 字段名兼容。
@@ -326,6 +343,13 @@ Auth 和 System 启动时从各自的 `db/migration` 目录执行 Flyway 迁移�
 # 刷新事件契约样例
 ./gradlew :eagle-services:eagle-auth-service:updateEventContracts
 
+# 生成新微服务脚手架 & 校验脚手架模板
+./gradlew scaffoldService -Pname=order -Pport=8083 -PmgmtPort=18083 -PerrorCodeBase=50000 -Pfeatures=jpa,redis,amqp
+./gradlew verifyServiceTemplate
+
+# 网关压测基线（需本机或容器运行 k6）
+k6 run perf/k6/gateway-baseline.js
+
 # 运行服务
 ./gradlew :eagle-services:eagle-auth-service:bootRun
 ./gradlew :eagle-services:eagle-system-service:bootRun
@@ -350,28 +374,153 @@ Auth 和 System 启动时从各自的 `db/migration` 目录执行 Flyway 迁移�
 
 ## API 网关
 
-网关只做 **路由 + 流量治理**。JWT 验签与用户身份提取由下游 `eagle-resource-server-starter` 负责。
+网关基于 **Spring Cloud Gateway Server WebMVC**（Servlet + 虚拟线程），只做 **路由 + 流量治理**。JWT 验签与用户身份提取由下游 `eagle-resource-server-starter` 负责。
 
 核心能力：
 
-- **请求增强** — `RequestEnrichmentGlobalFilter` 注入 `X-Request-Id` + `X-Real-IP`
-- **内部路径拦截** — `InternalPathBlockingGlobalFilter` 拒绝外部访问任何含 `/internal/` 的路径
-- **请求日志** — 方法、路径、状态码、耗时、客户端 IP、Trace ID
-- **Redis 限流** — Spring Cloud Gateway `RequestRateLimiter` + Redis 令牌桶（集群级，取代 Sentinel）
-- **动态路由** — `discovery.locator` 按 Consul 服务名生成 `/auth/**`、`/system/**`；OAuth2 规范路径单独透传
-- **WebSocket** — `/system/ws-stomp` → `lb:ws://system`
-- **OpenAPI 聚合** — 按实例 metadata `spring-doc` 动态注册文档组
-- **统一错误响应** — `GatewayWebExceptionHandler` 输出含 `requestId` 的 JSON
+- **请求增强** — `RequestEnrichmentFilter` 注入 `X-Request-Id`、`X-Real-IP` 及安全响应头
+- **IP 黑名单** — `GatewayIpBlacklistFilter` 支持静态 + Redis Set 热更新黑名单（Caffeine 短 TTL 缓存）
+- **内部路径拦截** — `InternalPathBlockingFilter` 拒绝外部访问任何含 `/internal/` 的路径及下游 `/actuator/**`
+- **请求日志** — `RequestLoggingFilter` 回写 `X-Trace-Id` 响应头并记录方法、路径、状态码、耗时与 `traceId`
+- **Redis 限流** — `GatewayRateLimitFilter` 基于 Redis 原子令牌桶支持 `IP` / `USER` / `API_KEY` / `GLOBAL` 多维度限流与 Redis Hash 动态覆盖
+- **灰度染色** — `PressureTestFilter` + `GrayRoutingServiceInstanceListSupplier` 按 `X-Eagle-Gray` 与 Consul `metadata.gray` 分流
+- **显式路由 + WebSocket** — 显式映射 `/auth/**`、`/system/**`、OAuth2 规范路径与 `/system/ws-stomp`
+- **OpenAPI 聚合** — 按实例 metadata `spring-doc` 动态注册文档组并重写 `servers`
+- **统一错误响应** — `GatewayExceptionHandler` + `GatewayFallbackController` 输出含 `requestId` 的标准 `ErrorResult` JSON
 
 服务间调用走 `lb://{service-id}/internal/...`，不经网关。
 
 详细配置见 [`eagle-services/eagle-gateway-service/README.md`](eagle-services/eagle-gateway-service/README.md)。
 
+## 新建业务微服务（脚手架 `scaffoldService`）
+
+底座通过 `build-logic` 提供可发布的 Gradle 构建插件与标准微服务生成器（`scaffoldService`），确保新服务一出生即满足全套工程与安全基线。
+
+### 同仓新增微服务
+
+```bash
+# 生成到 eagle-services/eagle-order-service，并自动注册到 settings.gradle
+./gradlew scaffoldService \
+  -Pname=order \
+  -Pport=8083 \
+  -PmgmtPort=18083 \
+  -PerrorCodeBase=50000 \
+  -Pfeatures=jpa,redis,amqp
+```
+
+### 独立业务仓库接入
+
+若业务仓库独立于本仓库之外：
+
+```bash
+# 1. 先在本仓库发布 Gradle 插件与 BOM / Starter 到本机 Maven（或 Nexus 私服）
+./gradlew -p build-logic publishToMavenLocal
+./gradlew publishToMavenLocal
+
+# 2. 生成独立微服务目录
+./gradlew scaffoldService \
+  -Pmode=standalone \
+  -PtargetDir=../ease-mind/ease-order-service \
+  -Pgroup=com.easemind \
+  -PbasePackage=com.easemind.order \
+  -Pname=order \
+  -Pport=8083 \
+  -PmgmtPort=18083 \
+  -Pfeatures=jpa,redis,amqp
+```
+
+- **可用特性 `-Pfeatures`**：`jpa`、`redis`、`amqp`、`outbox`、`resilience`、`scheduler`、`idempotency`、`id-generator`、`encrypt`、`audit-log`（可逗号组合）。
+- **自动生成内容**：DDD 四层骨架、`@ApplicationModule` + `ModulithArchitectureTest` + `LayeredArchitectureTest` + `ProfileConfigurationTest`、Flyway 基线脚本、`application.yml` / `local` / `dev` / `prod`（含隔离管理端口、ECS JSON 日志、OTLP 与 Consul `metadata.gray`）。
+- **模板防漂移守护**：随时运行 `./gradlew verifyServiceTemplate` 验证生成模板仍可通过最新 Checkstyle、NullAway、ArchUnit 与 Modulith 检查。
+
+## 可观测性与链路追踪（Prometheus + Tempo + Grafana）
+
+三服务在 `prod` profile 下统一采用**业务端口与管理端口隔离**、**ECS 结构化 JSON 日志**与 **OpenTelemetry（OTLP）链路追踪**：
+
+| 服务 | 业务端口 | 隔离管理端口（仅供内网监控） | Prometheus 指标路径 |
+|---|---|---|---|
+| `eagle-gateway-service` | `:8080` | `:18080` | `/actuator/prometheus` |
+| `eagle-auth-service` | `:9090` | `:19090` | `/actuator/prometheus` |
+| `eagle-system-service` | `:8082` | `:18082` | `/actuator/prometheus` |
+
+- **全链路上下文透传**：`eagle-tracing-starter` 基于 W3C TraceContext 跨 HTTP（`eagle-restclient-starter`）和 RabbitMQ（`eagle-amqp-starter`）透传 `traceId` / `spanId`；`@Async` 异步线程由 `EagleContextPropagatingTaskDecorator` 自动延续 MDC、Trace 上下文与 `X-Eagle-Gray` 灰度标签。
+- **按需启用 OTLP 导出**：注入环境变量 `EAGLE_TRACING_OTLP_ENDPOINT=http://tempo:4318/v1/traces` 即可向 Tempo / OTel Collector 上报 Span（未配置或为空时不启用，生产默认采样率 `0.1`）。
+- **一键启动可观测性栈**（与生产 Compose 叠加）：
+  ```bash
+  cd eagle-services
+  docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml up -d
+  ```
+  - **Grafana**：`http://localhost:3000`（已预置 Prometheus、Tempo 数据源与全景看板 `Eagle Cloud 微服务全景监控看板`）
+  - **Prometheus**：`http://localhost:9091`（含服务宕机、5xx、P99 延迟、HikariCP、JVM Heap、熔断器告警规则，支持 Alertmanager Webhook 路由）
+  - **Alertmanager**：`http://localhost:9093`
+
+## 全链路灰度、内部契约与 API 版本治理
+
+- **全链路灰度路由**：
+  - 入口携带请求头 `X-Eagle-Gray: canary` → `PressureTestFilter` 校验白名单后写入线程上下文与 MDC `gray` → `RestClient` 自动透传至下游 → `GrayRoutingServiceInstanceListSupplier` 按 Consul `metadata.gray`（通过环境变量 `EAGLE_GRAY_TAG` 设置）精准路由；无匹配的灰度节点时回落基线实例，正常流量严格隔离灰度节点。
+- **API 版本与弃用治理**：
+  - 对准备下线的旧接口或控制器标注 `@ApiDeprecation(since = "1.2.0", sunset = "2026-07-01", replacement = "/api/v2/...")`，运行时由 `ApiDeprecationInterceptor` 自动返回标准 `Deprecation: true`、`Sunset`、`Link` 响应头，Swagger/OpenAPI 同步标为已弃用并展示迁移提示。
+- **内部接口（`/internal/**`）安全与契约守护**：
+  - 网关通过 `InternalPathBlockingFilter` 统一拒绝外部访问任何 `/internal/**` 路径；`eagle-openapi-starter` 默认从对外 Swagger 文档剔除 `/internal/**`。
+  - 服务间同步内部 HTTP 契约样本集中维护在 [`docs/contracts/internal/`](docs/contracts/internal/README.md)，由 `eagle-auth-service` 与 `eagle-system-service` 两侧的 `InternalApiContractTest` 双向校验兼容性。
+
+## 压测基线脚本（`perf/k6/`）
+
+> 该目录**独立于 Java 构建流程**，专门用于在开发或预发环境中对网关与下游链路做性能基线与治理规则（限流/灰度/拦截）验收，不影响日常 `./gradlew build`。
+
+| 脚本 | 场景说明 | 核心验收指标 |
+|---|---|---|
+| [`gateway-baseline.js`](perf/k6/gateway-baseline.js) | 网关稳态爬坡压测（爬坡至 30 VU） | 验证 `/actuator/health`、OIDC Discovery、`/internal/**` 外部 403 拦截与可选已鉴权业务请求；SLO：`p(95) < 200ms`、`p(99) < 500ms`、错误率 `< 1%` |
+| [`gray-routing-smoke.js`](perf/k6/gray-routing-smoke.js) | 基线 vs 灰度双通道对照探测 | 同时压测普通请求与携带 `X-Eagle-Gray` 请求，核验 `X-Request-Id`、`X-Trace-Id` 与双通道成功率 |
+| [`rate-limit-stress.js`](perf/k6/rate-limit-stress.js) | 边缘 Redis 令牌桶限流冲击（40 RPS） | 验证高并发冲击 `/login`（或自定义 `TARGET_PATH`）能触发 HTTP `429` 并返回标准 `ErrorResult` JSON |
+
+执行方式（本机安装 `k6` 或直接用 Docker，详见 [`perf/k6/README.md`](perf/k6/README.md)）：
+
+```bash
+# 本机 k6 执行稳态压测
+k6 run perf/k6/gateway-baseline.js
+
+# 挂载目录通过 Docker 零依赖执行限流验证
+docker run --rm --network host -v "$PWD/perf/k6:/scripts:ro" grafana/k6 run /scripts/rate-limit-stress.js
+```
+
+> ⚠️ **安全提示**：严禁直接对生产环境运行 `rate-limit-stress.js` 或未协调的高并发脚本。
+
+## Kubernetes 部署（`deploy/helm/`）
+
+> 该目录**独立于 Docker Compose**，为需要部署到 **Kubernetes 集群** 的团队提供通用的 Helm Chart（如果当前仅使用 Docker Compose，可忽略本目录）。
+
+目录结构与内置生产基线：
+
+- **通用 Chart [`deploy/helm/eagle-service/`](deploy/helm/eagle-service/Chart.yaml)**：Gateway、Auth、System 及通过 `scaffoldService` 新建的服务均可复用同一套模板：
+  - **端口与探针隔离**：`livenessProbe` / `readinessProbe` 与可选 Prometheus `ServiceMonitor` 均指向独立 `management` 端口，公网 Ingress 仅转发业务 `http` 端口；
+  - **弹性与高可用**：内置 `HorizontalPodAutoscaler`（CPU 自动扩缩容）与 `PodDisruptionBudget`；
+  - **安全上下文**：强制 `runAsNonRoot: true`、`allowPrivilegeEscalation: false`、Drop ALL Capabilities；
+  - **灰度部署开关**：通过 `--set grayTag=canary` 一键注入 `EAGLE_GRAY_TAG` 环境变量与 Pod 标签。
+- **服务差异配置**：[`values-gateway.yaml`](deploy/helm/values-gateway.yaml)、[`values-auth.yaml`](deploy/helm/values-auth.yaml)（含 Secret 挂载外部 JWT 密钥库示例）、[`values-system.yaml`](deploy/helm/values-system.yaml)。
+
+常用部署命令（详见 [`deploy/helm/README.md`](deploy/helm/README.md)）：
+
+```bash
+helm upgrade --install eagle-gateway ./deploy/helm/eagle-service \
+  -f ./deploy/helm/values-gateway.yaml \
+  --set tracing.otlpEndpoint=http://tempo.observability:4318/v1/traces
+
+helm upgrade --install eagle-system ./deploy/helm/eagle-service \
+  -f ./deploy/helm/values-system.yaml
+```
+
+## CI / CD 流水线
+
+- **持续集成（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）**：
+  - `build-and-smoke`：验证 `build-logic` 与 `verifyServiceTemplate` → 全仓 `./gradlew build jacocoTestCoverageVerification stageBootJar` → 基于 Testcontainers 执行 `:eagle-services:eagle-smoke-test:smokeTest`（真 PG / Redis / RabbitMQ / Consul 容器端到端验证）；
+  - `security-scan`：运行 Trivy 扫描仓库依赖漏洞（`vuln`）、误提交凭据（`secret`）与配置缺陷（`misconfig`）。
+- **版本发布（[`.github/workflows/release.yml`](.github/workflows/release.yml)）**：
+  - 推送 `v*.*.*` Tag 或手动触发时，自动执行 `build-logic` 与 BOM/Starter 的 Nexus 发布（配置对应 Secrets 时激活），并阶段构建打包三服务镜像推送至 GHCR。
+
 ## 资源服务器依赖选择
 
-`eagle-resource-server-starter` 只提供 OAuth2 JWT 资源服务器能力，不替业务应用选择 Web 栈。每个资源服务器必须自己选 Web 栈、文档栈和数据访问栈。公开路径写在 yml `eagle.resource-server.permit-paths`，不要写 `@PreAuthorize("permitAll()")`。
-
-### Servlet / Spring MVC
+`eagle-resource-server-starter` 只提供 OAuth2 JWT 资源服务器能力，不替业务应用选择 Web 栈。**全仓已统一采用 Servlet / Spring MVC + 虚拟线程（禁止引入 WebFlux / Reactor 依赖）**。公开路径写在 yml `eagle.resource-server.permit-paths`，不要写 `@PreAuthorize("permitAll()")`。
 
 ```gradle
 dependencies {
@@ -381,22 +530,6 @@ dependencies {
     implementation 'com.eagle:eagle-openapi-starter'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
     implementation 'com.eagle:eagle-data-jpa-starter'
-    implementation 'com.eagle:eagle-redis-starter'
-    implementation 'com.eagle:eagle-tracing-starter'
-}
-```
-
-### Reactive / WebFlux
-
-不要同时引入 `spring-boot-starter-webmvc` 和 `spring-boot-starter-webflux`。
-
-```gradle
-dependencies {
-    implementation platform('com.eagle:eagle-bom')
-    implementation 'com.eagle:eagle-resource-server-starter'
-    implementation 'org.springframework.boot:spring-boot-starter-webflux'
-    implementation 'com.eagle:eagle-openapi-starter'
-    implementation 'org.springdoc:springdoc-openapi-starter-webflux-ui'
     implementation 'com.eagle:eagle-redis-starter'
     implementation 'com.eagle:eagle-tracing-starter'
 }
@@ -433,7 +566,7 @@ eagle:
 
 ### 新增错误码
 
-在对应域的 `ErrorCode` 枚举中加常量，并同步三语消息文件。业务域新号段用 **50000–89999**，不要复用已占用号段（见 `AGENTS.md` 索引的 `03-api-error.md`）。
+在对应域的 `ErrorCode` 枚举中加常量，并同步双语消息文件（`messages_zh_CN.properties` / `messages_en.properties`）。业务域新号段用 **50000–89999**，不要复用已占用号段（见 `AGENTS.md` 索引的 `03-api-error.md`）。
 
 ```java
 throw OrderErrorCode.ORDER_ITEM_LIMIT_EXCEEDED.toDomainException();    // 400
@@ -460,9 +593,12 @@ Claude Code 与 Codex 共用同一套规则，无需装插件：
 | [eagle-system-service/README.md](eagle-services/eagle-system-service/README.md) | 系统服务、RBAC、消息、文件 |
 | [eagle-gateway-service/README.md](eagle-services/eagle-gateway-service/README.md) | 网关路由、限流、OpenAPI 聚合 |
 | [consul-config.md](eagle-services/docs/consul-config.md) | Consul KV 布局与 ACL |
+| [内部 HTTP API 契约](docs/contracts/internal/README.md) | `/internal/**` 跨服务同步接口契约台账 |
 | [EagleStarter集中索引.md](docs/EagleStarter集中索引.md) | Starter 场景速查 |
 | [Gradle发布与使用指南.md](docs/Gradle发布与使用指南.md) | BOM / Starter 发布 |
 | [rabbitmq-dlq-policy.md](docs/rabbitmq-dlq-policy.md) | 死信策略 |
+| [k6 压测基线说明](perf/k6/README.md) | 网关稳态、灰度分流与限流 429 压测脚本 |
+| [Kubernetes Helm 部署说明](deploy/helm/README.md) | 通用 K8s Helm Chart 与灰度部署指南 |
 
 ## License
 

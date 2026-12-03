@@ -1,4 +1,6 @@
 // 可执行服务共用 Boot 打包和 Native 构建配置。
+import com.eagle.build.EagleConventionsSupport
+
 plugins {
     id 'eagle.java-conventions'
     id 'org.springframework.boot'
@@ -29,7 +31,7 @@ version = rootProject.version
 
 dependencies {
     // DevTools 仅加入开发类路径，单独导入 BOM 解析其版本。
-    add('developmentOnly', platform(project(path: ':eagle-bom')))
+    add('developmentOnly', platform(EagleConventionsSupport.resolveBomDependency(project)))
     add('developmentOnly', 'org.springframework.boot:spring-boot-devtools')
 }
 

@@ -1,0 +1,112 @@
+import com.eagle.build.scaffold.ScaffoldFeature
+import com.eagle.build.scaffold.ScaffoldMode
+import com.eagle.build.scaffold.ScaffoldServiceTask
+import com.eagle.build.scaffold.ScaffoldSpec
+import com.eagle.build.scaffold.ServiceScaffoldGenerator
+import org.gradle.process.ExecOperations
+
+import javax.inject.Inject
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+
+abstract class VerifyServiceTemplateTask extends DefaultTask {
+
+    @Inject
+    abstract ExecOperations getExecOperations()
+
+    @Internal
+    abstract DirectoryProperty getRepoRootDir()
+
+    @Input
+    abstract Property<String> getEagleVersion()
+
+    @OutputDirectory
+    abstract DirectoryProperty getSampleProjectDir()
+
+    @TaskAction
+    void verify() {
+        def rootPath = repoRootDir.get().asFile.toPath()
+        def targetFile = sampleProjectDir.get().asFile
+        if (targetFile.exists()) {
+            targetFile.deleteDir()
+        }
+        def targetPath = targetFile.toPath()
+        def versions = ScaffoldServiceTask.parseVersionsToml(rootPath.resolve('gradle/libs.versions.toml'))
+        def spec = new ScaffoldSpec(
+                'sample',
+                ScaffoldMode.STANDALONE,
+                'com.eagle',
+                'com.eagle.sample',
+                'core',
+                8089,
+                18089,
+                55000,
+                ScaffoldFeature.parseCsv('jpa,redis,amqp,idempotency,id-generator,resilience,audit-log'),
+                eagleVersion.get(),
+                versions,
+                targetPath,
+                true
+        )
+        new ServiceScaffoldGenerator(rootPath).generate(spec)
+
+        // 从本地 staging 仓库解析发布的 com.eagle.service 插件（含内嵌 checkstyle.xml 与版本号），
+        // 同时以 composite includeBuild 解析工作区实时 BOM 与 Starter，端到端验证外部消费体验。
+        def stagingRepoUri = rootPath.resolve('build-logic/build/staging-repo').toAbsolutePath().normalize().toUri().toString()
+        def rootNormalized = rootPath.toAbsolutePath().normalize().toString().replace('\\', '/')
+        def settingsPath = targetPath.resolve('settings.gradle')
+        def updatedSettings = Files.readString(settingsPath, StandardCharsets.UTF_8)
+                .replace(
+                        "pluginManagement {\n    repositories {",
+                        "pluginManagement {\n    repositories {\n        maven { url = uri('${stagingRepoUri}') }"
+                ) + "\nincludeBuild('${rootNormalized}')\n"
+        Files.writeString(settingsPath, updatedSettings, StandardCharsets.UTF_8)
+
+        def isWindows = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('win')
+        def wrapper = isWindows
+                ? targetPath.resolve('gradlew.bat').toString()
+                : './gradlew'
+        def javaHome = System.getProperty('java.home')
+
+        execOperations.exec { specExec ->
+            specExec.workingDir = targetFile
+            specExec.commandLine = [
+                    wrapper,
+                    '--no-daemon',
+                    "-Dorg.gradle.java.home=${javaHome}",
+                    'checkstyleMain',
+                    'test'
+            ]
+        }
+    }
+}
+
+tasks.register('scaffoldService', ScaffoldServiceTask) {
+    group = 'eagle'
+    description = 'Scaffolds a new Eagle Cloud microservice (in-repo or standalone).'
+    repoRootDir.set(layout.projectDirectory)
+    eagleVersion.set(providers.provider { project.version.toString() })
+    catalogVersions.set(providers.provider {
+        ScaffoldServiceTask.parseVersionsToml(layout.projectDirectory.file('gradle/libs.versions.toml').asFile.toPath())
+    })
+}
+
+tasks.register('publishPluginsToMavenLocal') {
+    group = 'publishing'
+    description = 'Publishes Eagle Gradle convention plugins (including bundled checkstyle.xml) to mavenLocal().'
+    dependsOn(gradle.includedBuild('build-logic').task(':publishToMavenLocal'))
+}
+
+tasks.register('publishPluginsToNexus') {
+    group = 'publishing'
+    description = 'Publishes Eagle Gradle convention plugins to the configured Nexus repository.'
+    dependsOn(gradle.includedBuild('build-logic').task(':publishAllPublicationsToNexusRepository'))
+}
+
+tasks.register('verifyServiceTemplate', VerifyServiceTemplateTask) {
+    group = 'verification'
+    description = 'Publishes convention plugins to staging, generates a sample standalone microservice, and runs checkstyleMain + test.'
+    dependsOn(gradle.includedBuild('build-logic').task(':publishAllPublicationsToStagingRepository'))
+    repoRootDir.set(layout.projectDirectory)
+    eagleVersion.set(providers.provider { project.version.toString() })
+    sampleProjectDir.set(layout.buildDirectory.dir('verify-service-template/eagle-sample-service'))
+}

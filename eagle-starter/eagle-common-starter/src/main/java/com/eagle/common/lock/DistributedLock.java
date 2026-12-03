@@ -1,5 +1,8 @@
 package com.eagle.common.lock;
 
+import com.eagle.common.exception.ServiceException;
+import com.eagle.common.exception.codes.LockErrorCode;
+
 import java.util.function.Supplier;
 
 /**
@@ -50,5 +53,28 @@ public interface DistributedLock {
      */
     default void tryLock(String lockKey, Runnable runnable) {
         tryLock(lockKey, 3L, 30L, runnable);
+    }
+
+    /**
+     * 非阻塞尝试获取锁（{@code waitTime = 0}）并执行无返回值任务；若锁已被其他实例持有则跳过并返回 {@code false}。
+     *
+     * <p>适用于多实例定时任务并发防重（仅当捕获到 {@link LockErrorCode#LOCK_ACQUIRE_FAILED} 时返回 {@code false}，
+     * 业务异常或其他系统异常照常抛出）。
+     *
+     * @param lockKey   锁键
+     * @param leaseTime 锁最大持有时间（秒）
+     * @param runnable  待执行任务
+     * @return 成功抢占锁并执行完成返回 {@code true}；锁已被占用返回 {@code false}
+     */
+    default boolean tryRunIfAbsent(String lockKey, long leaseTime, Runnable runnable) {
+        try {
+            tryLock(lockKey, 0L, leaseTime, runnable);
+            return true;
+        } catch (ServiceException ex) {
+            if (ex.getErrorCode() == LockErrorCode.LOCK_ACQUIRE_FAILED) {
+                return false;
+            }
+            throw ex;
+        }
     }
 }

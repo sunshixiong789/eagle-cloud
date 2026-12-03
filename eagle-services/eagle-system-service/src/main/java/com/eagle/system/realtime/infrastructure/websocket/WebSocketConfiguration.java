@@ -41,8 +41,12 @@ class WebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
+        String[] allowedOrigins = properties.getAllowedOrigins().toArray(String[]::new);
+        // 同时暴露原生 WebSocket（如 /ws-stomp，供网关 WebSocket 透传代理直接握手）与 SockJS 降级端点（/ws-stomp/**）
         registry.addEndpoint(properties.getEndpoint())
-                .setAllowedOriginPatterns(properties.getAllowedOrigins().toArray(String[]::new))
+                .setAllowedOriginPatterns(allowedOrigins);
+        registry.addEndpoint(properties.getEndpoint())
+                .setAllowedOriginPatterns(allowedOrigins)
                 // SockJS 降级支持（兼容不支持 WebSocket 的浏览器）
                 .withSockJS();
     }

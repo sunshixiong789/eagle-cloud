@@ -1,0 +1,32 @@
+# 内部 HTTP API（`/internal/**`）跨服务契约清单
+
+本目录维护 `eagle-auth-service` 与 `eagle-system-service` 之间同步 HTTP 内部接口的**双边契约基准**（由 `InternalPathBlockingFilter` 在网关层统一拦截，仅集群内 OAuth2 `client_credentials` 调用方允许访问）。
+
+两侧服务均通过各自测试中的 `InternalApiContractTest` 校验：
+
+- 生产方（Provider）序列化字段与本目录契约样例逐一对齐；
+- 消费方（Consumer）反序列化可完整读取必需字段，并容忍新增可选字段（`@JsonIgnoreProperties(ignoreUnknown = true)`）；
+- Controller 的 `@RequestMapping` 与下游 `@HttpExchange` 路径前缀保持一致。
+
+## 端点与契约台账
+
+| 服务提供方 | 调用方 | HTTP | 路径 | 所需 OAuth2 Scope | 状态码语义 | 契约文件 |
+|---|---|---|---|---|---|---|
+| `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/accounts/{accountId}` | `SCOPE_accounts.read` | 200 返回快照；404 不存在 | [auth-account-snapshot.json](auth-account-snapshot.json) |
+| `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/accounts/by-username/{username}` | `SCOPE_accounts.read` | 200 返回快照；404 不存在 | [auth-account-snapshot.json](auth-account-snapshot.json) |
+| `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/accounts/count` | `SCOPE_accounts.read` | 200 返回 `long` 总数 | — |
+| `eagle-auth-service` | `eagle-system-service` | `POST` | `/internal/accounts/batch` | `SCOPE_accounts.read` | 请求体为 ID 集合（≤100）；返回存在账号快照数组 | [auth-account-batch-request.json](auth-account-batch-request.json) / [auth-account-snapshot.json](auth-account-snapshot.json) |
+| `eagle-auth-service` | `eagle-system-service` | `POST` | `/internal/accounts/by-phones` | `SCOPE_accounts.read` | 请求体为手机号集合（≤100）；返回存在账号快照数组 | [auth-account-snapshot.json](auth-account-snapshot.json) |
+| `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/online-users` | `SCOPE_sessions.read` | 200 返回在线用户数组 | [auth-online-user.json](auth-online-user.json) |
+| `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/online-users/by-account/{accountId}` | `SCOPE_sessions.read` | 200 返回 JTI 字符串列表 | — |
+| `eagle-auth-service` | `eagle-system-service` | `DELETE` | `/internal/online-users/{tokenId}` | `SCOPE_sessions.revoke` | 200/204 强制下线成功 | — |
+| `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/account-blacklist/{accountId}` | `SCOPE_blacklist.read` | 200 返回黑名单记录；204 无记录 | [auth-account-blacklist.json](auth-account-blacklist.json) |
+| `eagle-system-service` | `eagle-auth-service` | `GET` | `/internal/authorization/{accountId}` | `SCOPE_internal.authz.read` | 200 返回姓名与角色码；404 不存在 | [system-authorization-view.json](system-authorization-view.json) |
+| `eagle-system-service` | `eagle-auth-service` | `POST` | `/internal/users/from-account` | `SCOPE_internal.users.sync` | 204 幂等同步创建（与 `AccountRegistered.json` 同构） | [../AccountRegistered.json](../AccountRegistered.json) |
+| `eagle-system-service` | `eagle-auth-service` | `DELETE` | `/internal/users/from-account/{accountId}` | `SCOPE_internal.users.sync` | 204 幂等同步删除 | — |
+
+## 兼容性规则
+
+1. **禁止原地删除或重命名已有字段**；需要演进结构时遵循先增字段（消费方忽略未知字段），确认全集群升级后再择期清理。
+2. **破坏性路径/字段变更**须在提供方保留旧路径或双写兼容期，并同步更新本台账及双侧 `InternalApiContractTest`。
+3. 所有 `/internal/**` 端点默认由 `eagle-openapi-starter`（`eagle.openapi.exclude-internal-paths=true`）从对外 OpenAPI 文档中剔除，避免向公网/Swagger UI 暴露内部契约。

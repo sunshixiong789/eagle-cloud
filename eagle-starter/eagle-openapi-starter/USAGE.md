@@ -38,7 +38,7 @@ springdoc:
     enabled: true
 ```
 
-`EagleOpenApiAutoConfiguration` 自动注入 `OpenAPI` Bean（默认设置 `servers: [{url: "/"}]` 适配网关聚合，并注册 `BearerAuth`（HTTP Bearer JWT）与 `OAuth2`（授权码 + PKCE，`openid` / `profile`）两套 SecurityScheme）以及 `preAuthorizeOperationCustomizer`（根据 `@PreAuthorize` 自动在接口描述中追加 `🔓 公开接口，无需认证` 或 `🔒 ...` 权限要求），业务方只需使用 SpringDoc 注解。
+`EagleOpenApiAutoConfiguration` 自动注入 `OpenAPI` Bean（默认设置 `servers: [{url: "/"}]` 适配网关聚合，并注册 `BearerAuth`（HTTP Bearer JWT）与 `OAuth2`（授权码 + PKCE，`openid` / `profile`）两套 SecurityScheme）、`preAuthorizeOperationCustomizer`（根据 `@PreAuthorize` 自动在接口描述中追加 `🔓 公开接口，无需认证` 或 `🔒 ...` 权限要求）、`internalPathFilteringOpenApiCustomizer`（默认剔除 `/internal/**` 内部接口）以及 `apiDeprecationOperationCustomizer`（解析 `@ApiDeprecation` / `@Deprecated` 标记接口弃用状态并追加迁移提示），业务方只需使用 SpringDoc 与 `@ApiDeprecation` 注解。
 
 ## 核心注解（来自 SpringDoc）
 
@@ -66,28 +66,31 @@ public class OrderController {
                     @ApiResponse(responseCode = "400", description = "参数错误"),
                     @ApiResponse(responseCode = "409", description = "重复订单号")
             })
-    @PreAuthorize("isAuthenticated()")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public OrderResponse create(@Valid @RequestBody CreateOrderRequest req) {
         return orderService.create(req);
     }
+
+    @ApiDeprecation(since = "1.2.0", sunset = "2026-07-01", replacement = "/api/v2/orders", reason = "旧版兼容入口")
+    @Operation(summary = "历史创建接口（已弃用）")
+    @PostMapping("/legacy")
+    public OrderResponse legacyCreate(@Valid @RequestBody CreateOrderRequest req) {
+        return orderService.create(req);
+    }
 }
 
 @Schema(description = "创建订单请求")
-public class CreateOrderRequest {
+public record CreateOrderRequest(
+        @Schema(description = "商品 ID 列表", requiredMode = REQUIRED, example = "[101, 102]")
+        @NotEmpty List<Long> productIds,
 
-    @Schema(description = "商品 ID 列表", requiredMode = REQUIRED, example = "[101, 102]")
-    @NotEmpty
-    private List<Long> productIds;
+        @Schema(description = "收货地址 ID", requiredMode = REQUIRED, example = "9527")
+        @NotNull Long addressId,
 
-    @Schema(description = "收货地址 ID", requiredMode = REQUIRED, example = "9527")
-    @NotNull
-    private Long addressId;
-
-    @Schema(description = "备注", maxLength = 200, example = "请尽快发货")
-    @Size(max = 200)
-    private String remark;
+        @Schema(description = "备注", maxLength = 200, example = "请尽快发货")
+        @Size(max = 200) String remark
+) {
 }
 
 @Schema(description = "订单详情")
@@ -109,8 +112,9 @@ public record OrderResponse(
 | `eagle.openapi.version` | String | `v1.0.0` | 版本 |
 | `eagle.openapi.description` | String | `null`（回退内置 Markdown 说明） | 描述；未配置时使用包含认证说明与角色表的内置文本 |
 | `eagle.openapi.auth-server-url` | String | `""` | OAuth2 授权服务器基地址；留空时使用相对路径 `/oauth2/authorize` 与 `/oauth2/token`（适配网关聚合） |
+| `eagle.openapi.exclude-internal-paths` | boolean | `true` | 是否自动从 OpenAPI 文档剔除 `/internal/**` 内部接口 |
 
-⚠️ **starter 仅 4 个字段**，没有 `enabled` / `groups` 等。
+⚠️ **starter 仅 5 个字段**，没有 `enabled` / `groups` 等。
 
 ## 生产关闭文档暴露
 

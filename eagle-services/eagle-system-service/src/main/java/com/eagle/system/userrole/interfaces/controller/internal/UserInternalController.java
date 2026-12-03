@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>核心用途:在 AMQP 发布失败时,作为 {@code AuthIntegrationEventPublisher}
  * 的同步 HTTP 降级通道,保证账号注册 / 删除不因 broker 抖动而永久丢失。
  *
- * <p>幂等等价于 MQ 消费路径:注册走 {@code existsByAccountId} + 唯一索引,删除找不到即跳过。
+ * <p>与 MQ 消费共用账号生命周期状态，避免已删除的账号被迟到的注册事件重建。
  *
  * <p>由本服务校验调用方机器令牌及接口所需的 OAuth2 scope。
  *
@@ -40,7 +40,7 @@ public class UserInternalController {
      * <p>body 字段对齐 {@link AccountRegisteredMessage} —— 调用方(auth)用相同 JSON 形态
      * 即可,无需独立 DTO。
      *
-     * @param message 与 RocketMQ 消息体同构的账号注册事件
+     * @param message 与 RabbitMQ / AMQP 集成事件消息体同构的账号注册事件
      */
     @PostMapping("/from-account")
     @ResponseStatus(HttpStatus.NO_CONTENT)

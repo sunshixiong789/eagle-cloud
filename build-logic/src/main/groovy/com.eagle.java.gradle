@@ -1,0 +1,4 @@
+// 对外发布的语义化插件别名，供外部业务仓库通过 id 'com.eagle.java' 引用。
+plugins {
+    id 'eagle.java-conventions'
+}

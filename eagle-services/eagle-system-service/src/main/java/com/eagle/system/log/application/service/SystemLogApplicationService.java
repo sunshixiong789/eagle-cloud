@@ -69,9 +69,9 @@ public class SystemLogApplicationService {
     /**
      * 将 auth-service 登录集成事件写入系统登录日志。
      *
-     * <p>幂等保障(Mode A):{@code sys_log.event_id} 唯一约束兜底 RocketMQ 至少一次重投递。
+     * <p>幂等保障(Mode A):{@code sys_log.event_id} 唯一约束兜底 RabbitMQ / AMQP 至少一次重投递。
      * 唯一约束冲突时只跳过明确命中 {@code uk_sys_log_event_id} 的重复事件;其他约束冲突上抛,
-     * 由 RocketMQ 重试 / DLQ 暴露真实故障。
+     * 由 AMQP 重试 / DLQ 暴露真实故障。
      *
      * @param event 登录日志事件
      */

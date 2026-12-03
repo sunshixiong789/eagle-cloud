@@ -2,6 +2,7 @@ package com.eagle.system.userrole.application.service;
 
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
+import com.eagle.system.userrole.domain.port.AccountLifecyclePort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
 import com.eagle.system.userrole.infrastructure.config.AdminProperties;
@@ -22,6 +23,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -33,6 +35,8 @@ class AccountEventApplicationServiceTest {
 
     @Mock
     private UserRepository userRepository;
+    @Mock
+    private AccountLifecyclePort accountLifecycle;
     @Mock
     private RoleRepository roleRepository;
     @Mock
@@ -109,8 +113,21 @@ class AccountEventApplicationServiceTest {
         }
 
         @Test
-        @DisplayName("并发窗口下 DB unique 约束兜住 — 捕获 DataIntegrityViolation 静默跳过")
-        void swallowsDataIntegrityViolationOnConcurrentInsert() {
+        @DisplayName("已标记删除的账号忽略迟到的注册事件")
+        void skipsRegistrationForDeletedAccount() {
+            AccountRegisteredMessage event = new AccountRegisteredMessage();
+            event.setAccountId(100L);
+            event.setUsername("alice");
+            when(accountLifecycle.lockAndCheckDeleted(100L)).thenReturn(true);
+
+            service.onAccountRegistered(event);
+
+            Mockito.verifyNoInteractions(userRepository);
+        }
+
+        @Test
+        @DisplayName("用户写入失败应交给消费端重试")
+        void propagatesUserInsertFailure() {
             AccountRegisteredMessage event = new AccountRegisteredMessage();
             event.setAccountId(100L);
             event.setUsername("alice");
@@ -123,8 +140,8 @@ class AccountEventApplicationServiceTest {
             when(userRepository.save(any(User.class)))
                     .thenThrow(new DataIntegrityViolationException("uk_account_id violation"));
 
-            // 不应抛异常 — RocketMQ consumer 不会重试,不会进 DLQ(真实重复)
-            service.onAccountRegistered(event);
+            assertThatThrownBy(() -> service.onAccountRegistered(event))
+                    .isInstanceOf(DataIntegrityViolationException.class);
         }
     }
 
@@ -147,14 +164,15 @@ class AccountEventApplicationServiceTest {
         }
 
         @Test
-        @DisplayName("找不到 User 时静默跳过(已级联删除)")
-        void skipsWhenUserAbsent() {
+        @DisplayName("找不到 User 时仍写入删除标记")
+        void recordsDeletionWhenUserAbsent() {
             AccountDeletedMessage event = new AccountDeletedMessage();
             event.setAccountId(200L);
             when(userRepository.findByAccountId(200L)).thenReturn(Optional.empty());
 
             service.onAccountDeleted(event);
 
+            verify(accountLifecycle).lockAndMarkDeleted(200L);
             verify(userRepository, never()).delete(any(User.class));
         }
     }

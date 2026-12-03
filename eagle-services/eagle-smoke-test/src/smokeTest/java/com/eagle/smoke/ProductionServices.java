@@ -33,10 +33,15 @@ final class ProductionServices implements AutoCloseable {
     static final String ADMIN_USERNAME = "admin";
     private static final String USERNAME = "eagle";
     private static final int SYSTEM_PORT = 8082;
+    private static final int SYSTEM_MANAGEMENT_PORT = 18082;
     private static final int AUTH_PORT = 9090;
+    private static final int AUTH_MANAGEMENT_PORT = 19090;
     private static final int GATEWAY_PORT = 8080;
+    private static final int GATEWAY_MANAGEMENT_PORT = 18080;
     private static final int CONSUL_PORT = 8500;
     private static final int POSTGRES_PORT = PostgreSQLContainer.POSTGRESQL_PORT;
+    private static final Duration STARTUP_TIMEOUT =
+            Duration.parse(System.getProperty("eagle.smoke.startupTimeout", "PT2M"));
 
     private final Path dockerfile = requiredPath("eagle.smoke.dockerfile");
     private final Path postgresInitScript = requiredPath("eagle.smoke.postgresInitScript");
@@ -80,11 +85,14 @@ final class ProductionServices implements AutoCloseable {
                     .forResponsePredicate(body -> body.length() > 2))
             .withStartupTimeout(Duration.ofMinutes(2));
 
-    private final GenericContainer<?> system = backend("system", requiredPath("eagle.smoke.systemJar"), SYSTEM_PORT)
+    private final GenericContainer<?> system = backend(
+                    "system", requiredPath("eagle.smoke.systemJar"), SYSTEM_PORT, SYSTEM_MANAGEMENT_PORT)
             .withEnv("EAGLE_OAUTH_JWK_SET_URI", AUTH_ISSUER + "/oauth2/jwks");
 
-    private final GenericContainer<?> auth = backend("auth", requiredPath("eagle.smoke.authJar"), AUTH_PORT)
+    private final GenericContainer<?> auth = backend(
+                    "auth", requiredPath("eagle.smoke.authJar"), AUTH_PORT, AUTH_MANAGEMENT_PORT)
             .withEnv("EAGLE_AUTHORIZATION_SYSTEM_ENABLED", "true")
+            .withEnv("EAGLE_AUTH_EVENTS_PHONE_CHANGED_EXTERNALIZATION_ENABLED", "false")
             .withEnv("EAGLE_AUTH_TO_SYSTEM_SECRET", authToSystemSecret)
             .withEnv("EAGLE_ADMIN_USERNAME", ADMIN_USERNAME)
             .withEnv("EAGLE_ADMIN_PASSWORD", adminPassword)
@@ -96,6 +104,7 @@ final class ProductionServices implements AutoCloseable {
                     "gateway",
                     requiredPath("eagle.smoke.gatewayJar"),
                     GATEWAY_PORT,
+                    GATEWAY_MANAGEMENT_PORT,
                     "-Xmx512m")
             .withEnv("REDIS_HOST", "redis")
             .withEnv("REDIS_PASSWORD", middlewarePassword);
@@ -121,12 +130,24 @@ final class ProductionServices implements AutoCloseable {
         return endpoint(auth, AUTH_PORT);
     }
 
+    URI authManagement() {
+        return endpoint(auth, AUTH_MANAGEMENT_PORT);
+    }
+
     URI system() {
         return endpoint(system, SYSTEM_PORT);
     }
 
+    URI systemManagement() {
+        return endpoint(system, SYSTEM_MANAGEMENT_PORT);
+    }
+
     URI gateway() {
         return endpoint(gateway, GATEWAY_PORT);
+    }
+
+    URI gatewayManagement() {
+        return endpoint(gateway, GATEWAY_MANAGEMENT_PORT);
     }
 
     URI consul() {
@@ -182,7 +203,8 @@ final class ProductionServices implements AutoCloseable {
         }
     }
 
-    private GenericContainer<?> service(String name, Path bootJar, int port, String javaOptsAppend) {
+    private GenericContainer<?> service(
+            String name, Path bootJar, int port, int managementPort, String javaOptsAppend) {
         var image = new ImageFromDockerfile("eagle-smoke-" + name, true)
                 .withFileFromPath("Dockerfile", dockerfile)
                 .withFileFromPath("app.jar", bootJar)
@@ -193,20 +215,21 @@ final class ProductionServices implements AutoCloseable {
                 .withNetworkAliases(name)
                 .withEnv("SPRING_PROFILES_ACTIVE", "prod")
                 .withEnv("SERVER_PORT", Integer.toString(port))
+                .withEnv("MANAGEMENT_PORT", Integer.toString(managementPort))
                 .withEnv("CONSUL_HOST", "consul")
                 .withEnv("CONSUL_CONFIG_ENABLED", "true")
                 .withEnv("CONSUL_DISCOVERY_ENABLED", "true")
                 .withEnv("JAVA_OPTS_APPEND", javaOptsAppend)
                 .withEnv("EAGLE_TRACING_SAMPLING_PROBABILITY", "0")
-                .withExposedPorts(port)
+                .withExposedPorts(port, managementPort)
                 .waitingFor(new WaitAllStrategy()
-                        .withStrategy(Wait.forHttp("/actuator/health"))
-                        .withStrategy(Wait.forHttp("/actuator/health/readiness"))
-                        .withStartupTimeout(Duration.ofMinutes(2)));
+                        .withStrategy(Wait.forHttp("/actuator/health").forPort(managementPort))
+                        .withStrategy(Wait.forHttp("/actuator/health/readiness").forPort(managementPort))
+                        .withStartupTimeout(STARTUP_TIMEOUT));
     }
 
-    private GenericContainer<?> backend(String name, Path bootJar, int port) {
-        return service(name, bootJar, port, "-Xmx512m")
+    private GenericContainer<?> backend(String name, Path bootJar, int port, int managementPort) {
+        return service(name, bootJar, port, managementPort, "-Xmx512m")
                 .withEnv(Map.ofEntries(
                         Map.entry("SPRING_DATASOURCE_URL", "jdbc:postgresql://postgres:" + POSTGRES_PORT + "/eagle_" + name),
                         Map.entry("SPRING_DATASOURCE_USERNAME", USERNAME),

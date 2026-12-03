@@ -24,7 +24,7 @@ import java.util.Set;
  * {@link AuthorizationPort} 的远程实现:通过 RestClient 调 eagle-system-service
  * 的 {@code /internal/authorization/{accountId}} 内部端点,把姓名 + 角色码注入到 JWT claims。
  *
- * <p><strong>容错策略</strong> (rules/21-resilience.md):
+ * <p><strong>容错策略</strong> (.agents/skills/eagle-cloud/references/resilience.md):
  * <ul>
  *   <li>{@code @Retry} 对瞬时异常做指数退避重试,最多 3 次</li>
  *   <li>{@code @CircuitBreaker} 包裹整个调用:连续失败触发熔断,半开探测自动恢复</li>

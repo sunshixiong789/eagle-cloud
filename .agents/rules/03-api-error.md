@@ -5,7 +5,8 @@
 - URL 用名词复数、kebab-case：`/users`、`/membership-cards`；嵌套表从属：`/orders/{orderId}/items`
 - **URL 中禁止出现动词**（用 HTTP 方法 + 名词资源）
 - 管理端收敛到 `/admin/**`；服务间机器接口放 `/internal/**`，第三方 webhook 使用独立路径与签名校验
-- 版本走路径 `/api/v1/...`；破坏性变更才开 `/api/v2/`，v1 保留 ≥ 3 个月并标 `@Deprecated`
+- 版本走路径 `/api/v1/...`；破坏性变更才开 `/api/v2/`，v1 保留 ≥ 3 个月并标记 `@ApiDeprecation(since, sunset, replacement, reason)`（由 `ApiDeprecationInterceptor` 与 OpenAPI 定制器同步输出 `Deprecation` / `Sunset` / `Link` 响应头与弃用说明）
+- 内部同步 HTTP 接口（`/internal/**`）契约样本集中维护在 `docs/contracts/internal/`，双侧必须同步运行 `InternalApiContractTest` 保证 DTO 与路径兼容性；对外 OpenAPI 文档默认剔除 `/internal/**`（`eagle.openapi.exclude-internal-paths=true`）
 
 ## 响应格式：不用包装类
 
@@ -147,19 +148,19 @@ public enum OrderErrorCode implements ErrorCode {
 | 10000–10999 | 用户域 `UserErrorCode`（10001–10014） |
 | 11000–11999 | 认证域 `AuthErrorCode`（11001–11061） |
 | 12000–15999 | common-starter：`DataErrorCode`(12001–12006) / `OperationErrorCode`(13001–13006) / `FileErrorCode`(14001–14005) / `ExternalErrorCode`(15001–15003) |
-| 16000–16999 | `AmqpErrorCode`（16001–16003，继承自原 rocketmq-starter 号段） |
-| 20000–29999 | 系统管理域共享号段（跳号不重叠）：`SystemErrorCode`(20001–20003, 20005, 20008) / `DictErrorCode`(20004, 20009–20010) / `LogErrorCode`(20006) |
-| 30500–30599 | `MessageErrorCode`(30501–30502) / `AnnouncementErrorCode`(30551–30553) |
-| 40000–40999 | ⚠️ **撞号 `40001-40003`**：`FileErrorCode`(system，40001–40008) 与 `IdempotencyErrorCode`(starter，40001–40003) |
-| 90000–90999 | `LockErrorCode`（90001–90004） |
+| `16000–16999` | `AmqpErrorCode`（16001–16003，继承自原 rocketmq-starter 号段） |
+| `18000–18999` | `IdempotencyErrorCode`（18001–18003） |
+| `20000–29999` | 系统管理域共享号段（跳号不重叠）：`SystemErrorCode`(20001–20003, 20005, 20008) / `DictErrorCode`(20004, 20009–20010) / `LogErrorCode`(20006) |
+| `30500–30599` | `MessageErrorCode`(30501–30502) / `AnnouncementErrorCode`(30551–30553) |
+| `40000–40999` | `FileErrorCode`(system，40001–40008) |
+| `90000–90999` | `LockErrorCode`（90001–90004） |
 
-**新增取号**：starter 用 `18000–19999`；业务域用 `50000–89999`。**禁止**复用上表号段。
+**新增取号**：starter 用 `18100–19999`；业务域用 `50000–89999`。**禁止**复用上表号段。
 
 **已随 starter 移除而释放**：`17000–17999`（notification）、`90001-90004` 的 ai 那一半。
 释放的号**不要立刻复用** —— 老客户端可能仍按旧码分支处理。
 
-仅存一组撞号 `40001-40003`，需单独评估修复，**不要在无关 PR 里顺手改号**。
-原 `90001-90004` 撞号已随 `eagle-ai-starter` 移除自动消除。
+原 `40001–40003`（`FileErrorCode` / `IdempotencyErrorCode`）与 `90001–90004` 撞号均已清零。
 
 ## i18n
 

@@ -22,7 +22,28 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6.0.0
+      - name: Verify build-logic and service scaffold template
+        run: |
+          ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" -p build-logic test
+          ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" verifyServiceTemplate
       - name: Build, verify coverage and stage Docker artifacts
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" build jacocoTestCoverageVerification stageBootJar
       - name: Run production smoke test suite
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" :eagle-services:eagle-smoke-test:smokeTest
+
+  security-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - name: Run Trivy filesystem vulnerability, secret & misconfig scan
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln,secret,misconfig'
+          severity: 'HIGH,CRITICAL'
+          format: 'table'
+          exit-code: '0'

@@ -43,6 +43,8 @@ eagle:
         system: ${eagle.gateway.routes.system-uri}
     rate-limit:
       enabled: ${GATEWAY_RATE_LIMIT_ENABLED:false}
+    governance:
+      redis-enabled: false
 
 # 本地手动聚合 Swagger 文档源（经 OpenApiProxyController static-targets 代理）
 springdoc:

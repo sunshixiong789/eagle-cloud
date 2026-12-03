@@ -1,0 +1,94 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release image tag (default: github.ref_name)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish-maven:
+    if: ${{ vars.NEXUS_PUBLISH_ENABLED == 'true' || secrets.NEXUS_RELEASE_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5.2.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6.0.0
+      - name: Publish build-logic plugins & Eagle BOM/Starters to Nexus
+        env:
+          NEXUS_RELEASE_URL: ${{ secrets.NEXUS_RELEASE_URL }}
+          NEXUS_USERNAME: ${{ secrets.NEXUS_USERNAME }}
+          NEXUS_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" -p build-logic publish \
+            "-PnexusReleaseUrl=$NEXUS_RELEASE_URL" \
+            "-PnexusUsername=$NEXUS_USERNAME" \
+            "-PnexusPassword=$NEXUS_PASSWORD"
+          ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" publish \
+            "-PnexusReleaseUrl=$NEXUS_RELEASE_URL" \
+            "-PnexusUsername=$NEXUS_USERNAME" \
+            "-PnexusPassword=$NEXUS_PASSWORD"
+
+  publish-images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: eagle-gateway-service
+            port: 8080
+          - service: eagle-auth-service
+            port: 9090
+          - service: eagle-system-service
+            port: 8082
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5.2.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6.0.0
+      - name: Stage Boot JAR for ${{ matrix.service }}
+        run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" ":eagle-services:${{ matrix.service }}:stageBootJar"
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract image tag
+        id: meta
+        run: |
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            TAG="${GITHUB_REF_NAME#v}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+      - name: Build & push Docker image
+        uses: docker/build-push-action@v6.15.0
+        with:
+          context: eagle-services
+          file: eagle-services/Dockerfile
+          push: ${{ github.event_name == 'push' }}
+          build-args: |
+            JAR_FILE=${{ matrix.service }}/build/docker/application.jar
+            SERVER_PORT=${{ matrix.port }}
+          tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.service }}:${{ steps.meta.outputs.tag }}

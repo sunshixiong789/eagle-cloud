@@ -1,0 +1,6 @@
+apiVersion: v2
+name: eagle-service
+description: Generic Helm chart for Eagle Cloud microservices (isolated management port, OTLP tracing, gray routing)
+type: application
+version: 2.0.0
+appVersion: "2.0.0"

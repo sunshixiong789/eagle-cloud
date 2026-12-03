@@ -29,12 +29,20 @@ springdoc:
 # Actuator 生产收窄: 只暴露 health/info/prometheus, 避免 env/configprops/mappings
 # 等端点泄漏内部配置、依赖版本、路由表等信息(供攻击者绘制内部拓扑)。
 management:
+  server:
+    port: ${MANAGEMENT_PORT:18082}
   endpoints:
     web:
       exposure:
         include: health,info,prometheus
 
 logging:
+  structured:
+    format:
+      console: ${EAGLE_LOG_FORMAT:ecs}
+    ecs:
+      service:
+        name: ${spring.application.name}
   level:
     root: WARN
     com.eagle: INFO
@@ -44,3 +52,5 @@ logging:
 eagle:
   tracing:
     sampling-probability: ${EAGLE_TRACING_SAMPLING_PROBABILITY:0.1}
+    otlp:
+      endpoint: ${EAGLE_TRACING_OTLP_ENDPOINT:}

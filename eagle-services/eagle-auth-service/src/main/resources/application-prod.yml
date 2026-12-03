@@ -29,12 +29,20 @@ springdoc:
   show-oauth2-endpoints: false
 
 management:
+  server:
+    port: ${MANAGEMENT_PORT:19090}
   endpoints:
     web:
       exposure:
         include: health,info,prometheus
 
 logging:
+  structured:
+    format:
+      console: ${EAGLE_LOG_FORMAT:ecs}
+    ecs:
+      service:
+        name: ${spring.application.name}
   level:
     root: WARN
     com.eagle: INFO
@@ -42,5 +50,10 @@ logging:
     org.springframework.security: WARN
 
 eagle:
+  jwt:
+    # 生产强制通过外部文件注入 JWT 签名密钥库（如 file:/etc/eagle/jwt-keystore.p12），禁止回落到仓库内 classpath 密钥。
+    keystore-location: ${EAGLE_JWT_KEYSTORE_LOCATION}
   tracing:
     sampling-probability: ${EAGLE_TRACING_SAMPLING_PROBABILITY:0.1}
+    otlp:
+      endpoint: ${EAGLE_TRACING_OTLP_ENDPOINT:}

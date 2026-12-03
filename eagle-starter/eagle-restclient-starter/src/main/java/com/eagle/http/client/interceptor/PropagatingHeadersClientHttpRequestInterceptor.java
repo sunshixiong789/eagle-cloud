@@ -58,8 +58,9 @@ public class PropagatingHeadersClientHttpRequestInterceptor implements ClientHtt
     @Override
     public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
             throws IOException {
-        if (pressureTestHeaderEnabled && PressureTestContext.isPressureTest()) {
-            request.getHeaders().set(PressureTestContext.PRESSURE_TEST_HEADER, "true");
+        String grayTag = PressureTestContext.getGrayTag();
+        if (pressureTestHeaderEnabled && grayTag != null) {
+            request.getHeaders().set(PressureTestContext.PRESSURE_TEST_HEADER, grayTag);
         }
 
         HttpServletRequest inbound = getCurrentRequest();

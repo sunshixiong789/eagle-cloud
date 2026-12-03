@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  * 文件元数据聚合根
  * <p>
  * 持有文件在对象存储中的位置（bucket + objectKey）与业务侧的展示信息（原始名、大小、MIME）。
- * 业务表只引用 {@code id}，不直接拼接 OSS URL（满足 {@code rules/26-file-storage.md}）。
+ * 业务表只引用 {@code id}，不直接拼接 OSS URL（满足 {@code .agents/skills/eagle-cloud/references/oss-minio.md}）。
  *
  * <p>软删除：调用 {@link #markDeleted()} 标记后由定时任务异步清理底层对象。
  *

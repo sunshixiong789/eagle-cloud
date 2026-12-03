@@ -26,12 +26,15 @@ Eagle 平台**认证服务**：OAuth2 授权服务器、账号聚合根、第三
 
 ```
 eagle-data-jpa-starter
+eagle-redis-starter
 eagle-resource-server-starter
 eagle-resilience-starter
 eagle-amqp-starter
+eagle-outbox-starter
 eagle-openapi-starter
 eagle-audit-log-starter
 eagle-encrypt-starter
+eagle-tracing-starter
 eagle-restclient-starter          # 调 system /internal/authorization/{id}
 
 spring-boot-starter-webmvc
@@ -110,15 +113,13 @@ grant_type=sms_code&phone=13800001234&code=123456&client_id=eagleWeb
 ```
 本服务发布 AMQP 集成事件（消费方各自声明 Message 类）：
   account.registered / account.deleted / account.phone_changed
-  契约：docs/contracts/*.json
+  事件契约：docs/contracts/*.json
 
-启用 System 集成时调用：
-  GET lb://system/internal/authorization/{accountId}   → JWT 姓名 + 角色码
-
-本服务暴露：
-  /internal/online-users/**
-  /internal/account-blacklist/**
-  /internal/accounts/**
+同步内部接口（/internal/**）：
+  调用 GET lb://system/internal/authorization/{accountId}   → JWT 姓名 + 角色码
+  调用 POST/DELETE lb://system/internal/users/from-account → 账号事件 HTTP 兜底同步
+  暴露 /internal/online-users/**、/internal/account-blacklist/**、/internal/accounts/**
+  内部 API 契约：docs/contracts/internal/（由 InternalApiContractTest 双向守护）
 ```
 
 Token 撤销与在线态走 Redis：`token:blacklist:{jti}`、`account:online:{accountId}`。
@@ -128,7 +129,7 @@ Token 撤销与在线态走 Redis：`token:blacklist:{jti}`、`account:online:{a
 | 配置项 | 说明 |
 |---|---|
 | `eagle.oauth.issuer` | Token `iss`。`local` 默认 `http://localhost:9090`，经网关时应是网关对外 URL |
-| `eagle.jwt.keystore-location` | 默认 `classpath:jwt-keystore.p12`，生产挂外部文件 |
+| `eagle.jwt.keystore-location` | `dev`/`local` 默认 `classpath:jwt-keystore.p12`；**`prod` 无默认值**，必须通过 `EAGLE_JWT_KEYSTORE_LOCATION` 挂载外部 `file:` 密钥库（且运行时拒绝 `ClassPathResource`） |
 | `eagle.jwt.keystore-password` | 环境 / KV：`EAGLE_JWT_KEYSTORE_PASSWORD`，无默认值 |
 | `eagle.admin.password` | `EAGLE_ADMIN_PASSWORD`，无默认值，缺则 fail-fast |
 | `eagle.remember-me.key` | `EAGLE_REMEMBER_ME_KEY`，集群必须一致 |
@@ -146,7 +147,7 @@ Token 撤销与在线态走 Redis：`token:blacklist:{jti}`、`account:online:{a
 |---|---|
 | `local` | 默认关闭 Consul KV 和发现，连接本地中间件，使用本机 issuer |
 | `dev` | 注册到 Consul，连容器网络 |
-| `prod` | `ddl-auto=validate`，Swagger 关闭 |
+| `prod` | `ddl-auto=validate`，Swagger 关闭，管理端口独立隔离（`MANAGEMENT_PORT:19090`），启用 ECS JSON 日志与外部 JWT 密钥库校验 |
 
 ## 测试
 
@@ -155,6 +156,7 @@ Token 撤销与在线态走 Redis：`token:blacklist:{jti}`、`account:online:{a
 ./gradlew :eagle-services:eagle-auth-service:test --tests "*ModulithArchitectureTest"
 ./gradlew :eagle-services:eagle-auth-service:test --tests "*LayeredArchitectureTest"
 ./gradlew :eagle-services:eagle-auth-service:test --tests "*IntegrationEventContractTest"
+./gradlew :eagle-services:eagle-auth-service:test --tests "*InternalApiContractTest"
 ```
 
 ## 容器化
@@ -164,7 +166,7 @@ Token 撤销与在线态走 Redis：`token:blacklist:{jti}`、`account:online:{a
 docker build -f eagle-services/Dockerfile \
   --build-arg JAR_FILE=eagle-auth-service/build/docker/application.jar \
   --build-arg SERVER_PORT=9090 \
-  -t eagle/auth-service:1.9.0 eagle-services
+  -t eagle/auth-service:2.0.0 eagle-services
 ```
 
 compose 库名固定 `DB_NAME=eagle_auth`。引导参数与 ACL 见 [`../docs/consul-config.md`](../docs/consul-config.md)。

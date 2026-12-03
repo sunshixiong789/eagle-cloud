@@ -16,12 +16,12 @@ description: Use when working with DDD base classes (BaseAggregateRoot, BaseEnti
 - 全局异常处理器：Servlet 环境加载 `GlobalExceptionHandler`
 - 异步线程池：`AsyncConfig` 注册 `@Bean("taskExecutor")`，启用 `@EnableAsync` + `@EnableScheduling`（支持虚拟线程开关与并发上限控制）
 - 日志脱敏工具：`LogMask`（`phone` / `email` / `idCard` / `token`）
-- 告警 SPI：`AlertService` / `AlertEvent` / `AlertSeverity`（默认 `LoggingAlertService`）
+- 告警 SPI：`AlertService` / `AlertEvent` / `AlertSeverity`（默认 `LoggingAlertService`；配置 `eagle.alert.webhook.url` 时自动装配 `WebhookAlertService`，支持 `GENERIC` / `FEISHU` / `DINGTALK` / `WECOM` / `SLACK`）
 - i18n 静态工具：`MessageSourceUtil`
 - 业务指标：`BusinessMetrics`（Micrometer 封装）
 - 分布式锁抽象：`DistributedLock`（当前实现由 `eagle-redis-starter` 提供）
 - 通用 DTO：`ErrorResult`、`EagleUser`（`Result<T>` 仅兼容保留，REST API 按 ADR-0002 不使用包装类）
-- 全链路压测与追踪 MDC：`PressureTestContext` / `PressureTestFilter`、`RequestIdMdcFilter`
+- 全链路灰度 / 压测与追踪 MDC：`PressureTestContext` / `PressureTestFilter`（`X-Eagle-Gray` 染色与 MDC `gray`）、`GrayLoadBalancerAutoConfiguration`（按 Consul `metadata.gray` 路由与基线降级）、`RequestIdMdcFilter`
 - ArchUnit 共享基类（`testFixtures`）：`AbstractLayeredArchitectureTest`
 
 ## 依赖与启用
@@ -82,6 +82,8 @@ public interface DistributedLock {
     default <T> T tryLock(String lockKey, Supplier<T> supplier);     // 默认 wait=3s, lease=30s
 
     default void tryLock(String lockKey, Runnable runnable);
+
+    default boolean tryRunIfAbsent(String lockKey, long leaseTime, Runnable runnable);
 }
 ```
 
@@ -136,7 +138,7 @@ log.info("绑定手机号: phone={}", LogMask.phone(phone));
 
 ## 异步线程池与配置项
 
-`@Bean("taskExecutor")` 由 `AsyncConfig`（`@AutoConfiguration(before = TaskExecutionAutoConfiguration.class)`）注册：
+`@Bean("taskExecutor")` 由 `AsyncConfig`（`@AutoConfiguration(before = TaskExecutionAutoConfiguration.class)`）注册，并自动挂载 `EagleContextPropagatingTaskDecorator` 透传 MDC、`PressureTestContext` 灰度标记与 Micrometer/OpenTelemetry 上下文：
 
 - **`spring.threads.virtual.enabled=false`（默认）**：平台线程池 `ThreadPoolTaskExecutor`（core = CPU 核心数、max = CPU × 2、queueCapacity = 200、`CallerRunsPolicy` 背压、优雅关闭 `await-termination-seconds=30`）。
 - **`spring.threads.virtual.enabled=true`**：虚拟线程执行器 `SimpleAsyncTaskExecutor`；**开启虚拟线程前务必将 `eagle.async.concurrency-limit` 设为正数**（默认 `-1` 不限并发，避免无背压打爆下游）。

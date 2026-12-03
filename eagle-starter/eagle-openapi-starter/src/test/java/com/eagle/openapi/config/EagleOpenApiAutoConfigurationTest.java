@@ -1,10 +1,14 @@
 package com.eagle.openapi.config;
 
+import com.eagle.common.web.ApiDeprecation;
 import com.eagle.openapi.properties.OpenApiProperties;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.PathItem;
+import io.swagger.v3.oas.models.Paths;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.customizers.OperationCustomizer;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -36,7 +40,9 @@ class EagleOpenApiAutoConfigurationTest {
                 .run(context -> {
                     assertThat(context)
                             .hasSingleBean(OpenAPI.class)
-                            .hasSingleBean(OperationCustomizer.class)
+                            .hasBean("preAuthorizeOperationCustomizer")
+                            .hasBean("apiDeprecationOperationCustomizer")
+                            .hasSingleBean(OpenApiCustomizer.class)
                             .hasSingleBean(OpenApiProperties.class);
 
                     OpenAPI openApi = context.getBean(OpenAPI.class);
@@ -75,6 +81,57 @@ class EagleOpenApiAutoConfigurationTest {
         assertThat(plainOp.getDescription()).isNull();
     }
 
+    @Test
+    @DisplayName("默认过滤 /internal/** 路径；关闭 exclude-internal-paths 时保留")
+    void shouldFilterInternalPathsByDefaultAndKeepWhenDisabled() {
+        EagleOpenApiAutoConfiguration defaultConfig = new EagleOpenApiAutoConfiguration(new OpenApiProperties());
+        OpenApiCustomizer defaultFilter = defaultConfig.internalPathFilteringOpenApiCustomizer();
+
+        OpenAPI openApi = new OpenAPI().paths(new Paths()
+                .addPathItem("/api/v1/users", new PathItem())
+                .addPathItem("/internal/accounts/1", new PathItem())
+                .addPathItem("/internal", new PathItem()));
+        defaultFilter.customise(openApi);
+        assertThat(openApi.getPaths()).containsOnlyKeys("/api/v1/users");
+
+        OpenApiProperties keepProps = new OpenApiProperties();
+        keepProps.setExcludeInternalPaths(false);
+        OpenApiCustomizer keepFilter = new EagleOpenApiAutoConfiguration(keepProps).internalPathFilteringOpenApiCustomizer();
+        OpenAPI kept = new OpenAPI().paths(new Paths()
+                .addPathItem("/api/v1/users", new PathItem())
+                .addPathItem("/internal/accounts/1", new PathItem()));
+        keepFilter.customise(kept);
+        assertThat(kept.getPaths()).containsKeys("/api/v1/users", "/internal/accounts/1");
+    }
+
+    @Test
+    @DisplayName("OperationCustomizer 正确解析方法/类级 @ApiDeprecation 与 @Deprecated")
+    void shouldCustomizeDeprecatedOperations() throws NoSuchMethodException {
+        EagleOpenApiAutoConfiguration config = new EagleOpenApiAutoConfiguration(new OpenApiProperties());
+        OperationCustomizer deprecationCustomizer = config.apiDeprecationOperationCustomizer();
+
+        Operation methodDeprecated = deprecationCustomizer.customize(new Operation(), handlerMethod("legacyEndpoint"));
+        assertThat(methodDeprecated.getDeprecated()).isTrue();
+        assertThat(methodDeprecated.getDescription())
+                .contains("1.2.0")
+                .contains("2026-07-01")
+                .contains("/api/v2/orders")
+                .contains("统一迁移至 v2");
+
+        Operation javaDeprecated = deprecationCustomizer.customize(new Operation(), handlerMethod("javaDeprecatedEndpoint"));
+        assertThat(javaDeprecated.getDeprecated()).isTrue();
+        assertThat(javaDeprecated.getDescription()).contains("接口已弃用");
+
+        Operation classDeprecated = deprecationCustomizer.customize(
+                new Operation(),
+                new HandlerMethod(new DeprecatedController(), DeprecatedController.class.getDeclaredMethod("ping")));
+        assertThat(classDeprecated.getDeprecated()).isTrue();
+        assertThat(classDeprecated.getDescription()).contains("/api/v2/ping");
+
+        Operation active = deprecationCustomizer.customize(new Operation(), handlerMethod("plainEndpoint"));
+        assertThat(active.getDeprecated()).isNull();
+    }
+
     private HandlerMethod handlerMethod(String name) throws NoSuchMethodException {
         Method method = SampleController.class.getDeclaredMethod(name);
         return new HandlerMethod(new SampleController(), method);
@@ -94,5 +151,16 @@ class EagleOpenApiAutoConfigurationTest {
         void selfEndpoint() {}
 
         void plainEndpoint() {}
+
+        @ApiDeprecation(since = "1.2.0", sunset = "2026-07-01", replacement = "/api/v2/orders", reason = "统一迁移至 v2")
+        void legacyEndpoint() {}
+
+        @Deprecated
+        void javaDeprecatedEndpoint() {}
+    }
+
+    @ApiDeprecation(replacement = "/api/v2/ping")
+    static class DeprecatedController {
+        void ping() {}
     }
 }

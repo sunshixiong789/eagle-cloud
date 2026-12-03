@@ -65,7 +65,7 @@ public record UserResponse(
      * 补齐跨聚合的富化字段：角色、最后登录时间、在线态、黑名单状态。
      * <p>
      * 这些数据来自 auth-service 与日志表，Mapper 拿不到，只能由应用服务查完后回填。
-     * record 不可变，因此返回新实例而不是就地 set（见 rules/08-quality.md 第三节）。
+     * record 不可变，因此返回新实例而不是就地 set（见 .agents/rules/08-quality.md 第三节）。
      */
     public UserResponse withEnrichment(List<AssignedRoleResponse> assignedRoles,
                                        @Nullable LocalDateTime lastLogin,

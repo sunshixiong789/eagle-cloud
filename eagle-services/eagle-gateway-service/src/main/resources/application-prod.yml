@@ -24,9 +24,11 @@ eagle:
       discovery-enabled: false
     cors:
       allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS}
-      exposed-headers: Authorization,X-Request-Id,X-Trace-Id
+      exposed-headers: Authorization,X-Request-Id,X-Trace-Id,Deprecation,Sunset,Link
   tracing:
     sampling-probability: ${EAGLE_TRACING_SAMPLING_PROBABILITY:0.1}
+    otlp:
+      endpoint: ${EAGLE_TRACING_OTLP_ENDPOINT:}
 
 springdoc:
   api-docs:
@@ -38,12 +40,20 @@ springdoc:
 # 也不暴露 env / configprops / mappings 等可能泄漏内部信息的端点。
 # 基线 application.yml 的 include 含 gateway 仅用于 dev/local 排障。
 management:
+  server:
+    port: ${MANAGEMENT_PORT:18080}
   endpoints:
     web:
       exposure:
         include: health,info,prometheus
 
 logging:
+  structured:
+    format:
+      console: ${EAGLE_LOG_FORMAT:ecs}
+    ecs:
+      service:
+        name: ${spring.application.name}
   level:
     root: WARN
     com.eagle: INFO

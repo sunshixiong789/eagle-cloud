@@ -38,6 +38,26 @@ public interface LogRepository extends JpaRepository<SysLog, Long>,
     int deleteByCreateTimeBefore(LocalDateTime before);
 
     /**
+     * 分批查询指定时间之前待清理日志的主键 ID 列表。
+     *
+     * @param before   截止时间（不含）
+     * @param pageable 分批大小控制
+     * @return 待删除日志 ID 列表
+     */
+    @Query("SELECT l.id FROM SysLog l WHERE l.createTime < :before ORDER BY l.id ASC")
+    List<Long> findIdsByCreateTimeBefore(@Param("before") LocalDateTime before, Pageable pageable);
+
+    /**
+     * 按主键 ID 集合批量删除日志记录（短事务分批清理专用）。
+     *
+     * @param ids 待删除日志 ID 集合
+     * @return 实际删除的记录数
+     */
+    @Modifying
+    @Query("DELETE FROM SysLog l WHERE l.id IN :ids")
+    int deleteByIdIn(@Param("ids") List<Long> ids);
+
+    /**
      * 按 logType 和时间段统计数量
      *
      * @param logType 日志类型

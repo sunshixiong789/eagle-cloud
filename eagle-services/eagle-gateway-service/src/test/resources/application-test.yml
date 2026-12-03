@@ -30,3 +30,5 @@ eagle:
       discovery-enabled: false
     rate-limit:
       enabled: false
+    governance:
+      redis-enabled: false

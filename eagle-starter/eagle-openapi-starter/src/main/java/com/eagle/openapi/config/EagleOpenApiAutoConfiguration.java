@@ -1,9 +1,11 @@
 package com.eagle.openapi.config;
 
 import com.eagle.common.constant.SecurityConstants;
+import com.eagle.common.web.ApiDeprecation;
 import com.eagle.openapi.properties.OpenApiProperties;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
 import io.swagger.v3.oas.models.security.OAuthFlow;
@@ -13,12 +15,14 @@ import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import org.jspecify.annotations.Nullable;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springdoc.core.customizers.OperationCustomizer;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 import java.util.List;
@@ -82,7 +86,7 @@ public class EagleOpenApiAutoConfiguration {
      * 自动解析 {@code @PreAuthorize} 注解，将角色要求写入文档描述，公开端点去掉锁图标。
      */
     @Bean
-    @ConditionalOnMissingBean
+    @ConditionalOnMissingBean(name = "preAuthorizeOperationCustomizer")
     public OperationCustomizer preAuthorizeOperationCustomizer() {
         return (operation, handlerMethod) -> {
             PreAuthorize preAuthorize = handlerMethod.getMethodAnnotation(PreAuthorize.class);
@@ -103,6 +107,65 @@ public class EagleOpenApiAutoConfiguration {
                 appendDescription(operation, "🔒 " + roleDesc);
             }
 
+            return operation;
+        };
+    }
+
+    /**
+     * 默认从 OpenAPI 文档中剔除 {@code /internal/**} 内部服务接口，避免向公网或 Swagger UI 暴露内部契约。
+     */
+    @Bean
+    @ConditionalOnMissingBean(name = "internalPathFilteringOpenApiCustomizer")
+    public OpenApiCustomizer internalPathFilteringOpenApiCustomizer() {
+        return openApi -> {
+            if (!properties.isExcludeInternalPaths()) {
+                return;
+            }
+            Paths paths = openApi.getPaths();
+            if (paths != null) {
+                paths.keySet().removeIf(path -> path.equals("/internal") || path.startsWith("/internal/"));
+            }
+        };
+    }
+
+    /**
+     * 自动解析控制器或方法上的 {@link ApiDeprecation} / {@link Deprecated}，设置 OpenAPI {@code deprecated=true}
+     * 并追加下线时间、替代路径与原因说明。
+     */
+    @Bean
+    @ConditionalOnMissingBean(name = "apiDeprecationOperationCustomizer")
+    public OperationCustomizer apiDeprecationOperationCustomizer() {
+        return (operation, handlerMethod) -> {
+            ApiDeprecation deprecation = AnnotatedElementUtils.findMergedAnnotation(
+                    handlerMethod.getMethod(), ApiDeprecation.class);
+            if (deprecation == null) {
+                deprecation = AnnotatedElementUtils.findMergedAnnotation(
+                        handlerMethod.getBeanType(), ApiDeprecation.class);
+            }
+            boolean javaDeprecated = AnnotatedElementUtils.hasAnnotation(handlerMethod.getMethod(), Deprecated.class)
+                    || AnnotatedElementUtils.hasAnnotation(handlerMethod.getBeanType(), Deprecated.class);
+
+            if (deprecation == null && !javaDeprecated) {
+                return operation;
+            }
+
+            operation.setDeprecated(true);
+            StringBuilder notice = new StringBuilder("⚠️ 接口已弃用");
+            if (deprecation != null) {
+                if (!deprecation.since().isBlank()) {
+                    notice.append("（自 ").append(deprecation.since().trim()).append(" 起）");
+                }
+                if (!deprecation.sunset().isBlank()) {
+                    notice.append("，计划下线时间：`").append(deprecation.sunset().trim()).append("`");
+                }
+                if (!deprecation.replacement().isBlank()) {
+                    notice.append("，请迁移至 `").append(deprecation.replacement().trim()).append("`");
+                }
+                if (!deprecation.reason().isBlank()) {
+                    notice.append("。原因：").append(deprecation.reason().trim());
+                }
+            }
+            appendDescription(operation, notice.toString());
             return operation;
         };
     }

@@ -60,6 +60,24 @@ class PropagatingHeadersClientHttpRequestInterceptorTest {
     }
 
     @Test
+    @DisplayName("应透传任意灰度标签（如 canary）到 X-Eagle-Gray 请求头")
+    void shouldPropagateArbitraryGrayTag() {
+        PressureTestContext.setGrayTag("canary");
+
+        RestClient.Builder builder = RestClient.builder()
+                .requestInterceptor(new PropagatingHeadersClientHttpRequestInterceptor());
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("/downstream"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("X-Eagle-Gray", "canary"))
+                .andRespond(withSuccess());
+
+        builder.build().get().uri("/downstream").retrieve().toBodilessEntity();
+
+        server.verify();
+    }
+
+    @Test
     @DisplayName("已认证的入站机器令牌不可经普通代理透传")
     void shouldSuppressIncomingServiceBearerWhenProxyingWithOrdinaryClient() {
         var incomingJwt = Jwt.withTokenValue("machine").header("alg", "RS256").subject("system-to-auth")

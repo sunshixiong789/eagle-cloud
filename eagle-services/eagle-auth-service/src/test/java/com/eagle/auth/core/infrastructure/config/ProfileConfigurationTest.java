@@ -181,12 +181,14 @@ class ProfileConfigurationTest {
         }
 
         @Test
-        @DisplayName("Actuator 收窄到 health/info/prometheus，不暴露 env/mappings")
+        @DisplayName("Actuator 收窄到 health/info/prometheus，不暴露 env/mappings，且隔离管理端口与启用 ECS 日志")
         void narrowsActuator() {
             withProfile("prod", env -> {
                 String include = env.getProperty("management.endpoints.web.exposure.include");
                 assertThat(include).isEqualTo("health,info,prometheus");
                 assertThat(include).doesNotContain("env", "mappings", "beans");
+                assertThat(env.getProperty("management.server.port")).isEqualTo("19090");
+                assertThat(env.getProperty("logging.structured.format.console")).isEqualTo("ecs");
             });
         }
 
@@ -202,6 +204,9 @@ class ProfileConfigurationTest {
                         .isInstanceOf(PlaceholderResolutionException.class);
                 assertThatThrownBy(() -> env.getProperty("eagle.remember-me.key"))
                         .as("prod 的 remember-me key 不该有兜底默认值")
+                        .isInstanceOf(PlaceholderResolutionException.class);
+                assertThatThrownBy(() -> env.getProperty("eagle.jwt.keystore-location"))
+                        .as("prod 的 JWT 密钥库路径不该回落到 classpath 默认值")
                         .isInstanceOf(PlaceholderResolutionException.class);
                 assertThat(env.getProperty("spring.security.oauth2.client.registration.auth-to-system.client-secret"))
                         .isEmpty();

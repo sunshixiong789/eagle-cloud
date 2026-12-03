@@ -114,12 +114,14 @@ class ProfileConfigurationTest {
         }
 
         @Test
-        @DisplayName("Swagger 关闭且 Actuator 收窄")
+        @DisplayName("Swagger 关闭、Actuator 收窄且隔离管理端口并启用 ECS 结构化日志")
         void hardensExposure() {
             withProfile("prod", env -> {
                 assertThat(env.getProperty("springdoc.api-docs.enabled")).isEqualTo("false");
                 assertThat(env.getProperty("management.endpoints.web.exposure.include"))
                         .isEqualTo("health,info,prometheus");
+                assertThat(env.getProperty("management.server.port")).isEqualTo("18082");
+                assertThat(env.getProperty("logging.structured.format.console")).isEqualTo("ecs");
                 assertThat(env.getProperty("spring.security.oauth2.client.registration.system-to-auth.client-secret"))
                         .isEmpty();
             });

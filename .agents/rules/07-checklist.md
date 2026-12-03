@@ -44,7 +44,7 @@
 | 禁 `@PreAuthorize("permitAll()")` | **0 处**（已清零） | — |
 | 禁 `@Value` 注入配置 | **0 处**（已清零） | `BlacklistCacheWarmer` 已改为 `@ConfigurationProperties`、`EagleAuditLogJpaAutoConfiguration` 已改为 `Environment` |
 | JPA 实体禁 `@Data` / `@Builder` | **1 处** | `AuditLogRecord`（starter 内部持久化记录，非领域聚合根） |
-| 错误码号段不得冲突 | **1 组 / 共 3 个码** | `40001-40003`(system `FileErrorCode` / `IdempotencyErrorCode`) |
+| 错误码号段不得冲突 | **0 组**（已清零） | `IdempotencyErrorCode` 已迁至 `18001–18003`，与 `FileErrorCode`(40001–40008) 彻底隔离 |
 | 资源不存在用 `toNotFoundException()` | `toDomainException` 98 次 vs `toNotFoundException` 4 次，存在语义漂移 | 全局 |
 | `sealed` + 模式匹配建模 | 使用数 0（本轮新引入） | 仅约束新代码 |
 
