@@ -15,11 +15,11 @@ tasks.register('stageBootJar', Sync) {
     rename { 'application.jar' }
 }
 
-// 通过 Outgoing Variant 暴露可执行 bootJar，供冒烟测试等消费方按官方配置依赖解析。
+// 为跨项目依赖公开可执行 JAR，普通 Java 依赖仍选择标准库变体。
 configurations.consumable('bootJarElements') {
-    attributes {
-        attribute(Category.CATEGORY_ATTRIBUTE, named(Category.CATEGORY_ATTRIBUTE.type, Category.LIBRARY))
-        attribute(Usage.USAGE_ATTRIBUTE, named(Usage.USAGE_ATTRIBUTE.type, 'eagle-boot-jar'))
+    attributes { attrs ->
+        setNamedAttribute(attrs, Category.CATEGORY_ATTRIBUTE.name, Category, Category.LIBRARY)
+        setNamedAttribute(attrs, Usage.USAGE_ATTRIBUTE.name, Usage, 'eagle-boot-jar')
     }
     outgoing.artifact(bootJar)
 }
@@ -59,4 +59,8 @@ graalvmNative {
 configurations.named('runtimeClasspath') {
     exclude group: 'io.netty', module: 'netty-codec-native-quic'
     exclude group: 'io.netty', module: 'netty-codec-classes-quic'
+}
+
+private <T extends Named> void setNamedAttribute(AttributeContainer attrs, String key, Class<T> type, String value) {
+    attrs.attribute(Attribute.of(key, type), objects.named(type, value))
 }

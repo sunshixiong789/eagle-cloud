@@ -15,12 +15,11 @@ def serviceJars = ['auth', 'system', 'gateway'].collectEntries { service ->
     def scope = configurations.dependencyScope("${service}BootJar")
     def files = configurations.resolvable("${service}BootJarFiles") {
         extendsFrom(scope.get())
-        attributes {
-            attribute(Category.CATEGORY_ATTRIBUTE, named(Category.CATEGORY_ATTRIBUTE.type, Category.LIBRARY))
-            attribute(Usage.USAGE_ATTRIBUTE, named(Usage.USAGE_ATTRIBUTE.type, 'eagle-boot-jar'))
-        }
     }
-    dependencies.add(scope.name, dependencies.project(path: ":eagle-services:eagle-${service}-service"))
+    dependencies.add(scope.name, dependencies.project(
+            path: ":eagle-services:eagle-${service}-service",
+            configuration: 'bootJarElements',
+    ))
     [(service): files]
 }
 
@@ -57,14 +56,12 @@ abstract class SmokeTestInputs implements CommandLineArgumentProvider {
     }
 }
 
-dependencies {
-    errorprone "com.google.errorprone:error_prone_core:${libs.versions.errorProne.get()}"
-    errorprone "com.uber.nullaway:nullaway:${libs.versions.nullAway.get()}"
-}
-
 testing.suites.register('smokeTest', JvmTestSuite)
 
 dependencies {
+    errorprone "com.google.errorprone:error_prone_core:${libs.versions.errorProne.get()}"
+    errorprone "com.uber.nullaway:nullaway:${libs.versions.nullAway.get()}"
+
     smokeTestImplementation platform(project(':eagle-bom'))
     smokeTestImplementation 'org.assertj:assertj-core'
     smokeTestImplementation 'org.awaitility:awaitility'
