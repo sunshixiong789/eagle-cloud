@@ -1,6 +1,7 @@
 package com.eagle.audit.context;
 
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -26,7 +27,7 @@ public class SecurityAuditLogUserProvider implements AuditLogUserProvider {
     private static final String CLAIM_USER_ID = "user_id";
 
     @Override
-    public String getCurrentUserId() {
+    public @Nullable String getCurrentUserId() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null) {
             return null;
@@ -45,12 +46,12 @@ public class SecurityAuditLogUserProvider implements AuditLogUserProvider {
     }
 
     @Override
-    public String getCurrentUserName() {
+    public @Nullable String getCurrentUserName() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return auth != null ? auth.getName() : null;
     }
 
-    private Jwt extractJwt(Authentication auth) {
+    private @Nullable Jwt extractJwt(Authentication auth) {
         if (auth instanceof JwtAuthenticationToken jwtAuth) {
             return jwtAuth.getToken();
         }

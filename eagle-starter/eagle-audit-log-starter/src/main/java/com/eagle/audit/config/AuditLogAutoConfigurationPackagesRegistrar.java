@@ -2,7 +2,6 @@ package com.eagle.audit.config;
 
 import com.eagle.audit.model.AuditLogRecord;
 import com.eagle.audit.repository.AuditLogRepository;
-import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.ConstructorArgumentValues;
 import org.springframework.beans.factory.config.ConstructorArgumentValues.ValueHolder;
@@ -37,8 +36,8 @@ class AuditLogAutoConfigurationPackagesRegistrar implements ImportBeanDefinition
             AutoConfigurationPackages.class.getName();
 
     @Override
-    public void registerBeanDefinitions(@NonNull AnnotationMetadata importingClassMetadata,
-                                        @NonNull BeanDefinitionRegistry registry) {
+    public void registerBeanDefinitions(AnnotationMetadata importingClassMetadata,
+                                        BeanDefinitionRegistry registry) {
         registerIfNotCovered(registry, AuditLogRepository.class.getPackage().getName());
         registerIfNotCovered(registry, AuditLogRecord.class.getPackage().getName());
     }

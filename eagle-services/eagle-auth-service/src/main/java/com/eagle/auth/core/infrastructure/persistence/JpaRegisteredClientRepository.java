@@ -108,7 +108,7 @@ public class JpaRegisteredClientRepository implements RegisteredClientRepository
     }
 
     @Override
-    public RegisteredClient findById(String id) {
+    public @org.jspecify.annotations.Nullable RegisteredClient findById(String id) {
         RegisteredClient machine = machineClients.get(id);
         if (machine != null) {
             return machine;
@@ -133,7 +133,7 @@ public class JpaRegisteredClientRepository implements RegisteredClientRepository
     }
 
     @Override
-    public RegisteredClient findByClientId(String clientId) {
+    public @org.jspecify.annotations.Nullable RegisteredClient findByClientId(String clientId) {
         RegisteredClient machine = machineClients.get(clientId);
         if (machine != null) {
             return machine;

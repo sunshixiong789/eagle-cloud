@@ -14,6 +14,7 @@ import com.eagle.auth.core.infrastructure.security.BlacklistChecker;
 import com.eagle.auth.core.infrastructure.security.ClientIpHolder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -66,8 +67,8 @@ public class AccountApplicationService {
      * 管理员创建账号走 {@link #createAccount} 不做此校验。
      */
     @Transactional(rollbackFor = Exception.class)
-    public Long register(String username, String rawPassword, String phone,
-                         String email, String nickname) {
+    public Long register(String username, String rawPassword, @Nullable String phone,
+                         @Nullable String email, @Nullable String nickname) {
         blacklistChecker.checkRegister(phone, email, ClientIpHolder.get());
         return createAccountInternal(username, rawPassword, phone, nickname, null, email);
     }
@@ -76,13 +77,13 @@ public class AccountApplicationService {
      * 管理员创建账号。
      */
     @Transactional(rollbackFor = Exception.class)
-    public Long createAccount(String username, String rawPassword, String phone,
-                              String nickname, String name, String email) {
+    public Long createAccount(String username, String rawPassword, @Nullable String phone,
+                              @Nullable String nickname, @Nullable String name, @Nullable String email) {
         return createAccountInternal(username, rawPassword, phone, nickname, name, email);
     }
 
-    private Long createAccountInternal(String username, String rawPassword, String phone,
-                                       String nickname, String name, String email) {
+    private Long createAccountInternal(String username, String rawPassword, @Nullable String phone,
+                                       @Nullable String nickname, @Nullable String name, @Nullable String email) {
         if (username != null && username.equalsIgnoreCase(adminProperties.getUsername())) {
             throw AuthErrorCode.ACCOUNT_ALREADY_EXISTS.toConflictException();
         }
@@ -135,7 +136,7 @@ public class AccountApplicationService {
      */
     @AuditLog(module = "账号管理", action = "解冻账号")
     @Transactional(rollbackFor = Exception.class)
-    public void unfreezeAccount(Long accountId, Long operatorId, String operatorName) {
+    public void unfreezeAccount(Long accountId, @Nullable Long operatorId, String operatorName) {
         Account account = findAccountById(accountId);
         ensureNotAdminAccount(account);
         account.unfreeze(operatorId, operatorName);
@@ -166,7 +167,7 @@ public class AccountApplicationService {
      * 以已验证的 Apple subject 登录，首次登录创建独立账号。
      */
     @Transactional(rollbackFor = Exception.class)
-    public Account findOrCreateAppleAccount(String subject, String email, String fullName,
+    public Account findOrCreateAppleAccount(String subject, @Nullable String email, @Nullable String fullName,
                                            String encryptedRefreshToken) {
         return accountRepository.findByAppleBindingSubject(subject)
                 .map(account -> {

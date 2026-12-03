@@ -3,6 +3,7 @@ package com.eagle.system.message.announcement.application.dto;
 import com.eagle.system.message.announcement.domain.model.Announcement;
 import com.eagle.system.message.announcement.domain.model.AnnouncementCategory;
 import com.eagle.system.message.announcement.domain.model.TargetType;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -22,7 +23,7 @@ public record AnnouncementSnapshot(
         TargetType targetType,
         String targetFilterJson,
         LocalDateTime publishTime,
-        LocalDateTime expireTime
+        @Nullable LocalDateTime expireTime
 ) {
 
     public static AnnouncementSnapshot of(Announcement a) {

@@ -17,8 +17,8 @@ class ObjectStorageProperties {
     @Setter
     static class Minio {
         private String endpoint = "http://localhost:9000";
-        private String accessKey;
-        private String secretKey;
+        private String accessKey = "";
+        private String secretKey = "";
     }
 
     @Getter

@@ -1,6 +1,7 @@
 package com.eagle.tracing.properties;
 
 import lombok.Data;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
 
@@ -31,6 +32,6 @@ public class TracingProperties {
          * Zipkin 服务端点，如 {@code http://localhost:9411/api/v2/spans}。
          * 不配置时不启用 Zipkin 上报。
          */
-        private String endpoint;
+        private @Nullable String endpoint;
     }
 }

@@ -1,5 +1,7 @@
 package com.eagle.system.operations.interfaces.dto.response;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.List;
 
 /**
@@ -19,11 +21,11 @@ public record ServiceStatusResponse(
         String serviceId,
         String displayName,
         String status,
-        String healthStatus,
+        @Nullable String healthStatus,
         int healthyCount,
         List<ServiceInstanceInfo> instances,
-        Double cpuUsage,
-        Long memUsed,
-        Long memMax
+        @Nullable Double cpuUsage,
+        @Nullable Long memUsed,
+        @Nullable Long memMax
 ) {
 }

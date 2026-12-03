@@ -23,6 +23,7 @@ import com.eagle.system.userrole.interfaces.dto.response.AssignedRoleResponse;
 import com.eagle.system.userrole.interfaces.dto.response.UserResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -104,8 +105,8 @@ public class UserApplicationService {
      * 将档案字段（姓名 / 昵称 / 头像 / 邮箱）应用到用户聚合根；null 字段保持不变。
      * 由 {@link #updateUser} 与 {@link #updateCurrentUserByAccountId} 共用。
      */
-    private void applyProfileFields(User user, String name, String nickname,
-                                    String avatar, String email) {
+    private void applyProfileFields(User user, @Nullable String name, @Nullable String nickname,
+                                    @Nullable String avatar, @Nullable String email) {
         if (nickname != null || avatar != null || name != null) {
             UserProfile newProfile = user.getProfile() != null
                     ? user.getProfile().update(name, nickname, avatar)
@@ -215,7 +216,7 @@ public class UserApplicationService {
      * 查询账号在线状态。降级 / 熔断 / 异常处理全部下沉到 {@link AccountQueryPort},
      * 本方法只关心业务语义。
      */
-    private boolean isOnline(Long accountId) {
+    private boolean isOnline(@Nullable Long accountId) {
         if (accountId == null) {
             return false;
         }
@@ -223,7 +224,7 @@ public class UserApplicationService {
     }
 
     /** 查询账号黑名单记录；无账号、非 2xx 或空响应体均视为未加黑，返回 null。 */
-    private AccountBlacklistSnapshot findBlacklist(User user) {
+    private @Nullable AccountBlacklistSnapshot findBlacklist(User user) {
         if (user.getAccountId() == null) {
             return null;
         }

@@ -142,9 +142,9 @@ public class RedisCacheConfig {
             ObjectMapper redisObjectMapper) {
         return new RedisSerializer<>() {
             @Override
-            public byte @Nullable [] serialize(@Nullable Object value) throws SerializationException {
+            public byte[] serialize(@Nullable Object value) throws SerializationException {
                 if (value == null) {
-                    return null;
+                    return new byte[0];
                 }
                 try {
                     return redisObjectMapper.writeValueAsBytes(normalizeRoot(value));

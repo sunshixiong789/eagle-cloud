@@ -2,7 +2,7 @@ package com.eagle.system.userrole.domain.event;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
-import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 用户已创建事件
@@ -14,13 +14,12 @@ import lombok.NoArgsConstructor;
  */
 @Getter
 @AllArgsConstructor
-@NoArgsConstructor
 public class UserCreatedEvent {
 
     /**
      * 用户ID
      */
-    private Long userId;
+    private @Nullable Long userId;
 
     /**
      * 用户名
@@ -30,11 +29,11 @@ public class UserCreatedEvent {
     /**
      * 手机号
      */
-    private String phone;
+    private @Nullable String phone;
 
     /**
      * 邮箱
      */
-    private String email;
+    private @Nullable String email;
 
 }

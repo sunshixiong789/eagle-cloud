@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.quality.Strictness;
 import org.redisson.api.RBucket;
 import org.redisson.api.RedissonClient;
 import org.springframework.context.ApplicationContext;
@@ -98,7 +99,7 @@ class IdempotencyAspectTest {
      */
     private Idempotent buildAnnotation(IdempotencyMode mode, String key,
                                        String tokenHeader, String extractor) {
-        Idempotent annotation = mock(Idempotent.class, withSettings().lenient());
+        Idempotent annotation = mock(Idempotent.class, withSettings().strictness(Strictness.LENIENT));
         when(annotation.mode()).thenReturn(mode);
         when(annotation.key()).thenReturn(key);
         when(annotation.tokenHeader()).thenReturn(tokenHeader);

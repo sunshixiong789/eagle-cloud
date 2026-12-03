@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -35,6 +36,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -141,7 +143,7 @@ class UserApplicationServiceTest {
             LocalDateTime lastLoginAt = LocalDateTime.of(2026, 5, 20, 9, 30);
 
             when(adminProperties.getUsername()).thenReturn("admin");
-            when(userRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class),
+            when(userRepository.findAll(ArgumentMatchers.<Specification<User>>notNull(),
                     any(PageRequest.class)))
                     .thenReturn(new PageImpl<>(List.of(user)));
             when(userMapper.toResponse(user)).thenReturn(base);
@@ -168,14 +170,14 @@ class UserApplicationServiceTest {
         @DisplayName("应Exclude管理员从用户列表")
         void shouldExcludeAdminFromUserList() {
             when(adminProperties.getUsername()).thenReturn("admin");
-            when(userRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class),
+            when(userRepository.findAll(ArgumentMatchers.<Specification<User>>notNull(),
                     any(PageRequest.class))).thenReturn(Page.empty());
 
             service.queryUsers(PageRequest.of(0, 10));
             service.queryUsers(new UserQueryRequest(null, null, null, null, null), PageRequest.of(0, 10));
 
             verify(userRepository, org.mockito.Mockito.times(2))
-                    .findAll(any(org.springframework.data.jpa.domain.Specification.class),
+                    .findAll(ArgumentMatchers.<Specification<User>>notNull(),
                             any(PageRequest.class));
         }
 
@@ -183,13 +185,13 @@ class UserApplicationServiceTest {
         @DisplayName("无排序参数时应按最新创建时间倒序")
         void shouldApplyNewestFirstSortWhenUnsorted() {
             when(adminProperties.getUsername()).thenReturn("admin");
-            when(userRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class),
+            when(userRepository.findAll(ArgumentMatchers.<Specification<User>>notNull(),
                     any(PageRequest.class))).thenReturn(Page.empty());
 
             service.queryUsers(new UserQueryRequest(null, null, null, null, null), PageRequest.of(0, 10));
 
             ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-            verify(userRepository).findAll(any(org.springframework.data.jpa.domain.Specification.class),
+            verify(userRepository).findAll(ArgumentMatchers.<Specification<User>>notNull(),
                     pageableCaptor.capture());
             Sort sort = pageableCaptor.getValue().getSort();
             assertEquals(Sort.Direction.DESC, sort.getOrderFor("createTime").getDirection());
@@ -204,7 +206,7 @@ class UserApplicationServiceTest {
             UserResponse firstResponse = mappedResponse(USER_ID, ACCOUNT_ID, null);
             UserResponse secondResponse = mappedResponse(101L, 201L, null);
             when(adminProperties.getUsername()).thenReturn("admin");
-            when(userRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class),
+            when(userRepository.findAll(ArgumentMatchers.<Specification<User>>notNull(),
                     any(PageRequest.class))).thenReturn(new PageImpl<>(List.of(first, second)));
             when(userMapper.toResponse(first)).thenReturn(firstResponse);
             when(userMapper.toResponse(second)).thenReturn(secondResponse);

@@ -61,8 +61,11 @@ public class AppleAuthenticationConfig {
         OAuth2TokenValidator<Jwt> issuerAndTimestamp =
                 JwtValidators.createDefaultWithIssuer(properties.getIssuer());
         OAuth2TokenValidator<Jwt> audience = jwt -> {
-            if (StringUtils.hasText(properties.getClientId())
-                    && jwt.getAudience().contains(properties.getClientId())) {
+            String clientId = properties.getClientId();
+            var audiences = jwt.getAudience();
+            if (StringUtils.hasText(clientId)
+                    && audiences != null
+                    && audiences.contains(clientId)) {
                 return OAuth2TokenValidatorResult.success();
             }
             return OAuth2TokenValidatorResult.failure(new OAuth2Error(

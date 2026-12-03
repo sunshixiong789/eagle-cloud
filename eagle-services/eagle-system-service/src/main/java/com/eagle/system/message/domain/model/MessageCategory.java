@@ -1,5 +1,7 @@
 package com.eagle.system.message.domain.model;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * 消息分类。
  *
@@ -26,7 +28,7 @@ public enum MessageCategory {
     /**
      * 安全解析：未识别值降级为 {@link #SYSTEM}，避免发布方传错导致消息丢失。
      */
-    public static MessageCategory parse(String raw) {
+    public static MessageCategory parse(@Nullable String raw) {
         if (raw == null || raw.isBlank()) {
             return SYSTEM;
         }

@@ -11,16 +11,13 @@ import org.springframework.stereotype.Component;
 public class DictMapper {
 
     public DictResponse toResponse(Dict dict) {
-        if (dict == null) {
-            return null;
-        }
         return new DictResponse(
                 dict.getId(),
-                dict.getDictType() != null ? dict.getDictType().name() : null,
+                dict.getDictType().name(),
                 dict.getDictName(),
                 dict.getDescription(),
                 dict.getSystemFlag(),
-                dict.getStatus() != null ? dict.getStatus().name() : null,
+                dict.getStatus().name(),
                 dict.getRemarks(),
                 dict.getCreateTime(),
                 null);

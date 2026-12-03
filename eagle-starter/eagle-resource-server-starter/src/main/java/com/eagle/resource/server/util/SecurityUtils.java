@@ -3,6 +3,7 @@ package com.eagle.resource.server.util;
 import com.eagle.common.constant.SecurityConstants;
 import com.eagle.common.dto.EagleUser;
 import com.eagle.resource.server.config.EagleAuthentication;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -38,7 +39,7 @@ public class SecurityUtils {
      *
      * @return {@link Authentication}，未认证时返回 {@code null}
      */
-    public static Authentication getAuthentication() {
+    public static @Nullable Authentication getAuthentication() {
         return SecurityContextHolder.getContext().getAuthentication();
     }
 
@@ -47,7 +48,7 @@ public class SecurityUtils {
      *
      * @return {@link EagleUser}，未认证时返回 {@code null}
      */
-    public static EagleUser getCurrentUser() {
+    public static @Nullable EagleUser getCurrentUser() {
         Authentication auth = getAuthentication();
         if (auth instanceof EagleAuthentication eagleAuth) {
             // 直接返回已解析的 EagleUser，无需重新解析 JWT
@@ -69,7 +70,7 @@ public class SecurityUtils {
      *
      * @return 用户 ID，未认证时返回 {@code null}
      */
-    public static Long getCurrentUserId() {
+    public static @Nullable Long getCurrentUserId() {
         EagleUser user = getCurrentUser();
         return user != null ? user.getId() : null;
     }
@@ -79,7 +80,7 @@ public class SecurityUtils {
      *
      * @return 用户名，未认证时返回 {@code null}
      */
-    public static String getCurrentUsername() {
+    public static @Nullable String getCurrentUsername() {
         EagleUser user = getCurrentUser();
         return user != null ? user.getUsername() : null;
     }
@@ -118,6 +119,9 @@ public class SecurityUtils {
     private static EagleUser buildEagleUserFromJwt(Jwt jwt) {
         Long userId = jwt.getClaim(SecurityConstants.DETAILS_USER_ID);
         String username = jwt.getClaim(SecurityConstants.DETAILS_USERNAME);
+        if (username == null) {
+            username = Objects.requireNonNullElse(jwt.getSubject(), "anonymous");
+        }
         String name = jwt.getClaim(SecurityConstants.DETAILS_USER_NAME);
         String phone = jwt.getClaim(SecurityConstants.DETAILS_PHONE);
         String avatar = jwt.getClaim(SecurityConstants.DETAILS_AVATAR);

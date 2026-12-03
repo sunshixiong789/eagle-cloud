@@ -4,6 +4,7 @@ import com.eagle.system.message.announcement.domain.model.Announcement;
 import com.eagle.system.message.announcement.domain.model.AnnouncementCategory;
 import com.eagle.system.message.announcement.domain.model.TargetFilter;
 import com.eagle.system.message.announcement.domain.model.TargetType;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -20,7 +21,7 @@ public record AnnouncementAdminView(
         TargetType targetType,
         TargetFilter targetFilter,
         LocalDateTime publishTime,
-        LocalDateTime expireTime,
+        @Nullable LocalDateTime expireTime,
         boolean revoked,
         LocalDateTime createTime
 ) {

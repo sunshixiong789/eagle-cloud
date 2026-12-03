@@ -41,9 +41,11 @@ class RedisJsonSerializerTest {
     }
 
     @Test
-    @DisplayName("null in → null out / 空字节也是 null")
+    @DisplayName("null 序列化返回空字节，反序列化空字节或 null 返回 null")
     void nullRoundTrip() {
-        assertNull(serializer.serialize(null));
+        byte[] serializedNull = serializer.serialize(null);
+        assertEquals(0, serializedNull.length);
+        assertNull(serializer.deserialize(serializedNull));
         assertNull(serializer.deserialize(null));
         assertNull(serializer.deserialize(new byte[0]));
     }

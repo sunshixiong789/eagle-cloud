@@ -4,6 +4,7 @@ import com.eagle.common.constant.SecurityConstants;
 import com.eagle.resource.server.config.EagleJwtAuthenticationConverter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -19,7 +20,6 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.JwtValidationException;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 
 /**
  * STOMP CONNECT 帧的 JWT 鉴权拦截器。
@@ -64,7 +64,7 @@ class JwtWebSocketChannelInterceptor implements ChannelInterceptor {
         return message;
     }
 
-    private void validateDestination(StompCommand command, String destination) {
+    private void validateDestination(StompCommand command, @Nullable String destination) {
         if (destination == null) {
             return;
         }
@@ -76,8 +76,8 @@ class JwtWebSocketChannelInterceptor implements ChannelInterceptor {
         }
     }
 
-    private void authenticate(StompHeaderAccessor accessor, String token) {
-        if (!StringUtils.hasText(token)) {
+    private void authenticate(StompHeaderAccessor accessor, @Nullable String token) {
+        if (token == null || token.isBlank()) {
             log.warn("[WebSocket] STOMP CONNECT 缺少 Authorization 头, sessionId={}",
                     accessor.getSessionId());
             throw new AuthenticationCredentialsNotFoundException(
@@ -123,7 +123,7 @@ class JwtWebSocketChannelInterceptor implements ChannelInterceptor {
         return containsExpiredMessage(ex.getMessage());
     }
 
-    private boolean containsExpiredMessage(String message) {
+    private boolean containsExpiredMessage(@Nullable String message) {
         return message != null && message.contains("Jwt expired");
     }
 }

@@ -2,6 +2,7 @@ package com.eagle.redis.util;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.redisson.api.RBlockingQueue;
 import org.redisson.api.RDelayedQueue;
 import org.redisson.api.RedissonClient;
@@ -84,7 +85,7 @@ public class RedissonDelayedQueueUtil {
      * @param <T>       任务类型
      * @return 到期的任务，线程被中断时返回 {@code null}
      */
-    public <T> T take(String queueName) {
+    public <T> @Nullable T take(String queueName) {
         RBlockingQueue<T> blockingQueue = redissonClient.getBlockingQueue(queueName);
         try {
             return blockingQueue.take();
@@ -102,7 +103,7 @@ public class RedissonDelayedQueueUtil {
      * @param <T>       任务类型
      * @return 到期的任务，无任务时返回 {@code null}
      */
-    public <T> T poll(String queueName) {
+    public <T> @Nullable T poll(String queueName) {
         RBlockingQueue<T> blockingQueue = redissonClient.getBlockingQueue(queueName);
         return blockingQueue.poll();
     }
@@ -116,7 +117,7 @@ public class RedissonDelayedQueueUtil {
      * @param <T>       任务类型
      * @return 到期的任务，超时或中断时返回 {@code null}
      */
-    public <T> T poll(String queueName, long timeout, TimeUnit timeUnit) {
+    public <T> @Nullable T poll(String queueName, long timeout, TimeUnit timeUnit) {
         RBlockingQueue<T> blockingQueue = redissonClient.getBlockingQueue(queueName);
         try {
             return blockingQueue.poll(timeout, timeUnit);

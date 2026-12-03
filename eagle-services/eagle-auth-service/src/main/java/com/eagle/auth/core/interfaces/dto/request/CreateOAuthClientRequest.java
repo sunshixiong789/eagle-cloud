@@ -2,6 +2,7 @@ package com.eagle.auth.core.interfaces.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Set;
 
@@ -28,19 +29,19 @@ public record CreateOAuthClientRequest(
         String clientId,
 
         @Size(max = 200)
-        String clientSecret,
+        @Nullable String clientSecret,
 
         @NotBlank(message = "客户端名称不能为空")
         @Size(max = 200)
         String clientName,
 
-        Set<String> clientAuthenticationMethods,
+        @Nullable Set<String> clientAuthenticationMethods,
 
         Set<String> authorizationGrantTypes,
 
-        Set<String> redirectUris,
+        @Nullable Set<String> redirectUris,
 
-        Set<String> scopes,
+        @Nullable Set<String> scopes,
 
         Boolean requireProofKey,
 

@@ -1,6 +1,7 @@
 package com.eagle.http.client.support;
 
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
@@ -28,11 +29,11 @@ public class EagleRestServiceClientFactory {
 
     private RestClient.Builder loadBalancedRestClientBuilder = RestClient.builder();
 
-    private HttpServiceProxyFactory defaultProxyFactory;
+    private @Nullable HttpServiceProxyFactory defaultProxyFactory;
 
     public EagleRestServiceClientFactory(RestClient.Builder restClientBuilder,
                                          RestClient.Builder loadBalancedRestClientBuilder,
-                                         HttpServiceProxyFactory defaultProxyFactory) {
+                                         @Nullable HttpServiceProxyFactory defaultProxyFactory) {
         this.restClientBuilder = restClientBuilder;
         this.loadBalancedRestClientBuilder = loadBalancedRestClientBuilder;
         this.defaultProxyFactory = defaultProxyFactory;

@@ -1,5 +1,7 @@
 package com.eagle.system.operations.interfaces.dto.response;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.Map;
 
 /**
@@ -11,7 +13,7 @@ import java.util.Map;
  * @param metadata   实例元数据（来自注册中心）
  */
 public record ServiceInstanceInfo(
-        String instanceId,
+        @Nullable String instanceId,
         String host,
         int port,
         Map<String, String> metadata

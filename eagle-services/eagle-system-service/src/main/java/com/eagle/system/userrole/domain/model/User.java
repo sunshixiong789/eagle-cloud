@@ -20,6 +20,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -56,9 +57,11 @@ public class User extends BaseAggregateRoot<User> {
 
     // ==================== 聚合内部（值对象）====================
 
+    @Nullable
     @Embedded
     private UserProfile profile;
 
+    @Nullable
     @Embedded
     private Address address;
 
@@ -70,6 +73,7 @@ public class User extends BaseAggregateRoot<User> {
     @Column(nullable = false, length = 64, comment = "用户名（冗余，来源于 Account）")
     private String username;
 
+    @Nullable
     @Column(length = 100, comment = "邮箱")
     private String email;
 
@@ -100,7 +104,8 @@ public class User extends BaseAggregateRoot<User> {
      * @return 新创建的用户实例
      * @throws DomainException 当 accountId 为空时
      */
-    public static User create(Long accountId, String username, String email, UserProfile profile) {
+    public static User create(Long accountId, String username,
+                              @Nullable String email, @Nullable UserProfile profile) {
         if (accountId == null) {
             throw UserErrorCode.USERNAME_REQUIRED.toDomainException();
         }
@@ -123,7 +128,7 @@ public class User extends BaseAggregateRoot<User> {
      * @return 新创建的用户
      */
     public static User createForAccount(Long accountId, String username,
-                                        String phone, UserProfile profile) {
+                                        @Nullable String phone, @Nullable UserProfile profile) {
         User user = new User();
         user.accountId = accountId;
         user.username = username;
@@ -146,7 +151,7 @@ public class User extends BaseAggregateRoot<User> {
      *
      * @param email 邮箱（可选）
      */
-    public void updateContact(String email) {
+    public void updateContact(@Nullable String email) {
         if (email != null) {
             this.email = email;
         }

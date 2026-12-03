@@ -1,5 +1,7 @@
 package com.eagle.auth.core.domain.event;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * 账号已解冻事件
  *
@@ -9,7 +11,7 @@ public record AccountUnfrozenEvent(
         Long accountId,
         String username,
         Source source,
-        Long operatorId) {
+        @Nullable Long operatorId) {
 
     public enum Source {
         /**

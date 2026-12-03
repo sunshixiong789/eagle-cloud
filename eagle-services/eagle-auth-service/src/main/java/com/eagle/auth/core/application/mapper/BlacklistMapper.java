@@ -13,9 +13,6 @@ import org.springframework.stereotype.Component;
 public class BlacklistMapper {
 
     public BlacklistResponse toResponse(Blacklist blacklist) {
-        if (blacklist == null) {
-            return null;
-        }
         return new BlacklistResponse(
                 blacklist.getId(),
                 blacklist.getType(),

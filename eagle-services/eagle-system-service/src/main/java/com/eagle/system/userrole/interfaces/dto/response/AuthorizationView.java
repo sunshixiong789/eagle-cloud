@@ -1,5 +1,7 @@
 package com.eagle.system.userrole.interfaces.dto.response;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.Set;
 
 /**
@@ -13,5 +15,5 @@ import java.util.Set;
  *       的 Spring Security 适配层添加)</li>
  * </ul>
  */
-public record AuthorizationView(String name, String avatar, Set<String> roleCodes) {
+public record AuthorizationView(@Nullable String name, @Nullable String avatar, Set<String> roleCodes) {
 }

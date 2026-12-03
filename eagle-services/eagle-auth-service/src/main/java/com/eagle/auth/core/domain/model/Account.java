@@ -24,6 +24,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -82,7 +83,7 @@ public class Account extends BaseAggregateRoot<Account> {
      * 手机号
      */
     @Column(length = 20, comment = "手机号")
-    private String phone;
+    private @Nullable String phone;
 
     /**
      * 账号状态
@@ -98,17 +99,17 @@ public class Account extends BaseAggregateRoot<Account> {
      * 冻结信息（status=FROZEN 时非 null）
      */
     @Embedded
-    private AccountFreeze freeze;
+    private @Nullable AccountFreeze freeze;
 
     /**
      * 微信绑定信息
      */
     @Embedded
-    private WechatBinding wechatBinding;
+    private @Nullable WechatBinding wechatBinding;
 
     /** Apple Sign In 绑定信息。 */
     @Embedded
-    private AppleBinding appleBinding;
+    private @Nullable AppleBinding appleBinding;
 
     /**
      * 注册时的 profile 提示信息（瞬态，不持久化）。
@@ -117,7 +118,7 @@ public class Account extends BaseAggregateRoot<Account> {
      * {@link AccountRegisteredEvent}，事件发布后自动清除。
      */
     @Transient
-    private ProfileHints profileHints;
+    private @Nullable ProfileHints profileHints;
 
     public void markBootstrapAdmin() {
         this.bootstrapAdmin = true;
@@ -128,8 +129,8 @@ public class Account extends BaseAggregateRoot<Account> {
     /**
      * 通过用户名和密码创建账号（管理员 / 表单注册）。
      */
-    public static Account create(String username, String password, String phone,
-                                 ProfileHints profileHints) {
+    public static Account create(String username, String password, @Nullable String phone,
+                                 @Nullable ProfileHints profileHints) {
         if (username == null || username.isBlank()) {
             throw AuthErrorCode.ACCOUNT_USERNAME_REQUIRED.toDomainException();
         }
@@ -151,8 +152,8 @@ public class Account extends BaseAggregateRoot<Account> {
      * <p>username 用 openid 的 SHA-256 哈希前 16 字符（小写 hex），避免单纯截前 16 字符导致碰撞。
      * 密码占位为 {@link #DISABLED_PASSWORD}，不可通过表单密码登录。
      */
-    public static Account createFromWechat(String openid, String unionid) {
-        if (openid == null || openid.isBlank()) {
+    public static Account createFromWechat(String openid, @Nullable String unionid) {
+        if (openid.isBlank()) {
             throw AuthErrorCode.OPENID_REQUIRED.toDomainException();
         }
         Account account = new Account();
@@ -168,7 +169,7 @@ public class Account extends BaseAggregateRoot<Account> {
      * 通过服务端验签后的 Apple subject 创建账号。
      */
     public static Account createFromApple(
-            String subject, String email, String fullName,
+            String subject, @Nullable String email, @Nullable String fullName,
             String encryptedRefreshToken) {
         if (subject == null || subject.isBlank()) {
             throw AuthErrorCode.APPLE_SUBJECT_REQUIRED.toDomainException();
@@ -195,8 +196,8 @@ public class Account extends BaseAggregateRoot<Account> {
     /**
      * 通过微信网页（PC 扫码）登录创建账号。
      */
-    public static Account createFromWechatWeb(String webOpenid, String unionid,
-                                              String nickname, String avatar) {
+    public static Account createFromWechatWeb(String webOpenid, @Nullable String unionid,
+                                              @Nullable String nickname, @Nullable String avatar) {
         if (webOpenid == null || webOpenid.isBlank()) {
             throw AuthErrorCode.WEB_OPENID_REQUIRED.toDomainException();
         }
@@ -212,8 +213,8 @@ public class Account extends BaseAggregateRoot<Account> {
     /**
      * 通过微信公众号 H5 登录创建账号。
      */
-    public static Account createFromWechatH5(String mpOpenid, String unionid,
-                                             String nickname, String avatar) {
+    public static Account createFromWechatH5(String mpOpenid, @Nullable String unionid,
+                                             @Nullable String nickname, @Nullable String avatar) {
         if (mpOpenid == null || mpOpenid.isBlank()) {
             throw AuthErrorCode.MP_OPENID_REQUIRED.toDomainException();
         }
@@ -326,8 +327,8 @@ public class Account extends BaseAggregateRoot<Account> {
     /**
      * 管理员冻结账号。
      */
-    public void freezeByAdmin(Long operatorId, String operatorName,
-                              FreezeReason reason, LocalDateTime freezeUntil, String remark) {
+    public void freezeByAdmin(@Nullable Long operatorId, String operatorName,
+                              FreezeReason reason, @Nullable LocalDateTime freezeUntil, @Nullable String remark) {
         if (this.status == AccountStatus.FROZEN) {
             throw AuthErrorCode.ACCOUNT_FROZEN.toDomainException();
         }
@@ -343,7 +344,7 @@ public class Account extends BaseAggregateRoot<Account> {
     /**
      * 管理员解冻账号。
      */
-    public void unfreeze(Long operatorId, String operatorName) {
+    public void unfreeze(@Nullable Long operatorId, String operatorName) {
         if (this.status != AccountStatus.FROZEN) {
             throw AuthErrorCode.ACCOUNT_NOT_FROZEN.toDomainException();
         }
@@ -380,7 +381,7 @@ public class Account extends BaseAggregateRoot<Account> {
      * <p>本渠道已绑相同 openid 幂等；已绑不同 openid 或 unionid 不同主体
      * 抛 {@code WECHAT_ALREADY_BOUND}；不清除其他渠道 openid。
      */
-    public void bindWechat(String openid, String unionid) {
+    public void bindWechat(String openid, @Nullable String unionid) {
         if (openid == null || openid.isBlank()) {
             throw AuthErrorCode.OPENID_REQUIRED.toDomainException();
         }
@@ -399,7 +400,7 @@ public class Account extends BaseAggregateRoot<Account> {
     /**
      * 绑定微信网页（PC 扫码）。冲突语义同 {@link #bindWechat}。
      */
-    public void bindWechatWeb(String webOpenid, String unionid) {
+    public void bindWechatWeb(String webOpenid, @Nullable String unionid) {
         if (webOpenid == null || webOpenid.isBlank()) {
             throw AuthErrorCode.WEB_OPENID_REQUIRED.toDomainException();
         }
@@ -418,7 +419,7 @@ public class Account extends BaseAggregateRoot<Account> {
     /**
      * 绑定微信公众号 H5。冲突语义同 {@link #bindWechat}。
      */
-    public void bindWechatH5(String mpOpenid, String unionid) {
+    public void bindWechatH5(String mpOpenid, @Nullable String unionid) {
         if (mpOpenid == null || mpOpenid.isBlank()) {
             throw AuthErrorCode.MP_OPENID_REQUIRED.toDomainException();
         }
@@ -442,8 +443,8 @@ public class Account extends BaseAggregateRoot<Account> {
      * @param newOpenid     新 openid
      * @param newUnionid    新 unionid（可空）
      */
-    private void ensureWechatIdentityCompatible(String channelOpenid,
-                                                String newOpenid, String newUnionid) {
+    private void ensureWechatIdentityCompatible(@Nullable String channelOpenid,
+                                                String newOpenid, @Nullable String newUnionid) {
         if (channelOpenid != null && !channelOpenid.equals(newOpenid)) {
             throw AuthErrorCode.WECHAT_ALREADY_BOUND.toDomainException();
         }

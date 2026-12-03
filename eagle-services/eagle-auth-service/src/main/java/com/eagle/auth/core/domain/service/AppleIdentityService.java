@@ -1,5 +1,7 @@
 package com.eagle.auth.core.domain.service;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Apple identity token 验证端口。
  */
@@ -16,6 +18,6 @@ public interface AppleIdentityService {
      * 服务端验签且完成授权码换票后的可信 Apple 身份。
      */
     record AppleAuthorization(
-            String subject, String email, String encryptedRefreshToken) {
+            String subject, @Nullable String email, String encryptedRefreshToken) {
     }
 }

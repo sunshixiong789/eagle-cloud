@@ -39,7 +39,7 @@ public class RememberMeProperties {
      * 集群所有实例必须配置完全相同的值。
      */
     @NotBlank(message = "remember-me 签名密钥不能为空，请设置环境变量 EAGLE_REMEMBER_ME_KEY")
-    private String key;
+    private String key = "";
 
     /**
      * remember-me Cookie 有效期，默认 14 天。

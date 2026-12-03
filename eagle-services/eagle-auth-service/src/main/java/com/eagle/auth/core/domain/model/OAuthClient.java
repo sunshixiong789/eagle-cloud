@@ -10,6 +10,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 
@@ -38,7 +39,7 @@ public class OAuthClient extends BaseAggregateRoot<OAuthClient> {
     private String clientId;
 
     @Column(name = "client_secret", length = 200, comment = "客户端密钥（BCrypt 编码）")
-    private String clientSecret;
+    private @Nullable String clientSecret;
 
     @Column(name = "client_name", nullable = false, length = 200, comment = "客户端名称")
     private String clientName;
@@ -52,11 +53,11 @@ public class OAuthClient extends BaseAggregateRoot<OAuthClient> {
     private String authorizationGrantTypes;
 
     @Column(name = "redirect_uris", length = 2000, comment = "重定向 URI，逗号分隔")
-    private String redirectUris;
+    private @Nullable String redirectUris;
 
     @Column(name = "post_logout_redirect_uris", length = 2000,
             comment = "OIDC RP-Initiated Logout 回跳 URI 白名单，逗号分隔")
-    private String postLogoutRedirectUris;
+    private @Nullable String postLogoutRedirectUris;
 
     @Column(name = "scopes", nullable = false, length = 1000, comment = "授权范围，逗号分隔")
     private String scopes;
@@ -95,12 +96,12 @@ public class OAuthClient extends BaseAggregateRoot<OAuthClient> {
      * @throws DomainException 当参数不满足业务规则时
      */
     public static OAuthClient create(String clientId,
-                                     String clientSecret,
+                                     @Nullable String clientSecret,
                                      String clientName,
-                                     String clientAuthenticationMethods,
+                                     @Nullable String clientAuthenticationMethods,
                                      String authorizationGrantTypes,
-                                     String redirectUris,
-                                     String scopes) {
+                                     @Nullable String redirectUris,
+                                     @Nullable String scopes) {
         if (clientId == null || clientId.isBlank()) {
             throw AuthErrorCode.CLIENT_ID_REQUIRED.toDomainException();
         }
@@ -138,12 +139,12 @@ public class OAuthClient extends BaseAggregateRoot<OAuthClient> {
      * @param redirectUris                重定向 URI
      * @param scopes                      授权范围
      */
-    public void updateInfo(String clientName,
-                           String clientSecret,
-                           String clientAuthenticationMethods,
-                           String authorizationGrantTypes,
-                           String redirectUris,
-                           String scopes) {
+    public void updateInfo(@Nullable String clientName,
+                           @Nullable String clientSecret,
+                           @Nullable String clientAuthenticationMethods,
+                           @Nullable String authorizationGrantTypes,
+                           @Nullable String redirectUris,
+                           @Nullable String scopes) {
         if (clientName != null) {
             this.clientName = clientName;
         }
@@ -179,7 +180,7 @@ public class OAuthClient extends BaseAggregateRoot<OAuthClient> {
      * @param accessTokenTtlSeconds  Access Token 有效期（秒）
      * @param refreshTokenTtlSeconds Refresh Token 有效期（秒）
      */
-    public void updateTokenSettings(Long accessTokenTtlSeconds, Long refreshTokenTtlSeconds) {
+    public void updateTokenSettings(@Nullable Long accessTokenTtlSeconds, @Nullable Long refreshTokenTtlSeconds) {
         if (accessTokenTtlSeconds != null && accessTokenTtlSeconds > 0) {
             this.accessTokenTtlSeconds = accessTokenTtlSeconds;
         }
@@ -194,7 +195,7 @@ public class OAuthClient extends BaseAggregateRoot<OAuthClient> {
      * @param requireProofKey             是否要求 PKCE
      * @param requireAuthorizationConsent 是否要求授权同意
      */
-    public void updateClientSettings(Boolean requireProofKey, Boolean requireAuthorizationConsent) {
+    public void updateClientSettings(@Nullable Boolean requireProofKey, @Nullable Boolean requireAuthorizationConsent) {
         if (requireProofKey != null) {
             this.requireProofKey = requireProofKey;
         }

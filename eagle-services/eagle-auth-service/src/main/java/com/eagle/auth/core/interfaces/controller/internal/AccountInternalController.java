@@ -122,6 +122,6 @@ public class AccountInternalController {
     }
 
     /** 内部 Account 快照（仅持久化字段）。{@code locked} = 账号是否冻结（status=FROZEN）。 */
-    public record AccountSnapshot(Long accountId, String username, String phone, boolean locked) {
+    public record AccountSnapshot(Long accountId, String username, @org.jspecify.annotations.Nullable String phone, boolean locked) {
     }
 }

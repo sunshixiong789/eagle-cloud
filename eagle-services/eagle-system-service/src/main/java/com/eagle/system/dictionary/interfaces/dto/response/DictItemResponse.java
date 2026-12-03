@@ -18,10 +18,10 @@ public record DictItemResponse(
         String name,
         String dictType,
         Long parentId,
-        String description,
-        Integer sortOrder,
+        @Nullable String description,
+        @Nullable Integer sortOrder,
         String status,
-        String remarks,
+        @Nullable String remarks,
         LocalDateTime createTime,
         @Nullable List<DictItemResponse> children
 ) {

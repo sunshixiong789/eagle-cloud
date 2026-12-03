@@ -3,6 +3,7 @@ package com.eagle.auth.core.infrastructure.config;
 import jakarta.validation.constraints.AssertTrue;
 import lombok.Getter;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 import org.springframework.validation.annotation.Validated;
@@ -17,8 +18,8 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "eagle.message.sms")
 public class SmsProperties {
 
-    private URI endpoint;
-    private String bearerToken;
+    private @Nullable URI endpoint;
+    private @Nullable String bearerToken;
     private Duration connectTimeout = Duration.ofSeconds(5);
     private Duration readTimeout = Duration.ofSeconds(10);
 

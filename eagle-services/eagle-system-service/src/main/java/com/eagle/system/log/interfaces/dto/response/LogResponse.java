@@ -1,22 +1,24 @@
 package com.eagle.system.log.interfaces.dto.response;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.LocalDateTime;
 
 public record LogResponse(
         Long id,
         String logType,
         String title,
-        Long userId,
-        String username,
-        String remoteAddr,
-        String userAgent,
-        String requestUri,
-        String method,
-        String params,
-        String result,
-        Long time,
-        String exception,
-        String serviceId,
+        @Nullable Long userId,
+        @Nullable String username,
+        @Nullable String remoteAddr,
+        @Nullable String userAgent,
+        @Nullable String requestUri,
+        @Nullable String method,
+        @Nullable String params,
+        @Nullable String result,
+        @Nullable Long time,
+        @Nullable String exception,
+        @Nullable String serviceId,
         String status,
         LocalDateTime createTime
 ) {

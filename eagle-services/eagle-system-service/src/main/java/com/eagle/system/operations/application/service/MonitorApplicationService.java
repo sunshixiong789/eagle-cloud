@@ -10,6 +10,7 @@ import com.eagle.system.operations.interfaces.dto.response.ServiceInstanceInfo;
 import com.eagle.system.operations.interfaces.dto.response.ServiceStatusResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -161,11 +162,11 @@ public class MonitorApplicationService {
                         inst.getInstanceId(),
                         inst.getHost(),
                         inst.getPort(),
-                        inst.getMetadata()))
+                        inst.getMetadata() != null ? inst.getMetadata() : Map.of()))
                 .toList();
 
-        String displayName = instances.isEmpty() ? serviceId
-                : instances.getFirst().getMetadata().getOrDefault("spring-doc-name", serviceId);
+        String displayName = infos.isEmpty() ? serviceId
+                : infos.getFirst().metadata().getOrDefault("spring-doc-name", serviceId);
 
         // 取第一个实例的 URI 作为 actuator 探测目标
         String baseUrl = instances.isEmpty() ? null : instances.getFirst().getUri().toString();
@@ -199,7 +200,7 @@ public class MonitorApplicationService {
      * 任何异常（404/超时/网络不通）均返回 null。
      */
     @SuppressWarnings("unchecked")
-    private Double fetchMetricValue(String baseUrl, String metricName) {
+    private @Nullable Double fetchMetricValue(String baseUrl, String metricName) {
         try {
             Map<String, Object> resp = actuatorClient.get()
                     .uri(baseUrl + "/actuator/metrics/" + metricName)
@@ -210,7 +211,9 @@ public class MonitorApplicationService {
             if (measurements == null) return null;
             return measurements.stream()
                     .filter(m -> "VALUE".equals(m.get("statistic")))
-                    .map(m -> ((Number) m.get("value")).doubleValue())
+                    .map(m -> m.get("value"))
+                    .filter(Number.class::isInstance)
+                    .map(v -> ((Number) v).doubleValue())
                     .findFirst()
                     .orElse(null);
         } catch (Exception e) {
@@ -222,7 +225,7 @@ public class MonitorApplicationService {
     /**
      * 与 fetchMetricValue 相同，结果转为 Long（用于内存字节数）。
      */
-    private Long fetchMetricLong(String baseUrl, String metricName) {
+    private @Nullable Long fetchMetricLong(String baseUrl, String metricName) {
         Double val = fetchMetricValue(baseUrl, metricName);
         return val != null ? val.longValue() : null;
     }
@@ -232,7 +235,7 @@ public class MonitorApplicationService {
      * 失败时返回 null。
      */
     @SuppressWarnings("unchecked")
-    private String fetchHealthStatus(String baseUrl) {
+    private @Nullable String fetchHealthStatus(String baseUrl) {
         try {
             Map<String, Object> resp = actuatorClient.get()
                     .uri(baseUrl + "/actuator/health")
@@ -245,7 +248,7 @@ public class MonitorApplicationService {
         }
     }
 
-    private String getCurrentJti(Authentication auth) {
+    private @Nullable String getCurrentJti(@Nullable Authentication auth) {
         if (auth != null && auth.getCredentials() instanceof Jwt jwt) {
             return jwt.getId();
         }

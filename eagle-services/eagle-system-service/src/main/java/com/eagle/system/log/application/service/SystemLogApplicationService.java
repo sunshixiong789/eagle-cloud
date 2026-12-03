@@ -6,6 +6,7 @@ import com.eagle.system.log.domain.model.enums.LogStatus;
 import com.eagle.system.log.domain.repository.LogRepository;
 import com.eagle.system.log.application.event.AuthLoginMessage;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.env.Environment;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -33,9 +34,10 @@ public class SystemLogApplicationService {
 
     public SystemLogApplicationService(LogRepository logRepository, Environment environment) {
         this.logRepository = logRepository;
-        this.serviceId = truncate(
-                environment.getProperty("spring.application.name", "unknown"),
-                SERVICE_ID_MAX_LENGTH);
+        String appName = environment.getProperty("spring.application.name", "unknown");
+        this.serviceId = appName.length() <= SERVICE_ID_MAX_LENGTH
+                ? appName
+                : appName.substring(0, SERVICE_ID_MAX_LENGTH);
     }
 
     /**
@@ -47,7 +49,7 @@ public class SystemLogApplicationService {
     public void recordAudit(AuditLogEntry entry) {
         String title = joinTitle(entry.getModule(), entry.getAction());
         SysLog operationLog = SysLog.createOperationLog(
-                truncate(title, TITLE_MAX_LENGTH),
+                truncateNonNull(title, TITLE_MAX_LENGTH),
                 parseLong(entry.getOperatorId()),
                 truncate(entry.getOperatorName(), USERNAME_MAX_LENGTH),
                 truncate(entry.getClientIp(), IP_MAX_LENGTH),
@@ -104,7 +106,7 @@ public class SystemLogApplicationService {
         }
     }
 
-    private String joinTitle(String module, String action) {
+    private String joinTitle(@Nullable String module, @Nullable String action) {
         if (module == null || module.isBlank()) {
             return action != null ? action : "系统操作";
         }
@@ -114,7 +116,7 @@ public class SystemLogApplicationService {
         return module + " - " + action;
     }
 
-    private Long parseLong(String value) {
+    private @Nullable Long parseLong(@Nullable String value) {
         if (value == null || value.isBlank()) {
             return null;
         }
@@ -126,8 +128,15 @@ public class SystemLogApplicationService {
         }
     }
 
-    private String truncate(String value, int maxLength) {
-        if (value == null || value.length() <= maxLength) {
+    private @Nullable String truncate(@Nullable String value, int maxLength) {
+        if (value == null) {
+            return null;
+        }
+        return truncateNonNull(value, maxLength);
+    }
+
+    private String truncateNonNull(String value, int maxLength) {
+        if (value.length() <= maxLength) {
             return value;
         }
         return value.substring(0, maxLength);

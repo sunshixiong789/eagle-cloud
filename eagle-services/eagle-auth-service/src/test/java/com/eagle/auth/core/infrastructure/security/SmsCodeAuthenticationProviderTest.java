@@ -36,7 +36,6 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 
 import java.time.Instant;
 import java.util.Collections;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -58,8 +57,7 @@ class SmsCodeAuthenticationProviderTest {
     @Mock
     OAuth2AuthorizationService authorizationService;
     @Mock
-    @SuppressWarnings("rawtypes")
-    OAuth2TokenGenerator tokenGenerator;
+    OAuth2TokenGenerator<OAuth2Token> tokenGenerator;
     @Mock
     UserDetailsService userDetailsService;
     @Mock
@@ -87,10 +85,9 @@ class SmsCodeAuthenticationProviderTest {
     }
 
     private static Account activeAccount() {
-        Account account = Account.create("alice",
+        return Account.create("alice",
                 "$2a$10$Eu6yJzqg.qd3.kmkBeAUkOnhwx7ZNZ8XHaVgkrkR.RZcMz1XqWQGS",
                 "13800138000", new ProfileHints(null, null, null));
-        return account;
     }
 
     // ====================== helpers ======================
@@ -111,13 +108,7 @@ class SmsCodeAuthenticationProviderTest {
                 .build();
     }
 
-    @SuppressWarnings("unused")
-    private static List<RegisteredClient> noop() {
-        return Collections.emptyList();
-    }
-
     @BeforeEach
-    @SuppressWarnings("unchecked")
     void setUp() {
         provider = new SmsCodeAuthenticationProvider(
                 authorizationService, tokenGenerator, userDetailsService,
@@ -149,7 +140,6 @@ class SmsCodeAuthenticationProviderTest {
 
         @Test
         @DisplayName("应返回Access令牌")
-        @SuppressWarnings("unchecked")
         void shouldReturnAccessToken() {
             RegisteredClient client = clientWithGrants(SmsCodeAuthenticationToken.SMS_CODE);
             OAuth2ClientAuthenticationToken clientAuth = authedClient(client);
@@ -173,7 +163,6 @@ class SmsCodeAuthenticationProviderTest {
 
         @Test
         @DisplayName("登录成功应发布 AuthenticationSuccessEvent 供登录日志/防护计数使用")
-        @SuppressWarnings("unchecked")
         void shouldPublishAuthenticationSuccessEventOnLogin() {
             RegisteredClient client = clientWithGrants(SmsCodeAuthenticationToken.SMS_CODE);
             OAuth2ClientAuthenticationToken clientAuth = authedClient(client);

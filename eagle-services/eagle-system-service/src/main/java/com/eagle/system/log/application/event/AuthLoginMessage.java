@@ -4,6 +4,7 @@ import com.eagle.common.event.BaseEvent;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 /**
  * auth-service 登录日志集成事件(system-service 消费方本地契约)。
@@ -13,10 +14,10 @@ import lombok.Setter;
 @NoArgsConstructor
 public class AuthLoginMessage extends BaseEvent {
 
-    private Long accountId;
-    private String username;
-    private String ip;
-    private String userAgent;
+    private @Nullable Long accountId;
+    private @Nullable String username;
+    private @Nullable String ip;
+    private @Nullable String userAgent;
     private boolean success;
-    private String failReason;
+    private @Nullable String failReason;
 }

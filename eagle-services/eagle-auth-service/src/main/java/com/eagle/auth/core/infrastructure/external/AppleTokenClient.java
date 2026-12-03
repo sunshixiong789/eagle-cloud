@@ -4,6 +4,7 @@ import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.infrastructure.config.AppleAuthenticationProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -80,17 +81,21 @@ public class AppleTokenClient {
 
     private MultiValueMap<String, String> baseForm() {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-        form.add("client_id", properties.getClientId());
+        String clientId = properties.getClientId();
+        if (clientId == null || clientId.isBlank()) {
+            throw AuthErrorCode.APPLE_NOT_CONFIGURED.toDomainException();
+        }
+        form.add("client_id", clientId);
         form.add("client_secret", clientSecretGenerator.generate());
         return form;
     }
 
-    private Integer statusCode(RestClientException ex) {
+    private @Nullable Integer statusCode(RestClientException ex) {
         return ex instanceof RestClientResponseException response
                 ? response.getStatusCode().value() : null;
     }
 
-    private boolean isBlank(String value) {
+    private boolean isBlank(@Nullable String value) {
         return value == null || value.isBlank();
     }
 

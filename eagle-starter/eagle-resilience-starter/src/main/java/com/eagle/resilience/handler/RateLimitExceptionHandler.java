@@ -88,8 +88,9 @@ public class RateLimitExceptionHandler {
      */
     private ErrorResult tooManyRequests(HttpServletRequest request, Locale locale) {
         CommonErrorCode errorCode = CommonErrorCode.TOO_MANY_REQUESTS;
-        String msg = messageSource.getMessage(
+        String resolved = messageSource.getMessage(
                 errorCode.getMessageKey(), null, errorCode.getDefaultMessage(), locale);
+        String msg = resolved != null ? resolved : errorCode.getDefaultMessage();
         return ErrorResult.of(HttpStatus.TOO_MANY_REQUESTS, msg,
                 errorCode.getCode(), request.getRequestURI());
     }

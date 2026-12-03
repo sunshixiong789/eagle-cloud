@@ -30,16 +30,16 @@ import org.jspecify.annotations.Nullable;
 public class SendUserMessageMessage extends BaseEvent {
 
     /** 接收用户 ID。 */
-    private Long userId;
+    private @Nullable Long userId;
 
     /** 消息分类：{@code SYSTEM} / {@code TRADE} / {@code MARKETING} / {@code ANNOUNCEMENT}。 */
-    private String category;
+    private @Nullable String category;
 
     /** 消息标题。 */
-    private String title;
+    private @Nullable String title;
 
     /** 消息正文。 */
-    private String content;
+    private @Nullable String content;
 
     /** 业务幂等键，约定 {@code "<scenario>:<aggregate-id>"}，为空时降级为 eventId 去重。 */
     private @Nullable String bizKey;

@@ -18,9 +18,6 @@ public class FileMapper {
     private static final String URL_TEMPLATE = "/api/files/%d";
 
     public FileMetadataResponse toResponse(FileMetadata metadata) {
-        if (metadata == null) {
-            return null;
-        }
         return new FileMetadataResponse(
                 metadata.getId(),
                 metadata.getOriginalName(),

@@ -7,6 +7,8 @@
  * @author sunshixiong
  */
 @NamedInterface("repository")
+@NullMarked
 package com.eagle.auth.core.domain.repository;
 
 import org.springframework.modulith.NamedInterface;
+import org.jspecify.annotations.NullMarked;

@@ -4,6 +4,7 @@ import com.eagle.common.exception.ServiceException;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -43,7 +44,7 @@ public class SmsSendRateLimiter {
      *
      * @param ip 客户端 IP（可为 null，null 时跳过 IP 级限流）
      */
-    public void checkAndIncrement(String ip) {
+    public void checkAndIncrement(@Nullable String ip) {
         if (ip == null || ip.isBlank()) {
             return;
         }

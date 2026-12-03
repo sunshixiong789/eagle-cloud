@@ -46,7 +46,7 @@ public class WechatWebUserApplicationService {
      */
     @Transactional(rollbackFor = Exception.class)
     public Optional<Account> findWechatAccount(WechatChannel channel,
-                                               String openid, String unionid) {
+                                               String openid, @org.jspecify.annotations.Nullable String unionid) {
         Optional<Account> byOpenid = findByChannelOpenid(channel, openid);
         if (byOpenid.isPresent()) {
             Account existing = byOpenid.get();
@@ -79,8 +79,10 @@ public class WechatWebUserApplicationService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public Account findOrCreateWechatAccount(WechatChannel channel, String openid, String unionid,
-                                            String nickname, String avatar) {
+    public Account findOrCreateWechatAccount(WechatChannel channel, String openid,
+                                             @org.jspecify.annotations.Nullable String unionid,
+                                             @org.jspecify.annotations.Nullable String nickname,
+                                             @org.jspecify.annotations.Nullable String avatar) {
         return findWechatAccount(channel, openid, unionid).orElseGet(() -> accountRepository.save(
                 switch (channel) {
                     case MINI_PROGRAM -> Account.createFromWechat(openid, unionid);

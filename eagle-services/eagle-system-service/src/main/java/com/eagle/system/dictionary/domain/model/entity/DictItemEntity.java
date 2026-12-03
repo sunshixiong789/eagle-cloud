@@ -14,6 +14,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 字典项
@@ -55,10 +56,10 @@ public class DictItemEntity extends BaseEntity {
     private Long parentId = 0L;
 
     @Column(length = 500, comment = "描述")
-    private String description;
+    private @Nullable String description;
 
     @Column(comment = "排序值")
-    private Integer sortOrder;
+    private @Nullable Integer sortOrder;
 
     @NotNull(message = "字典项状态不能为空")
     @Column(nullable = false, length = 20, comment = "字典项状态")
@@ -67,11 +68,12 @@ public class DictItemEntity extends BaseEntity {
 
     @Size(max = 500, message = "备注长度不能超过500个字符")
     @Column(length = 500, comment = "备注")
-    private String remarks;
+    private @Nullable String remarks;
 
     public static DictItemEntity create(Long dictId, String itemValue, String name,
-                                        DictType dictType, Long parentId,
-                                        String description, Integer sortOrder, String remarks) {
+                                        DictType dictType, @Nullable Long parentId,
+                                        @Nullable String description, @Nullable Integer sortOrder,
+                                        @Nullable String remarks) {
         DictItemEntity item = new DictItemEntity();
         item.dictId = dictId;
         item.itemValue = itemValue;
@@ -85,8 +87,8 @@ public class DictItemEntity extends BaseEntity {
         return item;
     }
 
-    public void updateInfo(String itemValue, String name, String description,
-                           Integer sortOrder, String remarks) {
+    public void updateInfo(@Nullable String itemValue, @Nullable String name, @Nullable String description,
+                           @Nullable Integer sortOrder, @Nullable String remarks) {
         if (itemValue != null) this.itemValue = itemValue;
         if (name != null) this.name = name;
         if (description != null) this.description = description;

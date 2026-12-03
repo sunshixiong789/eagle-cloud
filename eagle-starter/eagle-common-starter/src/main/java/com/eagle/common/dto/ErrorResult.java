@@ -1,6 +1,7 @@
 package com.eagle.common.dto;
 
 import lombok.Data;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 
@@ -23,13 +24,13 @@ public class ErrorResult {
      */
     public static final String MDC_REQUEST_ID = "requestId";
 
-    private Instant timestamp;
-    private Integer status;
-    private String error;
-    private String message;
-    private String path;
-    private Integer errorCode;
-    private String requestId;
+    private Instant timestamp = Instant.now();
+    private Integer status = 0;
+    private String error = "";
+    private String message = "";
+    private String path = "";
+    private @Nullable Integer errorCode;
+    private @Nullable String requestId;
 
     public static ErrorResult of(HttpStatus status, String message, String path) {
         ErrorResult apiError = new ErrorResult();

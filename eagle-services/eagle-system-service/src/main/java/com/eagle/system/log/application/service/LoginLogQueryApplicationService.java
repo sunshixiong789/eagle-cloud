@@ -9,6 +9,7 @@ import com.eagle.system.log.interfaces.dto.response.LogResponse;
 import com.eagle.system.log.interfaces.dto.response.LoginLogItemResponse;
 import com.eagle.system.log.interfaces.dto.response.LoginLogStatsResponse;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -77,7 +78,7 @@ public class LoginLogQueryApplicationService {
                 log.exception());
     }
 
-    private String parseBrowser(String ua) {
+    private String parseBrowser(@Nullable String ua) {
         if (ua == null) return "Unknown";
         if (ua.contains("Edg")) return "Edge";
         if (ua.contains("Chrome")) return "Chrome";
@@ -86,7 +87,7 @@ public class LoginLogQueryApplicationService {
         return "Unknown";
     }
 
-    private String parseOs(String ua) {
+    private String parseOs(@Nullable String ua) {
         if (ua == null) return "Unknown";
         if (ua.contains("Windows")) return "Windows";
         if (ua.contains("Macintosh") || ua.contains("Mac OS X")) return "macOS";

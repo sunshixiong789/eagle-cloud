@@ -143,7 +143,8 @@ public class RabbitDomainEventPublisher implements DomainEventPublisher {
             Thread.currentThread().interrupt();
             throw AmqpErrorCode.PUBLISH_FAILED.toServiceException(e);
         } catch (ExecutionException e) {
-            throw AmqpErrorCode.PUBLISH_FAILED.toServiceException(e.getCause());
+            Throwable cause = e.getCause();
+            throw AmqpErrorCode.PUBLISH_FAILED.toServiceException(cause != null ? cause : e);
         }
     }
 

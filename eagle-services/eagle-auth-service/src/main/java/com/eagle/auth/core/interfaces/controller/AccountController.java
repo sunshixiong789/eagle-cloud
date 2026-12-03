@@ -16,6 +16,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -111,12 +112,13 @@ public class AccountController {
     @PreAuthorize("hasRole('admin')")
     public void freezeAccount(@Parameter(description = "账号ID") @PathVariable Long accountId,
                               @Valid @RequestBody FreezeAccountRequest request,
-                              @AuthenticationPrincipal EagleUser principal) {
+                              @AuthenticationPrincipal @Nullable EagleUser principal) {
+        String operatorName = principal != null && principal.getName() != null ? principal.getName() : "admin";
         accountApplicationService.freezeAccount(accountId,
                 new FreezeAccountCommand(request.reason(), request.freezeUntil(),
                         request.remark(),
                         principal != null ? principal.getId() : null,
-                        principal != null ? principal.getName() : "admin"));
+                        operatorName));
     }
 
     @Operation(summary = "解冻账号")
@@ -124,10 +126,11 @@ public class AccountController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('admin')")
     public void unfreezeAccount(@Parameter(description = "账号ID") @PathVariable Long accountId,
-                                @AuthenticationPrincipal EagleUser principal) {
+                                @AuthenticationPrincipal @Nullable EagleUser principal) {
+        String operatorName = principal != null && principal.getName() != null ? principal.getName() : "admin";
         accountApplicationService.unfreezeAccount(accountId,
                 principal != null ? principal.getId() : null,
-                principal != null ? principal.getName() : "admin");
+                operatorName);
     }
 
     @Operation(summary = "删除账号")

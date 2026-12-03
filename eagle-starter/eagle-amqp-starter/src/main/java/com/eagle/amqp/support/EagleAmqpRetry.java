@@ -1,5 +1,6 @@
 package com.eagle.amqp.support;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.ImmediateRequeueAmqpException;
 
@@ -18,7 +19,7 @@ public final class EagleAmqpRetry {
      * @param thrown retry advice 拿到的异常
      * @return {@code false} 表示立刻交给 recoverer / 回队，不再退避
      */
-    public static boolean shouldRetry(Throwable thrown) {
+    public static boolean shouldRetry(@Nullable Throwable thrown) {
         for (Throwable current = thrown; current != null; current = current.getCause()) {
             if (current instanceof AmqpRejectAndDontRequeueException
                     || current instanceof ImmediateRequeueAmqpException) {

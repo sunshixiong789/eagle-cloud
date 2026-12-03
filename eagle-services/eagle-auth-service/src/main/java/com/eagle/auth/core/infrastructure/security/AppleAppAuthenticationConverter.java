@@ -2,8 +2,11 @@ package com.eagle.auth.core.infrastructure.security;
 
 import com.eagle.auth.core.domain.AuthErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.web.authentication.AuthenticationConverter;
 
@@ -14,7 +17,7 @@ import java.util.Map;
 public class AppleAppAuthenticationConverter implements AuthenticationConverter {
 
     @Override
-    public Authentication convert(HttpServletRequest request) {
+    public @Nullable Authentication convert(HttpServletRequest request) {
         String grantType = request.getParameter(OAuth2ParameterNames.GRANT_TYPE);
         if (!AppleAppAuthenticationToken.APPLE_APP.getValue().equals(grantType)) {
             return null;
@@ -34,6 +37,9 @@ public class AppleAppAuthenticationConverter implements AuthenticationConverter 
         }
         String fullName = normalizeFullName(request.getParameter("full_name"));
         Authentication clientPrincipal = SecurityContextHolder.getContext().getAuthentication();
+        if (clientPrincipal == null) {
+            throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_CLIENT);
+        }
 
         Map<String, Object> additionalParameters = new HashMap<>();
         return new AppleAppAuthenticationToken(
@@ -41,7 +47,7 @@ public class AppleAppAuthenticationConverter implements AuthenticationConverter 
                 clientPrincipal, additionalParameters);
     }
 
-    private String normalizeFullName(String fullName) {
+    private @Nullable String normalizeFullName(@Nullable String fullName) {
         if (fullName == null || fullName.isBlank()) {
             return null;
         }

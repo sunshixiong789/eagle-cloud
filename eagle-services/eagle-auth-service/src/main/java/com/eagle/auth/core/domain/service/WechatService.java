@@ -1,5 +1,7 @@
 package com.eagle.auth.core.domain.service;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * 微信服务（领域层接口）
  * <p>
@@ -24,6 +26,6 @@ public interface WechatService {
      * @param unionid    用户在开放平台的唯一标识（可能为空）
      * @param sessionKey 会话密钥
      */
-    record WechatUserInfo(String openid, String unionid, String sessionKey) {
+    record WechatUserInfo(String openid, @Nullable String unionid, @Nullable String sessionKey) {
     }
 }

@@ -74,13 +74,27 @@ public class GatewayCorsConfig {
             return;
         }
         List<String> patterns = properties.getAllowedOriginPatterns();
-        boolean containsWildcard = patterns != null && patterns.stream()
-                .anyMatch(p -> p != null && p.trim().equals("*"));
-        if (containsWildcard) {
+        if (patterns == null || patterns.isEmpty()) {
             throw new IllegalStateException(
-                    "CORS 配置非法: prod/staging 环境下 allowCredentials=true 时禁止 "
-                            + "allowedOriginPatterns 含 '*' (违反安全基线). "
-                            + "当前 patterns=" + patterns);
+                    "CORS 配置非法: prod/staging 环境下 allowCredentials=true 时 "
+                            + "allowedOriginPatterns 不能为空 (违反安全基线)");
+        }
+        for (String pattern : patterns) {
+            if (pattern == null || pattern.isBlank()) {
+                throw new IllegalStateException(
+                        "CORS 配置非法: prod/staging 环境下 allowCredentials=true 时 "
+                                + "allowedOriginPatterns 不允许包含空白项. 当前 patterns=" + patterns);
+            }
+            String normalized = pattern.trim().toLowerCase(java.util.Locale.ROOT);
+            if ("*".equals(normalized)
+                    || "http://*".equals(normalized)
+                    || "https://*".equals(normalized)
+                    || "*://*".equals(normalized)) {
+                throw new IllegalStateException(
+                        "CORS 配置非法: prod/staging 环境下 allowCredentials=true 时禁止 "
+                                + "allowedOriginPatterns 含 '*' 或全网通配 (违反安全基线). "
+                                + "当前 patterns=" + patterns);
+            }
         }
     }
 }

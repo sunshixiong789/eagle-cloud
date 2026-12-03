@@ -19,6 +19,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -51,7 +52,7 @@ public class Dict extends BaseAggregateRoot<Dict> {
 
     @Size(max = 255, message = "字典描述长度不能超过255个字符")
     @Column(length = 500, comment = "字典描述")
-    private String description;
+    private @Nullable String description;
 
     @Column(nullable = false, comment = "是否系统内置")
     private Boolean systemFlag = false;
@@ -63,14 +64,15 @@ public class Dict extends BaseAggregateRoot<Dict> {
 
     @Size(max = 500, message = "备注长度不能超过500个字符")
     @Column(length = 500, comment = "备注")
-    private String remarks;
+    private @Nullable String remarks;
 
     // ==================== 业务方法（充血模型）====================
 
     /**
      * 创建字典（静态工厂方法）
      */
-    public static Dict create(DictType dictType, String dictName, String description, String remarks) {
+    public static Dict create(DictType dictType, String dictName,
+                              @Nullable String description, @Nullable String remarks) {
         Dict dict = new Dict();
         dict.dictType = dictType;
         dict.dictName = dictName;
@@ -84,7 +86,7 @@ public class Dict extends BaseAggregateRoot<Dict> {
     /**
      * 更新字典信息
      */
-    public void updateInfo(String dictName, String description, String remarks) {
+    public void updateInfo(@Nullable String dictName, @Nullable String description, @Nullable String remarks) {
         if (dictName != null) {
             this.dictName = dictName;
         }
@@ -107,8 +109,9 @@ public class Dict extends BaseAggregateRoot<Dict> {
      * @param remarks     备注
      * @return 新创建的字典项
      */
-    public DictItemEntity addItem(String itemValue, String name, Long parentId,
-                                  String description, Integer sortOrder, String remarks) {
+    public DictItemEntity addItem(String itemValue, String name, @Nullable Long parentId,
+                                  @Nullable String description, @Nullable Integer sortOrder,
+                                  @Nullable String remarks) {
         DictItemEntity item = DictItemEntity.create(
                 this.getId(), itemValue, name, this.dictType,
                 parentId, description, sortOrder, remarks

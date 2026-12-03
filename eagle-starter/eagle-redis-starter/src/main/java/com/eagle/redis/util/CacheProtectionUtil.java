@@ -2,6 +2,7 @@ package com.eagle.redis.util;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -84,7 +85,7 @@ public class CacheProtectionUtil {
      * @return 缓存数据，若 DB 中不存在则返回 {@code null}
      */
     @SuppressWarnings("unchecked")
-    public <T> T getWithMutex(String key, Duration ttl, Supplier<T> loader, Class<T> type) {
+    public <T> @Nullable T getWithMutex(String key, Duration ttl, Supplier<@Nullable T> loader, Class<T> type) {
         // 1. 先查缓存
         Object cached = redisTemplate.opsForValue().get(key);
         if (cached != null) {

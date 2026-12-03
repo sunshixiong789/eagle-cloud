@@ -1,6 +1,7 @@
 package com.eagle.auth.core.application.command;
 
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -12,8 +13,8 @@ import java.time.LocalDateTime;
 public record AddBlacklistCommand(
         BlacklistType type,
         String value,
-        String reason,
-        LocalDateTime expiresAt,
-        Long operatorId,
-        String operatorName) {
+        @Nullable String reason,
+        @Nullable LocalDateTime expiresAt,
+        @Nullable Long operatorId,
+        @Nullable String operatorName) {
 }

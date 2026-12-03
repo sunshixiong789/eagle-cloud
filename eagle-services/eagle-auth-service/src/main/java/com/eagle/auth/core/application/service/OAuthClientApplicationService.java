@@ -8,6 +8,7 @@ import com.eagle.auth.core.interfaces.dto.request.CreateOAuthClientRequest;
 import com.eagle.auth.core.interfaces.dto.request.UpdateOAuthClientRequest;
 import com.eagle.auth.core.interfaces.dto.response.OAuthClientResponse;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -53,7 +54,7 @@ public class OAuthClientApplicationService {
                 encodedSecret,
                 request.clientName(),
                 joinSet(request.clientAuthenticationMethods()),
-                joinSet(request.authorizationGrantTypes()),
+                joinRequiredSet(request.authorizationGrantTypes()),
                 joinSet(request.redirectUris()),
                 joinSet(request.scopes())
         );
@@ -173,7 +174,12 @@ public class OAuthClientApplicationService {
         oAuthClientRepository.save(client);
     }
 
-    private String joinSet(Set<String> set) {
+    private String joinRequiredSet(@Nullable Set<String> set) {
+        String joined = joinSet(set);
+        return joined != null ? joined : "";
+    }
+
+    private @Nullable String joinSet(@Nullable Set<String> set) {
         if (set == null || set.isEmpty()) {
             return null;
         }

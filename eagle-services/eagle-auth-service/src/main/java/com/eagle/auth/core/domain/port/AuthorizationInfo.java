@@ -1,5 +1,7 @@
 package com.eagle.auth.core.domain.port;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.Set;
 
 /**
@@ -12,10 +14,10 @@ import java.util.Set;
  */
 public record AuthorizationInfo(
         // 真实姓名（JWT claim）
-        String name,
+        @Nullable String name,
 
         // 头像 URL（JWT claim，供 /userinfo 渲染）
-        String avatar,
+        @Nullable String avatar,
 
         // 角色码集合（如 "admin"），用于 GrantedAuthority
         Set<String> roleCodes

@@ -4,6 +4,7 @@ import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.service.AppleCredentialCipher;
 import com.eagle.auth.core.domain.service.AppleIdentityService;
 import com.eagle.auth.core.infrastructure.external.AppleTokenClient.AppleTokenSet;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -55,7 +56,7 @@ public class AppleIdentityServiceImpl implements AppleIdentityService {
     }
 
     private TrustedIdentity verifyIdentityToken(
-            String identityToken, String nonce, boolean nonceRequired) {
+            String identityToken, @Nullable String nonce, boolean nonceRequired) {
         try {
             Jwt jwt = jwtDecoder.decode(identityToken);
             String subject = jwt.getSubject();
@@ -70,14 +71,14 @@ public class AppleIdentityServiceImpl implements AppleIdentityService {
         }
     }
 
-    private String verifiedEmail(Jwt jwt) {
+    private @Nullable String verifiedEmail(Jwt jwt) {
         Object emailVerified = jwt.getClaim("email_verified");
         boolean verified = Boolean.TRUE.equals(emailVerified)
                 || "true".equalsIgnoreCase(String.valueOf(emailVerified));
         return verified ? jwt.getClaimAsString("email") : null;
     }
 
-    private boolean constantTimeEquals(String expected, String actual) {
+    private boolean constantTimeEquals(@Nullable String expected, @Nullable String actual) {
         if (expected == null || actual == null) {
             return false;
         }
@@ -86,6 +87,6 @@ public class AppleIdentityServiceImpl implements AppleIdentityService {
                 actual.getBytes(StandardCharsets.UTF_8));
     }
 
-    private record TrustedIdentity(String subject, String email) {
+    private record TrustedIdentity(String subject, @Nullable String email) {
     }
 }

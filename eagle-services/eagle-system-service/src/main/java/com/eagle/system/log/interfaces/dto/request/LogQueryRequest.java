@@ -1,6 +1,7 @@
 package com.eagle.system.log.interfaces.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -18,19 +19,19 @@ import java.time.LocalDateTime;
  */
 public record LogQueryRequest(
 
-        String logType,
+        @Nullable String logType,
 
-        String status,
+        @Nullable String status,
 
-        String username,
+        @Nullable String username,
 
-        String requestUri,
+        @Nullable String requestUri,
 
         @Schema(description = "请求IP（模糊匹配）")
-        String remoteAddr,
+        @Nullable String remoteAddr,
 
-        LocalDateTime startTime,
+        @Nullable LocalDateTime startTime,
 
-        LocalDateTime endTime
+        @Nullable LocalDateTime endTime
 ) {
 }

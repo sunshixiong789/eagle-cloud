@@ -20,6 +20,8 @@ dependencies {
     // 只有显式引入 OAuth2 Client 的应用才装配服务身份客户端。
     compileOnly 'org.springframework.security:spring-security-oauth2-client'
     compileOnly 'org.springframework.security:spring-security-oauth2-resource-server'
+    // JwtAuthenticationToken 继承 AbstractOAuth2TokenAuthenticationToken<Jwt>，NullAway JSpecify 模式需解析 Jwt 符号
+    compileOnly 'org.springframework.security:spring-security-oauth2-jose'
     testImplementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
     testImplementation 'org.springframework.security:spring-security-oauth2-resource-server'
 

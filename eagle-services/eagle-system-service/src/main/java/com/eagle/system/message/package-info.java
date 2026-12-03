@@ -24,8 +24,6 @@
  * @author sunshixiong
  */
 @ApplicationModule(displayName = "站内消息模块", allowedDependencies = {})
-@NullMarked
 package com.eagle.system.message;
 
-import org.jspecify.annotations.NullMarked;
 import org.springframework.modulith.ApplicationModule;

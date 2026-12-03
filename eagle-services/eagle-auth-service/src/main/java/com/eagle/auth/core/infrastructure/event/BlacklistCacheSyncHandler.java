@@ -9,6 +9,7 @@ import com.eagle.auth.core.domain.repository.AccountRepository;
 import com.eagle.auth.core.infrastructure.cache.BlacklistCacheStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -74,7 +75,7 @@ public class BlacklistCacheSyncHandler {
                 accountId, jtis.size(), type, value);
     }
 
-    private Long resolveAccountId(BlacklistType type, String value) {
+    private @Nullable Long resolveAccountId(BlacklistType type, String value) {
         return switch (type) {
             case ACCOUNT_ID -> parseLong(value);
             case PHONE -> accountRepository.findByPhone(value).map(Account::getId).orElse(null);
@@ -89,7 +90,7 @@ public class BlacklistCacheSyncHandler {
         };
     }
 
-    private static Long parseLong(String s) {
+    private static @Nullable Long parseLong(String s) {
         try {
             return Long.parseLong(s);
         } catch (NumberFormatException e) {

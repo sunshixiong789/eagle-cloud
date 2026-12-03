@@ -8,6 +8,8 @@
  * @author sunshixiong
  */
 @NamedInterface("event")
+@NullMarked
 package com.eagle.auth.core.domain.event;
 
 import org.springframework.modulith.NamedInterface;
+import org.jspecify.annotations.NullMarked;

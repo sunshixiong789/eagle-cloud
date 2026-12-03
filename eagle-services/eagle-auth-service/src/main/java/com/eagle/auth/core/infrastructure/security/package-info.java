@@ -21,6 +21,8 @@
  * @author sunshixiong
  */
 @NamedInterface("security")
+@NullMarked
 package com.eagle.auth.core.infrastructure.security;
 
 import org.springframework.modulith.NamedInterface;
+import org.jspecify.annotations.NullMarked;

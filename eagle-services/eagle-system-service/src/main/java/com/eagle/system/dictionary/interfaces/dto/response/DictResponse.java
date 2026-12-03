@@ -15,10 +15,10 @@ public record DictResponse(
         Long id,
         String dictType,
         String dictName,
-        String description,
+        @Nullable String description,
         Boolean systemFlag,
         String status,
-        String remarks,
+        @Nullable String remarks,
         LocalDateTime createTime,
         @Nullable List<DictItemResponse> items
 ) {

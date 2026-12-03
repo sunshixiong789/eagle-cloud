@@ -64,15 +64,18 @@ public class SendUserMessageConsumer extends AbstractAmqpListener<SendUserMessag
 
     @Override
     protected void handle(SendUserMessageMessage event) {
-        if (event.getUserId() == null
-                || event.getTitle() == null || event.getTitle().isBlank()
-                || event.getContent() == null || event.getContent().isBlank()) {
+        Long userId = event.getUserId();
+        String title = event.getTitle();
+        String content = event.getContent();
+        if (userId == null
+                || title == null || title.isBlank()
+                || content == null || content.isBlank()) {
             log.warn("send-user-message event invalid, skipped: eventId={}, userId={}, title={}",
-                    event.getEventId(), event.getUserId(), event.getTitle());
+                    event.getEventId(), userId, title);
             return;
         }
         MessageCategory category = MessageCategory.parse(event.getCategory());
         sendMessageApplicationService.send(
-                event.getUserId(), category, event.getTitle(), event.getContent(), event.getBizKey());
+                userId, category, title, content, event.getBizKey());
     }
 }

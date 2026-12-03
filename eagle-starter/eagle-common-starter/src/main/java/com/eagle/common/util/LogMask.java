@@ -1,5 +1,7 @@
 package com.eagle.common.util;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * 日志敏感字段脱敏工具。
  *
@@ -25,7 +27,7 @@ public final class LogMask {
     /**
      * 手机号脱敏：13800001234 → 138****1234
      */
-    public static String phone(String phone) {
+    public static String phone(@Nullable String phone) {
         if (phone == null || phone.length() < 7) {
             return MASKED;
         }
@@ -35,7 +37,7 @@ public final class LogMask {
     /**
      * 邮箱脱敏：alice@example.com → a***@example.com
      */
-    public static String email(String email) {
+    public static String email(@Nullable String email) {
         if (email == null) {
             return MASKED;
         }
@@ -49,7 +51,7 @@ public final class LogMask {
     /**
      * 身份证脱敏：110101199001011234 → 110***********1234
      */
-    public static String idCard(String idCard) {
+    public static String idCard(@Nullable String idCard) {
         if (idCard == null || idCard.length() < 8) {
             return MASKED;
         }
@@ -59,7 +61,7 @@ public final class LogMask {
     /**
      * Token 脱敏：仅保留前 8 位 + ***
      */
-    public static String token(String token) {
+    public static String token(@Nullable String token) {
         if (token == null || token.length() < 8) {
             return MASKED;
         }

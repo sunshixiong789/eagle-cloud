@@ -11,8 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
@@ -47,13 +46,13 @@ import java.util.UUID;
  *
  * @author sunshixiong
  */
+@Slf4j
 @Tag(name = "微信 Web 登录", description = "PC 扫码(snsapi_login)与 H5 公众号网页授权(snsapi_userinfo)两种流程的发起与回调,基于 Session 认证(非 REST)")
 @Controller
 @RequiredArgsConstructor
 @RequestMapping("/login/wechat")
 public class WechatWebLoginController {
 
-    private static final Logger log = LoggerFactory.getLogger(WechatWebLoginController.class);
     private static final String STATE_SESSION_KEY = "WECHAT_OAUTH_STATE";
 
     private final WechatWebService wechatWebService;

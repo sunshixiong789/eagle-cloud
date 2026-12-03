@@ -7,9 +7,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
-import org.jspecify.annotations.NonNull;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cloud.gateway.server.mvc.config.GatewayMvcProperties;
 import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -22,15 +25,18 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 /**
- * 请求增强过滤器：注入 Request ID + 透传真实客户端 IP（Servlet）。
+ * 请求增强过滤器：注入 Request ID、基于可信代理提取真实客户端 IP，并设置基础安全响应头（Servlet）。
  *
  * <p>order = {@code HIGHEST_PRECEDENCE + 5}，紧随 {@code RequestIdMdcFilter} 与 {@code CorsFilter}
- * 之后执行，确保后续过滤器、下游代理请求与全局异常处理器都能拿到一致的 {@code requestId} 与 {@code clientIp}。
+ * 之后执行，确保后续过滤器、限流器、下游代理请求与全局异常处理器都能拿到一致的 {@code requestId} 与 {@code clientIp}。
  *
  * @author eagle
  */
+@Slf4j
 @Component
 public class RequestEnrichmentFilter extends OncePerRequestFilter implements Ordered {
 
@@ -40,10 +46,41 @@ public class RequestEnrichmentFilter extends OncePerRequestFilter implements Ord
     public static final String REQUEST_ID_ATTRIBUTE = "eagle.requestId";
     public static final String CLIENT_IP_ATTRIBUTE = "eagle.clientIp";
 
+    private static final String HEADER_X_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
+    private static final String HEADER_X_FRAME_OPTIONS = "X-Frame-Options";
+    private static final String HEADER_REFERRER_POLICY = "Referrer-Policy";
+
+    private final @Nullable Pattern trustedProxiesPattern;
+
+    @Autowired
+    public RequestEnrichmentFilter(ObjectProvider<GatewayMvcProperties> gatewayMvcPropertiesProvider) {
+        this(resolvePatternString(gatewayMvcPropertiesProvider.getIfAvailable()));
+    }
+
+    RequestEnrichmentFilter(@Nullable String trustedProxiesRegex) {
+        this.trustedProxiesPattern = compileTrustedProxiesPattern(trustedProxiesRegex);
+    }
+
+    private static @Nullable String resolvePatternString(@Nullable GatewayMvcProperties properties) {
+        return properties != null ? properties.getTrustedProxies() : null;
+    }
+
+    private static @Nullable Pattern compileTrustedProxiesPattern(@Nullable String regex) {
+        if (regex == null || regex.isBlank()) {
+            return null;
+        }
+        try {
+            return Pattern.compile(regex);
+        } catch (PatternSyntaxException ex) {
+            log.warn("Invalid gateway trusted-proxies regex '{}', fallback to direct remoteAddr only", regex, ex);
+            return null;
+        }
+    }
+
     @Override
-    protected void doFilterInternal(@NonNull HttpServletRequest request,
-                                    @NonNull HttpServletResponse response,
-                                    @NonNull FilterChain filterChain) throws ServletException, IOException {
+    protected void doFilterInternal(HttpServletRequest request,
+                                    HttpServletResponse response,
+                                    FilterChain filterChain) throws ServletException, IOException {
         String requestId = resolveRequestId(request);
         String clientIp = resolveClientIp(request);
 
@@ -52,10 +89,23 @@ public class RequestEnrichmentFilter extends OncePerRequestFilter implements Ord
 
         // 确保响应头 X-Request-Id 最终为单一值（把下游代理回写的 addHeader 转为覆盖语义）
         response.setHeader(REQUEST_ID_HEADER, requestId);
+        applyDefaultSecurityHeaders(response);
 
         HttpServletRequest wrappedRequest = new EnrichedRequestWrapper(request, requestId, clientIp);
         HttpServletResponse wrappedResponse = new SingleRequestIdResponseWrapper(response);
         filterChain.doFilter(wrappedRequest, wrappedResponse);
+    }
+
+    private void applyDefaultSecurityHeaders(HttpServletResponse response) {
+        setHeaderIfAbsent(response, HEADER_X_CONTENT_TYPE_OPTIONS, "nosniff");
+        setHeaderIfAbsent(response, HEADER_X_FRAME_OPTIONS, "SAMEORIGIN");
+        setHeaderIfAbsent(response, HEADER_REFERRER_POLICY, "strict-origin-when-cross-origin");
+    }
+
+    private void setHeaderIfAbsent(HttpServletResponse response, String name, String value) {
+        if (!response.containsHeader(name)) {
+            response.setHeader(name, value);
+        }
     }
 
     private String resolveRequestId(HttpServletRequest request) {
@@ -70,17 +120,47 @@ public class RequestEnrichmentFilter extends OncePerRequestFilter implements Ord
         return UUID.randomUUID().toString();
     }
 
-    private String resolveClientIp(HttpServletRequest request) {
-        String upstreamRealIp = request.getHeader(REAL_IP_HEADER);
-        if (upstreamRealIp != null && !upstreamRealIp.isBlank()) {
-            return upstreamRealIp;
-        }
-        String xff = request.getHeader(FORWARDED_FOR_HEADER);
-        if (xff != null && !xff.isBlank() && !"unknown".equalsIgnoreCase(xff)) {
-            return xff.split(",")[0].trim();
-        }
+    /**
+     * 解析真实客户端 IP：仅当直连远端匹配 {@code trusted-proxies} 时才采纳代理头，防止客户端伪造 IP。
+     */
+    String resolveClientIp(HttpServletRequest request) {
         String remoteAddr = request.getRemoteAddr();
-        return remoteAddr != null && !remoteAddr.isBlank() ? remoteAddr : "unknown";
+        String safeRemote = (remoteAddr != null && !remoteAddr.isBlank()) ? remoteAddr.trim() : "unknown";
+        if (!isTrustedProxy(safeRemote)) {
+            return safeRemote;
+        }
+
+        String xff = request.getHeader(FORWARDED_FOR_HEADER);
+        if (xff != null && !xff.isBlank()) {
+            String[] hops = xff.split(",");
+            String leftmostValid = null;
+            for (int i = hops.length - 1; i >= 0; i--) {
+                String hop = hops[i].trim();
+                if (hop.isEmpty() || "unknown".equalsIgnoreCase(hop)) {
+                    continue;
+                }
+                leftmostValid = hop;
+                if (!isTrustedProxy(hop)) {
+                    return hop;
+                }
+            }
+            if (leftmostValid != null) {
+                return leftmostValid;
+            }
+        }
+
+        String upstreamRealIp = request.getHeader(REAL_IP_HEADER);
+        if (upstreamRealIp != null && !upstreamRealIp.isBlank() && !"unknown".equalsIgnoreCase(upstreamRealIp.trim())) {
+            return upstreamRealIp.trim();
+        }
+        return safeRemote;
+    }
+
+    private boolean isTrustedProxy(String ip) {
+        if (trustedProxiesPattern == null || ip.isBlank() || "unknown".equalsIgnoreCase(ip)) {
+            return false;
+        }
+        return trustedProxiesPattern.matcher(ip).matches();
     }
 
     @Override

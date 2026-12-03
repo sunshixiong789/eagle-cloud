@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
@@ -41,13 +42,13 @@ public class JwtKeyProperties {
      * <p>支持 {@code classpath:jwt-keystore.p12} 或 {@code file:/etc/eagle/jwt-keystore.p12}</p>
      */
     @NotNull(message = "JWT 密钥库路径不能为空，请配置 eagle.jwt.keystore-location")
-    private Resource keystoreLocation;
+    private @Nullable Resource keystoreLocation;
 
     /**
      * 密钥库密码。
      */
     @NotBlank(message = "JWT 密钥库密码不能为空，请设置环境变量 EAGLE_JWT_KEYSTORE_PASSWORD")
-    private String keystorePassword;
+    private String keystorePassword = "";
 
     /**
      * 当前 active 密钥别名（用于签名）。

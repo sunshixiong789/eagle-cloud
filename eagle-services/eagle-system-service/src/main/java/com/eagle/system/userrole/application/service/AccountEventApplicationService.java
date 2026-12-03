@@ -59,8 +59,15 @@ public class AccountEventApplicationService {
 
     @Transactional(rollbackFor = Exception.class)
     public void onAccountRegistered(AccountRegisteredMessage event) {
-        if (userRepository.existsByAccountId(event.getAccountId())) {
-            log.debug("User already exists for accountId: {}", event.getAccountId());
+        Long accountId = event.getAccountId();
+        String username = event.getUsername();
+        if (accountId == null || username == null) {
+            log.warn("AccountRegisteredMessage missing required fields, skipped: eventId={}, accountId={}, username={}",
+                    event.getEventId(), accountId, username);
+            return;
+        }
+        if (userRepository.existsByAccountId(accountId)) {
+            log.debug("User already exists for accountId: {}", accountId);
             return;
         }
         UserProfile profile = null;
@@ -68,21 +75,21 @@ public class AccountEventApplicationService {
             profile = new UserProfile(event.getAvatar(), event.getNickname(), null, null, null);
         }
         User user = User.createForAccount(
-                event.getAccountId(), event.getUsername(), event.getPhone(), profile);
+                accountId, username, event.getPhone(), profile);
         if (event.getEmail() != null) {
             user.updateContact(event.getEmail());
         }
-        assignInitialRoles(user, event.getUsername());
+        assignInitialRoles(user, username);
         try {
             userRepository.save(user);
         } catch (DataIntegrityViolationException ex) {
             // existsByAccountId 与 save 之间的并发窗口被 unique 约束兜住 — 已是预期重复,静默跳过
             log.debug("concurrent insert detected for accountId={}, treated as duplicate",
-                    event.getAccountId());
+                    accountId);
             return;
         }
         log.info("User created from AccountRegisteredMessage, accountId: {}, username: {}",
-                event.getAccountId(), event.getUsername());
+                accountId, username);
     }
 
     /**
@@ -121,14 +128,19 @@ public class AccountEventApplicationService {
 
     @Transactional(rollbackFor = Exception.class)
     public void onAccountDeleted(AccountDeletedMessage event) {
-        userRepository.findByAccountId(event.getAccountId()).ifPresent(user -> {
+        Long accountId = event.getAccountId();
+        if (accountId == null) {
+            log.warn("AccountDeletedMessage missing accountId, skipped: eventId={}", event.getEventId());
+            return;
+        }
+        userRepository.findByAccountId(accountId).ifPresent(user -> {
             userRepository.delete(user);
             var cache = cacheManager.getCache("USER_NAME");
             if (cache != null) {
                 cache.evict(user.getUsername());
             }
             log.info("User deleted from AccountDeletedMessage, accountId: {}",
-                    event.getAccountId());
+                    accountId);
         });
     }
 }

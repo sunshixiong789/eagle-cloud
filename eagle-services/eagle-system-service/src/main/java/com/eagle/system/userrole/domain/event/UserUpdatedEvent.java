@@ -2,7 +2,7 @@ package com.eagle.system.userrole.domain.event;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
-import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 用户信息变更事件
@@ -14,13 +14,12 @@ import lombok.NoArgsConstructor;
  */
 @Getter
 @AllArgsConstructor
-@NoArgsConstructor
 public class UserUpdatedEvent {
 
     /**
      * 用户 ID
      */
-    private Long userId;
+    private @Nullable Long userId;
 
     /**
      * 用户名（缓存 key）

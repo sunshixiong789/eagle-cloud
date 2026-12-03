@@ -1,6 +1,7 @@
 package com.eagle.auth.core.domain.event;
 
 import com.eagle.auth.core.domain.model.enums.FreezeReason;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -13,6 +14,6 @@ public record AccountFrozenEvent(
         Long accountId,
         String username,
         FreezeReason reason,
-        LocalDateTime freezeUntil,
-        Long operatorId) {
+        @Nullable LocalDateTime freezeUntil,
+        @Nullable Long operatorId) {
 }

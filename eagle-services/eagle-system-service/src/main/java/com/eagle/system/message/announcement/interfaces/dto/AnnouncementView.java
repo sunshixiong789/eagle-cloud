@@ -2,6 +2,7 @@ package com.eagle.system.message.announcement.interfaces.dto;
 
 import com.eagle.system.message.announcement.domain.model.AnnouncementCategory;
 import com.eagle.system.message.announcement.application.dto.AnnouncementSnapshot;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -16,7 +17,7 @@ public record AnnouncementView(
         String title,
         String content,
         LocalDateTime publishTime,
-        LocalDateTime expireTime,
+        @Nullable LocalDateTime expireTime,
         boolean isRead
 ) {
 

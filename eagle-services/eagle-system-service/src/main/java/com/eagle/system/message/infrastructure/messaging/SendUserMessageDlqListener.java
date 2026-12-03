@@ -9,6 +9,7 @@ import com.eagle.system.message.application.event.SendUserMessageMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.Map;
 
 /**
@@ -65,6 +66,6 @@ public class SendUserMessageDlqListener extends AbstractDlqListener<SendUserMess
                         "bizKey", String.valueOf(event.getBizKey()),
                         "totalAttempts", String.valueOf(totalAttempts)),
                 null,
-                null));
+                Instant.now()));
     }
 }

@@ -8,6 +8,7 @@ import jakarta.persistence.Enumerated;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 用户资料（值对象）
@@ -27,19 +28,24 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class UserProfile {
 
+    @Nullable
     @Column(length = 500, comment = "头像 URL")
     private String avatar;
 
+    @Nullable
     @Column(length = 64, comment = "昵称")
     private String nickname;
 
+    @Nullable
     @Column(length = 64, comment = "真实姓名")
     private String name;
 
+    @Nullable
     @Column(length = 20, comment = "性别")
     @Enumerated(EnumType.STRING)
     private Gender gender;
 
+    @Nullable
     @Column(comment = "个人简介")
     private String bio;
 
@@ -51,7 +57,7 @@ public class UserProfile {
      * @param avatar   头像 URL
      * @return 新的 UserProfile 对象
      */
-    public UserProfile update(String name, String nickname, String avatar) {
+    public UserProfile update(@Nullable String name, @Nullable String nickname, @Nullable String avatar) {
         return new UserProfile(
                 avatar != null ? avatar : this.avatar,
                 nickname != null ? nickname : this.nickname,

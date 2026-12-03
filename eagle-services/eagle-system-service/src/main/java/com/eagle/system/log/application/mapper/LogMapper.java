@@ -11,12 +11,9 @@ import org.springframework.stereotype.Component;
 public class LogMapper {
 
     public LogResponse toResponse(SysLog log) {
-        if (log == null) {
-            return null;
-        }
         return new LogResponse(
                 log.getId(),
-                log.getLogType() != null ? log.getLogType().name() : null,
+                log.getLogType().name(),
                 log.getTitle(),
                 log.getUserId(),
                 log.getUsername(),
@@ -29,7 +26,7 @@ public class LogMapper {
                 log.getTime(),
                 log.getException(),
                 log.getServiceId(),
-                log.getStatus() != null ? log.getStatus().name() : null,
+                log.getStatus().name(),
                 log.getCreateTime());
     }
 }

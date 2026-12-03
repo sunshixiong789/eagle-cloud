@@ -129,7 +129,8 @@ public class TokenTrackingHandler implements AuthenticationSuccessHandler {
         log.debug("Tracked online user: {}, jti: {}", sub, jti);
     }
 
-    private Long resolveAccountId(Object accountIdClaim) {
+    private @org.jspecify.annotations.Nullable Long resolveAccountId(
+            @org.jspecify.annotations.Nullable Object accountIdClaim) {
         if (accountIdClaim instanceof Number number) {
             return number.longValue();
         }
@@ -148,7 +149,7 @@ public class TokenTrackingHandler implements AuthenticationSuccessHandler {
         return ip != null ? ip : request.getRemoteAddr();
     }
 
-    private String parseBrowser(String ua) {
+    private String parseBrowser(@org.jspecify.annotations.Nullable String ua) {
         if (ua == null) {
             return "Unknown";
         }
@@ -167,7 +168,7 @@ public class TokenTrackingHandler implements AuthenticationSuccessHandler {
         return "Unknown";
     }
 
-    private String parseOs(String ua) {
+    private String parseOs(@org.jspecify.annotations.Nullable String ua) {
         if (ua == null) {
             return "Unknown";
         }

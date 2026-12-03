@@ -4,6 +4,7 @@ import com.eagle.auth.core.application.service.BlacklistApplicationService;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -22,7 +23,8 @@ public class BlacklistChecker {
     /**
      * 用户名/手机号登录前置校验
      */
-    public void checkLogin(String username, String phone, String ip, Long accountId) {
+    public void checkLogin(@Nullable String username, @Nullable String phone,
+                           @Nullable String ip, @Nullable Long accountId) {
         if (ip != null && blacklist.isBlacklisted(BlacklistType.IP, ip)) {
             throw AuthErrorCode.IP_BLACKLISTED.toServiceException();
         }
@@ -39,7 +41,7 @@ public class BlacklistChecker {
     /**
      * 注册前置校验
      */
-    public void checkRegister(String phone, String email, String ip) {
+    public void checkRegister(@Nullable String phone, @Nullable String email, @Nullable String ip) {
         if (ip != null && blacklist.isBlacklisted(BlacklistType.IP, ip)) {
             throw AuthErrorCode.IP_BLACKLISTED.toServiceException();
         }
@@ -60,7 +62,7 @@ public class BlacklistChecker {
      * 在该路径统一校验 {@link BlacklistType#ACCOUNT_ID}，
      * 即可覆盖"账号被加黑后不允许再次登录"的场景。
      */
-    public void checkAccount(Long accountId) {
+    public void checkAccount(@Nullable Long accountId) {
         if (accountId != null
                 && blacklist.isBlacklisted(BlacklistType.ACCOUNT_ID, String.valueOf(accountId))) {
             throw AuthErrorCode.IDENTITY_BLACKLISTED.toServiceException();
@@ -70,7 +72,7 @@ public class BlacklistChecker {
     /**
      * 微信登录前置校验
      */
-    public void checkWechat(String openid, String ip) {
+    public void checkWechat(String openid, @Nullable String ip) {
         if (ip != null && blacklist.isBlacklisted(BlacklistType.IP, ip)) {
             throw AuthErrorCode.IP_BLACKLISTED.toServiceException();
         }
@@ -81,7 +83,7 @@ public class BlacklistChecker {
     }
 
     /** Apple 登录前置校验。 */
-    public void checkApple(String subject, String ip) {
+    public void checkApple(String subject, @Nullable String ip) {
         if (ip != null && blacklist.isBlacklisted(BlacklistType.IP, ip)) {
             throw AuthErrorCode.IP_BLACKLISTED.toServiceException();
         }

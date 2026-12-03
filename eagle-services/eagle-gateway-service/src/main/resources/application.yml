@@ -14,6 +14,13 @@ server:
     enabled: true
     mime-types: application/json,application/xml,text/html,text/xml,text/plain,application/javascript,text/css
     min-response-size: 1024
+  tomcat:
+    # 与 system 保持一致的连接数基线：每条客户端 WebSocket 连接在网关侧还会再建一条上游连接。
+    max-connections: ${TOMCAT_MAX_CONNECTIONS:20000}
+    accept-count: ${TOMCAT_ACCEPT_COUNT:200}
+    threads:
+      max: ${TOMCAT_MAX_THREADS:200}
+      min-spare: 20
 
 spring:
   application:
@@ -33,6 +40,16 @@ spring:
   config:
     import: "optional:consul:"
 
+  # ---- Redis 连接（供 GatewayRateLimitFilter 集群令牌桶限流使用）----
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      connect-timeout: 3s
+      timeout: 2s
+
   # 下游代理 HTTP 客户端超时（Spring Boot 4 HttpClientAutoConfiguration 统一作用于 Gateway WebMVC RestClient）
   http:
     clients:
@@ -40,6 +57,11 @@ spring:
       read-timeout: 30s
 
   cloud:
+    # 禁用 Resilience4j TimeLimiter 的额外异步线程包装，由 RestClient 3s/30s 超时直接控时
+    circuitbreaker:
+      resilience4j:
+        disable-time-limiter: true
+
     # Spring Cloud LoadBalancer 缓存：默认 TTL 35s 偏长，
     # 在“gateway 启动早于下游服务注册到注册中心”的场景下会缓存空实例列表 35s，
     # 期间所有 lb:// 路由返回 "Unable to find instance for X" 503。
@@ -121,6 +143,11 @@ spring:
             proto-append: true
             prefix-append: true
 
+          # WebSocket 代理跨域校验：SCG WebMVC 默认挂载 OriginHandshakeInterceptor，
+          # 未配置时仅放行同源。基线与 CORS 对齐；prod profile 强制覆盖为 ${CORS_ALLOWED_ORIGINS}。
+          websocket:
+            allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:*}
+
           # 协议固定路径：OAuth2 / OIDC 规范要求客户端按 discovery 中发布的
           # 字面 URL（authorization_endpoint / token_endpoint / jwks_uri 等）发起请求，
           # 网关必须按原路径透传到授权服务器，不能套 alias 前缀也不能 rewrite/strip。
@@ -128,54 +155,101 @@ spring:
           # 例外：/auth/userinfo 是给前端用的别名路由，StripPrefix 后下游仍是标准 /userinfo。
           routes:
             - id: auth-oauth2
-              uri: lb://auth
+              uri: ${eagle.gateway.routes.auth-uri}
               predicates:
                 - Path=/oauth2/**,/.well-known/**,/userinfo,/logout,/connect/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    id: auth-cb
+                    fallbackPath: /fallback/auth
+                - name: Retry
+                  args:
+                    retries: 2
+                    series: SERVER_ERROR
+                    methods: GET
             - id: auth-userinfo-alias
-              uri: lb://auth
+              uri: ${eagle.gateway.routes.auth-uri}
               predicates:
                 - Path=/auth/userinfo
               filters:
                 - StripPrefix=1
+                - name: CircuitBreaker
+                  args:
+                    id: auth-cb
+                    fallbackPath: /fallback/auth
+                - name: Retry
+                  args:
+                    retries: 2
+                    series: SERVER_ERROR
+                    methods: GET
             - id: auth-login
-              uri: lb://auth
+              uri: ${eagle.gateway.routes.auth-uri}
               predicates:
                 - Path=/login,/login/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    id: auth-cb
+                    fallbackPath: /fallback/auth
             # 账号自助 / 短信验证码：注册、重置密码、绑定手机、短信码下发等
             # auth-service 侧已在 SecurityConfig 中按需 permitAll；网关层只做透传不做鉴权
             - id: auth-account
-              uri: lb://auth
+              uri: ${eagle.gateway.routes.auth-uri}
               predicates:
                 - Path=/accounts/**,/sms/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    id: auth-cb
+                    fallbackPath: /fallback/auth
             # favicon 透传到 auth-service（其 static/favicon.ico 已存在），
             # 避免浏览器直连网关时返回 404
             - id: auth-favicon
-              uri: lb://auth
+              uri: ${eagle.gateway.routes.auth-uri}
               predicates:
                 - Path=/favicon.ico
             # WebSocket / STOMP：网关对外暴露 /system/ws-stomp，StripPrefix=1 后
             # 转给下游 system 服务的真实端点 /ws-stomp。
             # 类路径存在 spring-boot-starter-websocket 时，WebMVC Gateway 对携带 Upgrade: websocket
-            # 的 lb:// 请求自动执行 WebSocket 代理升级。
+            # 的 lb:// 请求自动执行 WebSocket 代理升级；长连接不挂熔断与重试。
             - id: system-server-ws
-              uri: lb://system
+              uri: ${eagle.gateway.routes.system-uri}
               predicates:
                 - Path=/system/ws-stomp,/system/ws-stomp/**
               filters:
                 - StripPrefix=1
             # 显式服务前缀路由（取代原 WebFlux discovery.locator 自动路由）
             - id: auth-service
-              uri: lb://auth
+              uri: ${eagle.gateway.routes.auth-uri}
               predicates:
                 - Path=/auth/**
               filters:
                 - StripPrefix=1
+                - name: CircuitBreaker
+                  args:
+                    id: auth-cb
+                    fallbackPath: /fallback/auth
+                - name: Retry
+                  args:
+                    retries: 2
+                    series: SERVER_ERROR
+                    methods: GET
             - id: system-service
-              uri: lb://system
+              uri: ${eagle.gateway.routes.system-uri}
               predicates:
                 - Path=/system/**
               filters:
                 - StripPrefix=1
+                - name: CircuitBreaker
+                  args:
+                    id: system-cb
+                    fallbackPath: /fallback/system
+                - name: Retry
+                  args:
+                    retries: 2
+                    series: SERVER_ERROR
+                    methods: GET
 
 # ===========================================
 # Actuator：生产安全基线
@@ -219,15 +293,43 @@ logging:
     org.springframework.cloud.gateway: INFO
 
 # ===========================================
-# 网关 CORS：唯一一处（由 GatewayCorsConfig 注册 Servlet CorsFilter 落地）
-# 基线放开 *；prod profile 必须显式注入 CORS_ALLOWED_ORIGINS（覆盖默认值）
-# 列表字段也支持环境变量逗号分隔："http://a.com,http://b.com"
+# 网关自有配置：路由目标、CORS、限流
 # ===========================================
 eagle:
   gateway:
+    routes:
+      auth-uri: lb://auth
+      system-uri: lb://system
     cors:
       allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:*}
       allowed-methods: GET,POST,PUT,DELETE,PATCH,OPTIONS
       allowed-headers: "*"
+      exposed-headers: Authorization,X-Request-Id,X-Trace-Id
       allow-credentials: true
       max-age: 3600
+    rate-limit:
+      enabled: ${GATEWAY_RATE_LIMIT_ENABLED:true}
+      fail-open: true
+      default-capacity: 200
+      default-refill-rate: 100.0
+      rules:
+        - name: login
+          path-prefix: /login
+          capacity: 20
+          refill-rate: 5.0
+        - name: sms
+          path-prefix: /sms
+          capacity: 10
+          refill-rate: 2.0
+        - name: register
+          path-prefix: /accounts/register
+          capacity: 10
+          refill-rate: 2.0
+        - name: password-reset
+          path-prefix: /accounts/password/reset
+          capacity: 10
+          refill-rate: 2.0
+        - name: oauth2-token
+          path-prefix: /oauth2/token
+          capacity: 40
+          refill-rate: 15.0

@@ -3,6 +3,7 @@ package com.eagle.common.dto;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 统一响应结果
@@ -14,9 +15,9 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class Result<T> {
 
-    private Integer code;
-    private String message;
-    private T data;
+    private Integer code = 200;
+    private String message = "";
+    private @Nullable T data;
 
     public static <T> Result<T> success(T data) {
         return new Result<>(200, "success", data);

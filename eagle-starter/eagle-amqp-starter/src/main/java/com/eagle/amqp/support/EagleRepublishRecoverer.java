@@ -1,6 +1,7 @@
 package com.eagle.amqp.support;
 
 import com.eagle.amqp.listener.AbstractDlqListener;
+import org.jspecify.annotations.Nullable;
 import org.springframework.amqp.ImmediateRequeueAmqpException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.connection.CachingConnectionFactory.ConfirmType;
@@ -78,15 +79,17 @@ public class EagleRepublishRecoverer extends RepublishMessageRecovererWithConfir
     }
 
     @Override
-    public void recover(Message message, Throwable cause) {
+    public void recover(Message message, @Nullable Throwable cause) {
         if (shouldRequeueInsteadOfDlq(cause)) {
-            throw new ImmediateRequeueAmqpException(
-                    "requeue instead of DLQ: shutting down or forced requeue", cause);
+            String msg = "requeue instead of DLQ: shutting down or forced requeue";
+            throw cause != null
+                    ? new ImmediateRequeueAmqpException(msg, cause)
+                    : new ImmediateRequeueAmqpException(msg);
         }
         super.recover(message, cause);
     }
 
-    private boolean shouldRequeueInsteadOfDlq(Throwable cause) {
+    private boolean shouldRequeueInsteadOfDlq(@Nullable Throwable cause) {
         if (applicationContext != null && !applicationContext.isActive()) {
             return true;
         }
@@ -102,7 +105,7 @@ public class EagleRepublishRecoverer extends RepublishMessageRecovererWithConfir
     }
 
     @Override
-    protected Map<String, Object> additionalHeaders(Message message, Throwable cause) {
+    protected Map<String, Object> additionalHeaders(Message message, @Nullable Throwable cause) {
         int attempts = EagleAmqpRetry.shouldRetry(cause) ? this.totalAttempts : 1;
         return Map.of(AbstractDlqListener.ATTEMPTS_HEADER, attempts);
     }

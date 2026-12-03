@@ -7,6 +7,8 @@
  * @author sunshixiong
  */
 @NamedInterface("domain-model")
+@NullMarked
 package com.eagle.auth.core.domain.model;
 
 import org.springframework.modulith.NamedInterface;
+import org.jspecify.annotations.NullMarked;

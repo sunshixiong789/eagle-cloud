@@ -5,6 +5,7 @@ import com.eagle.resource.server.config.RevocationAwareJwtDecoder;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import jakarta.annotation.PostConstruct;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.config.annotation.web.configuration.OAuth2AuthorizationServerConfiguration;
 import org.springframework.security.oauth2.jwt.BadJwtException;
@@ -24,10 +25,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class BlacklistAwareJwtDecoder implements RevocationAwareJwtDecoder {
 
-    private final JWKSource<SecurityContext> jwkSource;
+    private final @Nullable JWKSource<SecurityContext> jwkSource;
     private final OnlineUserPort onlineUserPort;
 
-    private JwtDecoder delegate;
+    private @Nullable JwtDecoder delegate;
 
     @Autowired
     public BlacklistAwareJwtDecoder(JWKSource<SecurityContext> jwkSource,
@@ -48,14 +49,18 @@ public class BlacklistAwareJwtDecoder implements RevocationAwareJwtDecoder {
 
     @PostConstruct
     void init() {
-        if (this.delegate == null) {
+        if (this.delegate == null && this.jwkSource != null) {
             this.delegate = OAuth2AuthorizationServerConfiguration.jwtDecoder(jwkSource);
         }
     }
 
     @Override
     public Jwt decode(String token) throws JwtException {
-        Jwt jwt = delegate.decode(token);
+        JwtDecoder activeDelegate = this.delegate;
+        if (activeDelegate == null) {
+            throw new IllegalStateException("BlacklistAwareJwtDecoder is not initialized");
+        }
+        Jwt jwt = activeDelegate.decode(token);
         String jti = jwt.getId();
         if (jti != null && onlineUserPort.isBlacklisted(jti)) {
             throw new BadJwtException("Token has been revoked");

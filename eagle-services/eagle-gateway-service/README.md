@@ -9,9 +9,10 @@ Eagle 平台 **API 网关**，基于 **Spring Cloud Gateway Server WebMVC**（Se
 - **统一入口**：浏览器 / 移动端 / 第三方调用的唯一入口
 - **纯路由 + Header 透传**：网关 **不做** JWT 验签 / 用户身份提取（已下沉到下游 `eagle-resource-server-starter`）
 - **显式路由 + 服务发现**：Consul 解析 `lb://auth` / `lb://system`，支持 `spring-boot-starter-websocket` 透明代理 `/system/ws-stomp`
-- **CORS 统一处理**：由 `GatewayCorsConfig` 注册的唯一 Servlet `CorsFilter` 落地，避免下游重复配置
-- **请求增强**：注入 `X-Request-Id` / `X-Real-IP`
-- **内部路径拦截**：外部访问任何含 `/internal/` 的路径一律 403，放行请求剥离 `X-Internal-Token`
+- **CORS 与 WebSocket 跨域**：由 `GatewayCorsConfig` 注册唯一 Servlet `CorsFilter` 处理 HTTP CORS；`spring.cloud.gateway.server.webmvc.websocket.allowed-origin-patterns` 同步控制 WebSocket 握手跨域
+- **请求增强与可信 IP**：基于 `trusted-proxies` 解析真实客户端 IP，注入 `X-Request-Id` / `X-Real-IP` 及默认安全响应头
+- **内部路径与下游探针拦截**：外部访问任何含 `/internal/`（含编码/矩阵参数绕过）或下游 `/actuator/**` 一律返回标准 `ErrorResult` 403，放行请求剥离 `X-Internal-Token`
+- **边缘限流与熔断重试**：`GatewayRateLimitFilter` 基于 Redis 原子令牌桶按路径规则与 IP 限流；HTTP 路由按需接入 Resilience4j `CircuitBreaker`（统一转 `/fallback/{service}`）与 `GET` 请求重试
 - **链路追踪**：`eagle-tracing-starter`（B3 / Brave / Zipkin）
 - **OpenAPI 聚合**：按 Consul 实例 metadata `spring-doc` 动态发现下游 `/v3/api-docs` 并改写 `servers`
 - **统一错误响应**：路由代理超时 / 下游不可达返回与业务一致的 JSON（504 / 503 / 502）
@@ -44,12 +45,13 @@ spring-cloud-starter-consul-config
 
 | 组件 | 作用 |
 |---|---|
-| `RequestEnrichmentFilter` | 注入 `X-Request-Id` + `X-Real-IP`，并保持响应头 `X-Request-Id` 单值覆盖 |
-| `InternalPathBlockingFilter` | 拦截路径中含 `/internal/` 的外部请求返回 403；放行请求剥离 `X-Internal-Token` |
-| `RequestLoggingFilter` | 请求 / 响应日志，记录耗时、状态码与 `traceId` |
-| `GatewayExceptionHandler` | `@Order(HIGHEST_PRECEDENCE)` 将下游超时/断连映射为 504 / 503 / 502 JSON |
-| `GatewayOpenApiConfig` + `OpenApiProxyController` | 按 Consul metadata `spring-doc` 聚合文档，并代理 `/v3/api-docs/{alias}` 重写 `servers` |
-| `GatewayCorsConfig` | 唯一 Servlet `CorsFilter` 处理点 + `prod`/`staging` fail-fast 校验 |
+| `RequestEnrichmentFilter` | 基于可信代理提取客户端 IP，注入 `X-Request-Id` + `X-Real-IP` + 安全响应头，并保持 `X-Request-Id` 单值覆盖 |
+| `InternalPathBlockingFilter` | 拦截含 `/internal/` 与下游 `/actuator/` 的外部请求返回 403；放行请求剥离 `X-Internal-Token` |
+| `GatewayRateLimitFilter` | Redis 原子令牌桶边缘限流（`HIGHEST_PRECEDENCE + 15`） |
+| `RequestLoggingFilter` | 回写 `X-Trace-Id` 响应头，记录耗时、状态码与 `traceId`（探活路径 DEBUG 降噪） |
+| `GatewayExceptionHandler` + `GatewayFallbackController` | 将无实例、熔断、超时与断连统一映射为 504 / 503 / 502 JSON |
+| `GatewayOpenApiConfig` + `OpenApiProxyController` | 按 Consul metadata `spring-doc`（或本地 `static-targets`）聚合文档并重写 `servers` |
+| `GatewayCorsConfig` + `GatewayResilienceConfig` | 唯一 Servlet `CorsFilter` + `prod`/`staging` fail-fast 校验 + Resilience4j 默认熔断参数 |
 
 ## 启动
 
@@ -125,10 +127,12 @@ routes:
 Client ──→ Gateway (Servlet + Virtual Threads)
             ├─ 1. RequestIdMdcFilter（HIGHEST_PRECEDENCE，写 MDC）
             ├─ 2. CorsFilter（HIGHEST_PRECEDENCE + 1）
-            ├─ 3. RequestEnrichmentFilter（HIGHEST_PRECEDENCE + 5，X-Request-Id / X-Real-IP）
-            ├─ 4. InternalPathBlockingFilter（HIGHEST_PRECEDENCE + 10，拦截 /internal/**）
-            ├─ 5. RequestLoggingFilter（HIGHEST_PRECEDENCE + 30）
-            └─→ Gateway WebMVC RouterFunction（lb://auth / lb://system）
+            ├─ 3. RequestEnrichmentFilter（HIGHEST_PRECEDENCE + 5，可信 IP / X-Request-Id / 安全头）
+            ├─ 4. InternalPathBlockingFilter（HIGHEST_PRECEDENCE + 10，拦截 /internal/** 与下游 /actuator/**）
+            ├─ 5. GatewayRateLimitFilter（HIGHEST_PRECEDENCE + 15，Redis 令牌桶限流）
+            ├─ 6. PressureTestFilter（HIGHEST_PRECEDENCE + 20，压测标记）
+            ├─ 7. RequestLoggingFilter（HIGHEST_PRECEDENCE + 30，X-Trace-Id 与耗时日志）
+            └─→ Gateway WebMVC RouterFunction（lb://auth / lb://system + CircuitBreaker + GET Retry）
                     ├─ RequestIdMdcFilter 读 X-Request-Id → MDC
                     └─ eagle-resource-server-starter 校验 JWT
 ```

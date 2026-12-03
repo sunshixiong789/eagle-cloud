@@ -1,6 +1,7 @@
 package com.eagle.auth.core.infrastructure.security;
 
 import lombok.Getter;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationGrantAuthenticationToken;
@@ -19,11 +20,11 @@ public class AppleAppAuthenticationToken extends OAuth2AuthorizationGrantAuthent
     private final String identityToken;
     private final String authorizationCode;
     private final String nonce;
-    private final String fullName;
+    private final @Nullable String fullName;
 
     public AppleAppAuthenticationToken(
                                        String identityToken, String authorizationCode,
-                                       String nonce, String fullName,
+                                       String nonce, @Nullable String fullName,
                                        Authentication clientPrincipal,
                                        Map<String, Object> additionalParameters) {
         super(APPLE_APP, clientPrincipal, additionalParameters);

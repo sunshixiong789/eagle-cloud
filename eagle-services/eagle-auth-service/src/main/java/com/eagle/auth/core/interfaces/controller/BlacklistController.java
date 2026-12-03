@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -46,8 +47,8 @@ public class BlacklistController {
     @GetMapping
     @PreAuthorize("hasRole('admin')")
     public Page<BlacklistResponse> query(
-            @RequestParam(required = false) BlacklistType type,
-            @RequestParam(required = false) String value,
+            @RequestParam(required = false) @Nullable BlacklistType type,
+            @RequestParam(required = false) @Nullable String value,
             @ParameterObject
             @Parameter(description = "分页参数（page 从 0 开始）")
             @PageableDefault Pageable pageable) {
@@ -59,13 +60,14 @@ public class BlacklistController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('admin')")
     public BlacklistResponse add(@Valid @RequestBody AddBlacklistRequest request,
-                                 @AuthenticationPrincipal EagleUser principal) {
+                                 @AuthenticationPrincipal @Nullable EagleUser principal) {
+        String operatorName = principal != null && principal.getName() != null ? principal.getName() : "admin";
         return blacklistApplicationService.addToBlacklist(
                 new AddBlacklistCommand(
                         request.type(), request.value(), request.reason(),
                         request.expiresAt(),
                         principal != null ? principal.getId() : null,
-                        principal != null ? principal.getName() : "admin"));
+                        operatorName));
     }
 
     @Operation(summary = "删除黑名单条目")

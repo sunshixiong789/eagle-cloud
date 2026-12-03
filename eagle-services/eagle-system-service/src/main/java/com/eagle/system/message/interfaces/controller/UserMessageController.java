@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,28 +36,36 @@ public class UserMessageController {
     @Operation(summary = "消息列表（分页，按时间倒序）")
     @GetMapping
     public Page<UserMessageResponse> list(Pageable pageable) {
-        Long userId = SecurityUtils.getCurrentUserId();
+        Long userId = requireUserId();
         return messageQueryApplicationService.listMy(userId, pageable);
     }
 
     @Operation(summary = "未读数")
     @GetMapping("/unread-count")
     public Map<String, Long> unreadCount() {
-        Long userId = SecurityUtils.getCurrentUserId();
+        Long userId = requireUserId();
         return Map.of("count", messageQueryApplicationService.countUnread(userId));
     }
 
     @Operation(summary = "标记单条已读")
     @PatchMapping("/{id}/read")
     public void markRead(@PathVariable Long id) {
-        Long userId = SecurityUtils.getCurrentUserId();
+        Long userId = requireUserId();
         messageQueryApplicationService.markRead(userId, id);
     }
 
     @Operation(summary = "全部标记已读")
     @PatchMapping("/read-all")
     public Map<String, Integer> markAllRead() {
-        Long userId = SecurityUtils.getCurrentUserId();
+        Long userId = requireUserId();
         return Map.of("updated", messageQueryApplicationService.markAllRead(userId));
+    }
+
+    private Long requireUserId() {
+        Long userId = SecurityUtils.getCurrentUserId();
+        if (userId == null) {
+            throw new AuthenticationCredentialsNotFoundException("未登录或缺少用户身份信息");
+        }
+        return userId;
     }
 }

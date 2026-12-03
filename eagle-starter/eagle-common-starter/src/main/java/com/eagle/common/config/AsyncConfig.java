@@ -2,6 +2,7 @@ package com.eagle.common.config;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.aop.interceptor.AsyncUncaughtExceptionHandler;
 import org.springframework.aop.interceptor.SimpleAsyncUncaughtExceptionHandler;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -88,7 +89,7 @@ public class AsyncConfig implements AsyncConfigurer {
      * {@code AsyncConfigurer} 接口实现被调用的场景下，会创建两份执行器实例。
      * 用 {@code volatile + 双检锁} 保证整个 ApplicationContext 内只有一个实例。
      */
-    private volatile Executor cachedExecutor;
+    private volatile @Nullable Executor cachedExecutor;
 
     /**
      * 默认异步任务执行器，Bean 名称为 "taskExecutor"

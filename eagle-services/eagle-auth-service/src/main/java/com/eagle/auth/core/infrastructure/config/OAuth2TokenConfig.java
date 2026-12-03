@@ -79,7 +79,10 @@ public class OAuth2TokenConfig {
     public JWKSource<SecurityContext> jwkSource() throws Exception {
         KeyStore keyStore = KeyStore.getInstance("PKCS12");
         char[] password = jwtKeyProperties.getKeystorePassword().toCharArray();
-        try (InputStream is = jwtKeyProperties.getKeystoreLocation().getInputStream()) {
+        var keystoreLocation = java.util.Objects.requireNonNull(
+                jwtKeyProperties.getKeystoreLocation(),
+                "eagle.jwt.keystore-location must not be null");
+        try (InputStream is = keystoreLocation.getInputStream()) {
             keyStore.load(is, password);
         }
         JWKSet jwkSet = JwtKeySetLoader.loadAll(keyStore, password, jwtKeyProperties);
@@ -150,11 +153,14 @@ public class OAuth2TokenConfig {
                 return;
             }
             Authentication principal = context.getPrincipal();
+            if (principal == null) {
+                return;
+            }
             // 所有 grant type 的 Principal 在 OAuth2Authorization 中均只持久化 username（SAS Jackson 白名单兼容），
             // 此处统一经 UserDetailsService 二次加载，把业务扩展字段写入 JWT claims；
             // 下游资源服务器由 EagleJwtAuthenticationConverter 从 claims 重建 EagleUser。
             EagleUser user = (EagleUser) userDetailsService.loadUserByUsername(principal.getName());
-            context.getClaims()
+            var claims = context.getClaims()
                     // JWT claim 中存业务角色 code（不含 ROLE_ 前缀），
                     // 由资源服务器统一补 Spring Security 框架前缀，防止双重前缀导致 hasRole 校验失败。
                     .claim(DETAILS_ROLES, user.getAuthorities().stream()
@@ -163,11 +169,13 @@ public class OAuth2TokenConfig {
                             .map(a -> a.startsWith(SecurityConstants.ROLE_START)
                                     ? a.substring(SecurityConstants.ROLE_START.length()) : a)
                             .collect(Collectors.toList()))
-                    .claim(SecurityConstants.DETAILS_USER_ID, user.getId())
                     .claim(SecurityConstants.DETAILS_USERNAME, user.getUsername())
                     .claim(SecurityConstants.DETAILS_USER_NAME, Objects.requireNonNullElse(user.getName(), ""))
                     .claim(SecurityConstants.DETAILS_PHONE, Objects.requireNonNullElse(user.getPhone(), ""))
                     .claim(SecurityConstants.DETAILS_AVATAR, Objects.requireNonNullElse(user.getAvatar(), ""));
+            if (user.getId() != null) {
+                claims.claim(SecurityConstants.DETAILS_USER_ID, user.getId());
+            }
         };
     }
 }

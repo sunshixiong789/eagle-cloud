@@ -11,7 +11,6 @@ import com.eagle.auth.core.domain.repository.AccountRepository;
 import com.eagle.auth.core.config.AdminProperties;
 import com.eagle.auth.core.infrastructure.security.BlacklistChecker;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.NonNull;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -47,7 +46,7 @@ public class EagleUserDetailsServiceImpl implements UserDetailsService {
 
     @Override
     @Transactional(readOnly = true)
-    public @NonNull UserDetails loadUserByUsername(@NonNull String username)
+    public UserDetails loadUserByUsername(String username)
             throws UsernameNotFoundException {
         Account account = accountRepository.findByUsername(username)
                 .orElseThrow(AuthErrorCode.ACCOUNT_NOT_FOUND::toNotFoundException);

@@ -1,17 +1,20 @@
 # ===========================================
 # Gateway 本地开发差异
 # 与基线相比的覆盖：
-#   - 关闭 Consul 服务发现
-#   - 路由从 lb:// 切换为本地静态地址 http://localhost:80
-#   - 关闭 OpenAPI 服务发现聚合，手动配置 swagger urls
+#   - 关闭 Consul 配置中心与服务发现
+#   - 路由目标从 lb:// 切换为本机直连地址（auth:9090 / system:8082）
+#   - 关闭 OpenAPI 服务发现聚合，改用 static-targets + 手动 swagger-ui urls
+#   - 关闭边缘限流与 Redis 健康检查（本机不启 Redis 也可直接联调）
 #   - Actuator 暴露调试端点 + details=always
 #   - 日志 com.eagle=DEBUG
-# 其余（CORS=* / httpclient / Swagger 开 等）使用基线默认。
 # ===========================================
 
 spring:
   cloud:
     consul:
+      enabled: ${CONSUL_CONFIG_ENABLED:false}
+      config:
+        enabled: ${CONSUL_CONFIG_ENABLED:false}
       discovery:
         enabled: false
 
@@ -24,18 +27,31 @@ management:
     health:
       show-details: always
       show-components: always
+  health:
+    redis:
+      enabled: false
 
 eagle:
   gateway:
+    routes:
+      auth-uri: ${LOCAL_AUTH_URI:http://localhost:9090}
+      system-uri: ${LOCAL_SYSTEM_URI:http://localhost:8082}
     openapi:
-      discovery-enabled: false                  # 本地无注册中心，关闭服务发现聚合
+      discovery-enabled: false
+      static-targets:
+        auth: ${eagle.gateway.routes.auth-uri}
+        system: ${eagle.gateway.routes.system-uri}
+    rate-limit:
+      enabled: ${GATEWAY_RATE_LIMIT_ENABLED:false}
 
-# 本地手动聚合 Swagger 文档源
+# 本地手动聚合 Swagger 文档源（经 OpenApiProxyController static-targets 代理）
 springdoc:
   swagger-ui:
     urls:
-      - name: 系统服务
-        url: /v3/api-docs/eagle-system-server
+      - name: Auth Service
+        url: /v3/api-docs/auth
+      - name: System Server
+        url: /v3/api-docs/system
 
 logging:
   level:

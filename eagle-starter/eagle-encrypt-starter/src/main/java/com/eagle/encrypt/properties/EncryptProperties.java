@@ -1,6 +1,7 @@
 package com.eagle.encrypt.properties;
 
 import lombok.Data;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -38,5 +39,5 @@ public class EncryptProperties {
      * AES-256 加密密钥，通过 SHA-256 哈希后得到 32 字节密钥。
      * 必须通过环境变量 {@code EAGLE_ENCRYPT_SECRET_KEY} 注入，禁止硬编码。
      */
-    private String secretKey;
+    private @Nullable String secretKey;
 }

@@ -14,6 +14,7 @@ import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -44,16 +45,16 @@ public class Blacklist extends BaseAggregateRoot<Blacklist> {
     private String value;
 
     @Column(length = 255, comment = "加黑原因")
-    private String reason;
+    private @Nullable String reason;
 
     @Column(name = "expires_at", comment = "过期时间（null=永久）")
-    private LocalDateTime expiresAt;
+    private @Nullable LocalDateTime expiresAt;
 
     @Column(name = "operator_id", comment = "操作人ID（null=系统）")
-    private Long operatorId;
+    private @Nullable Long operatorId;
 
     @Column(name = "operator_name", length = 64, comment = "操作人姓名")
-    private String operatorName;
+    private @Nullable String operatorName;
 
     /**
      * 创建黑名单条目。
@@ -66,8 +67,9 @@ public class Blacklist extends BaseAggregateRoot<Blacklist> {
      * @param operatorName 操作人姓名，可为 null
      * @return 新建的 Blacklist 聚合根（尚未持久化）
      */
-    public static Blacklist create(BlacklistType type, String value, String reason,
-                                   LocalDateTime expiresAt, Long operatorId, String operatorName) {
+    public static Blacklist create(BlacklistType type, String value, @Nullable String reason,
+                                   @Nullable LocalDateTime expiresAt, @Nullable Long operatorId,
+                                   @Nullable String operatorName) {
         if (type == BlacklistType.TAOBAO_OPENID) {
             throw CommonErrorCode.INVALID_PARAMETER.toDomainException();
         }

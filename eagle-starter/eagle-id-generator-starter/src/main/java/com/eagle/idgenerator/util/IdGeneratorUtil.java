@@ -6,6 +6,7 @@ import com.eagle.idgenerator.generator.TsidIdGenerator;
 import com.eagle.idgenerator.generator.UuidIdGenerator;
 import com.github.f4b6a3.tsid.Tsid;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.InitializingBean;
 
 import java.util.UUID;
@@ -29,10 +30,10 @@ import java.util.UUID;
 @Slf4j
 public class IdGeneratorUtil implements InitializingBean {
 
-    private static IdGenerator defaultInstance;
-    private static UuidIdGenerator uuidInstance;
-    private static TsidIdGenerator tsidInstance;
-    private static NanoIdGenerator nanoIdInstance;
+    private static @Nullable IdGenerator defaultInstance;
+    private static @Nullable UuidIdGenerator uuidInstance;
+    private static @Nullable TsidIdGenerator tsidInstance;
+    private static @Nullable NanoIdGenerator nanoIdInstance;
 
     private final IdGenerator idGenerator;
     private final UuidIdGenerator uuidIdGenerator;
@@ -103,7 +104,7 @@ public class IdGeneratorUtil implements InitializingBean {
         return require(nanoIdInstance).nextId(size);
     }
 
-    private static <T> T require(T instance) {
+    private static <T> T require(@Nullable T instance) {
         if (instance == null) {
             throw new IllegalStateException(
                     "IdGeneratorUtil is not initialized. Ensure eagle-id-generator-starter is on the classpath "

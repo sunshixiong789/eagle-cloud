@@ -5,7 +5,7 @@ import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.Account;
 import com.eagle.auth.core.domain.model.enums.AccountStatus;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ApplicationEventPublisherAware;
 import org.springframework.security.authentication.AuthenticationProvider;
@@ -34,7 +34,6 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 
 import java.security.Principal;
 import java.util.Collections;
-import java.util.Map;
 
 /**
  * 自定义 grant_type Provider 的共享骨架。
@@ -64,7 +63,7 @@ public abstract class AbstractCustomGrantAuthenticationProvider
     protected final OAuth2TokenGenerator<? extends OAuth2Token> tokenGenerator;
     protected final UserDetailsService userDetailsService;
 
-    private ApplicationEventPublisher eventPublisher;
+    private @Nullable ApplicationEventPublisher eventPublisher;
 
     protected AbstractCustomGrantAuthenticationProvider(
             OAuth2AuthorizationService authorizationService,
@@ -76,7 +75,7 @@ public abstract class AbstractCustomGrantAuthenticationProvider
     }
 
     @Override
-    public void setApplicationEventPublisher(@NonNull ApplicationEventPublisher applicationEventPublisher) {
+    public void setApplicationEventPublisher(ApplicationEventPublisher applicationEventPublisher) {
         this.eventPublisher = applicationEventPublisher;
     }
 
@@ -97,7 +96,7 @@ public abstract class AbstractCustomGrantAuthenticationProvider
     protected abstract Account authenticateGrant(Authentication authentication);
 
     @Override
-    public Authentication authenticate(@NonNull Authentication authentication) throws AuthenticationException {
+    public Authentication authenticate(Authentication authentication) throws AuthenticationException {
         OAuth2ClientAuthenticationToken clientPrincipal = requireAuthenticatedClient(authentication);
         RegisteredClient registeredClient = clientPrincipal.getRegisteredClient();
         AuthorizationGrantType grant = grantType();
@@ -119,7 +118,7 @@ public abstract class AbstractCustomGrantAuthenticationProvider
     }
 
     @Override
-    public boolean supports(@NonNull Class<?> authentication) {
+    public boolean supports(Class<?> authentication) {
         return authenticationTokenClass().isAssignableFrom(authentication);
     }
 

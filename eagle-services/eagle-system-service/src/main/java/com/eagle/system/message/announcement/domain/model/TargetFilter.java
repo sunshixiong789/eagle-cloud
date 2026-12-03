@@ -1,5 +1,6 @@
 package com.eagle.system.message.announcement.domain.model;
 
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
@@ -64,7 +65,7 @@ public record TargetFilter(List<String> roles, List<String> tags) {
         return MAPPER.writeValueAsString(this);
     }
 
-    public static TargetFilter fromJson(String json) {
+    public static TargetFilter fromJson(@Nullable String json) {
         if (json == null || json.isBlank()) {
             return empty();
         }

@@ -3,6 +3,7 @@ package com.eagle.system.log.domain.repository;
 import com.eagle.system.log.domain.model.SysLog;
 import com.eagle.system.log.domain.model.enums.LogStatus;
 import com.eagle.system.log.domain.model.enums.LogType;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.time.LocalDateTime;
@@ -37,7 +38,7 @@ public class LogSpecification {
      * @param logType 日志类型字符串（null 或空白时返回 null，该条件会被忽略）
      * @return JPA Specification
      */
-    public static Specification<SysLog> logTypeEquals(String logType) {
+    public static Specification<SysLog> logTypeEquals(@Nullable String logType) {
         return (root, query, cb) -> {
             if (logType == null || logType.isBlank()) {
                 return null;
@@ -54,7 +55,7 @@ public class LogSpecification {
      * @param status 日志状态字符串（null 或空白时返回 null，该条件会被忽略）
      * @return JPA Specification
      */
-    public static Specification<SysLog> statusEquals(String status) {
+    public static Specification<SysLog> statusEquals(@Nullable String status) {
         return (root, query, cb) -> {
             if (status == null || status.isBlank()) {
                 return null;
@@ -71,7 +72,7 @@ public class LogSpecification {
      * @param username 用户名（null 或空白时返回 null，该条件会被忽略）
      * @return JPA Specification
      */
-    public static Specification<SysLog> usernameLike(String username) {
+    public static Specification<SysLog> usernameLike(@Nullable String username) {
         return (root, query, cb) -> {
             if (username == null || username.isBlank()) {
                 return null;
@@ -88,7 +89,7 @@ public class LogSpecification {
      * @param requestUri 请求 URI（null 或空白时返回 null，该条件会被忽略）
      * @return JPA Specification
      */
-    public static Specification<SysLog> requestUriLike(String requestUri) {
+    public static Specification<SysLog> requestUriLike(@Nullable String requestUri) {
         return (root, query, cb) -> {
             if (requestUri == null || requestUri.isBlank()) {
                 return null;
@@ -105,7 +106,7 @@ public class LogSpecification {
      * @param remoteAddr 请求 IP（null 或空白时返回 null，该条件会被忽略）
      * @return JPA Specification
      */
-    public static Specification<SysLog> remoteAddrLike(String remoteAddr) {
+    public static Specification<SysLog> remoteAddrLike(@Nullable String remoteAddr) {
         return (root, query, cb) -> {
             if (remoteAddr == null || remoteAddr.isBlank()) {
                 return null;
@@ -123,8 +124,8 @@ public class LogSpecification {
      * @param end   结束时间（null 时忽略上界）
      * @return JPA Specification
      */
-    public static Specification<SysLog> createTimeBetween(LocalDateTime start,
-                                                          LocalDateTime end) {
+    public static Specification<SysLog> createTimeBetween(@Nullable LocalDateTime start,
+                                                          @Nullable LocalDateTime end) {
         return (root, query, cb) -> {
             if (start == null && end == null) {
                 return null;

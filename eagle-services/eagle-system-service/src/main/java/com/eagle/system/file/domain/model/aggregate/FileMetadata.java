@@ -8,6 +8,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 文件元数据聚合根
@@ -48,7 +49,7 @@ public class FileMetadata extends BaseAggregateRoot<FileMetadata> {
     private String contentType;
 
     @Column(name = "md5", length = 32, comment = "文件 MD5（可选）")
-    private String md5;
+    private @Nullable String md5;
 
     @Column(name = "uploaded_by", length = 64, updatable = false, comment = "上传者用户 ID")
     private String uploadedBy;
@@ -57,7 +58,7 @@ public class FileMetadata extends BaseAggregateRoot<FileMetadata> {
     private boolean deleted;
 
     private FileMetadata(String bucket, String objectKey, String originalName,
-                         Long size, String contentType, String md5, String uploadedBy) {
+                         Long size, String contentType, @Nullable String md5, String uploadedBy) {
         this.bucket = bucket;
         this.objectKey = objectKey;
         this.originalName = originalName;
@@ -70,7 +71,7 @@ public class FileMetadata extends BaseAggregateRoot<FileMetadata> {
 
     public static FileMetadata create(String bucket, String objectKey,
                                       String originalName, long size, String contentType,
-                                      String md5, String uploadedBy) {
+                                      @Nullable String md5, String uploadedBy) {
         return new FileMetadata(bucket, objectKey, originalName, size,
                 contentType, md5, uploadedBy);
     }

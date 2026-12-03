@@ -13,12 +13,14 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -55,8 +57,8 @@ public class UserController {
      */
     @Operation(summary = "查询当前用户详情", description = "返回当前登录用户的档案信息")
     @GetMapping("/me")
-    public UserResponse getCurrentUser(@AuthenticationPrincipal EagleUser principal) {
-        return userApplicationService.getCurrentUserByAccountId(principal.getId());
+    public UserResponse getCurrentUser(@AuthenticationPrincipal @Nullable EagleUser principal) {
+        return userApplicationService.getCurrentUserByAccountId(requireAccountId(principal));
     }
 
     /**
@@ -64,9 +66,17 @@ public class UserController {
      */
     @Operation(summary = "更新当前用户档案", description = "更新当前登录用户的基本信息")
     @PutMapping("/me")
-    public UserResponse updateCurrentUser(@AuthenticationPrincipal EagleUser principal,
+    public UserResponse updateCurrentUser(@AuthenticationPrincipal @Nullable EagleUser principal,
                                           @Valid @RequestBody UpdateProfileRequest request) {
-        return userApplicationService.updateCurrentUserByAccountId(principal.getId(), request);
+        return userApplicationService.updateCurrentUserByAccountId(requireAccountId(principal), request);
+    }
+
+    private Long requireAccountId(@Nullable EagleUser principal) {
+        Long accountId = principal != null ? principal.getId() : null;
+        if (accountId == null) {
+            throw new AuthenticationCredentialsNotFoundException("未登录或缺少用户身份信息");
+        }
+        return accountId;
     }
 
     /**

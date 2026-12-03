@@ -8,6 +8,7 @@ import jakarta.persistence.Enumerated;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -29,16 +30,16 @@ public class AccountFreeze {
     private FreezeReason reason;
 
     @Column(name = "freeze_until", comment = "冻结到期时间（null=永久）")
-    private LocalDateTime freezeUntil;
+    private @Nullable LocalDateTime freezeUntil;
 
     @Column(name = "frozen_by", comment = "冻结操作人ID")
-    private Long operatorId;
+    private @Nullable Long operatorId;
 
     @Column(name = "frozen_by_name", length = 64, comment = "冻结操作人姓名")
     private String operatorName;
 
     @Column(name = "freeze_remark", length = 255, comment = "冻结备注")
-    private String remark;
+    private @Nullable String remark;
 
     @Column(name = "frozen_at", comment = "冻结时间")
     private LocalDateTime frozenAt;

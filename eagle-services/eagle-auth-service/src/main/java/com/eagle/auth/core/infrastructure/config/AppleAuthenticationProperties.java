@@ -4,6 +4,7 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -34,16 +35,16 @@ public class AppleAuthenticationProperties {
     private String revokeUri = "https://appleid.apple.com/auth/revoke";
 
     /** iOS App 的 bundle identifier，也是 Apple identity token 的 audience。 */
-    private String clientId;
+    private @Nullable String clientId;
 
     /** Apple Developer Membership 的 Team ID。 */
-    private String teamId;
+    private @Nullable String teamId;
 
     /** Sign in with Apple 私钥的 Key ID。 */
-    private String keyId;
+    private @Nullable String keyId;
 
     /** Apple 下载的 .p8 私钥 PEM；只允许通过 Secret / 环境变量注入。 */
-    private String privateKey;
+    private @Nullable String privateKey;
 
     private Duration connectTimeout = Duration.ofSeconds(5);
 
@@ -54,7 +55,7 @@ public class AppleAuthenticationProperties {
         return !enabled || (hasText(clientId) && hasText(teamId) && hasText(keyId) && hasText(privateKey));
     }
 
-    private boolean hasText(String value) {
+    private boolean hasText(@Nullable String value) {
         return value != null && !value.isBlank();
     }
 }

@@ -2,6 +2,7 @@ package com.eagle.auth.core.interfaces.dto.response;
 
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -23,16 +24,16 @@ public record BlacklistResponse(
         String value,
 
         @Schema(description = "加黑原因", example = "异常账号")
-        String reason,
+        @Nullable String reason,
 
         @Schema(description = "过期时间", example = "2026-06-01T00:00:00")
-        LocalDateTime expiresAt,
+        @Nullable LocalDateTime expiresAt,
 
         @Schema(description = "操作员ID", example = "1001")
-        Long operatorId,
+        @Nullable Long operatorId,
 
         @Schema(description = "操作员名称", example = "admin")
-        String operatorName,
+        @Nullable String operatorName,
 
         @Schema(description = "创建时间", example = "2026-05-19T10:00:00")
         LocalDateTime createTime

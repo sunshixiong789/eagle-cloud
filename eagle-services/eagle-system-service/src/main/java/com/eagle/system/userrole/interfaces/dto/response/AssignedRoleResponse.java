@@ -1,5 +1,7 @@
 package com.eagle.system.userrole.interfaces.dto.response;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * 用户已分配角色响应 DTO
  *
@@ -13,6 +15,6 @@ public record AssignedRoleResponse(
         Long id,
         String roleName,
         String roleCode,
-        String status
+        @Nullable String status
 ) {
 }

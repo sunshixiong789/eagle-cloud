@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
-import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator;
 
 import java.util.Map;
 
@@ -35,7 +34,7 @@ class WechatMiniProgramAuthenticationProviderTest {
         blacklistChecker = mock(BlacklistChecker.class);
         provider = new WechatMiniProgramAuthenticationProvider(
                 mock(OAuth2AuthorizationService.class),
-                mock(OAuth2TokenGenerator.class),
+                context -> null,
                 mock(UserDetailsService.class),
                 wechatService, wechatWebUserApplicationService, blacklistChecker);
     }

@@ -68,6 +68,7 @@ testing {
                 implementation platform(project(':eagle-bom'))
                 implementation 'org.assertj:assertj-core'
                 implementation 'org.awaitility:awaitility'
+                implementation 'org.flywaydb:flyway-database-postgresql'
                 implementation 'org.jspecify:jspecify'
                 implementation 'org.testcontainers:testcontainers'
                 implementation 'org.testcontainers:testcontainers-postgresql'
@@ -75,6 +76,7 @@ testing {
                 implementation 'org.testcontainers:testcontainers-consul'
                 implementation 'tools.jackson.core:jackson-databind'
                 runtimeOnly 'ch.qos.logback:logback-classic'
+                runtimeOnly 'org.postgresql:postgresql'
             }
             targets {
                 all {

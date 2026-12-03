@@ -1,5 +1,6 @@
 package com.eagle.gateway.filter;
 
+import com.eagle.common.dto.ErrorResult;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -10,6 +11,8 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.util.Collections;
@@ -28,7 +31,8 @@ import static org.mockito.Mockito.verify;
 @DisplayName("InternalPathBlockingFilter")
 class InternalPathBlockingFilterTest {
 
-    private final InternalPathBlockingFilter filter = new InternalPathBlockingFilter();
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final InternalPathBlockingFilter filter = new InternalPathBlockingFilter(objectMapper);
 
     @Nested
     @DisplayName("拦截外部访问 /internal/**")
@@ -98,6 +102,42 @@ class InternalPathBlockingFilterTest {
             assertEquals(HttpStatus.FORBIDDEN.value(), response.getStatus());
             verify(chain, never()).doFilter(any(), any());
         }
+
+        @Test
+        @DisplayName("二次编码绕过与矩阵参数 /system/internal;v=1/users 应被拦截并输出 ErrorResult")
+        void blocksDoubleEncodedAndMatrixParamsWithErrorResult() throws ServletException, IOException {
+            MockHttpServletRequest matrixReq = new MockHttpServletRequest("GET", "/system/internal;v=1/users");
+            MockHttpServletResponse matrixResp = new MockHttpServletResponse();
+            FilterChain chain = mock(FilterChain.class);
+
+            filter.doFilter(matrixReq, matrixResp, chain);
+            assertEquals(HttpStatus.FORBIDDEN.value(), matrixResp.getStatus());
+            JsonNode json = objectMapper.readTree(matrixResp.getContentAsString());
+            assertEquals(403, json.path("status").asInt());
+            assertEquals("/system/internal;v=1/users", json.path("path").asString());
+            assertTrue(json.has("timestamp"));
+
+            MockHttpServletRequest doubleEncoded = new MockHttpServletRequest("GET", "/auth%252Finternal%252Fx");
+            MockHttpServletResponse doubleResp = new MockHttpServletResponse();
+            filter.doFilter(doubleEncoded, doubleResp, chain);
+            assertEquals(HttpStatus.FORBIDDEN.value(), doubleResp.getStatus());
+            verify(chain, never()).doFilter(any(), any());
+        }
+
+        @Test
+        @DisplayName("下游 actuator 路径 (/system/actuator/health、/auth/actuator;x=1/prometheus) 应被拦截")
+        void blocksDownstreamActuatorPaths() throws ServletException, IOException {
+            FilterChain chain = mock(FilterChain.class);
+
+            MockHttpServletResponse resp1 = new MockHttpServletResponse();
+            filter.doFilter(new MockHttpServletRequest("GET", "/system/actuator/health"), resp1, chain);
+            assertEquals(HttpStatus.FORBIDDEN.value(), resp1.getStatus());
+
+            MockHttpServletResponse resp2 = new MockHttpServletResponse();
+            filter.doFilter(new MockHttpServletRequest("GET", "/auth/actuator;x=1/prometheus"), resp2, chain);
+            assertEquals(HttpStatus.FORBIDDEN.value(), resp2.getStatus());
+            verify(chain, never()).doFilter(any(), any());
+        }
     }
 
     @Nested
@@ -121,6 +161,18 @@ class InternalPathBlockingFilterTest {
         @DisplayName("路径含 internal 字串但非路径段不应误判 (/api/external-internal-data)")
         void doesNotMatchPartialWord() throws ServletException, IOException {
             MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/external-internal-data");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            FilterChain chain = mock(FilterChain.class);
+
+            filter.doFilter(request, response, chain);
+
+            verify(chain).doFilter(request, response);
+        }
+
+        @Test
+        @DisplayName("网关自身 /actuator/health 应正常放行")
+        void passesGatewayActuatorHealth() throws ServletException, IOException {
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/actuator/health");
             MockHttpServletResponse response = new MockHttpServletResponse();
             FilterChain chain = mock(FilterChain.class);
 

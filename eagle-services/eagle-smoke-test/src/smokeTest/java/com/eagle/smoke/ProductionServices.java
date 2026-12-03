@@ -14,8 +14,13 @@ import org.testcontainers.utility.MountableFile;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -76,11 +81,9 @@ final class ProductionServices implements AutoCloseable {
             .withStartupTimeout(Duration.ofMinutes(2));
 
     private final GenericContainer<?> system = backend("system", requiredPath("eagle.smoke.systemJar"), SYSTEM_PORT)
-            .withEnv("SPRING_CLOUD_DISCOVERY_CLIENT_SIMPLE_INSTANCES_AUTH_0_URI", AUTH_ISSUER)
             .withEnv("EAGLE_OAUTH_JWK_SET_URI", AUTH_ISSUER + "/oauth2/jwks");
 
     private final GenericContainer<?> auth = backend("auth", requiredPath("eagle.smoke.authJar"), AUTH_PORT)
-            .withEnv("SPRING_CLOUD_DISCOVERY_CLIENT_SIMPLE_INSTANCES_SYSTEM_0_URI", "http://system:" + SYSTEM_PORT)
             .withEnv("EAGLE_AUTHORIZATION_SYSTEM_ENABLED", "true")
             .withEnv("EAGLE_AUTH_TO_SYSTEM_SECRET", authToSystemSecret)
             .withEnv("EAGLE_ADMIN_USERNAME", ADMIN_USERNAME)
@@ -93,12 +96,9 @@ final class ProductionServices implements AutoCloseable {
                     "gateway",
                     requiredPath("eagle.smoke.gatewayJar"),
                     GATEWAY_PORT,
-                    "--enable-native-access=ALL-UNNAMED -Xmx512m")
+                    "-Xmx512m")
             .withEnv("REDIS_HOST", "redis")
-            .withEnv("REDIS_PASSWORD", middlewarePassword)
-            .withEnv("CONSUL_HOST", "consul")
-            .withEnv("CONSUL_CONFIG_ENABLED", "true")
-            .withEnv("CONSUL_DISCOVERY_ENABLED", "true");
+            .withEnv("REDIS_PASSWORD", middlewarePassword);
 
     void start(Path workDir) throws IOException, InterruptedException {
         Path keyStore = generateKeyStore(workDir);
@@ -131,6 +131,19 @@ final class ProductionServices implements AutoCloseable {
 
     URI consul() {
         return endpoint(consul, CONSUL_PORT);
+    }
+
+    URI rabbitManagement() {
+        return URI.create(rabbit.getHttpUrl());
+    }
+
+    String rabbitManagementAuthorization() {
+        return "Basic " + Base64.getEncoder().encodeToString(
+                (USERNAME + ":" + middlewarePassword).getBytes(StandardCharsets.UTF_8));
+    }
+
+    Connection systemDatabase() throws SQLException {
+        return DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
     }
 
     String adminPassword() {
@@ -175,6 +188,9 @@ final class ProductionServices implements AutoCloseable {
                 .withNetworkAliases(name)
                 .withEnv("SPRING_PROFILES_ACTIVE", "prod")
                 .withEnv("SERVER_PORT", Integer.toString(port))
+                .withEnv("CONSUL_HOST", "consul")
+                .withEnv("CONSUL_CONFIG_ENABLED", "true")
+                .withEnv("CONSUL_DISCOVERY_ENABLED", "true")
                 .withEnv("JAVA_OPTS_APPEND", javaOptsAppend)
                 .withEnv("EAGLE_TRACING_SAMPLING_PROBABILITY", "0")
                 .withExposedPorts(port)
@@ -187,8 +203,6 @@ final class ProductionServices implements AutoCloseable {
     private GenericContainer<?> backend(String name, Path bootJar, int port) {
         return service(name, bootJar, port, "-Xmx512m")
                 .withEnv(Map.ofEntries(
-                        Map.entry("SPRING_CLOUD_CONSUL_ENABLED", "false"),
-                        Map.entry("SPRING_CLOUD_CONSUL_CONFIG_ENABLED", "false"),
                         Map.entry("SPRING_DATASOURCE_URL", "jdbc:postgresql://postgres:" + POSTGRES_PORT + "/eagle_" + name),
                         Map.entry("SPRING_DATASOURCE_USERNAME", USERNAME),
                         Map.entry("SPRING_DATASOURCE_PASSWORD", middlewarePassword),
@@ -197,6 +211,7 @@ final class ProductionServices implements AutoCloseable {
                         Map.entry("SPRING_RABBITMQ_HOST", "rabbitmq"),
                         Map.entry("SPRING_RABBITMQ_USERNAME", USERNAME),
                         Map.entry("SPRING_RABBITMQ_PASSWORD", middlewarePassword),
+                        Map.entry("RABBITMQ_EXCHANGE_PREFIX", "prod_"),
                         Map.entry("EAGLE_SYSTEM_TO_AUTH_SECRET", systemToAuthSecret),
                         Map.entry("EAGLE_OAUTH_ISSUER", AUTH_ISSUER),
                         Map.entry("EAGLE_OAUTH_TOKEN_URI", AUTH_ISSUER + "/oauth2/token")));

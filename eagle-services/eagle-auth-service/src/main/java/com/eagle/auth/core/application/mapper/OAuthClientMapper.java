@@ -2,6 +2,7 @@ package com.eagle.auth.core.application.mapper;
 
 import com.eagle.auth.core.domain.model.OAuthClient;
 import com.eagle.auth.core.interfaces.dto.response.OAuthClientResponse;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.util.Arrays;
@@ -18,9 +19,6 @@ import java.util.stream.Collectors;
 public class OAuthClientMapper {
 
     public OAuthClientResponse toResponse(OAuthClient entity) {
-        if (entity == null) {
-            return null;
-        }
         return new OAuthClientResponse(
                 entity.getId(),
                 entity.getClientId(),
@@ -39,7 +37,7 @@ public class OAuthClientMapper {
                 entity.getUpdateTime());
     }
 
-    private Set<String> csvToSet(String csv) {
+    private Set<String> csvToSet(@Nullable String csv) {
         if (csv == null || csv.isBlank()) {
             return Collections.emptySet();
         }

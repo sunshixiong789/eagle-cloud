@@ -7,6 +7,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -62,10 +63,12 @@ public class DeadLetterRecord extends BaseAggregateRoot<DeadLetterRecord> {
     private String status;
 
     /** 处理时间,null 表示未处理。 */
+    @Nullable
     @Column(name = "resolved_at", comment = "处理时间")
     private LocalDateTime resolvedAt;
 
     /** 处理备注,人工补录的操作说明。 */
+    @Nullable
     @Column(name = "resolved_note", length = 500, comment = "处理备注")
     private String resolvedNote;
 

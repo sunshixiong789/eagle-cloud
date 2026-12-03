@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -51,7 +52,8 @@ public class FileApplicationService {
         validateFile(file);
 
         String uploadedBy = currentUserId();
-        String objectKey = buildObjectKey(file.getOriginalFilename(), uploadedBy);
+        String originalFilename = Objects.requireNonNull(file.getOriginalFilename());
+        String objectKey = buildObjectKey(originalFilename, uploadedBy);
         String bucket = properties.getBucket();
         String contentType = resolveContentType(file);
 
@@ -65,7 +67,7 @@ public class FileApplicationService {
         FileMetadata metadata = FileMetadata.create(
                 bucket,
                 objectKey,
-                file.getOriginalFilename(),
+                originalFilename,
                 file.getSize(),
                 contentType,
                 null,

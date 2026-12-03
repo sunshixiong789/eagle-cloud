@@ -1,5 +1,7 @@
 package com.eagle.audit.context;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * 审计日志用户上下文提供接口。
  *
@@ -13,10 +15,10 @@ public interface AuditLogUserProvider {
     /**
      * 当前操作者 ID，无登录上下文返回 null。
      */
-    String getCurrentUserId();
+    @Nullable String getCurrentUserId();
 
     /**
      * 当前操作者名称，无登录上下文返回 null。
      */
-    String getCurrentUserName();
+    @Nullable String getCurrentUserName();
 }

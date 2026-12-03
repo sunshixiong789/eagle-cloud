@@ -11,9 +11,6 @@ import org.springframework.stereotype.Component;
 public class RoleMapper {
 
     public RoleResponse toResponse(Role role) {
-        if (role == null) {
-            return null;
-        }
         return new RoleResponse(
                 role.getId(),
                 role.getRoleName(),

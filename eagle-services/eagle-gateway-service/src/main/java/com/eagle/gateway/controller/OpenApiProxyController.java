@@ -1,10 +1,13 @@
 package com.eagle.gateway.controller;
 
 import com.eagle.gateway.config.GatewayOpenApiConfig;
+import com.eagle.gateway.config.GatewayOpenApiProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.http.MediaType;
@@ -23,7 +26,8 @@ import java.util.Map;
 /**
  * 网关 OpenAPI 文档代理与 {@code servers} 改写控制器。
  *
- * <p>根据 Consul 实例 metadata 中的 {@code spring-doc=<alias>} 定位下游服务，
+ * <p>根据 Consul 实例 metadata 中的 {@code spring-doc=<alias>}（或本地静态映射
+ * {@code eagle.gateway.openapi.static-targets}）定位下游服务，
  * 拉取其 {@code /v3/api-docs} 并把 {@code servers[0].url} 改写为「网关外部地址 + /{alias}」，
  * 使 Swagger UI "Try it out" 始终经网关路由。
  *
@@ -31,7 +35,8 @@ import java.util.Map;
  */
 @Slf4j
 @RestController
-@ConditionalOnProperty(name = "eagle.gateway.openapi.discovery-enabled", havingValue = "true", matchIfMissing = true)
+@EnableConfigurationProperties(GatewayOpenApiProperties.class)
+@ConditionalOnProperty(name = "springdoc.api-docs.enabled", havingValue = "true", matchIfMissing = true)
 public class OpenApiProxyController {
 
     private static final String SERVERS_FIELD = "servers";
@@ -39,28 +44,31 @@ public class OpenApiProxyController {
     private static final String DESCRIPTION_FIELD = "description";
     private static final String DESCRIPTION_VALUE = "Via gateway";
 
-    private final DiscoveryClient discoveryClient;
+    private final ObjectProvider<DiscoveryClient> discoveryClientProvider;
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
+    private final GatewayOpenApiProperties properties;
 
-    public OpenApiProxyController(DiscoveryClient discoveryClient,
+    public OpenApiProxyController(ObjectProvider<DiscoveryClient> discoveryClientProvider,
                                   RestClient.Builder restClientBuilder,
-                                  ObjectMapper objectMapper) {
-        this.discoveryClient = discoveryClient;
+                                  ObjectMapper objectMapper,
+                                  GatewayOpenApiProperties properties) {
+        this.discoveryClientProvider = discoveryClientProvider;
         this.restClient = restClientBuilder.build();
         this.objectMapper = objectMapper;
+        this.properties = properties;
     }
 
     @GetMapping(
-            value = "/v3/api-docs/{alias:(?!swagger-config$)[^/]+}",
+            value = "/v3/api-docs/{alias:(?!swagger-config$).+}",
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<byte[]> proxyApiDocs(@PathVariable String alias, HttpServletRequest request) {
-        ServiceInstance target = findInstanceByAlias(alias);
-        if (target == null) {
+        URI targetBaseUri = resolveTargetBaseUri(alias);
+        if (targetBaseUri == null) {
             return ResponseEntity.notFound().build();
         }
-        URI docsUri = target.getUri().resolve(GatewayOpenApiConfig.API_DOCS_PATH);
+        URI docsUri = targetBaseUri.resolve(GatewayOpenApiConfig.API_DOCS_PATH);
         byte[] rawBody = restClient.get()
                 .uri(docsUri)
                 .accept(MediaType.APPLICATION_JSON)
@@ -77,7 +85,20 @@ public class OpenApiProxyController {
                 .body(rewritten);
     }
 
-    private @Nullable ServiceInstance findInstanceByAlias(String alias) {
+    private @Nullable URI resolveTargetBaseUri(String alias) {
+        if (properties.isDiscoveryEnabled()) {
+            DiscoveryClient discoveryClient = discoveryClientProvider.getIfAvailable();
+            if (discoveryClient != null) {
+                ServiceInstance instance = findInstanceByAlias(discoveryClient, alias);
+                if (instance != null) {
+                    return instance.getUri();
+                }
+            }
+        }
+        return properties.getStaticTargets().get(alias);
+    }
+
+    private @Nullable ServiceInstance findInstanceByAlias(DiscoveryClient discoveryClient, String alias) {
         for (String serviceId : discoveryClient.getServices()) {
             for (ServiceInstance instance : discoveryClient.getInstances(serviceId)) {
                 Map<String, String> metadata = instance.getMetadata();

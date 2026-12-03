@@ -19,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,20 +38,18 @@ class IdempotencyTokenControllerTest {
     @Mock
     private RedissonClient redissonClient;
 
-    @SuppressWarnings("rawtypes")
     @Mock
-    private RBucket bucket;
+    private RBucket<String> bucket;
 
     private IdempotencyTokenController controller;
 
     @BeforeEach
-    @SuppressWarnings("unchecked")
     void setUp() {
         IdempotencyProperties properties = new IdempotencyProperties();
         properties.setKeyPrefix(KEY_PREFIX);
         properties.setTokenExpireSeconds(TOKEN_EXPIRE_SECONDS);
 
-        when(redissonClient.getBucket(anyString())).thenReturn(bucket);
+        when(redissonClient.<String>getBucket(anyString())).thenReturn(bucket);
 
         controller = new IdempotencyTokenController(redissonClient, properties);
     }
@@ -63,7 +60,6 @@ class IdempotencyTokenControllerTest {
 
         @Test
         @DisplayName("shouldGenerateToken — 返回非空 Token 并将其写入 Redis")
-        @SuppressWarnings("unchecked")
         void shouldGenerateToken() {
             String token = controller.generateToken();
 
@@ -76,11 +72,9 @@ class IdempotencyTokenControllerTest {
 
         @Test
         @DisplayName("shouldReturnDifferentTokensOnMultipleCalls — 两次调用应返回不同的 Token")
-        void shouldReturnDifferentTokensOnMultipleCalls() {
-            @SuppressWarnings("unchecked")
-            RBucket<String> bucket2 = mock(RBucket.class);
+        void shouldReturnDifferentTokensOnMultipleCalls(@Mock RBucket<String> bucket2) {
             // 两次调用均返回独立 bucket（getBucket 参数不同）
-            when(redissonClient.getBucket(anyString()))
+            when(redissonClient.<String>getBucket(anyString()))
                     .thenReturn(bucket)
                     .thenReturn(bucket2);
 
@@ -94,11 +88,10 @@ class IdempotencyTokenControllerTest {
 
         @Test
         @DisplayName("shouldUseCorrectRedisKeyPrefix — Redis key 应以配置的前缀开头")
-        @SuppressWarnings({"unchecked", "rawtypes"})
         void shouldUseCorrectRedisKeyPrefix() {
             // 捕获实际写入的 Redis key
             final String[] capturedKey = {null};
-            when(redissonClient.getBucket(anyString())).thenAnswer(inv -> {
+            when(redissonClient.<String>getBucket(anyString())).thenAnswer(inv -> {
                 capturedKey[0] = inv.getArgument(0);
                 return bucket;
             });

@@ -3,6 +3,7 @@ package com.eagle.common.dto;
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.ser.std.ToStringSerializer;
 import lombok.Getter;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 
@@ -35,24 +36,25 @@ public class EagleUser extends User {
      * 用户 ID（序列化为 String 防止前端精度丢失）
      */
     @JsonSerialize(using = ToStringSerializer.class)
-    private final Long id;
+    private final @Nullable Long id;
 
     /**
      * 用户姓名
      */
-    private final String name;
+    private final @Nullable String name;
 
     /**
      * 手机号
      */
-    private final String phone;
+    private final @Nullable String phone;
 
     /**
      * 头像 URL
      */
-    private final String avatar;
+    private final @Nullable String avatar;
 
-    public EagleUser(Long id, String username, String password, String name, String phone, String avatar, boolean enabled,
+    public EagleUser(@Nullable Long id, String username, String password, @Nullable String name,
+                     @Nullable String phone, @Nullable String avatar, boolean enabled,
                      boolean accountNonExpired, boolean credentialsNonExpired, boolean accountNonLocked,
                      Collection<? extends GrantedAuthority> authorities) {
         super(username, password, enabled, accountNonExpired, credentialsNonExpired, accountNonLocked, authorities);
@@ -62,7 +64,8 @@ public class EagleUser extends User {
         this.avatar = avatar;
     }
 
-    public EagleUser(Long id, String username, String password, String name, String phone, String avatar,
+    public EagleUser(@Nullable Long id, String username, String password, @Nullable String name,
+                     @Nullable String phone, @Nullable String avatar,
                      Collection<? extends GrantedAuthority> authorities) {
         super(username, password, true, true, true, true, authorities);
         this.id = id;

@@ -63,7 +63,7 @@ public class Announcement extends BaseAggregateRoot<Announcement> {
     private boolean revoked;
 
     public static Announcement publish(AnnouncementCategory category, String title, String content,
-                                       TargetType targetType, TargetFilter targetFilter,
+                                       TargetType targetType, @Nullable TargetFilter targetFilter,
                                        LocalDateTime publishTime, @Nullable LocalDateTime expireTime) {
         if (publishTime == null) {
             throw AnnouncementErrorCode.ANNOUNCEMENT_INVALID.toDomainException();

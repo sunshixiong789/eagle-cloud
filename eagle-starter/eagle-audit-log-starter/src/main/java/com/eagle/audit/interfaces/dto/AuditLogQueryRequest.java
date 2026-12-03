@@ -2,6 +2,7 @@ package com.eagle.audit.interfaces.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -15,23 +16,23 @@ import java.time.LocalDateTime;
 public class AuditLogQueryRequest {
 
     @Schema(description = "所属模块", example = "用户管理")
-    private String module;
+    private @Nullable String module;
 
     @Schema(description = "操作描述(模糊)", example = "删除")
-    private String action;
+    private @Nullable String action;
 
     @Schema(description = "操作者 ID", example = "1024")
-    private String operatorId;
+    private @Nullable String operatorId;
 
     @Schema(description = "操作者名称(模糊)", example = "alice")
-    private String operatorName;
+    private @Nullable String operatorName;
 
     @Schema(description = "是否成功", example = "true")
-    private Boolean success;
+    private @Nullable Boolean success;
 
     @Schema(description = "开始时间(含)")
-    private LocalDateTime startTime;
+    private @Nullable LocalDateTime startTime;
 
     @Schema(description = "结束时间(不含)")
-    private LocalDateTime endTime;
+    private @Nullable LocalDateTime endTime;
 }

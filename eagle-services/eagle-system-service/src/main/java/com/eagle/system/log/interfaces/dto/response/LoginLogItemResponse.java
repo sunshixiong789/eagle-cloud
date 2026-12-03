@@ -1,5 +1,7 @@
 package com.eagle.system.log.interfaces.dto.response;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * 登录日志列表项响应（前端友好字段）
  *
@@ -12,13 +14,13 @@ package com.eagle.system.log.interfaces.dto.response;
  */
 public record LoginLogItemResponse(
         Long id,
-        Long userId,
-        String username,
-        String ip,
+        @Nullable Long userId,
+        @Nullable String username,
+        @Nullable String ip,
         String browser,
         String os,
         String status,
-        String loginTime,
-        String failReason
+        @Nullable String loginTime,
+        @Nullable String failReason
 ) {
 }

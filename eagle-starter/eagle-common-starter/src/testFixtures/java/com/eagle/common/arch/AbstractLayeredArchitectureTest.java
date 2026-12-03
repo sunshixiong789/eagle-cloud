@@ -235,6 +235,7 @@ public abstract class AbstractLayeredArchitectureTest {
         void applicationServicesShouldBeNamedCorrectly() {
             check(classes().that().resideInAPackage("..application.service..")
                     .and().areNotNestedClasses()
+                    .and().doNotHaveSimpleName("package-info")
                     .should().haveSimpleNameEndingWith("ApplicationService")
                     .because("见 rules/00-core.md 的 DDD 命名约定")
                     .allowEmptyShould(true));

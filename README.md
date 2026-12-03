@@ -337,7 +337,15 @@ Auth 和 System 启动时从各自的 `db/migration` 目录执行 Flyway 迁移�
 ./gradlew -Peagle.native=true :eagle-services:eagle-auth-service:nativeCompile
 ```
 
-[CI 工作流](.github/workflows/ci.yml) 在完成全量构建与覆盖率校验后，通过 `:eagle-services:eagle-smoke-test:smokeTest` 使用 Testcontainers 拉起 PostgreSQL、Redis、RabbitMQ、Consul 及由统一 [Dockerfile](eagle-services/Dockerfile) 构建的三个 `prod` profile 服务容器，验证健康就绪、Consul 配置与服务发现、OAuth2 令牌与跨服务链路。
+[CI 工作流](.github/workflows/ci.yml) 在全量构建与覆盖率校验后执行 `:eagle-services:eagle-smoke-test:smokeTest`。套件在 CI 运行器上构建测试镜像，使用 Testcontainers 启动 PostgreSQL、Redis、RabbitMQ、Consul 和三个 `prod` profile 服务容器，验证经 Gateway 的 PKCE 登录、会话撤销、服务发现、账号注册消息重试与重复投递。历史库用例以提交 `2dbaba17` 为基线，验证 Auth V2 升级后保留账号和 OAuth2 会话，校验 System V1 历史与用户角色关联。
+
+### 发布验收
+
+镜像入库、预发和灰度由部署平台执行。
+
+1. 对待发布提交执行完整 CI。涉及存量数据库迁移时，在预发用当前线上版本对应的脱敏快照再验证一次。
+2. 在预发部署待上线的 Auth、System 和 Gateway 镜像，记录镜像摘要，并验证经 Gateway 的登录、授权和会话撤销。灰度与全量使用这些镜像摘要。
+3. 按部署平台的灰度策略放量。开始前确定登录成功率、错误率和延迟的阈值与观察窗口，越过阈值时停止放量，并按该版本的发布预案回滚。涉及数据库迁移时，先确认旧版应用与升级后的库结构兼容。
 
 ## API 网关
 

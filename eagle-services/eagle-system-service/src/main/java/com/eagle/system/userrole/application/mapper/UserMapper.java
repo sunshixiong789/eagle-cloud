@@ -12,9 +12,6 @@ import org.springframework.stereotype.Component;
 public class UserMapper {
 
     public UserResponse toResponse(User user) {
-        if (user == null) {
-            return null;
-        }
         UserProfile profile = user.getProfile();
         // 手机号、在线态、黑名单、角色来自 auth-service 与日志表，Mapper 拿不到，
         // 由应用服务查完后用 UserResponse#withEnrichment / #withAccount 回填。

@@ -89,4 +89,17 @@ class GatewayCorsConfigTest {
         assertThatThrownBy(config::assertSecureCorsInProd)
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    @DisplayName("prod 下空列表、空白串或 http://* 等宽泛通配应被拒绝")
+    void rejectsEmptyBlankAndSchemeWildcardInProd() {
+        assertThatThrownBy(() -> build("prod", List.of(), true).assertSecureCorsInProd())
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> build("prod", List.of("  "), true).assertSecureCorsInProd())
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> build("prod", List.of("https://*"), true).assertSecureCorsInProd())
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> build("staging", List.of("http://*"), true).assertSecureCorsInProd())
+                .isInstanceOf(IllegalStateException.class);
+    }
 }

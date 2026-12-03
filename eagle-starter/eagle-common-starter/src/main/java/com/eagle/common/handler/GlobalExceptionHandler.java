@@ -9,6 +9,7 @@ import com.eagle.common.exception.ServiceException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -212,10 +213,11 @@ public class GlobalExceptionHandler {
      * @param locale       当前语言环境
      * @return 解析后的消息
      */
-    private String resolveMessage(String messageOrKey, Locale locale) {
+    private String resolveMessage(@Nullable String messageOrKey, Locale locale) {
         if (messageOrKey == null) {
             return resolveMessage("error.server.internal_error", locale);
         }
-        return messageSource.getMessage(messageOrKey, null, messageOrKey, locale);
+        String resolved = messageSource.getMessage(messageOrKey, null, messageOrKey, locale);
+        return resolved != null ? resolved : messageOrKey;
     }
 }

@@ -6,6 +6,7 @@ import com.eagle.common.dto.EagleUser;
 import com.eagle.amqp.publisher.DomainEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.event.EventListener;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.authentication.event.AuthenticationFailureBadCredentialsEvent;
@@ -77,8 +78,8 @@ public class AuthenticationEventListener {
         publishLoginLog(authentication, ip, true, null);
     }
 
-    private void publishLoginLog(Authentication authentication, String ip,
-                                 boolean success, String failReason) {
+    private void publishLoginLog(@Nullable Authentication authentication, @Nullable String ip,
+                                 boolean success, @Nullable String failReason) {
         try {
             LoginLogIntegrationEvent event = new LoginLogIntegrationEvent(
                     resolveAccountId(authentication),
@@ -94,7 +95,7 @@ public class AuthenticationEventListener {
         }
     }
 
-    private Long resolveAccountId(Authentication authentication) {
+    private @Nullable Long resolveAccountId(@Nullable Authentication authentication) {
         if (authentication != null && authentication.getPrincipal() instanceof EagleUser user) {
             return user.getId();
         }

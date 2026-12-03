@@ -132,11 +132,12 @@ public class OAuthClientInitializer implements ApplicationRunner {
         }
     }
 
-    private String joinSet(Set<String> set) {
+    private String joinSet(@org.jspecify.annotations.Nullable Set<String> set) {
         return set == null ? "" : String.join(",", set);
     }
 
-    private boolean equalsNullable(String a, String b) {
+    private boolean equalsNullable(@org.jspecify.annotations.Nullable String a,
+                                   @org.jspecify.annotations.Nullable String b) {
         if (a == null && b == null) {
             return true;
         }

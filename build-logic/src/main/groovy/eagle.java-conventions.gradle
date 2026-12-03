@@ -104,7 +104,7 @@ tasks.named('jacocoTestReport', JacocoReport) {
 // CI 显式执行覆盖率校验。模块指令覆盖率以完整测试为基线，领域模型另设分支覆盖率门槛。
 def minimumInstructionCoverage = [
         'eagle-auth-service'          : 0.65,
-        'eagle-gateway-service'       : 0.22,
+        'eagle-gateway-service'       : 0.70,
         'eagle-system-service'        : 0.53,
         'eagle-amqp-starter'           : 0.58,
         'eagle-audit-log-starter'      : 0.17,

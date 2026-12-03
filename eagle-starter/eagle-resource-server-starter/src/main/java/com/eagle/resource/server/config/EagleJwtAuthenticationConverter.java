@@ -2,7 +2,6 @@ package com.eagle.resource.server.config;
 
 import com.eagle.common.constant.SecurityConstants;
 import com.eagle.common.dto.EagleUser;
-import org.jspecify.annotations.NonNull;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
@@ -53,13 +52,19 @@ public class EagleJwtAuthenticationConverter implements Converter<Jwt, AbstractA
     }
 
     @Override
-    public AbstractAuthenticationToken convert(@NonNull Jwt jwt) {
+    public AbstractAuthenticationToken convert(Jwt jwt) {
         requireUserToken(jwt);
         Collection<GrantedAuthority> authorities = new ArrayList<>(extractAuthorities(jwt));
         authorities.addAll(scopesConverter.convert(jwt));
 
         Long userId = jwt.getClaim(SecurityConstants.DETAILS_USER_ID);
         String username = jwt.getClaim(SecurityConstants.DETAILS_USERNAME);
+        if (username == null) {
+            username = jwt.getSubject();
+        }
+        if (username == null) {
+            throw new InvalidBearerTokenException("Missing username claim");
+        }
         String name = jwt.getClaim(SecurityConstants.DETAILS_USER_NAME);
         String phone = jwt.getClaim(SecurityConstants.DETAILS_PHONE);
         String avatar = jwt.getClaim(SecurityConstants.DETAILS_AVATAR);

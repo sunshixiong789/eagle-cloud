@@ -15,8 +15,8 @@ import org.springframework.validation.annotation.Validated;
 public class MachineClientProperties {
 
     @NotBlank
-    private String authToSystemSecret;
+    private String authToSystemSecret = "";
 
     @NotBlank
-    private String systemToAuthSecret;
+    private String systemToAuthSecret = "";
 }

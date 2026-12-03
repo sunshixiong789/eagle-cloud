@@ -1,6 +1,7 @@
 package com.eagle.common.i18n;
 
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 
@@ -22,7 +23,7 @@ import java.util.Locale;
 @Slf4j
 public final class MessageSourceUtil {
 
-    private static volatile MessageSource messageSource;
+    private static volatile @Nullable MessageSource messageSource;
 
     private MessageSourceUtil() {
     }
@@ -53,7 +54,7 @@ public final class MessageSourceUtil {
      * @param args 消息参数（对应消息模板中的 {0}、{1} 占位符）
      * @return 国际化消息，未找到时返回空字符串
      */
-    public static String getMessage(String code, Object[] args) {
+    public static String getMessage(String code, Object @Nullable [] args) {
         return getMessage(code, args, "");
     }
 
@@ -65,7 +66,7 @@ public final class MessageSourceUtil {
      * @param defaultMessage key 不存在时的降级消息
      * @return 国际化消息
      */
-    public static String getMessage(String code, Object[] args, String defaultMessage) {
+    public static String getMessage(String code, Object @Nullable [] args, String defaultMessage) {
         return getMessage(code, args, defaultMessage, LocaleContextHolder.getLocale());
     }
 
@@ -78,13 +79,14 @@ public final class MessageSourceUtil {
      * @param locale         语言环境
      * @return 国际化消息
      */
-    public static String getMessage(String code, Object[] args, String defaultMessage, Locale locale) {
+    public static String getMessage(String code, Object @Nullable [] args, String defaultMessage, Locale locale) {
         if (messageSource == null) {
             log.warn("MessageSourceUtil not initialized, returning default message for key: {}", code);
             return defaultMessage;
         }
         try {
-            return messageSource.getMessage(code, args, defaultMessage, locale);
+            String resolved = messageSource.getMessage(code, args, defaultMessage, locale);
+            return resolved != null ? resolved : defaultMessage;
         } catch (Exception e) {
             log.warn("Failed to resolve i18n message for key: {}, returning default", code, e);
             return defaultMessage;

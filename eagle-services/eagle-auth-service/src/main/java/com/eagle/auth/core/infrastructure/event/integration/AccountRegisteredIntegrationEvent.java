@@ -2,6 +2,7 @@ package com.eagle.auth.core.infrastructure.event.integration;
 
 import com.eagle.common.event.BaseEvent;
 import lombok.Getter;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 账号注册集成事件（跨服务）。
@@ -24,13 +25,14 @@ public class AccountRegisteredIntegrationEvent extends BaseEvent {
     private final String eventVersion;
     private final Long accountId;
     private final String username;
-    private final String phone;
-    private final String nickname;
-    private final String avatar;
-    private final String email;
+    private final @Nullable String phone;
+    private final @Nullable String nickname;
+    private final @Nullable String avatar;
+    private final @Nullable String email;
 
-    public AccountRegisteredIntegrationEvent(Long accountId, String username, String phone,
-                                             String nickname, String avatar, String email) {
+    public AccountRegisteredIntegrationEvent(Long accountId, String username, @Nullable String phone,
+                                             @Nullable String nickname, @Nullable String avatar,
+                                             @Nullable String email) {
         this.eventVersion = EVENT_VERSION;
         this.accountId = accountId;
         this.username = username;

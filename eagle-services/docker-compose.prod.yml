@@ -31,7 +31,7 @@
 #   6. 监控:托管自带控制台 / 慢日志 / 自动告警;docker 自建要自搭 Prometheus + Grafana +
 #      Alertmanager,且容易和应用监控混在一起。
 #
-#   限流已由 Sentinel 迁移为 Spring Cloud Gateway 内置 RequestRateLimiter(Redis 令牌桶,集群级计数),
+#   限流已由 Sentinel 迁移为网关内置 Redis 原子令牌桶（GatewayRateLimitFilter，集群级计数），
 #   不再需要独立的规则管理面板容器。
 #
 # ── env 文件(prod 自包含,与 dev 完全独立)──
@@ -57,9 +57,9 @@
 # 三个服务的流量画像**完全不同**，资源不能按"看起来重要"平均分：
 #
 #   gateway  看到 **100% 的流量**（后端各服务只看到自己那一片），是全链路 QPS 最高的组件。
-#            但它是 WebFlux / Netty，少量 event loop 线程处理全部连接，
-#            **主要工作内存在堆外（PooledByteBufAllocator 的 direct buffer）而不是堆**。
-#            → 堆压小（40%）、direct 放大（640M）。容器 1536m → 2g。
+#            已迁移为 Servlet WebMVC + Java 25 虚拟线程（无 Netty PooledByteBufAllocator 堆外压力），
+#            重点承载 Tomcat 连接池、RestClient 代理及 WebSocket 代理会话。
+#            → 堆配比 50%（约 1024m），direct 收窄至 256m。容器 2g。
 #
 #   auth     只处理登录 / token 刷新 —— 各资源服务器用 JWKS **本地**验签，
 #            不会每个请求都打过来。10 万 DAU 对应峰值大约 50~200 QPS，是低负载服务。
@@ -71,24 +71,23 @@
 #
 # 【三个此前都存在的隐患，已修】
 #   1. MaxDirectMemorySize 全都没设 —— 不设时默认等于 -Xmx，堆外无上限。
-#      对 gateway 这种 Netty 组件尤其致命：1536m 容器里 -Xmx1g 意味着 direct 也可以涨到 1g，
-#      加上 metaspace 320m 必然先被 OOMKilled。现三个服务都显式封顶。
+#      现三个服务都显式封顶，避免 metaspace + direct + 堆叠加触发 OOMKilled。
 #   2. 内存预算超配 —— 例如 auth 原来是 2560m 容器里 -Xmx2g + metaspace 384m = 2432m，
 #      留给 code cache / direct / 线程栈 / JVM 自身的空间几乎为零。
 #   3. WebSocket 连接数硬墙 —— server.tomcat.max-connections 默认 8192，与内存无关。
-#      已在 system 的 application.yml 抬到 20000，并配套 ulimits.nofile=65536
+#      system 与 gateway 均已抬到 20000，并配套 ulimits.nofile=65536
 #      （每条连接一个 fd，Docker 默认 1024 会先撞 "Too many open files"）。
 #
 # 预算核对（上限值，实测常驻远低于此）：
 #   auth    堆1024 + meta256 + code96  + direct128 + JVM~100 = 1604 ≤ 2048
 #   system  堆2048 + meta384 + code128 + direct512 + JVM~100 = 3172 ≤ 4096
-#   gateway 堆 819 + meta256 + code128 + direct640 + JVM~100 = 1943 ≤ 2048
+#   gateway 堆1024 + meta256 + code128 + direct256 + JVM~100 = 1764 ≤ 2048
 #
 # 调参不必改镜像：覆盖 AUTH_JAVA_OPTS / SYSTEM_JAVA_OPTS / GATEWAY_JAVA_OPTS，
 # 或用镜像内的 JAVA_OPTS_APPEND 追加单项；连接数用 TOMCAT_MAX_CONNECTIONS。
 # 压测口径：docker stats 看 RSS；容器内 jcmd <pid> VM.native_memory summary
-# （镜像已保留 jdk.jcmd 模块）看堆/metaspace/code cache/**direct** 的实际分布。
-# gateway 重点盯 direct，system 重点盯堆与当前 WS 连接数。
+# （镜像已保留 jdk.jcmd 模块）看堆/metaspace/code cache/direct 的实际分布。
+# gateway 与 system 重点盯堆、虚拟线程与当前 WS 连接数。
 
 name: eagle-prod
 
@@ -253,9 +252,9 @@ services:
         JAR_FILE: eagle-gateway-service/build/docker/application.jar
         SERVER_PORT: 8080
         DEFAULT_JAVA_OPTS: >-
-          -server --enable-native-access=ALL-UNNAMED -XX:+UseContainerSupport -XX:MaxRAMPercentage=40.0
-          -XX:InitialRAMPercentage=20.0 -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m
-          -XX:MaxDirectMemorySize=640m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200
+          -server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0
+          -XX:InitialRAMPercentage=25.0 -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m
+          -XX:MaxDirectMemorySize=256m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200
           -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1 -XX:+ExitOnOutOfMemoryError
           -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump -Dfile.encoding=UTF-8
     image: eagle-gateway:${EAGLE_IMAGE_TAG:-1.0.0}
@@ -286,7 +285,7 @@ services:
       - CONSUL_TOKEN=${CONSUL_TOKEN:-}
       - CONSUL_INSTANCE_IP=${CONSUL_INSTANCE_IP:-172.27.0.155}
       - REDIS_DATABASE=0            # 每服务固定，不进 KV
-      - JAVA_OPTS=${GATEWAY_JAVA_OPTS:--server -XX:+UseContainerSupport -XX:MaxRAMPercentage=40.0 -XX:InitialRAMPercentage=20.0 -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m -XX:MaxDirectMemorySize=640m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai}
+      - JAVA_OPTS=${GATEWAY_JAVA_OPTS:--server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0 -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m -XX:MaxDirectMemorySize=256m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai}
       - TZ=${TZ:-Asia/Shanghai}
       # ⚠️ 其余配置（数据源 / Redis / RabbitMQ 连接与凭据、OAuth、短信、第三方登录…）
       #    已迁到 Consul KV，见 docs/consul-config.md，改值见 docs/consul-config.md。

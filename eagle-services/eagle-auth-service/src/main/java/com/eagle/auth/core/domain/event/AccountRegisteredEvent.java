@@ -1,5 +1,7 @@
 package com.eagle.auth.core.domain.event;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * 账号注册事件（跨域集成事件）
  * <p>
@@ -16,15 +18,15 @@ public record AccountRegisteredEvent(
         String username,
 
         // 手机号（可选）
-        String phone,
+        @Nullable String phone,
 
         // 昵称（微信登录时可能有值）
-        String nickname,
+        @Nullable String nickname,
 
         // 头像 URL（微信登录时可能有值）
-        String avatar,
+        @Nullable String avatar,
 
         // 邮箱（可选，传入时写入 User）
-        String email
+        @Nullable String email
 ) {
 }

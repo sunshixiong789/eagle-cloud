@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.Date;
+import java.util.Objects;
 
 /** 生成调用 Apple REST API 所需的 ES256 client_secret。 */
 @Component
@@ -45,20 +46,20 @@ public class AppleClientSecretGenerator {
         try {
             Instant issuedAt = clock.instant();
             JWTClaimsSet claims = new JWTClaimsSet.Builder()
-                    .issuer(properties.getTeamId())
+                    .issuer(Objects.requireNonNull(properties.getTeamId()))
                     .issueTime(Date.from(issuedAt))
                     .expirationTime(Date.from(issuedAt.plus(
                             CLIENT_SECRET_TTL_MINUTES, ChronoUnit.MINUTES)))
                     .audience(properties.getIssuer())
-                    .subject(properties.getClientId())
+                    .subject(Objects.requireNonNull(properties.getClientId()))
                     .build();
             SignedJWT jwt = new SignedJWT(
                     new JWSHeader.Builder(JWSAlgorithm.ES256)
                             .type(JOSEObjectType.JWT)
-                            .keyID(properties.getKeyId())
+                            .keyID(Objects.requireNonNull(properties.getKeyId()))
                             .build(),
                     claims);
-            jwt.sign(new ECDSASigner(parsePrivateKey(properties.getPrivateKey())));
+            jwt.sign(new ECDSASigner(parsePrivateKey(Objects.requireNonNull(properties.getPrivateKey()))));
             return jwt.serialize();
         } catch (Exception ex) {
             throw AuthErrorCode.APPLE_NOT_CONFIGURED.toDomainException();

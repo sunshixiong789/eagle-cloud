@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Instant;
 import java.util.Map;
 
 /**
@@ -79,7 +80,7 @@ public class AuthLoginDlqListener extends AbstractDlqListener<AuthLoginMessage> 
                         "username", LogMask.phone(event.getUsername()),
                         "totalAttempts", String.valueOf(totalAttempts)),
                 null,
-                null));
+                Instant.now()));
     }
 
     private void persistDeadLetter(AuthLoginMessage event, int totalAttempts) {

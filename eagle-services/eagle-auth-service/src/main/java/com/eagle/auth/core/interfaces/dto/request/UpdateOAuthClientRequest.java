@@ -1,6 +1,7 @@
 package com.eagle.auth.core.interfaces.dto.request;
 
 import jakarta.validation.constraints.Size;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Set;
 
@@ -14,25 +15,25 @@ import java.util.Set;
 public record UpdateOAuthClientRequest(
 
         @Size(max = 200)
-        String clientName,
+        @Nullable String clientName,
 
         @Size(max = 200)
-        String clientSecret,
+        @Nullable String clientSecret,
 
-        Set<String> clientAuthenticationMethods,
+        @Nullable Set<String> clientAuthenticationMethods,
 
-        Set<String> authorizationGrantTypes,
+        @Nullable Set<String> authorizationGrantTypes,
 
-        Set<String> redirectUris,
+        @Nullable Set<String> redirectUris,
 
-        Set<String> scopes,
+        @Nullable Set<String> scopes,
 
-        Boolean requireProofKey,
+        @Nullable Boolean requireProofKey,
 
-        Boolean requireAuthorizationConsent,
+        @Nullable Boolean requireAuthorizationConsent,
 
-        Long accessTokenTtlSeconds,
+        @Nullable Long accessTokenTtlSeconds,
 
-        Long refreshTokenTtlSeconds
+        @Nullable Long refreshTokenTtlSeconds
 ) {
 }

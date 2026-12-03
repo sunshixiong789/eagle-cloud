@@ -2,7 +2,7 @@ package com.eagle.auth.core.infrastructure.security;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
@@ -58,7 +58,7 @@ public class CustomGrantClientAuthenticationProvider implements AuthenticationPr
     private final RegisteredClientRepository registeredClientRepository;
 
     @Override
-    public Authentication authenticate(@NonNull Authentication authentication) throws AuthenticationException {
+    public @Nullable Authentication authenticate(Authentication authentication) throws AuthenticationException {
         OAuth2ClientAuthenticationToken token = (OAuth2ClientAuthenticationToken) authentication;
 
         // 只接管 NONE 认证方法
@@ -82,7 +82,7 @@ public class CustomGrantClientAuthenticationProvider implements AuthenticationPr
         }
 
         String clientId = token.getPrincipal() == null ? null : token.getPrincipal().toString();
-        RegisteredClient client = registeredClientRepository.findByClientId(clientId);
+        RegisteredClient client = clientId != null ? registeredClientRepository.findByClientId(clientId) : null;
         if (client == null) {
             throw new OAuth2AuthenticationException(new OAuth2Error(
                     OAuth2ErrorCodes.INVALID_CLIENT, "client_id not registered: " + clientId, null));
@@ -92,7 +92,7 @@ public class CustomGrantClientAuthenticationProvider implements AuthenticationPr
                     OAuth2ErrorCodes.INVALID_CLIENT, "authentication_method", null));
         }
         // grant_type 白名单只校验授权请求；revoke 不是授权类型，跳过 grant 校验。
-        if (supportedGrant
+        if (grantType != null
                 && !client.getAuthorizationGrantTypes().contains(new AuthorizationGrantType(grantType))) {
             throw new OAuth2AuthenticationException(new OAuth2Error(
                     OAuth2ErrorCodes.UNAUTHORIZED_CLIENT, "grant_type not allowed: " + grantType, null));
@@ -103,7 +103,7 @@ public class CustomGrantClientAuthenticationProvider implements AuthenticationPr
     }
 
     @Override
-    public boolean supports(@NonNull Class<?> authentication) {
+    public boolean supports(Class<?> authentication) {
         return OAuth2ClientAuthenticationToken.class.isAssignableFrom(authentication);
     }
 }

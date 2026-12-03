@@ -1,6 +1,7 @@
 package com.eagle.openapi.properties;
 
 import lombok.Data;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -25,7 +26,7 @@ public class OpenApiProperties {
     /**
      * 描述
      */
-    private String description;
+    private @Nullable String description;
 
     /**
      * OAuth2 授权服务器地址，用于 Swagger UI OAuth2 授权码流程显示绝对 URL。

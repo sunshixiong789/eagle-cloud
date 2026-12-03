@@ -5,6 +5,7 @@ import com.eagle.common.pressuretest.PressureTestContext;
 import com.eagle.common.http.HttpClientProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpRequest;
 import org.springframework.http.client.ClientHttpRequestExecution;
@@ -88,7 +89,7 @@ public class PropagatingHeadersClientHttpRequestInterceptor implements ClientHtt
         }
     }
 
-    private HttpServletRequest getCurrentRequest() {
+    private @Nullable HttpServletRequest getCurrentRequest() {
         ServletRequestAttributes attrs =
                 (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
         return attrs != null ? attrs.getRequest() : null;

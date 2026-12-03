@@ -1,6 +1,7 @@
 package com.eagle.system.userrole.interfaces.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -24,40 +25,40 @@ public record UserResponse(
         String username,
 
         @Schema(description = "手机号", example = "13800138000")
-        String phone,
+        @Nullable String phone,
 
         @Schema(description = "邮箱", example = "zhangsan@example.com")
-        String email,
+        @Nullable String email,
 
         @Schema(description = "真实姓名", example = "张三")
-        String name,
+        @Nullable String name,
 
         @Schema(description = "昵称", example = "小张")
-        String nickname,
+        @Nullable String nickname,
 
         @Schema(description = "头像URL", example = "https://example.com/avatar.jpg")
-        String avatar,
+        @Nullable String avatar,
 
         @Schema(description = "创建时间")
         LocalDateTime createdAt,
 
         @Schema(description = "最后登录时间")
-        LocalDateTime lastLoginAt,
+        @Nullable LocalDateTime lastLoginAt,
 
         @Schema(description = "当前是否在线")
         boolean online,
 
         @Schema(description = "登录状态：ONLINE 在线，OFFLINE 离线")
-        String loginStatus,
+        @Nullable String loginStatus,
 
         @Schema(description = "账号是否已加入黑名单")
         boolean blacklisted,
 
         @Schema(description = "账号黑名单记录 ID")
-        Long blacklistId,
+        @Nullable Long blacklistId,
 
         @Schema(description = "已分配角色列表")
-        List<AssignedRoleResponse> roles
+        @Nullable List<AssignedRoleResponse> roles
 ) {
 
     /**
@@ -67,17 +68,17 @@ public record UserResponse(
      * record 不可变，因此返回新实例而不是就地 set（见 rules/08-quality.md 第三节）。
      */
     public UserResponse withEnrichment(List<AssignedRoleResponse> assignedRoles,
-                                       LocalDateTime lastLogin,
+                                       @Nullable LocalDateTime lastLogin,
                                        boolean isOnline,
                                        boolean isBlacklisted,
-                                       Long blacklistRecordId) {
+                                       @Nullable Long blacklistRecordId) {
         return new UserResponse(id, accountId, username, phone, email, name, nickname, avatar,
                 createdAt, lastLogin, isOnline, isOnline ? "ONLINE" : "OFFLINE",
                 isBlacklisted, blacklistRecordId, assignedRoles);
     }
 
     /** 补齐 auth-service 的权威手机号（system 域不持久化副本）。 */
-    public UserResponse withPhone(String accountPhone) {
+    public UserResponse withPhone(@Nullable String accountPhone) {
         return new UserResponse(id, accountId, username, accountPhone, email, name, nickname, avatar,
                 createdAt, lastLoginAt, online, loginStatus, blacklisted, blacklistId, roles);
     }

@@ -58,12 +58,13 @@ public abstract class AppException extends RuntimeException {
      * @return 解析后的消息文本
      */
     public String getLocalizedMessage(MessageSource messageSource, Locale locale) {
-        return messageSource.getMessage(
+        String resolved = messageSource.getMessage(
                 errorCode.getMessageKey(),
                 messageArgs,
                 errorCode.getDefaultMessage(),
                 locale
         );
+        return resolved != null ? resolved : errorCode.getDefaultMessage();
     }
 
 }

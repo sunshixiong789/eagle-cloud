@@ -12,6 +12,7 @@ import io.swagger.v3.oas.models.security.Scopes;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
+import org.jspecify.annotations.Nullable;
 import org.springdoc.core.customizers.OperationCustomizer;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -142,7 +143,7 @@ public class EagleOpenApiAutoConfiguration {
                                         .addString("profile", "用户基本信息"))));
     }
 
-    private String extractRoleDescription(String preAuthorizeValue) {
+    private @Nullable String extractRoleDescription(String preAuthorizeValue) {
         if (preAuthorizeValue.contains("isAuthenticated()")) {
             if (preAuthorizeValue.contains("hasRole")) {
                 Matcher matcher = HAS_ROLE_PATTERN.matcher(preAuthorizeValue);

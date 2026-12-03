@@ -16,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -87,10 +88,9 @@ class LogApplicationServiceTest {
 
         @Test
         @DisplayName("应应用Spec")
-        @SuppressWarnings("unchecked")
         void shouldApplySpec() {
             Page<SysLog> page = new PageImpl<>(List.of(new SysLog()));
-            when(logRepository.findAll(any(Specification.class), any(PageRequest.class))).thenReturn(page);
+            when(logRepository.findAll(ArgumentMatchers.<Specification<SysLog>>notNull(), any(PageRequest.class))).thenReturn(page);
             when(logMapper.toResponse(any(SysLog.class))).thenReturn(anyLogResponse());
             LogQueryRequest req = new LogQueryRequest(null, null, "alice", null, null, null, null);
             assertEquals(1, service.queryLogs(req, PageRequest.of(0, 10)).getTotalElements());
@@ -98,11 +98,10 @@ class LogApplicationServiceTest {
 
         @Test
         @DisplayName("应查询Summaries")
-        @SuppressWarnings("unchecked")
         void shouldQuerySummaries() {
             LogSummary summary = org.mockito.Mockito.mock(LogSummary.class);
             Page<LogSummary> page = new PageImpl<>(List.of(summary));
-            when(logRepository.findLogSummariesBy(any(Specification.class), any(PageRequest.class)))
+            when(logRepository.findLogSummariesBy(ArgumentMatchers.<Specification<SysLog>>notNull(), any(PageRequest.class)))
                     .thenReturn(page);
             assertEquals(1, service.queryLogSummaries(new LogQueryRequest(null, null, null, null, null, null, null), PageRequest.of(0, 10))
                     .getTotalElements());
@@ -114,9 +113,8 @@ class LogApplicationServiceTest {
     class Export {
         @Test
         @DisplayName("TooMany时应抛出")
-        @SuppressWarnings("unchecked")
         void shouldThrowWhenTooMany() {
-            when(logRepository.count(any(Specification.class))).thenReturn(10_001L);
+            when(logRepository.count(ArgumentMatchers.<Specification<SysLog>>notNull())).thenReturn(10_001L);
             HttpServletResponse resp = new MockHttpServletResponse();
             AppException ex = assertThrows(DomainException.class,
                     () -> service.exportLogs(new LogQueryRequest(null, null, null, null, null, null, null), "xlsx", resp));
@@ -125,9 +123,8 @@ class LogApplicationServiceTest {
 
         @Test
         @DisplayName("应写入空Xlsx")
-        @SuppressWarnings("unchecked")
         void shouldWriteEmptyXlsx() throws Exception {
-            when(logRepository.count(any(Specification.class))).thenReturn(0L);
+            when(logRepository.count(ArgumentMatchers.<Specification<SysLog>>notNull())).thenReturn(0L);
             MockHttpServletResponse resp = new MockHttpServletResponse();
             service.exportLogs(new LogQueryRequest(null, null, null, null, null, null, null), "xlsx", resp);
             assertTrue(resp.getContentAsByteArray().length > 0);

@@ -15,6 +15,8 @@
  * @author sunshixiong
  */
 @NamedInterface("domain-services")
+@NullMarked
 package com.eagle.auth.core.domain.service;
 
 import org.springframework.modulith.NamedInterface;
+import org.jspecify.annotations.NullMarked;

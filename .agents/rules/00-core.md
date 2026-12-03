@@ -55,6 +55,7 @@ public class PaymentProperties {
 ## 空安全
 
 - 新增 Java 包在自己的 `package-info.java` 声明 JSpecify `@NullMarked`。父包的标注范围到该包为止，子包需独立声明。
+- `@NullMarked` 作用域内所有类型使用默认非空，**禁止**冗余标注 `org.jspecify.annotations.NonNull`（含重写 `OncePerRequestFilter#doFilterInternal` 等父类方法参数）；仅在非 `@NullMarked` 作用域，或对泛型类型变量做非空投影（`@NonNull T`）时使用 `@NonNull`。
 - 用 JSpecify `@Nullable` 表达契约允许的空值，区分容器可空与元素可空，例如 `@Nullable List<String>` 和 `List<@Nullable String>`。
 - Gradle 的 `compileJava` 在已标注的生产代码中用 NullAway 校验这些契约。框架注入、反序列化和存量接口按照真实契约标注，外部输入在边界验证。
 

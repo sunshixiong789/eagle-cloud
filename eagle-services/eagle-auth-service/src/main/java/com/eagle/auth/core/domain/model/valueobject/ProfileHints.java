@@ -1,5 +1,7 @@
 package com.eagle.auth.core.domain.model.valueobject;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * 用户画像提示（瞬态值对象）
  * <p>
@@ -13,9 +15,9 @@ package com.eagle.auth.core.domain.model.valueobject;
  * @author sunshixiong
  */
 public record ProfileHints(
-        String nickname,
-        String avatar,
-        String email
+        @Nullable String nickname,
+        @Nullable String avatar,
+        @Nullable String email
 ) {
 
     /**
@@ -26,7 +28,7 @@ public record ProfileHints(
     /**
      * 微信登录专用（仅携带昵称和头像）
      */
-    public static ProfileHints ofWechat(String nickname, String avatar) {
+    public static ProfileHints ofWechat(@Nullable String nickname, @Nullable String avatar) {
         return new ProfileHints(nickname, avatar, null);
     }
 }

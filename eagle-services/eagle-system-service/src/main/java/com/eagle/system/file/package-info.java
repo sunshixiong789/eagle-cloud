@@ -17,8 +17,6 @@
 @ApplicationModule(
         displayName = "文件管理模块"
 )
-@NullMarked
 package com.eagle.system.file;
 
-import org.jspecify.annotations.NullMarked;
 import org.springframework.modulith.ApplicationModule;

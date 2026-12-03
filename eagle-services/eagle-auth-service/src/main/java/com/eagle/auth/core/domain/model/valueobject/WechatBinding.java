@@ -5,6 +5,7 @@ import jakarta.persistence.Embeddable;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -35,16 +36,16 @@ import java.time.LocalDateTime;
 public class WechatBinding {
 
     @Column(length = 128, comment = "微信小程序 openid")
-    private String openid;
+    private @Nullable String openid;
 
     @Column(length = 128, comment = "微信 unionid")
-    private String unionid;
+    private @Nullable String unionid;
 
     @Column(length = 128, name = "web_openid", comment = "微信网页（PC 扫码）openid")
-    private String webOpenid;
+    private @Nullable String webOpenid;
 
     @Column(length = 128, name = "mp_openid", comment = "微信公众号网页授权 openid")
-    private String mpOpenid;
+    private @Nullable String mpOpenid;
 
     @Column(comment = "绑定时间")
     private LocalDateTime bindTime;
@@ -52,21 +53,21 @@ public class WechatBinding {
     /**
      * 创建小程序微信绑定
      */
-    public static WechatBinding create(String openid, String unionid) {
+    public static WechatBinding create(String openid, @Nullable String unionid) {
         return new WechatBinding(openid, unionid, null, null, LocalDateTime.now());
     }
 
     /**
      * 创建 PC 扫码（开放平台网站应用）微信绑定
      */
-    public static WechatBinding createForWeb(String webOpenid, String unionid) {
+    public static WechatBinding createForWeb(String webOpenid, @Nullable String unionid) {
         return new WechatBinding(null, unionid, webOpenid, null, LocalDateTime.now());
     }
 
     /**
      * 创建公众号 H5 微信绑定
      */
-    public static WechatBinding createForH5(String mpOpenid, String unionid) {
+    public static WechatBinding createForH5(String mpOpenid, @Nullable String unionid) {
         return new WechatBinding(null, unionid, null, mpOpenid, LocalDateTime.now());
     }
 
@@ -94,7 +95,7 @@ public class WechatBinding {
     /**
      * 设置 unionid，返回新对象（不可变）
      */
-    public WechatBinding withUnionid(String unionid) {
+    public WechatBinding withUnionid(@Nullable String unionid) {
         return new WechatBinding(this.openid, unionid, this.webOpenid, this.mpOpenid, this.bindTime);
     }
 }

@@ -15,6 +15,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 日志
@@ -44,43 +45,43 @@ public class SysLog extends BaseEntity {
     private String title;
 
     @Column(comment = "用户ID")
-    private Long userId;
+    private @Nullable Long userId;
 
     @Size(max = 64, message = "用户名长度不能超过64个字符")
     @Column(length = 64, comment = "用户名")
-    private String username;
+    private @Nullable String username;
 
     @Size(max = 50, message = "IP地址长度不能超过50个字符")
     @Column(length = 50, comment = "请求IP地址")
-    private String remoteAddr;
+    private @Nullable String remoteAddr;
 
     @Size(max = 500, message = "用户代理长度不能超过500个字符")
     @Column(length = 500, comment = "用户代理")
-    private String userAgent;
+    private @Nullable String userAgent;
 
     @Size(max = 500, message = "请求URI长度不能超过500个字符")
     @Column(length = 500, comment = "请求URI")
-    private String requestUri;
+    private @Nullable String requestUri;
 
     @Size(max = 10, message = "请求方法长度不能超过10个字符")
     @Column(length = 10, comment = "请求方法")
-    private String method;
+    private @Nullable String method;
 
     @Column(columnDefinition = "TEXT", comment = "请求参数")
-    private String params;
+    private @Nullable String params;
 
     @Column(columnDefinition = "TEXT", comment = "响应结果")
-    private String result;
+    private @Nullable String result;
 
     @Column(comment = "执行时间(毫秒)")
-    private Long time;
+    private @Nullable Long time;
 
     @Column(columnDefinition = "TEXT", comment = "异常信息")
-    private String exception;
+    private @Nullable String exception;
 
     @Size(max = 64, message = "服务ID长度不能超过64个字符")
     @Column(length = 64, comment = "服务ID")
-    private String serviceId;
+    private @Nullable String serviceId;
 
     @NotNull(message = "日志状态不能为空")
     @Column(nullable = false, length = 20, comment = "日志状态")
@@ -89,12 +90,14 @@ public class SysLog extends BaseEntity {
 
     @Size(max = 64, message = "事件ID长度不能超过64个字符")
     @Column(name = "event_id", length = 64, comment = "事件ID(MQ 幂等键)")
-    private String eventId;
+    private @Nullable String eventId;
 
-    private SysLog(LogType logType, String title, Long userId, String username,
-                   String remoteAddr, String userAgent, String requestUri, String method,
-                   String params, String result, Long time, String exception,
-                   String serviceId, LogStatus status, String eventId) {
+    private SysLog(LogType logType, String title, @Nullable Long userId, @Nullable String username,
+                   @Nullable String remoteAddr, @Nullable String userAgent,
+                   @Nullable String requestUri, @Nullable String method,
+                   @Nullable String params, @Nullable String result, @Nullable Long time,
+                   @Nullable String exception, @Nullable String serviceId,
+                   LogStatus status, @Nullable String eventId) {
         this.logType = logType;
         this.title = title;
         this.userId = userId;
@@ -128,10 +131,10 @@ public class SysLog extends BaseEntity {
      * @param status     日志状态
      * @return 操作日志实体
      */
-    public static SysLog createOperationLog(String title, Long userId, String username,
-                                            String remoteAddr, String userAgent,
-                                            String params, String result, Long costMs,
-                                            String exception, String serviceId,
+    public static SysLog createOperationLog(String title, @Nullable Long userId, @Nullable String username,
+                                            @Nullable String remoteAddr, @Nullable String userAgent,
+                                            @Nullable String params, @Nullable String result, @Nullable Long costMs,
+                                            @Nullable String exception, @Nullable String serviceId,
                                             LogStatus status) {
         return new SysLog(LogType.OPERATION, title, userId, username, remoteAddr, userAgent,
                 null, null, params, result, costMs, exception, serviceId, status, null);
@@ -151,9 +154,10 @@ public class SysLog extends BaseEntity {
      * @param status     日志状态
      * @return 登录日志实体
      */
-    public static SysLog createLoginLog(String title, String eventId, Long userId, String username,
-                                        String remoteAddr, String userAgent, String exception,
-                                        String serviceId, LogStatus status) {
+    public static SysLog createLoginLog(String title, @Nullable String eventId, @Nullable Long userId,
+                                        @Nullable String username, @Nullable String remoteAddr,
+                                        @Nullable String userAgent, @Nullable String exception,
+                                        @Nullable String serviceId, LogStatus status) {
         return new SysLog(LogType.LOGIN, title, userId, username, remoteAddr, userAgent,
                 "/login", "POST", null, null, null, exception, serviceId, status, eventId);
     }

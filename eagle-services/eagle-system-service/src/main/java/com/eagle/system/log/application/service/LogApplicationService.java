@@ -15,6 +15,7 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -219,14 +220,14 @@ public class LogApplicationService {
     /**
      * 安全转字符串，null 返回空串
      */
-    private String safeStr(Object obj) {
+    private String safeStr(@Nullable Object obj) {
         return obj != null ? obj.toString() : "";
     }
 
     /**
      * CSV 字段转义：含逗号、双引号或换行时包裹双引号
      */
-    private String escapeCsv(String s) {
+    private String escapeCsv(@Nullable String s) {
         if (s == null) {
             return "";
         }

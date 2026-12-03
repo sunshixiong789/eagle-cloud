@@ -4,7 +4,6 @@ import com.eagle.amqp.properties.AmqpProperties;
 import com.eagle.amqp.support.ExchangeNaming;
 import com.eagle.common.event.BaseEvent;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.Nullable;
 import org.springframework.amqp.core.Message;
 
 /**

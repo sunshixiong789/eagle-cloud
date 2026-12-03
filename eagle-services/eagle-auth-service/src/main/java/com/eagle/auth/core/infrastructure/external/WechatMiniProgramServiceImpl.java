@@ -3,6 +3,7 @@ package com.eagle.auth.core.infrastructure.external;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.service.WechatService;
 import com.eagle.auth.core.infrastructure.config.WechatMiniProgramProperties;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -96,7 +97,7 @@ public class WechatMiniProgramServiceImpl implements WechatService {
                 trimToNull(node.path("session_key").asString(null)));
     }
 
-    private static String trimToNull(String value) {
+    private static @Nullable String trimToNull(@Nullable String value) {
         if (value == null) {
             return null;
         }

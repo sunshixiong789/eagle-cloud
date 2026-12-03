@@ -11,6 +11,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -40,16 +41,16 @@ public class AuditLogRecord {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(comment = "主键 ID")
-    private Long id;
+    private @Nullable Long id;
 
     @Column(name = "service_id", length = 64, comment = "来源服务")
     private String serviceId;
 
     @Column(name = "operator_id", length = 64, comment = "操作者 ID")
-    private String operatorId;
+    private @Nullable String operatorId;
 
     @Column(name = "operator_name", length = 128, comment = "操作者名称")
-    private String operatorName;
+    private @Nullable String operatorName;
 
     @Column(length = 64, comment = "所属模块")
     private String module;
@@ -58,16 +59,16 @@ public class AuditLogRecord {
     private String action;
 
     @Column(name = "request_args", columnDefinition = "TEXT", comment = "请求参数 JSON")
-    private String requestArgs;
+    private @Nullable String requestArgs;
 
     @Column(name = "response_data", columnDefinition = "TEXT", comment = "返回结果 JSON")
-    private String responseData;
+    private @Nullable String responseData;
 
     @Column(name = "client_ip", length = 64, comment = "客户端 IP")
-    private String clientIp;
+    private @Nullable String clientIp;
 
     @Column(name = "user_agent", length = 512, comment = "User-Agent")
-    private String userAgent;
+    private @Nullable String userAgent;
 
     @Column(name = "cost_ms", comment = "执行耗时(毫秒)")
     private long costMs;
@@ -76,7 +77,7 @@ public class AuditLogRecord {
     private boolean success;
 
     @Column(name = "error_message", columnDefinition = "TEXT", comment = "异常信息")
-    private String errorMessage;
+    private @Nullable String errorMessage;
 
     @Column(name = "occurred_at", nullable = false, comment = "操作发生时间")
     private LocalDateTime occurredAt;

@@ -1,5 +1,6 @@
 package com.eagle.system.realtime.infrastructure.websocket;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 
@@ -37,17 +38,17 @@ public final class WebSocketUserPrincipal implements Authentication {
     }
 
     @Override
-    public Object getPrincipal() {
+    public @Nullable Object getPrincipal() {
         return delegate.getPrincipal();
     }
 
     @Override
-    public Object getCredentials() {
+    public @Nullable Object getCredentials() {
         return delegate.getCredentials();
     }
 
     @Override
-    public Object getDetails() {
+    public @Nullable Object getDetails() {
         return delegate.getDetails();
     }
 

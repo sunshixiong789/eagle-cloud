@@ -40,8 +40,6 @@
         displayName = "认证授权核心域",
         allowedDependencies = {}
 )
-@NullMarked
 package com.eagle.auth.core;
 
-import org.jspecify.annotations.NullMarked;
 import org.springframework.modulith.ApplicationModule;

@@ -30,8 +30,9 @@ public class SecurityAuditorAutoConfiguration {
     public AuditorAware<Long> auditorAware() {
         return () -> Optional.ofNullable(SecurityContextHolder.getContext().getAuthentication())
                 .filter(Authentication::isAuthenticated)
-                .filter(auth -> auth.getPrincipal() instanceof EagleUser)
-                .map(auth -> ((EagleUser) auth.getPrincipal()).getId())
+                .map(Authentication::getPrincipal)
+                .filter(EagleUser.class::isInstance)
+                .flatMap(principal -> Optional.ofNullable(((EagleUser) principal).getId()))
                 .or(() -> Optional.of(0L));
     }
 }

@@ -36,5 +36,5 @@ public class OAuthServerProperties {
      *   <li>典型取值: LB / 网关给客户端的对外稳定 URL,而非任何单实例容器地址</li>
      * </ul>
      */
-    private String issuer;
+    private String issuer = "";
 }

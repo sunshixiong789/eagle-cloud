@@ -2,7 +2,7 @@ package com.eagle.system.userrole.domain.event;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
-import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 用户密码已修改事件
@@ -14,13 +14,12 @@ import lombok.NoArgsConstructor;
  */
 @Getter
 @AllArgsConstructor
-@NoArgsConstructor
 public class UserPasswordChangedEvent {
 
     /**
      * 用户ID
      */
-    private Long userId;
+    private @Nullable Long userId;
 
     /**
      * 用户名

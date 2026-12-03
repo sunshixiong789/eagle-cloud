@@ -12,6 +12,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 
+import java.util.Objects;
+
 @Configuration(proxyBeanMethods = false)
 public class SystemSecurityConfig {
 
@@ -19,7 +21,9 @@ public class SystemSecurityConfig {
     @Order(0)
     SecurityFilterChain systemInternalSecurityFilterChain(HttpSecurity http, JwtDecoder decoder,
             OAuth2ResourceServerProperties properties) throws Exception {
-        return InternalServiceSecurity.configure(http, decoder, properties.getJwt().getIssuerUri(), "system", "auth-to-system")
+        String issuerUri = Objects.requireNonNull(properties.getJwt().getIssuerUri(),
+                "spring.security.oauth2.resourceserver.jwt.issuer-uri must not be null");
+        return InternalServiceSecurity.configure(http, decoder, issuerUri, "system", "auth-to-system")
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/internal/authorization/{id:[0-9]+}")
                             .hasAuthority("SCOPE_authorization.read")

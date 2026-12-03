@@ -1,5 +1,7 @@
 package com.eagle.auth.core.domain.port;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.LocalDateTime;
 
 /**
@@ -17,7 +19,7 @@ import java.time.LocalDateTime;
  */
 public record OnlineUserInfo(
         String tokenId,
-        Long userId,
+        @Nullable Long userId,
         String username,
         String ip,
         LocalDateTime loginTime,

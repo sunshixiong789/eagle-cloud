@@ -60,9 +60,6 @@ public class AesEncryptionService implements EncryptionService {
 
     @Override
     public String encrypt(String plaintext) {
-        if (plaintext == null) {
-            return null;
-        }
         try {
             byte[] iv = generateIv();
             Cipher cipher = Cipher.getInstance(ALGORITHM);
@@ -80,9 +77,6 @@ public class AesEncryptionService implements EncryptionService {
 
     @Override
     public String decrypt(String ciphertext) {
-        if (ciphertext == null) {
-            return null;
-        }
         try {
             byte[] combined = Base64.getDecoder().decode(ciphertext);
             byte[] iv = Arrays.copyOfRange(combined, 0, IV_LENGTH);
