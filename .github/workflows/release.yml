@@ -50,7 +50,8 @@ jobs:
 
   publish-maven:
     needs: verify
-    if: ${{ vars.NEXUS_PUBLISH_ENABLED == 'true' || secrets.NEXUS_RELEASE_URL != '' }}
+    # 通过仓库变量 NEXUS_PUBLISH_ENABLED=true 开关控制发布；GitHub Actions 不允许在 job 级 if 中引用 secrets。
+    if: ${{ vars.NEXUS_PUBLISH_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

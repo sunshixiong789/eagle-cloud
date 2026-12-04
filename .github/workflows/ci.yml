@@ -39,7 +39,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Run Trivy secret scan (blocking)
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
@@ -48,7 +48,7 @@ jobs:
           exit-code: '1'
       # 上游 CVE / 配置项维持告警输出，避免上游未发补丁时阻断日常合入。
       - name: Run Trivy vulnerability & misconfig scan
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
