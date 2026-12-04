@@ -3,11 +3,18 @@ package com.eagle.auth.core.domain.model;
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.DomainException;
 import com.eagle.auth.core.domain.AuthErrorCode;
+import com.eagle.auth.core.domain.event.AccountRegisteredEvent;
 import com.eagle.auth.core.domain.model.enums.AccountStatus;
+import com.eagle.auth.core.domain.model.enums.FreezeReason;
 import com.eagle.auth.core.domain.model.valueobject.ProfileHints;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.AbstractAggregateRoot;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.lang.reflect.Method;
+import java.util.Collection;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -60,6 +67,32 @@ class AccountTest {
             AppException ex = assertThrows(DomainException.class,
                     () -> Account.create(USERNAME, null, PHONE, HINTS));
             assertEquals(AuthErrorCode.PASSWORD_REQUIRED, ex.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("profileHints 为 null 时 @PostPersist 仍应发出注册事件且不重复")
+        void shouldEmitRegisteredEventOnPostPersistWhenProfileHintsNull() throws Exception {
+            Account account = Account.create(USERNAME, PASSWORD, PHONE, null);
+            assertSame(ProfileHints.EMPTY, account.getProfileHints());
+            ReflectionTestUtils.setField(account, "id", 88L);
+
+            Method onPostPersist = Account.class.getDeclaredMethod("onPostPersist");
+            onPostPersist.setAccessible(true);
+            onPostPersist.invoke(account);
+
+            Method domainEventsMethod = AbstractAggregateRoot.class.getDeclaredMethod("domainEvents");
+            domainEventsMethod.setAccessible(true);
+            Collection<?> events = (Collection<?>) domainEventsMethod.invoke(account);
+
+            assertEquals(1, events.size());
+            AccountRegisteredEvent registered = (AccountRegisteredEvent) events.iterator().next();
+            assertEquals(88L, registered.accountId());
+            assertEquals(USERNAME, registered.username());
+            assertEquals(PHONE, registered.phone());
+            assertNull(registered.nickname());
+
+            onPostPersist.invoke(account);
+            assertEquals(1, ((Collection<?>) domainEventsMethod.invoke(account)).size());
         }
     }
 
@@ -154,6 +187,25 @@ class AccountTest {
             AppException ex = assertThrows(DomainException.class,
                     () -> account.changePassword(" "));
             assertEquals(AuthErrorCode.NEW_PASSWORD_REQUIRED, ex.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("账号冻结时修改密码、绑定手机号、修改手机号均应拒绝")
+        void shouldThrowWhenFrozen() {
+            Account account = Account.create(USERNAME, PASSWORD, null, HINTS);
+            account.freezeByAdmin(1L, "admin", FreezeReason.OTHER, null, "test");
+
+            AppException pwEx = assertThrows(DomainException.class,
+                    () -> account.changePassword("{bcrypt}newhash"));
+            assertEquals(AuthErrorCode.ACCOUNT_FROZEN, pwEx.getErrorCode());
+
+            AppException bindEx = assertThrows(DomainException.class,
+                    () -> account.bindPhone(PHONE));
+            assertEquals(AuthErrorCode.ACCOUNT_FROZEN, bindEx.getErrorCode());
+
+            AppException changePhoneEx = assertThrows(DomainException.class,
+                    () -> account.changePhone(PHONE));
+            assertEquals(AuthErrorCode.ACCOUNT_FROZEN, changePhoneEx.getErrorCode());
         }
     }
 

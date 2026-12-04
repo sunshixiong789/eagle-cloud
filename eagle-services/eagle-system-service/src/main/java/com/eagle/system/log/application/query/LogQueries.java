@@ -3,7 +3,9 @@ package com.eagle.system.log.application.query;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 日志模块对外只读统计查询接口。
@@ -52,4 +54,12 @@ public interface LogQueries {
      * @return 最近一次成功登录时间；无成功记录时返回 {@link Optional#empty()}
      */
     Optional<LocalDateTime> latestSuccessfulLogin(String username);
+
+    /**
+     * 批量查询多个用户最近一次成功登录的时间。
+     *
+     * @param usernames 登录用户名集合
+     * @return 用户名到最近成功登录时间的映射（无记录的用户名不包含在结果中）
+     */
+    Map<String, LocalDateTime> latestSuccessfulLogins(Set<String> usernames);
 }

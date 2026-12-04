@@ -15,7 +15,8 @@
  * @author sunshixiong
  */
 @ApplicationModule(
-        displayName = "文件管理模块"
+        displayName = "文件管理模块",
+        allowedDependencies = {}
 )
 package com.eagle.system.file;
 

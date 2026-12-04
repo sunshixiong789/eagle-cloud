@@ -3,46 +3,53 @@ package com.eagle.system.message.domain.model;
 import com.eagle.common.exception.DomainException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.AbstractAggregateRoot;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.lang.reflect.Method;
+import java.util.Collection;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DisplayName("UserMessage 聚合根")
+@DisplayName("UserMessage")
 class UserMessageTest {
 
-    private static final Long USER_ID = 100L;
-
     @Test
-    @DisplayName("create 初始为未读，承载 bizKey")
-    void shouldInitUnread() {
-        UserMessage m = UserMessage.create(USER_ID, MessageCategory.SYSTEM, "标题", "正文", "bk-1");
-        assertThat(m.getUserId()).isEqualTo(USER_ID);
-        assertThat(m.getCategory()).isEqualTo(MessageCategory.SYSTEM);
-        assertThat(m.getBizKey()).isEqualTo("bk-1");
-        assertThat(m.isRead()).isFalse();
+    @DisplayName("@PostPersist 应注册携带 messageId 的 UserMessageCreatedEvent")
+    void shouldRegisterCreatedEventOnPostPersist() throws Exception {
+        UserMessage message = UserMessage.create(100L, MessageCategory.SYSTEM, "标题", "正文", "bk-1");
+        ReflectionTestUtils.setField(message, "id", 42L);
+
+        Method onPostPersist = UserMessage.class.getDeclaredMethod("onPostPersist");
+        onPostPersist.setAccessible(true);
+        onPostPersist.invoke(message);
+
+        Method domainEventsMethod = AbstractAggregateRoot.class.getDeclaredMethod("domainEvents");
+        domainEventsMethod.setAccessible(true);
+        Collection<?> events = (Collection<?>) domainEventsMethod.invoke(message);
+
+        assertThat(events).hasSize(1);
+        assertThat(events.iterator().next()).isInstanceOfSatisfying(UserMessageCreatedEvent.class, event -> {
+            assertThat(event.getMessageId()).isEqualTo(42L);
+            assertThat(event.getUserId()).isEqualTo(100L);
+            assertThat(event.getCategory()).isEqualTo(MessageCategory.SYSTEM);
+            assertThat(event.getTitle()).isEqualTo("标题");
+            assertThat(event.getContent()).isEqualTo("正文");
+        });
     }
 
     @Test
-    @DisplayName("create 允许 bizKey 为 null")
-    void shouldAllowNullBizKey() {
-        UserMessage m = UserMessage.create(USER_ID, MessageCategory.TRADE, "t", "c", null);
-        assertThat(m.getBizKey()).isNull();
-    }
+    @DisplayName("markRead 与 assertOwnedBy 应维护已读状态和归属校验")
+    void shouldMarkReadAndValidateOwnership() {
+        UserMessage message = UserMessage.create(100L, MessageCategory.TRADE, "t", "c", null);
 
-    @Test
-    @DisplayName("markRead 设为已读")
-    void shouldMarkRead() {
-        UserMessage m = UserMessage.create(USER_ID, MessageCategory.SYSTEM, "t", "c", null);
-        m.markRead();
-        assertThat(m.isRead()).isTrue();
-    }
+        assertThat(message.isRead()).isFalse();
+        message.markRead();
+        assertThat(message.isRead()).isTrue();
 
-    @Test
-    @DisplayName("assertOwnedBy 非本人抛 DomainException")
-    void shouldRejectNonOwner() {
-        UserMessage m = UserMessage.create(USER_ID, MessageCategory.SYSTEM, "t", "c", null);
-        assertThrows(DomainException.class, () -> m.assertOwnedBy(999L));
-        assertDoesNotThrow(() -> m.assertOwnedBy(USER_ID));
+        message.assertOwnedBy(100L);
+        assertThatThrownBy(() -> message.assertOwnedBy(200L))
+                .isInstanceOf(DomainException.class);
     }
 }

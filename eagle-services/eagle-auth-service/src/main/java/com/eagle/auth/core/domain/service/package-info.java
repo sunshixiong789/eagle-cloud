@@ -6,7 +6,6 @@
  *   <li>{@code WechatService}   — 微信小程序登录服务接口</li>
  *   <li>{@code WechatWebService}— 微信 PC 扫码登录服务接口</li>
  *   <li>{@code SmsService}      — 短信验证码服务接口</li>
- *   <li>{@code PasswordEncryptor} — 密码加密服务接口</li>
  * </ul>
  * <p>
  * 此包被声明为 Named Interface，允许 {@code config} 模块的 SecurityConfig

@@ -67,20 +67,36 @@ public class AuthLoginDlqListener extends AbstractDlqListener<AuthLoginMessage> 
         log.error("[DLQ ALERT] auth-login dead-letter: eventId={}, accountId={}, username={}, attempts={}",
                 event.getEventId(), event.getAccountId(),
                 LogMask.phone(event.getUsername()), totalAttempts);
-        persistDeadLetter(event, totalAttempts);
-        alertService.send(new AlertEvent(
-                AlertSeverity.WARN,
-                ALERT_SOURCE,
-                ALERT_CATEGORY,
-                "AuthLogin 死信投递",
-                "登录日志写入失败，安全审计记录缺失，需人工补录",
-                Map.of(
-                        "eventId", String.valueOf(event.getEventId()),
-                        "accountId", String.valueOf(event.getAccountId()),
-                        "username", LogMask.phone(event.getUsername()),
-                        "totalAttempts", String.valueOf(totalAttempts)),
-                null,
-                Instant.now()));
+        RuntimeException persistFailure = null;
+        try {
+            persistDeadLetter(event, totalAttempts);
+        } catch (RuntimeException ex) {
+            persistFailure = ex;
+        }
+        try {
+            alertService.send(new AlertEvent(
+                    AlertSeverity.WARN,
+                    ALERT_SOURCE,
+                    ALERT_CATEGORY,
+                    "AuthLogin 死信投递",
+                    "登录日志写入失败，安全审计记录缺失，需人工补录",
+                    Map.of(
+                            "eventId", String.valueOf(event.getEventId()),
+                            "accountId", String.valueOf(event.getAccountId()),
+                            "username", LogMask.phone(event.getUsername()),
+                            "totalAttempts", String.valueOf(totalAttempts)),
+                    null,
+                    Instant.now()));
+        } catch (RuntimeException alertEx) {
+            if (persistFailure != null) {
+                persistFailure.addSuppressed(alertEx);
+            } else {
+                throw alertEx;
+            }
+        }
+        if (persistFailure != null) {
+            throw persistFailure;
+        }
     }
 
     private void persistDeadLetter(AuthLoginMessage event, int totalAttempts) {

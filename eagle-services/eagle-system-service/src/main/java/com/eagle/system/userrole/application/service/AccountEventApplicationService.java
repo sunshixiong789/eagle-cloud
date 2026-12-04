@@ -11,7 +11,6 @@ import com.eagle.system.userrole.domain.repository.UserRepository;
 import com.eagle.system.userrole.infrastructure.config.AdminProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,7 +33,6 @@ public class AccountEventApplicationService {
     private final UserRepository userRepository;
     private final AccountLifecyclePort accountLifecycle;
     private final RoleRepository roleRepository;
-    private final CacheManager cacheManager;
     private final AdminProperties adminProperties;
 
     @Transactional(rollbackFor = Exception.class)
@@ -113,10 +111,6 @@ public class AccountEventApplicationService {
         accountLifecycle.lockAndMarkDeleted(accountId);
         userRepository.findByAccountId(accountId).ifPresent(user -> {
             userRepository.delete(user);
-            var cache = cacheManager.getCache("USER_NAME");
-            if (cache != null) {
-                cache.evict(user.getUsername());
-            }
             log.info("User deleted from AccountDeletedMessage, accountId: {}",
                     accountId);
         });

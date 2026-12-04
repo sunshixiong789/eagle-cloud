@@ -37,9 +37,11 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -48,6 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -140,6 +143,7 @@ class UserApplicationServiceTest {
             user.assignRoles(Set.of(1L));
             UserResponse base = mappedResponse(USER_ID, ACCOUNT_ID, "alice");
             Role admin = Role.create("Admin", "admin", null, 1);
+            ReflectionTestUtils.setField(admin, "id", 1L);
             LocalDateTime lastLoginAt = LocalDateTime.of(2026, 5, 20, 9, 30);
 
             when(adminProperties.getUsername()).thenReturn("admin");
@@ -147,11 +151,11 @@ class UserApplicationServiceTest {
                     any(PageRequest.class)))
                     .thenReturn(new PageImpl<>(List.of(user)));
             when(userMapper.toResponse(user)).thenReturn(base);
-            when(roleRepository.findAllById(user.getRoleIds())).thenReturn(List.of(admin));
-            when(logQueries.latestSuccessfulLogin("alice")).thenReturn(Optional.of(lastLoginAt));
-            when(accountsPort.isOnline(ACCOUNT_ID)).thenReturn(true);
-            when(accountsPort.findBlacklist(ACCOUNT_ID))
-                    .thenReturn(Optional.of(new AccountBlacklistSnapshot(300L, ACCOUNT_ID.toString())));
+            when(roleRepository.findAllById(Set.of(1L))).thenReturn(List.of(admin));
+            when(logQueries.latestSuccessfulLogins(Set.of("alice"))).thenReturn(Map.of("alice", lastLoginAt));
+            when(accountsPort.findOnlineAccountIds(Set.of(ACCOUNT_ID))).thenReturn(Set.of(ACCOUNT_ID));
+            when(accountsPort.findBlacklists(Set.of(ACCOUNT_ID)))
+                    .thenReturn(Map.of(ACCOUNT_ID, new AccountBlacklistSnapshot(300L, ACCOUNT_ID.toString())));
 
             Page<UserResponse> page = service.queryUsers(PageRequest.of(0, 10));
 
@@ -179,6 +183,7 @@ class UserApplicationServiceTest {
             verify(userRepository, org.mockito.Mockito.times(2))
                     .findAll(ArgumentMatchers.<Specification<User>>notNull(),
                             any(PageRequest.class));
+            verifyNoInteractions(accountsPort, logQueries, roleRepository);
         }
 
         @Test
@@ -199,33 +204,49 @@ class UserApplicationServiceTest {
         }
 
         @Test
-        @DisplayName("应按当前页 accountId 批量回填手机号且只调用 auth 一次")
+        @DisplayName("应按当前页批量补齐手机号、在线态、黑名单、登录时间与角色，无 N+1 调用")
         void shouldEnrichPhonesWithSingleBatchCall() {
             User first = sampleUser();
+            first.assignRoles(Set.of(1L));
             User second = User.create(201L, "bob", "bob@example.com", null);
-            UserResponse firstResponse = mappedResponse(USER_ID, ACCOUNT_ID, null);
-            UserResponse secondResponse = mappedResponse(101L, 201L, null);
+            second.assignRoles(Set.of(2L));
+            UserResponse firstResponse = mappedResponse(USER_ID, ACCOUNT_ID, "alice");
+            UserResponse secondResponse = mappedResponse(101L, 201L, "bob");
+            Role r1 = Role.create("Admin", "admin", null, 1);
+            ReflectionTestUtils.setField(r1, "id", 1L);
+            Role r2 = Role.create("Op", "op", null, 2);
+            ReflectionTestUtils.setField(r2, "id", 2L);
+            LocalDateTime aliceLogin = LocalDateTime.of(2026, 5, 20, 9, 30);
+
             when(adminProperties.getUsername()).thenReturn("admin");
             when(userRepository.findAll(ArgumentMatchers.<Specification<User>>notNull(),
                     any(PageRequest.class))).thenReturn(new PageImpl<>(List.of(first, second)));
             when(userMapper.toResponse(first)).thenReturn(firstResponse);
             when(userMapper.toResponse(second)).thenReturn(secondResponse);
-            when(logQueries.latestSuccessfulLogin(any())).thenReturn(Optional.empty());
-            when(accountsPort.isOnline(ACCOUNT_ID)).thenReturn(false);
-            when(accountsPort.isOnline(201L)).thenReturn(false);
-            when(accountsPort.findBlacklist(ACCOUNT_ID))
-                    .thenReturn(Optional.empty());
-            when(accountsPort.findBlacklist(201L))
-                    .thenReturn(Optional.empty());
+            when(logQueries.latestSuccessfulLogins(Set.of("alice", "bob")))
+                    .thenReturn(Map.of("alice", aliceLogin));
+            when(accountsPort.findOnlineAccountIds(Set.of(ACCOUNT_ID, 201L)))
+                    .thenReturn(Set.of(ACCOUNT_ID));
+            when(accountsPort.findBlacklists(Set.of(ACCOUNT_ID, 201L)))
+                    .thenReturn(Map.of(201L, new AccountBlacklistSnapshot(301L, "201")));
             when(accountsPort.findAccounts(Set.of(ACCOUNT_ID, 201L))).thenReturn(List.of(
                     new AccountSnapshot(ACCOUNT_ID, "alice", "17708080863"),
                     new AccountSnapshot(201L, "bob", "18800000008")));
+            when(roleRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(r1, r2));
 
             Page<UserResponse> page = service.queryUsers(PageRequest.of(0, 10));
 
             assertEquals("17708080863", page.getContent().get(0).phone());
+            assertTrue(page.getContent().get(0).online());
+            assertEquals(aliceLogin, page.getContent().get(0).lastLoginAt());
             assertEquals("18800000008", page.getContent().get(1).phone());
+            assertTrue(page.getContent().get(1).blacklisted());
+            assertEquals(301L, page.getContent().get(1).blacklistId());
             verify(accountsPort).findAccounts(Set.of(ACCOUNT_ID, 201L));
+            verify(accountsPort).findOnlineAccountIds(Set.of(ACCOUNT_ID, 201L));
+            verify(accountsPort).findBlacklists(Set.of(ACCOUNT_ID, 201L));
+            verify(logQueries).latestSuccessfulLogins(Set.of("alice", "bob"));
+            verify(roleRepository).findAllById(Set.of(1L, 2L));
         }
     }
 

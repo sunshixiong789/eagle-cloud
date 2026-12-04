@@ -6,7 +6,7 @@ import lombok.Getter;
 /**
  * UserMessage 已落库的领域事件。
  *
- * <p>由 {@link UserMessage#create} 注册到聚合根，事务提交后由
+ * <p>在首次持久化后由 {@code UserMessage} 的 {@code @PostPersist} 自动注册到聚合根，事务提交后由
  * {@code WebSocketRealtimePushListener} 监听并执行 WebSocket 推送。
  *
  * <p>本事件**不发布到 RocketMQ**——仅在本进程内通过 Spring 应用事件机制传递，

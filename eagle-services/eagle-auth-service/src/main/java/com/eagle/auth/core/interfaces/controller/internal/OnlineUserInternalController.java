@@ -2,14 +2,21 @@ package com.eagle.auth.core.interfaces.controller.internal;
 
 import com.eagle.auth.core.domain.port.OnlineUserInfo;
 import com.eagle.auth.core.domain.port.OnlineUserPort;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * 在线用户相关的内部 API（仅供 system-service 通过服务发现调用）。
@@ -42,10 +49,24 @@ public class OnlineUserInternalController {
     }
 
     /**
+     * 批量筛选当前存在有效在线会话的账号 ID 集合。
+     */
+    @PostMapping("/online-account-ids")
+    public Set<Long> findOnlineAccountIds(@Valid @RequestBody AccountBatchRequest request) {
+        return onlineUserPort.findOnlineAccountIds(request.accountIds());
+    }
+
+    /**
      * 强制下线指定 token。
      */
     @DeleteMapping("/{tokenId}")
     public void forceLogout(@PathVariable String tokenId) {
         onlineUserPort.forceLogout(tokenId);
+    }
+
+    /**
+     * 批量账号在线状态查询请求。
+     */
+    public record AccountBatchRequest(@NotEmpty @Size(max = 100) Set<@NotNull Long> accountIds) {
     }
 }

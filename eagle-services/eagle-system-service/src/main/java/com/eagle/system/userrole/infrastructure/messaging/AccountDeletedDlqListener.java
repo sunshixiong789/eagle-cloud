@@ -63,19 +63,35 @@ public class AccountDeletedDlqListener extends AbstractDlqListener<AccountDelete
     protected void handleDeadLetter(AccountDeletedMessage event, int totalAttempts) {
         log.error("[DLQ ALERT] account-deleted dead-letter: eventId={}, accountId={}, attempts={}",
                 event.getEventId(), event.getAccountId(), totalAttempts);
-        persistDeadLetter(event, totalAttempts);
-        alertService.send(new AlertEvent(
-                AlertSeverity.ERROR,
-                ALERT_SOURCE,
-                ALERT_CATEGORY,
-                "AccountDeleted 死信投递",
-                "用户与角色模块 User 未能级联删除,残留孤儿数据,需人工清理",
-                Map.of(
-                        "eventId", String.valueOf(event.getEventId()),
-                        "accountId", String.valueOf(event.getAccountId()),
-                        "totalAttempts", String.valueOf(totalAttempts)),
-                null,
-                Instant.now()));
+        RuntimeException persistFailure = null;
+        try {
+            persistDeadLetter(event, totalAttempts);
+        } catch (RuntimeException ex) {
+            persistFailure = ex;
+        }
+        try {
+            alertService.send(new AlertEvent(
+                    AlertSeverity.ERROR,
+                    ALERT_SOURCE,
+                    ALERT_CATEGORY,
+                    "AccountDeleted 死信投递",
+                    "用户与角色模块 User 未能级联删除,残留孤儿数据,需人工清理",
+                    Map.of(
+                            "eventId", String.valueOf(event.getEventId()),
+                            "accountId", String.valueOf(event.getAccountId()),
+                            "totalAttempts", String.valueOf(totalAttempts)),
+                    null,
+                    Instant.now()));
+        } catch (RuntimeException alertEx) {
+            if (persistFailure != null) {
+                persistFailure.addSuppressed(alertEx);
+            } else {
+                throw alertEx;
+            }
+        }
+        if (persistFailure != null) {
+            throw persistFailure;
+        }
     }
 
     private void persistDeadLetter(AccountDeletedMessage event, int totalAttempts) {

@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * {@link OnlineUserPort} 的空实现（当 Redis 不可用时的降级方案）。
@@ -46,5 +47,11 @@ public class NoOpOnlineUserAdapter implements OnlineUserPort {
     public List<String> listJtisByAccount(Long accountId) {
         log.debug("Online user tracking disabled (no Redis available), returning empty jtis for accountId: {}", accountId);
         return List.of();
+    }
+
+    @Override
+    public Set<Long> findOnlineAccountIds(Set<Long> accountIds) {
+        log.debug("Online user tracking disabled (no Redis available), returning empty online accounts");
+        return Set.of();
     }
 }

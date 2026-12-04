@@ -2,6 +2,7 @@ package com.eagle.system.userrole.application.service;
 
 import com.eagle.audit.annotation.AuditLog;
 import com.eagle.system.userrole.application.mapper.UserMapper;
+import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.enums.RoleStatus;
 import com.eagle.system.userrole.domain.model.enums.UserErrorCode;
@@ -33,8 +34,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -131,8 +135,7 @@ public class UserApplicationService {
      */
     @Transactional(readOnly = true)
     public Page<UserResponse> queryUsers(Pageable pageable) {
-        return withPhones(userRepository.findAll(visibleUserSpec(), withDefaultUserSort(pageable))
-                .map(this::toListResponse));
+        return enrichUserPage(userRepository.findAll(visibleUserSpec(), withDefaultUserSort(pageable)));
     }
 
     /**
@@ -145,8 +148,7 @@ public class UserApplicationService {
                 .and(UserSpecification.emailLike(request.email()))
                 .and(UserSpecification.nameLike(request.name()))
                 .and(visibleUserSpec());
-        return withPhones(userRepository.findAll(spec, withDefaultUserSort(pageable))
-                .map(this::toListResponse));
+        return enrichUserPage(userRepository.findAll(spec, withDefaultUserSort(pageable)));
     }
 
     /**
@@ -182,53 +184,69 @@ public class UserApplicationService {
         return getAssignedRoles(user);
     }
 
-    private UserResponse toListResponse(User user) {
-        LocalDateTime lastLogin = logQueries.latestSuccessfulLogin(user.getUsername())
-                .orElse(null);
-        AccountBlacklistSnapshot blacklist = findBlacklist(user);
-
-        return userMapper.toResponse(user).withEnrichment(
-                getAssignedRoles(user),
-                lastLogin,
-                isOnline(user.getAccountId()),
-                blacklist != null,
-                blacklist != null ? blacklist.id() : null);
-    }
-
-    /** 当前页一次批量补齐 auth 权威手机号，不在 system 域持久化副本。 */
-    private Page<UserResponse> withPhones(Page<UserResponse> page) {
-        Set<Long> accountIds = page.getContent().stream()
-                .map(UserResponse::accountId)
-                .filter(java.util.Objects::nonNull)
-                .collect(Collectors.toSet());
-        if (accountIds.isEmpty()) {
-            return page;
+    private Page<UserResponse> enrichUserPage(Page<User> page) {
+        if (page.isEmpty()) {
+            return page.map(userMapper::toResponse);
         }
-        Map<Long, AccountSnapshot> accounts = accountsPort.findAccounts(accountIds).stream()
-                .collect(Collectors.toMap(AccountSnapshot::accountId, Function.identity(), (left, right) -> left));
-        return page.map(response -> {
-            AccountSnapshot account = accounts.get(response.accountId());
+        List<User> users = page.getContent();
+        Set<Long> accountIds = new LinkedHashSet<>();
+        Set<String> usernames = new LinkedHashSet<>();
+        Set<Long> allRoleIds = new LinkedHashSet<>();
+        for (User user : users) {
+            if (user.getAccountId() != null) {
+                accountIds.add(user.getAccountId());
+            }
+            if (user.getUsername() != null) {
+                usernames.add(user.getUsername());
+            }
+            allRoleIds.addAll(user.getRoleIds());
+        }
+
+        Map<Long, AccountSnapshot> accountsById = accountIds.isEmpty()
+                ? Map.of()
+                : accountsPort.findAccounts(accountIds).stream()
+                        .collect(Collectors.toMap(AccountSnapshot::accountId, Function.identity(), (left, right) -> left));
+        Set<Long> onlineAccountIds = accountIds.isEmpty()
+                ? Set.of()
+                : accountsPort.findOnlineAccountIds(accountIds);
+        Map<Long, AccountBlacklistSnapshot> blacklistsByAccountId = accountIds.isEmpty()
+                ? Map.of()
+                : accountsPort.findBlacklists(accountIds);
+        Map<String, LocalDateTime> latestLoginsByUsername = usernames.isEmpty()
+                ? Map.of()
+                : logQueries.latestSuccessfulLogins(usernames);
+        Map<Long, Role> rolesById = loadRolesById(allRoleIds);
+
+        return page.map(user -> {
+            Long accountId = user.getAccountId();
+            List<AssignedRoleResponse> assignedRoles = user.getRoleIds().stream()
+                    .map(rolesById::get)
+                    .filter(Objects::nonNull)
+                    .map(this::toAssignedRole)
+                    .toList();
+            AccountBlacklistSnapshot blacklist = accountId != null ? blacklistsByAccountId.get(accountId) : null;
+            UserResponse response = userMapper.toResponse(user).withEnrichment(
+                    assignedRoles,
+                    latestLoginsByUsername.get(user.getUsername()),
+                    accountId != null && onlineAccountIds.contains(accountId),
+                    blacklist != null,
+                    blacklist != null ? blacklist.id() : null);
+            AccountSnapshot account = accountId != null ? accountsById.get(accountId) : null;
             return account != null ? response.withPhone(account.phone()) : response;
         });
     }
 
-    /**
-     * 查询账号在线状态。降级 / 熔断 / 异常处理全部下沉到 {@link AccountQueryPort},
-     * 本方法只关心业务语义。
-     */
-    private boolean isOnline(@Nullable Long accountId) {
-        if (accountId == null) {
-            return false;
+    private Map<Long, Role> loadRolesById(Set<Long> roleIds) {
+        if (roleIds.isEmpty()) {
+            return Map.of();
         }
-        return accountsPort.isOnline(accountId);
-    }
-
-    /** 查询账号黑名单记录；无账号、非 2xx 或空响应体均视为未加黑，返回 null。 */
-    private @Nullable AccountBlacklistSnapshot findBlacklist(User user) {
-        if (user.getAccountId() == null) {
-            return null;
+        Map<Long, Role> result = new LinkedHashMap<>();
+        for (Role role : roleRepository.findAllById(roleIds)) {
+            if (role.getId() != null) {
+                result.putIfAbsent(role.getId(), role);
+            }
         }
-        return accountsPort.findBlacklist(user.getAccountId()).orElse(null);
+        return result;
     }
 
     private List<AssignedRoleResponse> getAssignedRoles(User user) {
@@ -237,14 +255,18 @@ public class UserApplicationService {
             return List.of();
         }
         return roleRepository.findAllById(roleIds).stream()
-                .map(role -> new AssignedRoleResponse(
-                        role.getId(),
-                        role.getRoleName(),
-                        role.getRoleCode(),
-                        // API 契约：RoleStatus.NORMAL → "ENABLE", DISABLED → "DISABLE"
-                        role.getStatus() == RoleStatus.NORMAL ? "ENABLE" :
-                                role.getStatus() == RoleStatus.DISABLED ? "DISABLE" : null))
+                .map(this::toAssignedRole)
                 .toList();
+    }
+
+    private AssignedRoleResponse toAssignedRole(Role role) {
+        return new AssignedRoleResponse(
+                role.getId(),
+                role.getRoleName(),
+                role.getRoleCode(),
+                // API 契约：RoleStatus.NORMAL → "ENABLE", DISABLED → "DISABLE"
+                role.getStatus() == RoleStatus.NORMAL ? "ENABLE" :
+                        role.getStatus() == RoleStatus.DISABLED ? "DISABLE" : null);
     }
 
     private User findUserById(Long id) {

@@ -180,6 +180,21 @@ class AccountApplicationServiceTest {
             assertEquals(ENCODED_PASSWORD, admin.getPassword());
             verify(accountRepository).save(admin);
         }
+
+        @Test
+        @DisplayName("账号冻结时拒绝修改密码")
+        void shouldThrowWhenAccountFrozen() {
+            Account account = existingAccount();
+            account.freezeByAdmin(1L, "admin",
+                    com.eagle.auth.core.domain.model.enums.FreezeReason.OTHER, null, "test");
+            when(accountRepository.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
+
+            AppException ex = assertThrows(DomainException.class,
+                    () -> service.changePassword(ACCOUNT_ID, RAW_PASSWORD));
+
+            assertEquals(AuthErrorCode.ACCOUNT_FROZEN, ex.getErrorCode());
+            verify(accountRepository, never()).save(any());
+        }
     }
 
     @Nested

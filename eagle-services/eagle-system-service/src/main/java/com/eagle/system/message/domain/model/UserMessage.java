@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -53,7 +54,7 @@ public class UserMessage extends BaseAggregateRoot<UserMessage> {
     private String bizKey;
 
     /**
-     * 创建一条新消息（未读状态），同时注册创建事件以驱动 AFTER_COMMIT 实时推送。
+     * 创建一条新消息（未读状态），首次持久化后由 {@link #onPostPersist()} 自动注册创建事件。
      */
     public static UserMessage create(Long userId, MessageCategory category, String title,
                                      String content, @Nullable String bizKey) {
@@ -68,9 +69,10 @@ public class UserMessage extends BaseAggregateRoot<UserMessage> {
     }
 
     /**
-     * 落库后由应用层调用，注册创建事件（事件需要 messageId，必须在 save 后注册）。
+     * 首次 INSERT 后自动注册创建事件，此时 ID 已由数据库分配，由 Spring Data 在 {@code save()} 期间发布。
      */
-    public void registerCreatedEvent() {
+    @PostPersist
+    private void onPostPersist() {
         registerEvent(new UserMessageCreatedEvent(getId(), userId, category, title, content));
     }
 

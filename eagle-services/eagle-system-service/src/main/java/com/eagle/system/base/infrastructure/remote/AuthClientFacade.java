@@ -13,6 +13,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -41,6 +43,8 @@ import java.util.Set;
 @Component
 @RequiredArgsConstructor
 public class AuthClientFacade {
+
+    private static final int MAX_BATCH_SIZE = 100;
 
     private final AuthOnlineUserClient onlineUserClient;
     private final AuthAccountBlacklistClient blacklistClient;
@@ -125,7 +129,41 @@ public class AuthClientFacade {
         if (accountIds == null || accountIds.isEmpty()) {
             return List.of();
         }
-        return accountClient.findBatch(new AccountBatchRequest(accountIds));
+        List<AccountSnapshot> result = new ArrayList<>();
+        for (Set<Long> chunk : partitionAccountIds(accountIds)) {
+            result.addAll(accountClient.findBatch(new AccountBatchRequest(chunk)));
+        }
+        return result;
+    }
+
+    /**
+     * 批量查询账号当前生效的黑名单记录。下游不可用时降级为空，不阻断 system 用户列表。
+     */
+    @CircuitBreaker(name = "eagle-default", fallbackMethod = "findBlacklistsByAccountIdsFallback")
+    public List<AccountBlacklistSnapshot> findBlacklistsByAccountIds(Set<Long> accountIds) {
+        if (accountIds == null || accountIds.isEmpty()) {
+            return List.of();
+        }
+        List<AccountBlacklistSnapshot> result = new ArrayList<>();
+        for (Set<Long> chunk : partitionAccountIds(accountIds)) {
+            result.addAll(blacklistClient.findBatchByAccountIds(new AccountBatchRequest(chunk)));
+        }
+        return result;
+    }
+
+    /**
+     * 批量查询当前在线账号 ID。下游不可用时降级为空，不阻断 system 用户列表。
+     */
+    @CircuitBreaker(name = "eagle-default", fallbackMethod = "findOnlineAccountIdsFallback")
+    public Set<Long> findOnlineAccountIds(Set<Long> accountIds) {
+        if (accountIds == null || accountIds.isEmpty()) {
+            return Set.of();
+        }
+        Set<Long> result = new LinkedHashSet<>();
+        for (Set<Long> chunk : partitionAccountIds(accountIds)) {
+            result.addAll(onlineUserClient.findOnlineAccountIds(new AccountBatchRequest(chunk)));
+        }
+        return result;
     }
 
     @SuppressWarnings("unused")
@@ -135,6 +173,34 @@ public class AuthClientFacade {
         }
         log.warn("findAccounts 降级为空列表: accountCount={}", accountIds.size(), ex);
         return List.of();
+    }
+
+    @SuppressWarnings("unused")
+    private List<AccountBlacklistSnapshot> findBlacklistsByAccountIdsFallback(Set<Long> accountIds, Throwable ex) {
+        if (!isFallbackEligible(ex)) {
+            sneakyThrow(ex);
+        }
+        log.warn("findBlacklistsByAccountIds 降级为空列表: accountCount={}", accountIds.size(), ex);
+        return List.of();
+    }
+
+    @SuppressWarnings("unused")
+    private Set<Long> findOnlineAccountIdsFallback(Set<Long> accountIds, Throwable ex) {
+        if (!isFallbackEligible(ex)) {
+            sneakyThrow(ex);
+        }
+        log.warn("findOnlineAccountIds 降级为空集合: accountCount={}", accountIds.size(), ex);
+        return Set.of();
+    }
+
+    private static List<Set<Long>> partitionAccountIds(Set<Long> accountIds) {
+        List<Long> ordered = new ArrayList<>(accountIds);
+        List<Set<Long>> chunks = new ArrayList<>();
+        for (int i = 0; i < ordered.size(); i += MAX_BATCH_SIZE) {
+            int end = Math.min(i + MAX_BATCH_SIZE, ordered.size());
+            chunks.add(new LinkedHashSet<>(ordered.subList(i, end)));
+        }
+        return chunks;
     }
 
     @SuppressWarnings("unused")

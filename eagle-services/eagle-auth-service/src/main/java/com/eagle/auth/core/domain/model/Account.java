@@ -142,7 +142,7 @@ public class Account extends BaseAggregateRoot<Account> {
         account.password = password;
         account.phone = phone;
         account.status = AccountStatus.ACTIVE;
-        account.profileHints = profileHints;
+        account.profileHints = profileHints != null ? profileHints : ProfileHints.EMPTY;
         return account;
     }
 
@@ -276,6 +276,7 @@ public class Account extends BaseAggregateRoot<Account> {
      * @param newPassword 新密码（已加密）
      */
     public void changePassword(String newPassword) {
+        ensureNotFrozen();
         if (newPassword == null || newPassword.isBlank()) {
             throw AuthErrorCode.NEW_PASSWORD_REQUIRED.toDomainException();
         }
@@ -297,6 +298,7 @@ public class Account extends BaseAggregateRoot<Account> {
      * @param phone 手机号
      */
     public void bindPhone(String phone) {
+        ensureNotFrozen();
         if (phone == null || phone.isBlank()) {
             throw AuthErrorCode.PHONE_REQUIRED.toDomainException();
         }
@@ -315,11 +317,18 @@ public class Account extends BaseAggregateRoot<Account> {
      * @param phone 新手机号
      */
     public void changePhone(String phone) {
+        ensureNotFrozen();
         if (phone == null || phone.isBlank()) {
             throw AuthErrorCode.PHONE_REQUIRED.toDomainException();
         }
         this.phone = phone;
         registerEvent(new AccountPhoneChangedEvent(getId(), phone));
+    }
+
+    private void ensureNotFrozen() {
+        if (this.status == AccountStatus.FROZEN) {
+            throw AuthErrorCode.ACCOUNT_FROZEN.toDomainException();
+        }
     }
 
     // ==================== 冻结 / 解冻 ====================

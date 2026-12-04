@@ -11,6 +11,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -90,6 +91,30 @@ public class OnlineUserAdapter implements OnlineUserPort {
             log.warn("failed to list jtis by accountId={}", accountId, e);
             return List.of();
         }
+    }
+
+    @Override
+    public Set<Long> findOnlineAccountIds(Set<Long> accountIds) {
+        if (accountIds == null || accountIds.isEmpty()) {
+            return Set.of();
+        }
+        Set<Long> onlineAccountIds = new LinkedHashSet<>();
+        try {
+            var setOps = redisTemplate.opsForSet();
+            for (Long accountId : accountIds) {
+                if (accountId == null) {
+                    continue;
+                }
+                Long count = setOps.size(ACCOUNT_INDEX_PREFIX + accountId);
+                if (count != null && count > 0) {
+                    onlineAccountIds.add(accountId);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("failed to batch check online accounts, returning collected size={}",
+                    onlineAccountIds.size(), e);
+        }
+        return onlineAccountIds;
     }
 
     @Override

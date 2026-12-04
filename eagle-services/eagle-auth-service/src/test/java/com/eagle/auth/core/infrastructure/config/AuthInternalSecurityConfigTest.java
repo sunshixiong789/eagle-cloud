@@ -54,8 +54,12 @@ class AuthInternalSecurityConfigTest {
             assertThat(status(chain, "POST", "/internal/accounts/by-phones", "accounts.read")).isEqualTo(204);
             assertThat(status(chain, "GET", "/internal/account-blacklist/42", "accounts.read")).isEqualTo(403);
             assertThat(status(chain, "GET", "/internal/account-blacklist/42", "blacklist.read")).isEqualTo(204);
+            assertThat(status(chain, "POST", "/internal/account-blacklist/batch", "accounts.read")).isEqualTo(403);
+            assertThat(status(chain, "POST", "/internal/account-blacklist/batch", "blacklist.read")).isEqualTo(204);
             assertThat(status(chain, "GET", "/internal/online-users", "sessions.read")).isEqualTo(204);
             assertThat(status(chain, "GET", "/internal/online-users/by-account/42", "sessions.read")).isEqualTo(204);
+            assertThat(status(chain, "POST", "/internal/online-users/online-account-ids", "accounts.read")).isEqualTo(403);
+            assertThat(status(chain, "POST", "/internal/online-users/online-account-ids", "sessions.read")).isEqualTo(204);
             assertThat(status(chain, "DELETE", "/internal/online-users/jti", "sessions.read")).isEqualTo(403);
             assertThat(status(chain, "DELETE", "/internal/online-users/jti", "sessions.revoke")).isEqualTo(204);
             assertThat(status(chain, "GET", "/internal/online-users", "sessions.revoke")).isEqualTo(403);

@@ -16,7 +16,7 @@
  *
  * <p><strong>对外公开的命名接口</strong>（其他服务/模块通过远程 API 访问，仅作历史标识）：
  * <ul>
- *   <li>{@code auth.core::domain-services} — WechatService、SmsService、PasswordEncryptor</li>
+ *   <li>{@code auth.core::domain-services} — WechatService、SmsService</li>
  *   <li>{@code auth.core::security}        — Filter、Provider、Converter</li>
  *   <li>{@code auth.core::port}            — Driven Port 接口</li>
  *   <li>{@code auth.core::event}           — 跨服务集成事件契约（仅 JSON 契约层面）</li>

@@ -64,22 +64,38 @@ public class AccountRegisteredDlqListener extends AbstractDlqListener<AccountReg
     protected void handleDeadLetter(AccountRegisteredMessage event, int totalAttempts) {
         log.error("[DLQ ALERT] account-registered dead-letter: eventId={}, accountId={}, username={}, attempts={}",
                 event.getEventId(), event.getAccountId(), event.getUsername(), totalAttempts);
-        // 1) 落库 — 即使告警链路失败也留下原始证据
-        persistDeadLetter(event, totalAttempts);
-        // 2) 告警 — webhook 异常不影响落库
-        alertService.send(new AlertEvent(
-                AlertSeverity.ERROR,
-                ALERT_SOURCE,
-                ALERT_CATEGORY,
-                "AccountRegistered 死信投递",
-                "用户与角色模块 User 创建失败,可能导致登录鉴权降级,需人工补录",
-                Map.of(
-                        "eventId", String.valueOf(event.getEventId()),
-                        "accountId", String.valueOf(event.getAccountId()),
-                        "username", String.valueOf(event.getUsername()),
-                        "totalAttempts", String.valueOf(totalAttempts)),
-                null,
-                Instant.now()));
+        RuntimeException persistFailure = null;
+        try {
+            // 1) 落库 — 即使告警链路失败也留下原始证据
+            persistDeadLetter(event, totalAttempts);
+        } catch (RuntimeException ex) {
+            persistFailure = ex;
+        }
+        try {
+            // 2) 告警 — 落库失败或 webhook 异常都不阻断彼此
+            alertService.send(new AlertEvent(
+                    AlertSeverity.ERROR,
+                    ALERT_SOURCE,
+                    ALERT_CATEGORY,
+                    "AccountRegistered 死信投递",
+                    "用户与角色模块 User 创建失败,可能导致登录鉴权降级,需人工补录",
+                    Map.of(
+                            "eventId", String.valueOf(event.getEventId()),
+                            "accountId", String.valueOf(event.getAccountId()),
+                            "username", String.valueOf(event.getUsername()),
+                            "totalAttempts", String.valueOf(totalAttempts)),
+                    null,
+                    Instant.now()));
+        } catch (RuntimeException alertEx) {
+            if (persistFailure != null) {
+                persistFailure.addSuppressed(alertEx);
+            } else {
+                throw alertEx;
+            }
+        }
+        if (persistFailure != null) {
+            throw persistFailure;
+        }
     }
 
     private void persistDeadLetter(AccountRegisteredMessage event, int totalAttempts) {

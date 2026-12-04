@@ -2,13 +2,18 @@ package com.eagle.system.userrole.domain.model;
 
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.DomainException;
+import com.eagle.system.userrole.domain.event.UserCreatedEvent;
 import com.eagle.system.userrole.domain.model.enums.Gender;
 import com.eagle.system.userrole.domain.model.enums.UserErrorCode;
 import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.AbstractAggregateRoot;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.lang.reflect.Method;
+import java.util.Collection;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
@@ -58,6 +63,42 @@ class UserTest {
             User user = User.create(ACCOUNT_ID, USERNAME, null, null);
             assertNull(user.getEmail());
             assertNull(user.getProfile());
+        }
+
+        @Test
+        @DisplayName("@PostPersist 应注册携带 userId 的 UserCreatedEvent 且只发一次")
+        void shouldEmitUserCreatedEventWithIdOnPostPersistWhenCreated() throws Exception {
+            Method onPostPersist = User.class.getDeclaredMethod("onPostPersist");
+            onPostPersist.setAccessible(true);
+            Method domainEventsMethod = AbstractAggregateRoot.class.getDeclaredMethod("domainEvents");
+            domainEventsMethod.setAccessible(true);
+
+            User standardUser = User.create(ACCOUNT_ID, USERNAME, EMAIL, PROFILE);
+            ReflectionTestUtils.setField(standardUser, "id", 10L);
+            onPostPersist.invoke(standardUser);
+
+            Collection<?> standardEvents = (Collection<?>) domainEventsMethod.invoke(standardUser);
+            assertEquals(1, standardEvents.size());
+            UserCreatedEvent created = (UserCreatedEvent) standardEvents.iterator().next();
+            assertEquals(10L, created.getUserId());
+            assertEquals(USERNAME, created.getUsername());
+            assertNull(created.getPhone());
+            assertEquals(EMAIL, created.getEmail());
+
+            onPostPersist.invoke(standardUser);
+            assertEquals(1, ((Collection<?>) domainEventsMethod.invoke(standardUser)).size());
+
+            User accountUser = User.createForAccount(ACCOUNT_ID, USERNAME, "13800138000", PROFILE);
+            ReflectionTestUtils.setField(accountUser, "id", 20L);
+            onPostPersist.invoke(accountUser);
+
+            Collection<?> accountEvents = (Collection<?>) domainEventsMethod.invoke(accountUser);
+            assertEquals(1, accountEvents.size());
+            UserCreatedEvent accountCreated = (UserCreatedEvent) accountEvents.iterator().next();
+            assertEquals(20L, accountCreated.getUserId());
+            assertEquals(USERNAME, accountCreated.getUsername());
+            assertEquals("13800138000", accountCreated.getPhone());
+            assertNull(accountCreated.getEmail());
         }
     }
 

@@ -7,6 +7,7 @@ import com.eagle.system.log.domain.model.enums.LogStatus;
 import com.eagle.system.log.domain.model.enums.LogType;
 import com.eagle.system.log.domain.repository.LogRepository;
 import com.eagle.system.log.domain.repository.LoginTrendProjection;
+import com.eagle.system.log.domain.repository.UsernameLatestLoginProjection;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,9 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -42,6 +45,23 @@ class LogStatisticsApplicationService implements LogQueries {
     @Override
     public Optional<LocalDateTime> latestSuccessfulLogin(String username) {
         return logRepository.findLatestCreateTimeByUsernameAndLogTypeAndStatus(username, LogType.LOGIN, LogStatus.SUCCESS);
+    }
+
+    @Override
+    public Map<String, LocalDateTime> latestSuccessfulLogins(Set<String> usernames) {
+        if (usernames == null || usernames.isEmpty()) {
+            return Map.of();
+        }
+        List<UsernameLatestLoginProjection> rows =
+                logRepository.findLatestCreateTimeByUsernameInAndLogTypeAndStatus(
+                        usernames, LogType.LOGIN, LogStatus.SUCCESS);
+        Map<String, LocalDateTime> result = new LinkedHashMap<>();
+        for (UsernameLatestLoginProjection row : rows) {
+            if (row.getUsername() != null && row.getLatestLoginAt() != null) {
+                result.put(row.getUsername(), row.getLatestLoginAt());
+            }
+        }
+        return result;
     }
 
     /**

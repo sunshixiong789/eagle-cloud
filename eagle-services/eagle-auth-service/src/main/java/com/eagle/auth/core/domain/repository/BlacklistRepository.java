@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,6 +30,15 @@ public interface BlacklistRepository extends JpaRepository<Blacklist, Long> {
      * @return 黑名单记录，若不存在返回空
      */
     Optional<Blacklist> findByTypeAndValue(BlacklistType type, String value);
+
+    /**
+     * 按类型和值集合批量查找黑名单记录。
+     *
+     * @param type   黑名单类型
+     * @param values 黑名单值集合
+     * @return 命中的黑名单记录列表
+     */
+    List<Blacklist> findByTypeAndValueIn(BlacklistType type, Collection<String> values);
 
     /**
      * 按类型和值模糊查询，支持分页。

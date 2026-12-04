@@ -1,9 +1,11 @@
 package com.eagle.system.log.application.service;
 
+import com.eagle.system.log.domain.model.enums.LogStatus;
 import com.eagle.system.log.domain.model.enums.LogType;
 import com.eagle.system.log.application.query.LogQueries;
 import com.eagle.system.log.domain.repository.LogRepository;
 import com.eagle.system.log.domain.repository.LoginTrendProjection;
+import com.eagle.system.log.domain.repository.UsernameLatestLoginProjection;
 import com.eagle.system.log.application.query.LoginTrendItem;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -14,10 +16,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
 
@@ -84,6 +91,36 @@ class LogStatisticsApplicationServiceTest {
 
             List<LoginTrendItem> trend = service.getLoginTrend(3);
             assertEquals(7L, trend.get(2).count());
+        }
+    }
+
+    @Nested
+    @DisplayName("latestSuccessfulLogins")
+    class LatestSuccessfulLogins {
+        @Test
+        @DisplayName("空用户名集合直接返回空 Map 且不查库")
+        void shouldReturnEmptyWhenUsernamesEmpty() {
+            assertTrue(service.latestSuccessfulLogins(Set.of()).isEmpty());
+            verifyNoInteractions(logRepository);
+        }
+
+        @Test
+        @DisplayName("批量聚合最近成功登录时间并跳过空时间条目")
+        void shouldAggregateLatestSuccessfulLogins() {
+            LocalDateTime aliceTime = LocalDateTime.of(2026, 5, 20, 10, 0);
+            UsernameLatestLoginProjection alice = mock(UsernameLatestLoginProjection.class);
+            when(alice.getUsername()).thenReturn("alice");
+            when(alice.getLatestLoginAt()).thenReturn(aliceTime);
+            UsernameLatestLoginProjection bobNull = mock(UsernameLatestLoginProjection.class);
+            when(bobNull.getUsername()).thenReturn("bob");
+            when(bobNull.getLatestLoginAt()).thenReturn(null);
+            when(logRepository.findLatestCreateTimeByUsernameInAndLogTypeAndStatus(
+                    Set.of("alice", "bob"), LogType.LOGIN, LogStatus.SUCCESS))
+                    .thenReturn(List.of(alice, bobNull));
+
+            Map<String, LocalDateTime> result = service.latestSuccessfulLogins(Set.of("alice", "bob"));
+
+            assertEquals(Map.of("alice", aliceTime), result);
         }
     }
 }

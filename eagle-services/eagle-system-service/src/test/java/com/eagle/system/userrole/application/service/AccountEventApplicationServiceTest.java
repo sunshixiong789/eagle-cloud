@@ -17,7 +17,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.cache.CacheManager;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.Optional;
@@ -39,8 +38,6 @@ class AccountEventApplicationServiceTest {
     private AccountLifecyclePort accountLifecycle;
     @Mock
     private RoleRepository roleRepository;
-    @Mock
-    private CacheManager cacheManager;
     @Mock
     private AdminProperties adminProperties;
     @InjectMocks
@@ -150,7 +147,7 @@ class AccountEventApplicationServiceTest {
     class OnDeleted {
 
         @Test
-        @DisplayName("找到 User 时删除并清理缓存")
+        @DisplayName("找到 User 时删除记录")
         void deletesAndEvicts() {
             AccountDeletedMessage event = new AccountDeletedMessage();
             event.setAccountId(200L);
@@ -160,7 +157,6 @@ class AccountEventApplicationServiceTest {
             service.onAccountDeleted(event);
 
             verify(userRepository).delete(user);
-            verify(cacheManager).getCache("USER_NAME");
         }
 
         @Test

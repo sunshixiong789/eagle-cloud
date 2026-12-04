@@ -1,6 +1,7 @@
 package com.eagle.system.userrole.domain.port;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -49,4 +50,20 @@ public interface AccountQueryPort {
      * @return 生效中的黑名单快照；未命中黑名单或下游非 2xx 响应时返回 {@link Optional#empty()}
      */
     Optional<AccountBlacklistSnapshot> findBlacklist(Long accountId);
+
+    /**
+     * 批量查询多个账号当前是否存在有效在线会话。
+     *
+     * @param accountIds 认证账号 ID 集合
+     * @return 当前在线的认证账号 ID 集合
+     */
+    Set<Long> findOnlineAccountIds(Set<Long> accountIds);
+
+    /**
+     * 批量查询多个账号当前生效的黑名单记录。
+     *
+     * @param accountIds 认证账号 ID 集合
+     * @return 认证账号 ID 到黑名单快照的映射（未命中黑名单的账号不包含在结果中）
+     */
+    Map<Long, AccountBlacklistSnapshot> findBlacklists(Set<Long> accountIds);
 }

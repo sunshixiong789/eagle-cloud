@@ -5,7 +5,6 @@ import com.eagle.common.exception.DomainException;
 import com.eagle.system.userrole.domain.event.UserCreatedEvent;
 import com.eagle.system.userrole.domain.event.UserUpdatedEvent;
 import com.eagle.system.userrole.domain.model.enums.UserErrorCode;
-import com.eagle.system.userrole.domain.model.valueobject.Address;
 import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -17,9 +16,12 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.BatchSize;
 import org.jspecify.annotations.Nullable;
 
 import java.util.HashSet;
@@ -30,7 +32,7 @@ import java.util.Set;
  * <p>
  * 聚合边界：
  * <ul>
- *   <li>聚合内部：UserProfile（值对象）、Address（值对象）</li>
+ *   <li>聚合内部：UserProfile（值对象）</li>
  *   <li>聚合外部引用：AccountId、RoleIds（只保存 ID）</li>
  * </ul>
  * <p>
@@ -61,10 +63,6 @@ public class User extends BaseAggregateRoot<User> {
     @Embedded
     private UserProfile profile;
 
-    @Nullable
-    @Embedded
-    private Address address;
-
     // ==================== 聚合根属性 ====================
 
     @Column(name = "account_id", unique = true, nullable = false, comment = "关联的认证账号 ID")
@@ -79,12 +77,23 @@ public class User extends BaseAggregateRoot<User> {
 
     // ==================== 聚合外部引用（只保存 ID）====================
 
+    @BatchSize(size = 50)
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "sys_user_role",
             joinColumns = @JoinColumn(name = "user_id",
                     foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT)))
     @Column(name = "role_id")
     private Set<Long> roleIds = new HashSet<>();
+
+    /**
+     * 首次持久化前暂存待发布创建事件标记及手机号（{@code User} 表不存储手机号）。
+     * {@link #onPostPersist()} 发布后立即清零。
+     */
+    @Transient
+    private boolean pendingCreatedEvent;
+
+    @Transient
+    private @Nullable String createdPhone;
 
     // ==================== 业务方法（充血模型）====================
 
@@ -114,7 +123,7 @@ public class User extends BaseAggregateRoot<User> {
         user.username = username;
         user.email = email;
         user.profile = profile;
-        user.registerEvent(new UserCreatedEvent(null, username, null, email));
+        user.pendingCreatedEvent = true;
         return user;
     }
 
@@ -134,8 +143,21 @@ public class User extends BaseAggregateRoot<User> {
         user.username = username;
         user.email = null;
         user.profile = profile;
-        user.registerEvent(new UserCreatedEvent(null, username, phone, null));
+        user.pendingCreatedEvent = true;
+        user.createdPhone = phone;
         return user;
+    }
+
+    /**
+     * 首次 INSERT 后自动注册 {@link UserCreatedEvent}，确保携带数据库分配的 {@code userId}。
+     */
+    @PostPersist
+    private void onPostPersist() {
+        if (pendingCreatedEvent) {
+            registerEvent(new UserCreatedEvent(getId(), username, createdPhone, email));
+            pendingCreatedEvent = false;
+            createdPhone = null;
+        }
     }
 
     /**

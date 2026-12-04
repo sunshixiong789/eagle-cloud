@@ -13,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
+import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import tools.jackson.databind.ObjectMapper;
@@ -21,6 +22,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -43,6 +45,8 @@ class OnlineUserAdapterTest {
     StringRedisTemplate redisTemplate;
     @Mock
     ValueOperations<String, String> valueOps;
+    @Mock
+    SetOperations<String, String> setOps;
     @Spy
     ObjectMapper objectMapper = new ObjectMapper();
     @InjectMocks
@@ -180,6 +184,34 @@ class OnlineUserAdapterTest {
             when(redisTemplate.hasKey(any(String.class)))
                     .thenThrow(new RedisConnectionFailureException("redis down"));
             assertFalse(adapter.isBlacklisted(JTI));
+        }
+    }
+
+    @Nested
+    @DisplayName("findOnlineAccountIds")
+    class FindOnlineAccountIds {
+        @Test
+        @DisplayName("应返回存在会话的账号 ID 集合")
+        void shouldReturnOnlineAccountIds() {
+            when(redisTemplate.opsForSet()).thenReturn(setOps);
+            when(setOps.size("account:online:1")).thenReturn(2L);
+            when(setOps.size("account:online:2")).thenReturn(0L);
+            when(setOps.size("account:online:3")).thenReturn(null);
+
+            Set<Long> online = adapter.findOnlineAccountIds(Set.of(1L, 2L, 3L));
+
+            assertEquals(Set.of(1L), online);
+        }
+
+        @Test
+        @DisplayName("Redis失败时应降级返回空集合")
+        void shouldReturnEmptyOnRedisFailure() {
+            when(redisTemplate.opsForSet())
+                    .thenThrow(new RedisConnectionFailureException("redis down"));
+
+            Set<Long> online = adapter.findOnlineAccountIds(Set.of(1L, 2L));
+
+            assertTrue(online.isEmpty());
         }
     }
 }

@@ -16,8 +16,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
@@ -85,5 +89,21 @@ class AccountRegisteredDlqListenerTest {
                 .contains("\"accountId\":100")
                 .contains("\"username\":\"alice\"");
         assertThat(event.getEventId()).isNotBlank();
+    }
+
+    @Test
+    @DisplayName("死信落库失败时仍必须发送告警并保留原始异常")
+    void shouldStillSendAlertWhenPersistFails() {
+        AccountRegisteredMessage event = new AccountRegisteredMessage();
+        event.setAccountId(100L);
+        event.setUsername("alice");
+        doThrow(new RuntimeException("db down"))
+                .when(deadLetters).save(any(), any(), any(), any(), anyInt(), any(), any());
+
+        assertThatThrownBy(() -> listener.handleDeadLetter(event, 16))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessage("db down");
+
+        verify(alertService).send(any(AlertEvent.class));
     }
 }

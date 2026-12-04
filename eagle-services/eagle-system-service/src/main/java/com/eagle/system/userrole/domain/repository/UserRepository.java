@@ -68,7 +68,7 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     /**
      * 用户列表分页查询（CQRS 读投影）
      * <p>
-     * 只加载列表所需字段，避免触发 Address 等值对象的加载。
+     * 只加载列表所需字段，避免加载多余集合或关联。
      * 使用 @Query 别名映射到 {@link UserSummary} 接口投影。
      *
      * @param pageable 分页参数

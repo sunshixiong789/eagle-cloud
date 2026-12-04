@@ -1,6 +1,7 @@
 package com.eagle.auth.core.domain.port;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * 在线用户管理端口（Driven Port，六边形架构）。
@@ -45,4 +46,12 @@ public interface OnlineUserPort {
      * @return JTI 列表（空集合表示未在线）
      */
     List<String> listJtisByAccount(Long accountId);
+
+    /**
+     * 批量筛选当前存在有效在线会话的账号 ID 集合。
+     *
+     * @param accountIds 待检查的账号 ID 集合
+     * @return 当前在线的账号 ID 子集
+     */
+    Set<Long> findOnlineAccountIds(Set<Long> accountIds);
 }

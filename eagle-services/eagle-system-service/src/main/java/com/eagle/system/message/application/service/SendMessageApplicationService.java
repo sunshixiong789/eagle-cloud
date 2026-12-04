@@ -42,7 +42,6 @@ public class SendMessageApplicationService {
         }
         UserMessage m = UserMessage.create(userId, category, title, content, bizKey);
         UserMessage saved = userMessageRepository.save(m);
-        saved.registerCreatedEvent();
         log.info("user-message sent: id={}, userId={}, category={}, bizKey={}",
                 saved.getId(), userId, category, bizKey);
         return saved;

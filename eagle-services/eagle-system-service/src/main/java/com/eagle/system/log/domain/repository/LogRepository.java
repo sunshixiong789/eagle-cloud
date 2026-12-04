@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 
 /**
@@ -163,6 +164,22 @@ public interface LogRepository extends JpaRepository<SysLog, Long>,
             "AND l.logType = :logType AND l.status = :status")
     Optional<LocalDateTime> findLatestCreateTimeByUsernameAndLogTypeAndStatus(
             @Param("username") String username,
+            @Param("logType") LogType logType,
+            @Param("status") LogStatus status);
+
+    /**
+     * 批量查询多个用户名最近一次指定类型和状态的日志时间。
+     *
+     * @param usernames 用户名集合
+     * @param logType   日志类型
+     * @param status    日志状态
+     * @return 按用户名分组的最近日志时间投影列表
+     */
+    @Query("SELECT l.username AS username, MAX(l.createTime) AS latestLoginAt FROM SysLog l " +
+            "WHERE l.username IN :usernames AND l.logType = :logType AND l.status = :status " +
+            "GROUP BY l.username")
+    List<UsernameLatestLoginProjection> findLatestCreateTimeByUsernameInAndLogTypeAndStatus(
+            @Param("usernames") Set<String> usernames,
             @Param("logType") LogType logType,
             @Param("status") LogStatus status);
 
