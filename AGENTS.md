@@ -71,11 +71,7 @@
 | 内聚、耦合、可维护性 | `.agents/rules/08-quality.md` |
 | 网关边界、Gateway WebMVC、Filter 顺序 | `.agents/rules/09-gateway.md` |
 
-## 按需读取 Skill
-
-统一 Skill 真源位于 `.agents/skills/eagle-cloud/SKILL.md`，为 **100% 自包含、可跨业务仓库复用的底座开发 Skill**（覆盖 `getting-started.md`、`conventions.md` 与 15 个现役 Starter）。涉及 Eagle Cloud Starter、脚手架或基础设施能力时，先读取 `SKILL.md`，再按其路由表只读取实际需要的 `references/*.md`（`eagle-outbox-starter` 详尽运维手册另见 `eagle-starter/eagle-outbox-starter/USAGE.md`）。
-
-本仓库内服务特有的模块划分与私有能力说明位于 `eagle-services/docs/`（`service-modules.md`、`oss-minio.md`、`websocket.md`、`consul-config.md`）。不要预加载全部文档。
+本仓库服务特有的模块划分与私有能力按需查阅 `eagle-services/docs/`（`service-modules.md`、`oss-minio.md`、`websocket.md`、`consul-config.md`）；变更 Starter、脚手架或公共规范时同步维护 `.agents/skills/eagle-cloud/`。
 
 ## Git
 
