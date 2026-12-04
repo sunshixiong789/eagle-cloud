@@ -14,7 +14,7 @@
 - i18n 静态工具：`MessageSourceUtil`
 - 业务指标：`BusinessMetrics`（Micrometer 封装）
 - 分布式锁抽象：`DistributedLock`（当前实现由 `eagle-redis-starter` 提供）
-- 通用 DTO：`ErrorResult`、`EagleUser`（`Result<T>` 仅兼容保留，对外 REST API 不使用包装类）
+- 通用 DTO：`ErrorResult`、`EagleUser`（对外 REST API 不使用统一包装类）
 - 全链路灰度 / 压测与追踪 MDC：`PressureTestContext` / `PressureTestFilter`（`X-Eagle-Gray` 染色与 MDC `gray`）、`GrayLoadBalancerAutoConfiguration`（按 Consul `metadata.gray` 路由与基线降级）、`RequestIdMdcFilter`
 - ArchUnit 共享基类（`testFixtures`）：`AbstractLayeredArchitectureTest`
 
@@ -90,7 +90,7 @@ public interface DistributedLock {
 | `LogMask`（静态） | `phone(String)` / `email(String)` / `idCard(String)` / `token(String)`，仅用于日志脱敏 |
 | `AlertService`（SPI） | `send(AlertEvent event)`；默认实现 `LoggingAlertService` 输出结构化 ERROR 日志供 WebhookAppender 接管，可注册自定义 `@Bean` 替换 |
 | `MessageSourceUtil`（静态） | `getMessage(code [, args, defaultMessage, locale])` |
-| `BusinessMetrics` | `incrementOrderCreated(channel)` / `incrementPaymentSuccess(method)` / `incrementPaymentFailed(reason)` / `incrementInventoryDeducted(warehouseId)` / `incrementInventoryInsufficient()` / `incrementRateLimited(resource)` / `incrementCircuitBreaker(service)` / `startTimer()` + `recordDuration(op, sample)` |
+| `BusinessMetrics` | `increment(name, tags...)` / `incrementRateLimited(resource)` / `incrementCircuitBreaker(service)` / `startTimer()` + `recordDuration(op, sample [, tags...])` / `recordDuration(op, durationMs)` |
 | `EagleUser` | 继承 Spring Security `User`，字段：`id`（Jackson 3 `ToStringSerializer`）/ `username` / `name` / `phone` / `avatar` / `attributes` |
 | `ErrorResult` | 全局异常响应体：`timestamp` / `status` / `error` / `message` / `path` / `errorCode`（仅 `AppException` 携带） |
 
@@ -142,15 +142,7 @@ log.info("绑定手机号: phone={}", LogMask.phone(phone));
 | `eagle.async.thread-name-prefix` | String | `"eagle-async-"` | 异步线程名前缀 |
 | `eagle.async.concurrency-limit` | int | `-1` | 虚拟线程模式并发上限（`-1` 无限制；开虚拟线程时需设正数） |
 | `eagle.async.await-termination-seconds` | int | `30` | 优雅关闭等待时长（秒） |
-| `eagle.lock.type` | enum | `REDIS` | 锁实现：`REDIS` / `MQ` |
-| `eagle.lock.granularity` | enum | `PER_KEY` | MQ 模式锁粒度：`PER_KEY` / `SHARED_TOPIC` |
-| `eagle.lock.topic-prefix` | String | `"eagle-lock-"` | MQ `PER_KEY` 模式 topic 前缀 |
-| `eagle.lock.shared-topic` | String | `"eagle-lock-shared"` | MQ `SHARED_TOPIC` 模式共用 topic |
-| `eagle.lock.invisible-duration-seconds` | int | `30` | MQ 锁不可见时长（秒） |
-| `eagle.lock.consumer-group` | String | `"eagle-lock-consumer"` | MQ 锁消费者组 |
-| `eagle.lock.keys` | List\<String\> | `[]` | MQ 锁需要管理的 `lockKey` 列表 |
-| `eagle.lock.auto-init-token` | boolean | `false` | 启动时自动发布 token（生产建议 `false`） |
-| `eagle.lock.poll-interval-seconds` | int | `1` | MQ 锁轮询超时（秒） |
+| `eagle.lock.type` | enum | `REDIS` | 锁实现类型：`REDIS`（当前由 `eagle-redis-starter` 提供） |
 
 ## 常见错误
 

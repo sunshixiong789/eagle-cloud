@@ -8,8 +8,8 @@ import java.util.function.Supplier;
 /**
  * 分布式锁抽象接口。
  *
- * <p>支持多种实现：基于 Redis（Redisson）、基于 MQ（RocketMQ SimpleConsumer）等。
- * 通过 {@code eagle.lock.type} 配置切换实现，业务代码无感。
+ * <p>当前由 {@code eagle-redis-starter} 提供基于 Redisson 的默认实现，
+ * 通过 {@code eagle.lock.type} 绑定配置，业务代码仅依赖本接口。
  *
  * <p>统一语义：尝试在 {@code waitTime} 秒内获取名为 {@code lockKey} 的锁，
  * 获取后业务最长可持有 {@code leaseTime} 秒，超时未释放则锁自动失效以防死锁。

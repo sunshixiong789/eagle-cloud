@@ -15,7 +15,7 @@
 - 分布式锁抽象：`DistributedLock`（当前仓库由 `eagle-redis-starter` 提供 `RedisDistributedLock` 实现）
 - 告警 SPI：`AlertService`、`AlertEvent`、`AlertSeverity`、`LoggingAlertService`、`WebhookAlertService`、`WebhookFormat`、`AlertWebhookProperties`
 - 日志脱敏工具：`LogMask`（`phone` / `email` / `idCard` / `token`）
-- 通用 DTO 与常量：`Result<T>`、`ErrorResult`、`EagleUser`、`SecurityConstants`、`CacheConstants`、`CommonConstants`、`HttpClientProperties`
+- 通用 DTO 与常量：`ErrorResult`、`EagleUser`、`SecurityConstants`、`CacheConstants`、`CommonConstants`、`HttpClientProperties`
 - 全链路灰度 / 压测与上下文透传：`PressureTestFilter` / `PressureTestContext`（支持 `X-Eagle-Gray: true` 或灰度标签如 `canary`、MDC `gray`）、`GrayLoadBalancerAutoConfiguration`（配合 Consul `metadata.gray` 全链路灰度路由）、`RequestIdMdcFilter`
 
 ## 依赖与启用
@@ -86,7 +86,7 @@ public interface DistributedLock {
 | 类 | 用途 |
 |---|---|
 | `MessageSourceUtil`（静态） | `getMessage(code [, args, defaultMessage, locale])` |
-| `BusinessMetrics` | `incrementOrderCreated(channel)` / `incrementOrderCancelled(reason)` / `incrementPaymentSuccess(method)` / `incrementPaymentFailed(reason)` / `incrementInventoryDeducted(warehouseId)` / `incrementInventoryInsufficient()` / `incrementRateLimited(resource)` / `incrementCircuitBreaker(service)` / `startTimer()` + `recordDuration(op, sample)` / `recordDuration(op, durationMs)` |
+| `BusinessMetrics` | `increment(name, tags...)` / `incrementRateLimited(resource)` / `incrementCircuitBreaker(service)` / `startTimer()` + `recordDuration(op, sample [, tags...])` / `recordDuration(op, durationMs)` |
 | `LogMask`（静态） | `phone(String)` / `email(String)` / `idCard(String)` / `token(String)` 敏感日志脱敏 |
 | `AlertService` | 告警 SPI：`send(AlertEvent)`，默认由 `LoggingAlertService` 注册为兜底 Bean；配置 `eagle.alert.webhook.url` 后自动切换为 `WebhookAlertService` |
 
@@ -94,7 +94,7 @@ public interface DistributedLock {
 
 | 类 | 用途 |
 |---|---|
-| `Result<T>` | `static success(data)` / `success()` / `error(msg)` / `error(code, msg)`，字段 `code/message/data` |
+| `ErrorResult` | 全局异常响应体（`timestamp` / `status` / `error` / `message` / `path` / `errorCode`）；对外 REST API 不使用统一包装类 |
 | `EagleUser` | 继承 Spring Security `User`，含 `id`（`Long`，JSON 序列化为 String）、`name`、`phone`、`avatar`、`attributes` |
 
 ## 最小示例
@@ -125,14 +125,14 @@ return lock.tryLock("order:" + orderId, 5L, 30L, () -> orderService.process(orde
 lock.tryLock("user:update:" + userId, () -> userService.update(userId));
 
 // 业务指标
-metrics.incrementOrderCreated("app");
+metrics.increment("order.created", "channel", "app");
 
 Timer.Sample sample = metrics.startTimer();
 try {
     inventory.deduct(...);
     metrics.recordDuration("inventory.deduct", sample);
 } catch (Exception e) {
-    metrics.incrementInventoryInsufficient();
+    metrics.increment("inventory.insufficient");
     throw e;
 }
 ```
@@ -165,19 +165,11 @@ try {
 
 ### 分布式锁配置（`eagle.lock.*`）
 
-> `LockProperties` 中保留了 `MQ` 枚举与字段定义，但当前仓库仅 `eagle-redis-starter` 提供 `DistributedLock` 实现（无 MQ 锁实现）。
+> 当前仓库由 `eagle-redis-starter` 提供 `DistributedLock` 的默认 `REDIS`（Redisson）实现。
 
 | key | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `eagle.lock.type` | enum | `REDIS` | 锁实现类型：`REDIS` / `MQ`（当前仅 `REDIS` 有实现） |
-| `eagle.lock.granularity` | enum | `PER_KEY` | MQ 预留：锁粒度 `PER_KEY` / `SHARED_TOPIC` |
-| `eagle.lock.topic-prefix` | String | `eagle-lock-` | MQ 预留：PER_KEY topic 前缀 |
-| `eagle.lock.shared-topic` | String | `eagle-lock-shared` | MQ 预留：SHARED_TOPIC 共用 topic |
-| `eagle.lock.invisible-duration-seconds` | int | `30` | MQ 预留：锁不可见时长 |
-| `eagle.lock.consumer-group` | String | `eagle-lock-consumer` | MQ 预留：消费者组 |
-| `eagle.lock.keys` | List | `[]` | MQ 预留：管理的 lockKey 列表 |
-| `eagle.lock.auto-init-token` | boolean | `false` | MQ 预留：启动时自动发布 token |
-| `eagle.lock.poll-interval-seconds` | int | `1` | MQ 预留：轮询超时 |
+| `eagle.lock.type` | enum | `REDIS` | 锁实现类型：`REDIS` |
 
 ## 线程池配置
 

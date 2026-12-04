@@ -182,7 +182,7 @@ public class OrderApplicationService {
         Timer.Sample sample = metrics.startTimer();
         try {
             // ... 业务
-            metrics.incrementOrderCreated(req.channel());
+            metrics.increment("order.created", "channel", req.channel());
         } finally {
             metrics.recordDuration("order.create", sample);
         }
@@ -190,19 +190,14 @@ public class OrderApplicationService {
 }
 ```
 
-现有语义化方法（指标名统一 `eagle.` 前缀）：
+现有通用与治理方法（指标名统一 `eagle.` 前缀）：
 
 | 方法 | 指标 | tag |
 |---|---|---|
-| `incrementOrderCreated(channel)` | `eagle.order.created` | `channel` |
-| `incrementOrderCancelled(reason)` | `eagle.order.cancelled` | `reason` |
-| `incrementPaymentSuccess(method)` | `eagle.payment.success` | `method` |
-| `incrementPaymentFailed(reason)` | `eagle.payment.failed` | `reason` |
-| `incrementInventoryDeducted(warehouseId)` | `eagle.inventory.deducted` | `warehouse` |
-| `incrementInventoryInsufficient()` | `eagle.inventory.insufficient` | — |
+| `increment(name, tags...)` | `eagle.{name}` | 自定义低基数键值 |
 | `incrementRateLimited(resource)` | `eagle.rate.limited` | `resource` |
 | `incrementCircuitBreaker(service)` | `eagle.circuit.breaker` | `service` |
-| `startTimer()` / `recordDuration(op, sample)` | `eagle.{op}` 耗时 | — |
+| `startTimer()` / `recordDuration(op, sample [, tags...])` | `eagle.{op}` 耗时 | 可选低基数键值 |
 
 **现状**：`BusinessMetrics` 目前**业务代码零使用**（只有自身单测覆盖）。新写涉及金额 / 库存 / 状态机流转的用例时应当补上。
 

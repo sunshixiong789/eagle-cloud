@@ -22,19 +22,25 @@ implementation project(':eagle-starter:eagle-encrypt-starter')
 ```yaml
 eagle:
   encrypt:
-    secret-key: ${EAGLE_ENCRYPT_SECRET_KEY:}   # 必须通过环境变量 / Secret 注入；留空则进入透明模式
+    secret-key: ${EAGLE_ENCRYPT_SECRET_KEY}   # 必须通过环境变量 / Secret 注入
+    # 多版本密钥轮换时改用：
+    # active-key-id: v2
+    # keys:
+    #   v1: ${EAGLE_ENCRYPT_KEY_V1:}
+    #   v2: ${EAGLE_ENCRYPT_KEY_V2}
+    # 开发环境如需无密钥透明透传，必须显式开启：allow-plaintext-fallback: true
 ```
 
-- **透明模式**：当 `eagle.encrypt.secret-key` 未配置或为空白字符串时，`EncryptionService` Bean **不会注册**，仅注册 `EncryptedStringConverter`，此时读写均原样透传字符串，便于开发测试与渐进式迁移。
-- **加密算法**：`AesEncryptionService` 使用 `AES/CBC/PKCS5Padding`，将 `secret-key` 经 `SHA-256` 派生为 32 字节（256 位）AES 密钥，每次加密生成 16 字节随机 IV（`SecureRandom`），输出格式为 `Base64(IV[16 bytes] + CipherText)`。
+- **Fail-Fast 防护**：当 `eagle.encrypt.secret-key` 与 `eagle.encrypt.keys` 均未配置或为空白时，`EncryptionService` Bean 不注册，`EncryptedStringConverter` **默认拒绝静默明文落库并抛出异常**（仅当显式配置 `eagle.encrypt.allow-plaintext-fallback=true` 时才原样透传）。
+- **加密算法**：`AesEncryptionService` 使用 `AES/GCM/NoPadding`（128-bit 认证标签），将密钥经 `SHA-256` 派生为 32 字节 AES-256 密钥，每次加密生成 12 字节随机 IV（复用线程安全 `SecureRandom`），输出格式为 `enc:gcm:<keyId>:<Base64(IV + CipherText + AuthTag)>`，同时兼容解密历史 `AES/CBC/PKCS5Padding` 密文。
 
 ## 核心 API
 
 | 类 / 接口 | 用途 |
 |---|---|
-| `EncryptedStringConverter` | JPA `AttributeConverter<String, String>`；通过 `@Autowired(required = false)` 注入 `EncryptionService`，服务缺失或值为 `null` 时原样返回 |
-| `EncryptionService` | 加解密接口：`String encrypt(String plaintext)` / `String decrypt(String ciphertext)`（入参为 `null` 时返回 `null`） |
-| `AesEncryptionService` | `EncryptionService` 默认实现，基于 `AES/CBC/PKCS5Padding` + `SHA-256` 密钥派生 + 随机 IV |
+| `EncryptedStringConverter` | JPA `AttributeConverter<String, String>`；未配密钥时默认抛异常阻断明文落库，显式开启 `allow-plaintext-fallback=true` 时原样透传 |
+| `EncryptionService` | 加解密接口：`String encrypt(String plaintext)` / `String decrypt(String ciphertext)` |
+| `AesEncryptionService` | `EncryptionService` 默认实现，基于 `AES/GCM/NoPadding` + 多版本密钥环 + 历史 CBC 兼容 |
 | `EncryptProperties` | 配置属性类，前缀 `eagle.encrypt` |
 
 ## 最小示例
@@ -77,7 +83,10 @@ public class SensitiveFieldHelper {
 
 | key | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `eagle.encrypt.secret-key` | String | `null` | 加密密钥原值（经 SHA-256 派生为 32 字节密钥）；未配置或为空白时不启用 `EncryptionService`，转换器以透明模式运行 |
+| `eagle.encrypt.secret-key` | String | `null` | 单密钥模式密钥原值（经 SHA-256 派生为 32 字节密钥） |
+| `eagle.encrypt.active-key-id` | String | `"v1"` | 当前写入使用的密钥版本 ID |
+| `eagle.encrypt.keys` | Map\<String, String\> | `{}` | 多版本密钥环（`keyId -> secret`），支持平滑轮换 |
+| `eagle.encrypt.allow-plaintext-fallback` | boolean | `false` | 无密钥时是否允许 `EncryptedStringConverter` 明文透传 |
 
 ## 常见错误
 

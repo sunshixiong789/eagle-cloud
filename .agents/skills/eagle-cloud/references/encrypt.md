@@ -21,8 +21,8 @@ implementation 'com.eagle:eagle-encrypt-starter'
 ```yaml
 eagle:
   encrypt:
-    secret-key: ${EAGLE_ENCRYPT_SECRET_KEY}   # 32 字节 AES-256 密钥（Base64 编码）
-    # 不配置时 EncryptionService 不注册，EncryptedStringConverter 原样透传（开发期方便）
+    secret-key: ${EAGLE_ENCRYPT_SECRET_KEY}   # 必须通过环境变量注入（支持 active-key-id + keys.* 多版本轮换）
+    # 开发期无密钥如需透明透传，显式配置：allow-plaintext-fallback: true（默认 false，禁止静默明文落库）
 ```
 
 生产环境密钥通过环境变量注入，**禁止**明文写入 yml 文件（用 Jasypt `ENC()` 或 K8s Secret）。
@@ -33,7 +33,7 @@ eagle:
 |--------------------------|-------------------------------------------------------------|
 | `EncryptedStringConverter` | JPA `AttributeConverter`，标注在实体字段上 `@Convert(converter = EncryptedStringConverter.class)` |
 | `EncryptionService`        | 接口：`encrypt(String)` / `decrypt(String)`                   |
-| `AesEncryptionService`     | 默认实现，AES-256-GCM，`@ConditionalOnProperty(eagle.encrypt.secret-key)` |
+| `AesEncryptionService`     | 默认实现，AES-256-GCM（支持 `active-key-id` / `keys.*` 多版本轮换与历史 CBC 兼容） |
 
 ## 最小示例
 
@@ -73,8 +73,8 @@ String plainMobile = customer.getMobile();   // 读出时已自动解密
 ## 注意事项
 
 - **加密字段不可作为查询条件**（`WHERE mobile = ?` 会因密文不同而失败）。需要按手机号查询时，另维护一个 `mobile_hash` 字段（`SHA-256(mobile + salt)`）用于等值索引。
-- `EncryptedStringConverter` 用 `@Autowired(required = false)` 注入 `EncryptionService`——未配置密钥时原样返回，便于开发环境跑测试。
-- 密钥轮换：旧密钥解密 → 新密钥加密 → 批量写回，需在业务低峰期通过迁移脚本完成。
+- `EncryptedStringConverter` 在未配置密钥时默认拒绝静默明文落库并抛出异常（本地开发如需透传，需显式开启 `eagle.encrypt.allow-plaintext-fallback=true`）。
+- 密钥轮换：在 `eagle.encrypt.keys` 中保留旧版本 `v1` 并新增 `v2`，将 `eagle.encrypt.active-key-id` 切至 `v2`，新写入自动带 `enc:gcm:v2:` 前缀，存量 `v1` 与旧版 CBC 密文仍可无感解密。
 
 ```java
 // 按手机号查询的正确方式（哈希索引）

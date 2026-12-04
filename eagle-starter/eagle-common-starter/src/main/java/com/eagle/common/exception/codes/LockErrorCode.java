@@ -6,7 +6,7 @@ import com.eagle.common.exception.ErrorCode;
  * 分布式锁错误码（90001–90004）。
  *
  * <p>从 redis-starter 提取至 common-starter，供所有 {@code DistributedLock}
- * 实现（Redis / RocketMQ / 其他）共用。
+ * 实现（如 Redisson）共用。
  *
  * @author eagle
  */

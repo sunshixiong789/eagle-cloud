@@ -1,8 +1,10 @@
 package com.eagle.encrypt.converter;
 
+import com.eagle.encrypt.properties.EncryptProperties;
 import com.eagle.encrypt.service.EncryptionService;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -15,8 +17,8 @@ import org.springframework.beans.factory.annotation.Autowired;
  * private String mobile;
  * </pre>
  *
- * <p>未配置 {@code eagle.encrypt.secret-key} 时，{@link EncryptionService} 不注册，
- * 此转换器原样返回字符串（透明模式）。
+ * <p>未配置 {@code eagle.encrypt.secret-key} / {@code eagle.encrypt.keys} 时，默认拒绝静默明文落库并抛出异常；
+ * 仅当显式开启 {@code eagle.encrypt.allow-plaintext-fallback=true} 时才原样返回字符串。
  *
  * @author eagle
  */
@@ -24,21 +26,56 @@ import org.springframework.beans.factory.annotation.Autowired;
 public class EncryptedStringConverter implements AttributeConverter<String, String> {
 
     @Autowired(required = false)
-    private EncryptionService encryptionService;
+    private @Nullable EncryptionService encryptionService;
+
+    @Autowired(required = false)
+    private @Nullable EncryptProperties encryptProperties;
+
+    public EncryptedStringConverter() {
+    }
+
+    public EncryptedStringConverter(
+            @Nullable EncryptionService encryptionService,
+            @Nullable EncryptProperties encryptProperties) {
+        this.encryptionService = encryptionService;
+        this.encryptProperties = encryptProperties;
+    }
 
     @Override
-    public String convertToDatabaseColumn(String attribute) {
-        if (encryptionService == null || attribute == null) {
-            return attribute;
+    public @Nullable String convertToDatabaseColumn(@Nullable String attribute) {
+        if (attribute == null) {
+            return null;
+        }
+        if (encryptionService == null) {
+            if (isPlaintextFallbackAllowed()) {
+                return attribute;
+            }
+            throw missingKeyException();
         }
         return encryptionService.encrypt(attribute);
     }
 
     @Override
-    public String convertToEntityAttribute(String dbData) {
-        if (encryptionService == null || dbData == null) {
-            return dbData;
+    public @Nullable String convertToEntityAttribute(@Nullable String dbData) {
+        if (dbData == null) {
+            return null;
+        }
+        if (encryptionService == null) {
+            if (isPlaintextFallbackAllowed()) {
+                return dbData;
+            }
+            throw missingKeyException();
         }
         return encryptionService.decrypt(dbData);
+    }
+
+    private boolean isPlaintextFallbackAllowed() {
+        return encryptProperties != null && encryptProperties.isAllowPlaintextFallback();
+    }
+
+    private static IllegalStateException missingKeyException() {
+        return new IllegalStateException(
+                "敏感字段禁止静默明文落库：未配置 eagle.encrypt.secret-key / eagle.encrypt.keys"
+                        + "（开发环境如需透明降级请显式设置 eagle.encrypt.allow-plaintext-fallback=true）");
     }
 }

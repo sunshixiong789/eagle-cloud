@@ -11,15 +11,12 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Unit tests for {@link BusinessMetrics}.
- *
- * <p>Uses {@link SimpleMeterRegistry} — no mocking required.
+ * {@link BusinessMetrics} 单元测试。
  */
+@DisplayName("BusinessMetrics 通用指标封装")
 class BusinessMetricsTest {
 
     private SimpleMeterRegistry registry;
@@ -32,162 +29,73 @@ class BusinessMetricsTest {
     }
 
     @Nested
-    @DisplayName("incrementOrderCreated")
-    class IncrementOrderCreated {
+    @DisplayName("通用计数器 increment")
+    class GenericCounter {
 
         @Test
-        @DisplayName("递增排序Created：应注册计数器")
-        void incrementOrderCreated_shouldRegisterCounter() {
-            businessMetrics.incrementOrderCreated("app");
+        @DisplayName("按名称与低基数 tag 注册并累加 Counter")
+        void shouldRegisterAndAccumulateGenericCounter() {
+            businessMetrics.increment("auth.login", "channel", "app");
+            businessMetrics.increment("auth.login", "channel", "app");
+            businessMetrics.increment("auth.login", "channel", "web");
 
-            Counter counter = registry.find("eagle.order.created")
-                    .tag("channel", "app")
-                    .counter();
+            Counter appCounter = registry.find("eagle.auth.login").tag("channel", "app").counter();
+            Counter webCounter = registry.find("eagle.auth.login").tag("channel", "web").counter();
 
-            assertNotNull(counter, "Counter 'eagle.order.created' should be registered");
-            assertEquals(1.0, counter.count(), 0.001);
-        }
-
-        @Test
-        @DisplayName("递增排序Created：应累加计数")
-        void incrementOrderCreated_shouldAccumulateCount() {
-            businessMetrics.incrementOrderCreated("web");
-            businessMetrics.incrementOrderCreated("web");
-            businessMetrics.incrementOrderCreated("web");
-
-            Counter counter = registry.find("eagle.order.created")
-                    .tag("channel", "web")
-                    .counter();
-
-            assertNotNull(counter);
-            assertEquals(3.0, counter.count(), 0.001);
+            assertThat(appCounter).isNotNull();
+            assertThat(webCounter).isNotNull();
+            assertThat(appCounter.count()).isEqualTo(2.0);
+            assertThat(webCounter.count()).isEqualTo(1.0);
         }
     }
 
     @Nested
-    @DisplayName("incrementPaymentSuccess")
-    class IncrementPaymentSuccess {
+    @DisplayName("治理计数器")
+    class GovernanceCounters {
 
         @Test
-        @DisplayName("递增支付成功：使用Method时应Tag")
-        void incrementPaymentSuccess_shouldTagWithMethod() {
-            businessMetrics.incrementPaymentSuccess("alipay");
+        @DisplayName("记录限流与熔断指标")
+        void shouldRecordRateLimitedAndCircuitBreaker() {
+            businessMetrics.incrementRateLimited("user-api");
+            businessMetrics.incrementCircuitBreaker("auth-service");
 
-            Counter counter = registry.find("eagle.payment.success")
-                    .tag("method", "alipay")
-                    .counter();
+            Counter rateLimited = registry.find("eagle.rate.limited").tag("resource", "user-api").counter();
+            Counter circuitBreaker = registry.find("eagle.circuit.breaker").tag("service", "auth-service").counter();
 
-            assertNotNull(counter, "Counter 'eagle.payment.success' with tag method=alipay should exist");
-            assertEquals(1.0, counter.count(), 0.001);
-        }
-
-        @Test
-        @DisplayName("递增支付成功：应追踪MethodsIndependently")
-        void incrementPaymentSuccess_shouldTrackMethodsIndependently() {
-            businessMetrics.incrementPaymentSuccess("alipay");
-            businessMetrics.incrementPaymentSuccess("wechat");
-            businessMetrics.incrementPaymentSuccess("wechat");
-
-            Counter alipay = registry.find("eagle.payment.success").tag("method", "alipay").counter();
-            Counter wechat = registry.find("eagle.payment.success").tag("method", "wechat").counter();
-
-            assertNotNull(alipay);
-            assertNotNull(wechat);
-            assertEquals(1.0, alipay.count(), 0.001);
-            assertEquals(2.0, wechat.count(), 0.001);
+            assertThat(rateLimited).isNotNull();
+            assertThat(circuitBreaker).isNotNull();
+            assertThat(rateLimited.count()).isEqualTo(1.0);
+            assertThat(circuitBreaker.count()).isEqualTo(1.0);
         }
     }
 
     @Nested
-    @DisplayName("incrementPaymentFailed")
-    class IncrementPaymentFailed {
-
-        @Test
-        @DisplayName("递增支付Failed：使用Reason时应Tag")
-        void incrementPaymentFailed_shouldTagWithReason() {
-            businessMetrics.incrementPaymentFailed("balance_insufficient");
-
-            Counter counter = registry.find("eagle.payment.failed")
-                    .tag("reason", "balance_insufficient")
-                    .counter();
-
-            assertNotNull(counter);
-            assertEquals(1.0, counter.count(), 0.001);
-        }
-    }
-
-    @Nested
-    @DisplayName("startTimer and recordDuration")
+    @DisplayName("计时器 startTimer / recordDuration")
     class TimerOperations {
 
         @Test
-        @DisplayName("启动计时器：应返回Sample")
-        void startTimer_shouldReturnSample() {
-            Timer.Sample sample = businessMetrics.startTimer();
+        @DisplayName("记录 Timer.Sample 耗时（含带 tag 重载）与毫秒直记")
+        void shouldRecordDurationForAllOverloads() {
+            Timer.Sample sample1 = businessMetrics.startTimer();
+            businessMetrics.recordDuration("sync.dispatch", sample1);
 
-            assertNotNull(sample);
-        }
+            Timer.Sample sample2 = businessMetrics.startTimer();
+            businessMetrics.recordDuration("remote.call", sample2, "target", "auth");
 
-        @Test
-        @DisplayName("record时长：应注册计时器")
-        void recordDuration_shouldRegisterTimer() {
-            Timer.Sample sample = businessMetrics.startTimer();
+            businessMetrics.recordDuration("batch.flush", 150L);
 
-            businessMetrics.recordDuration("inventory.deduct", sample);
-
-            Optional<Meter> timer = registry.getMeters().stream()
-                    .filter(m -> m.getId().getName().equals("eagle.inventory.deduct"))
+            Optional<Meter> plainTimer = registry.getMeters().stream()
+                    .filter(m -> m.getId().getName().equals("eagle.sync.dispatch"))
+                    .findFirst();
+            Timer taggedTimer = registry.find("eagle.remote.call").tag("target", "auth").timer();
+            Optional<Meter> millisTimer = registry.getMeters().stream()
+                    .filter(m -> m.getId().getName().equals("eagle.batch.flush"))
                     .findFirst();
 
-            assertTrue(timer.isPresent(), "Timer 'eagle.inventory.deduct' should be registered");
-        }
-
-        @Test
-        @DisplayName("record时长：使用Millis：应注册计时器")
-        void recordDuration_withMillis_shouldRegisterTimer() {
-            businessMetrics.recordDuration("order.create", 150L);
-
-            Optional<Meter> timer = registry.getMeters().stream()
-                    .filter(m -> m.getId().getName().equals("eagle.order.create"))
-                    .findFirst();
-
-            assertTrue(timer.isPresent(), "Timer 'eagle.order.create' should be registered");
-        }
-    }
-
-    @Nested
-    @DisplayName("incrementOrderCancelled")
-    class IncrementOrderCancelled {
-
-        @Test
-        @DisplayName("递增排序Cancelled：使用Reason时应Tag")
-        void incrementOrderCancelled_shouldTagWithReason() {
-            businessMetrics.incrementOrderCancelled("timeout");
-
-            Counter counter = registry.find("eagle.order.cancelled")
-                    .tag("reason", "timeout")
-                    .counter();
-
-            assertNotNull(counter);
-            assertEquals(1.0, counter.count(), 0.001);
-        }
-    }
-
-    @Nested
-    @DisplayName("incrementInventoryDeducted")
-    class IncrementInventoryDeducted {
-
-        @Test
-        @DisplayName("递增InventoryDeducted：使用Warehouse时应Tag")
-        void incrementInventoryDeducted_shouldTagWithWarehouse() {
-            businessMetrics.incrementInventoryDeducted("WH-01");
-
-            Counter counter = registry.find("eagle.inventory.deducted")
-                    .tag("warehouse", "WH-01")
-                    .counter();
-
-            assertNotNull(counter);
-            assertEquals(1.0, counter.count(), 0.001);
+            assertThat(plainTimer).isPresent();
+            assertThat(taggedTimer).isNotNull();
+            assertThat(taggedTimer.count()).isEqualTo(1L);
+            assertThat(millisTimer).isPresent();
         }
     }
 }

@@ -17,4 +17,7 @@ dependencies {
     // Micrometer 指标集成（可选，消费方按需引入 micrometer-core）
     compileOnly 'io.github.resilience4j:resilience4j-micrometer'
     compileOnly 'org.springframework.boot:spring-boot-starter-actuator'
+
+    testImplementation 'org.springframework:spring-webmvc'
+    testImplementation 'jakarta.servlet:jakarta.servlet-api'
 }
