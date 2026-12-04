@@ -1,13 +1,11 @@
 # Eagle Starter 集中索引
 
-> 本文档是所有 **仍在构建中** 的 starter 目录。每个 starter 的详细用法见各自 `USAGE.md` 或 `README.md`。
+> 本文档是所有现役 Starter 的目录（共 15 个，以 `settings.gradle` 为准）。每个 starter 的详细用法见各自 `USAGE.md` 或 `README.md`。
 >
 > 业务项目接入：
 > 1. 引 `eagle-bom`（管理版本，当前 `2.0.0-SNAPSHOT`）
 > 2. 按下表按场景挑选 starter
 > 3. 查阅对应 `USAGE.md` / `README.md`
-
-仓库里若还看得到 `eagle-tenant-starter`、`eagle-rocketmq-starter` 等空目录，那是历史残留，**不在 `settings.gradle`，不要 import**。
 
 ## 按场景速查
 
@@ -28,25 +26,6 @@
 | **限流熔断** | [eagle-resilience-starter](../eagle-starter/eagle-resilience-starter/USAGE.md) | `@RateLimit`、Resilience4J 熔断 / 重试 / 超时 |
 | **字段加密** | [eagle-encrypt-starter](../eagle-starter/eagle-encrypt-starter/USAGE.md) | AES-256 JPA `@Convert` |
 | **操作审计** | [eagle-audit-log-starter](../eagle-starter/eagle-audit-log-starter/USAGE.md) | `@AuditLog`、异步落表 |
-
-## 已移除（不要再引用）
-
-| 原 starter | 现状 |
-|---|---|
-| `eagle-tenant-starter` | 多租户整体移除，无 `TenantContextHolder` |
-| `eagle-rocketmq-starter` | 由 `eagle-amqp-starter`（RabbitMQ）替代 |
-| `eagle-dynamic-datasource-starter` | 已移除 |
-| `eagle-sharding-starter` | 已移除 |
-| `eagle-data-r2dbc-starter` | 已移除 |
-| `eagle-webclient-starter` | 已移除 |
-| `eagle-elasticsearch-starter` | 已移除 |
-| `eagle-excel-starter` | 已移除；需要 POI 时业务模块直接引 `poi-ooxml` |
-| `eagle-notification-starter` | 已移除；短信由 auth-service 直连 |
-| `eagle-seata-starter` | 已移除；跨服务一致性走本地事务 + AMQP 集成事件 |
-| `eagle-sentinel-starter` | 已移除；方法级限流用 `eagle-resilience-starter`，网关用 Redis 令牌桶 |
-| `eagle-ai-starter` | 已移除 |
-| `eagle-websocket-starter` | STOMP 长连接和跨实例投递迁入 `system.realtime` |
-| `eagle-oss-minio-starter` | MinIO 与本地存储适配迁入 `system.file` |
 
 ## 推荐组合
 
@@ -75,7 +54,7 @@ implementation 'com.eagle:eagle-id-generator-starter'
 implementation 'com.eagle:eagle-resilience-starter'
 ```
 
-跨服务不要上 Seata。本地事务内 `registerEvent()`，AFTER_COMMIT 发集成事件，消费方按 `eventId` 幂等。
+跨服务一致性通过本地事务内 `registerEvent()`、AFTER_COMMIT 发集成事件与消费方按 `eventId` 幂等保障。
 
 ### 实时推送与文件管理
 
@@ -110,7 +89,7 @@ implementation 'com.eagle:eagle-resilience-starter'
 | `05-security.md` | `eagle-resource-server-starter` |
 | `06-boot4.md` | `eagle-restclient-starter`（含自动配置写法） |
 
-缓存、消息、调度、对象存储、韧性的规范在对应 Skill reference（`.agents/skills/eagle-cloud/references/`），不要再去翻已删除 starter 的旧文档。
+缓存、消息、调度、对象存储、韧性的规范见对应 Skill reference（`.agents/skills/eagle-cloud/references/`）。
 
 ## 接入新项目
 
@@ -139,5 +118,5 @@ implementation 'com.eagle:eagle-resilience-starter'
 
 4) 抄 USAGE.md 最小示例验证
 
-5) 读关联规则，避免套用已移除的 Tenant / Seata / Sentinel / Nacos / RocketMQ API
+5) 阅读 `.agents/rules/` 关联规则，对齐 DDD 分层与工程门禁
 ```

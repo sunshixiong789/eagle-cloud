@@ -206,7 +206,7 @@ public class OrderPaidMessage extends BaseEvent {
 
 ## Topic / Exchange / Queue 命名（AMQP）
 
-消息中间件是 **RabbitMQ**（`eagle-amqp-starter`），RocketMQ 已移除。命名由
+消息中间件是 **RabbitMQ**（`eagle-amqp-starter`）。命名由
 [ExchangeNaming](../../eagle-starter/eagle-amqp-starter/src/main/java/com/eagle/amqp/support/ExchangeNaming.java) 统一拼装，
 业务侧只提供 `getTopic()` 的逻辑名（下划线分隔，如 `user_message_send`）：
 
@@ -216,11 +216,9 @@ public class OrderPaidMessage extends BaseEvent {
 | queue | `{exchange}.{consumerGroup}` | `dev_user_message_send.system_inbox` |
 | DLX / DLQ | `{exchange}.dlx` / `{queue}.dlq` | `dev_user_message_send.dlx` |
 
-**每个消费者必须有自己的 `getConsumerGroup()`** —— 共用默认 group 会让多个消费者竞争消费同一条消息
-（迁移前的线上缺陷）。
+**每个消费者必须有自己的 `getConsumerGroup()`** —— 共用默认 group 会让多个消费者竞争消费同一条消息。
 
-通配 routing key 用 `#`（`ExchangeNaming.MATCH_ALL_ROUTING_KEY`），**不是** RocketMQ 的 `*`：
-AMQP 的 `*` 只匹配恰好一个单词，照搬会静默收不到消息。
+通配 routing key 用 `#`（`ExchangeNaming.MATCH_ALL_ROUTING_KEY`），AMQP 的 `*` 只匹配恰好一个单词，误用会导致静默收不到消息。
 
 消息体**禁止**含密码、Token、密钥、完整证件号。
 
@@ -239,7 +237,7 @@ AMQP 的 `*` 只匹配恰好一个单词，照搬会静默收不到消息。
 
 ## 跨服务一致性（无分布式事务）
 
-`eagle-seata-starter` 已移除，**不存在 `@GlobalTransactional`**。跨服务一致性只有一条路径：
+跨服务一致性不使用分布式事务，只有一条标准路径：
 
 > 账号跨服务事件通过 `registerEvent()` 注册，同事务写入 Outbox。提交后后台投递，消费方幂等处理，重试耗尽时告警。
 

@@ -22,4 +22,4 @@
 - 每个阶段的产出要能被下一阶段验证，不能用“已完成”替代证据。
 - 默认测试不得依赖真实数据库、Redis、Consul、RabbitMQ、网络或文件系统。
 - 当前代码、测试与文档不一致时，以代码和测试为准，并指出差异。
-- 不引用已移除的组件或概念（如多租户、Nacos、RocketMQ、WebFlux、Sentinel、Seata）。
+- 遵循现役基础设施选型（纯 Servlet + 虚拟线程、Consul、RabbitMQ、`LogMask` 与本地事务 + Outbox），不引入 WebFlux / Reactor。

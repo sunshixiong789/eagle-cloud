@@ -61,10 +61,10 @@ public void cancelOrder(Long id, String reason) {
 
 Gradle `checkstyleMain` 校验 `interfaces.dto` 及其子包的顶层 DTO 声明。
 
-可变 DTO 的真正代价是**分步装配**，迁移前 `UserApplicationService` 里就有 8 处：
+可变 DTO 的真正代价是**分步装配**：
 
 ```java
-// ❌ 迁移前：先拿到对象再逐字段 set，读代码时无法知道对象何时才算「完整」
+// ❌ 先拿到对象再逐字段 set，读代码时无法知道对象何时才算「完整」
 UserResponse response = mapper.toResponse(user);
 response.setRoles(getAssignedRoles(user));
 response.setLastLoginAt(logRepository.findLastLogin(user.getId()));
@@ -72,7 +72,7 @@ response.setOnline(online);
 response.setLoginStatus(online ? "ONLINE" : "OFFLINE");
 return response;
 
-// ✅ 迁移后：跨来源数据先备齐，再一次性构造；派生字段（loginStatus）在 record 内部算
+// ✅ 跨来源数据先备齐，再一次性构造；派生字段（loginStatus）在 record 内部算
 return mapper.toResponse(user)
         .withEnrichment(getAssignedRoles(user), lastLogin, online, blacklisted, blacklistId);
 ```
@@ -82,8 +82,8 @@ return mapper.toResponse(user)
 - 确实要分两步（先查主体、再挂载关联）→ 在 record 上提供 `withXxx()` 返回新实例，
   **不要**为此退回可变 class
 - 树形结构（如 `DictItemResponse.children`）**自底向上构建**：先递归生成子节点，再构造父节点
-- record 没有字段初始化器：原 `@Data` 类上的默认值（分页 `page=1`、`accessTokenTtlSeconds=3600`）
-  必须搬进**紧凑构造器**兜底，否则 JSON 缺字段时会从默认值变成 `null`
+- Java `record` 没有字段初始化器：默认值（如分页 `page=1`、`accessTokenTtlSeconds=3600`）
+  必须写在**紧凑构造器**兜底，否则 JSON 缺字段时会从默认值变成 `null`
 
 ### 集合所有权
 
@@ -236,10 +236,7 @@ starter 被多个服务依赖，破坏性变更的成本远高于业务代码：
 - 被替换的旧实现不要用 `@Deprecated` 留在业务模块里（业务模块无外部使用方，直接删）；
   `@Deprecated` 只用于 starter 对外 API（第七节）
 - 注释掉的代码一律删除 —— 历史在 Git 里（`00-core.md` 禁止清单已列）
-- **starter 移除时必须同步清理**：规则文本、`.agents/skills/eagle-cloud/` 路由与 reference、以及相关架构/契约测试。
-  最近一次移除 9 个 starter（tenant / rocketmq / dynamic-datasource / elasticsearch / excel /
-  notification / seata / sentinel / ai）就是先例 —— 漏掉 skill 会让 AI 继续按已删除的 API 写代码，
-  比留着死代码危险得多
+- **Starter 或公共组件调整时必须同步清理**：规则文本、`.agents/skills/eagle-cloud/` 路由与 reference、以及相关架构/契约测试，避免 AI 按过期文档编写代码。
 
 ---
 
@@ -265,7 +262,7 @@ starter 被多个服务依赖，破坏性变更的成本远高于业务代码：
 |---|---|
 | `ModulithArchitectureTest` | `eagle-system-service`、`eagle-auth-service` 模块间边界 |
 | `LayeredArchitectureTest` | `eagle-system-service`、`eagle-auth-service` 共用 `AbstractLayeredArchitectureTest`（`eagle-common-starter` `testFixtures`），规则直接执行 |
-| `ArchitectureBoundaryTest` | `eagle-gateway-service` 业务隔离与禁止 WebFlux / Reactor 回流 |
+| `ArchitectureBoundaryTest` | `eagle-gateway-service` 业务隔离与禁止引入 WebFlux / Reactor |
 | `./gradlew checkstyleMain` | 生产源码中的 JPA 实体 Lombok 注解、`interfaces.dto` 顶层 DTO 声明，以及 Java `interface` 声明与公开方法 Javadoc，随 `check` 和 CI 构建运行 |
 | `./gradlew compileJava` | Error Prone 运行 NullAway，校验已标注的 JSpecify 空值契约 |
 | `./gradlew jacocoTestCoverageVerification` | 各模块指令覆盖率基线 + `*.domain.model` 包 ≥ 60% 分支覆盖率 |

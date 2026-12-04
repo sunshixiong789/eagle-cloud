@@ -167,7 +167,7 @@ public CompletableFuture<String> call() { ... }
 - ❌ `@TimeLimiter` 标注同步方法 → ✅ 仅对返回 `CompletableFuture` 的方法有效
 - ❌ 事务方法内 `@Retry` → ✅ 事务已提交后重试无意义，抛出让调用方决策
 - ❌ 误以为 `@RateLimit` 是集群级限流 → ✅ 它是单进程维度（总阈值 = `qps × 副本数`）；集群限流走网关或 `RedisRateLimiter`
-- ❌ 引用已移除的 `eagle-ai-default` 实例或 `eagle-ai-starter` → ✅ 均已下线，统一使用 `eagle-default` 或自定义实例名
+- ❌ 限流器或熔断器使用未声明的实例名 → ✅ 使用 `eagle-default` 或在配置中显式声明自定义实例名
 
 ## 关联参考
 

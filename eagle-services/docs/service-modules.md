@@ -9,7 +9,7 @@
 | BOM 与构建约定 | `eagle-bom`、`build-logic` | 统一版本对齐与 4 个约定插件：`eagle.java-conventions`、`eagle.service-conventions`、`eagle.starter-conventions`、`eagle.publishing-conventions` |
 | 业务与基础设施服务 | `eagle-system-service`、`eagle-auth-service`、`eagle-gateway-service` | 系统域单体模块化服务、认证授权核心服务、WebMVC 网关服务 |
 | 端到端冒烟测试 | `eagle-smoke-test` | `JvmTestSuite`（`smokeTest`），消费三服务 `bootJar` 产物配合 Testcontainers 验证 PostgreSQL / RabbitMQ / Consul |
-| 现役 Starter（15 个） | `common`、`data-jpa`、`restclient`、`openapi`、`redis`、`resource-server`、`tracing`、`amqp`、`outbox`、`scheduler`、`resilience`、`encrypt`、`audit-log`、`idempotency`、`id-generator` | 均以 `eagle-{name}-starter` 命名；已移除的 Starter 不得再引用 |
+| 现役 Starter（15 个） | `common`、`data-jpa`、`restclient`、`openapi`、`redis`、`resource-server`、`tracing`、`amqp`、`outbox`、`scheduler`、`resilience`、`encrypt`、`audit-log`、`idempotency`、`id-generator` | 均以 `eagle-{name}-starter` 命名，职责与用法见 [Starter 集中索引](../../docs/EagleStarter集中索引.md) |
 
 ## 二、`eagle-system-service` Spring Modulith 8 模块地图
 
@@ -36,7 +36,7 @@
 
 ## 四、`eagle-gateway-service`（Gateway WebMVC）与 `eagle-smoke-test`
 
-- **Gateway WebMVC**：基于 Spring Cloud Gateway Server WebMVC（Servlet + Java 25 虚拟线程），`spring.application.name` 为 `gateway-server`。严禁 import 业务服务包或回流 WebFlux / Reactor 类型（`ArchitectureBoundaryTest` 静态拦截）；Filter 与异常处理器顺序严格从 `Ordered.HIGHEST_PRECEDENCE` 正向递增（详见 `.agents/rules/09-gateway.md`）。
+- **Gateway WebMVC**：基于 Spring Cloud Gateway Server WebMVC（Servlet + Java 25 虚拟线程），`spring.application.name` 为 `gateway-server`。严禁 import 业务服务包或引入 WebFlux / Reactor 类型（`ArchitectureBoundaryTest` 静态拦截）；Filter 与异常处理器顺序严格从 `Ordered.HIGHEST_PRECEDENCE` 正向递增（详见 `.agents/rules/09-gateway.md`）。
 - **端到端冒烟测试**：`:eagle-services:eagle-smoke-test:smokeTest` 使用 Testcontainers 拉起 PostgreSQL、RabbitMQ、Consul 并加载三服务 `bootJar` 验证完整链路，不进入默认 `test` / `check`。
 
 ## 五、工程质量门禁与常用验证命令

@@ -86,8 +86,6 @@ H2 / PostgreSQL / Oracle 要求索引名在 schema 内唯一（MySQL 只要表�
 })
 ```
 
-多租户能力已整体移除（见 `05-security.md`），**新表不要再加 `tenant_id` 列**。
-
 ## 读查询
 
 ```java
@@ -115,8 +113,7 @@ Page<OrderSummary> findOrderSummaries(Pageable pageable);
 - 写操作加 `@Transactional(rollbackFor = Exception.class)`；只读加 `@Transactional(readOnly = true)`
 - **禁止**在 `@Transactional` 内调用远程服务 —— 远程慢会长期持有 DB 连接，远程失败不该触发 DB 回滚
   - 拆法：事务内 `registerEvent()`，由 AFTER_COMMIT 异步触发远程
-  - `eagle-seata-starter` 已移除，**不存在** `@GlobalTransactional`；跨服务一致性走
-    「本地事务 + `registerEvent` + Outbox 异步投递 + 消费方幂等」，认证服务由 Namastack 管理重试
+  - 跨服务一致性不使用分布式事务，统一走「本地事务 + `registerEvent` + Outbox 异步投递 + 消费方幂等」，认证服务由 Namastack 管理重试
 - 事务方法不得被同类内部调用（Spring AOP 代理限制）
 
 ## 锁
@@ -141,7 +138,7 @@ Page<OrderSummary> findOrderSummaries(Pageable pageable);
 | 平台线程（默认） | 有界队列 + `CallerRunsPolicy` |
 | 虚拟线程（`spring.threads.virtual.enabled=true`） | `eagle.async.concurrency-limit`，**默认无界，开虚拟线程前必须设正数** |
 
-异步任务必须传递 trace 与安全上下文（链路追踪由 Micrometer / `eagle-tracing-starter` 处理；租户传播与 Reactor 桥接已移除）。详见 `01-java25.md` 的虚拟线程注意事项。
+异步任务必须传递 trace 与安全上下文（链路追踪由 Micrometer / `eagle-tracing-starter` 处理）。详见 `01-java25.md` 的虚拟线程注意事项。
 
 ---
 
@@ -155,7 +152,7 @@ Page<OrderSummary> findOrderSummaries(Pageable pageable);
 
 迁移规范：
 
-- 文件位置 `{service}/src/main/resources/db/migration/`，新脚本统一使用时间戳命名 `V{yyyyMMddHHmm}__{snake_case}.sql`（兼容已有历史 `V1__` / `V2__`，**禁止**继续新增顺序数字版本号，多人开发必撞号）
+- 文件位置 `{service}/src/main/resources/db/migration/`，新脚本统一使用时间戳命名 `V{yyyyMMddHHmm}__{snake_case}.sql`（**禁止**新增顺序数字版本号，多人开发必撞号）
 - **已发布到任何环境的迁移文件不得修改** —— checksum 不匹配会让所有环境启动失败；要改逻辑就新建脚本
 - 迁移脚本同样**禁止** `FOREIGN KEY` / `REFERENCES`
 - Flyway 不支持自动回滚，靠前向修复；复杂迁移在 PR 描述里附回滚 SQL

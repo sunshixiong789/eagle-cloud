@@ -1,6 +1,6 @@
 # 网关边界与 Gateway WebMVC
 
-本文件约束 `eagle-gateway-service`（基于 **Spring Cloud Gateway Server WebMVC** + Servlet + Java 25 虚拟线程），防止引入业务耦合或已经移除的 WebFlux / Reactor 写法。
+本文件约束 `eagle-gateway-service`（基于 **Spring Cloud Gateway Server WebMVC** + Servlet + Java 25 虚拟线程），防止引入业务耦合或 WebFlux / Reactor 写法。
 
 ---
 
@@ -10,7 +10,7 @@
 
 - **禁止**在 `eagle-gateway-service` 中 import 任何业务服务包（`com.eagle.auth.*`、`com.eagle.system.*`）—— 由 `ArchitectureBoundaryTest` 在测试期静态拦截。
 - **禁止**在网关实现业务领域判断或直接连业务数据库；网关与下游服务的唯一交互通道是路由配置、HTTP 请求/响应及透传的 JWT / Trace 上下文。
-- **禁止**回流 WebFlux / Reactor 依赖（`org.springframework.web.reactive.*`、`org.springframework.web.server.*`、`reactor.core.publisher.*`、`GlobalFilter`）—— 由 `ArchitectureBoundaryTest` 扫描拦截。
+- **禁止**引入 WebFlux / Reactor 依赖（`org.springframework.web.reactive.*`、`org.springframework.web.server.*`、`reactor.core.publisher.*`、`GlobalFilter`）—— 由 `ArchitectureBoundaryTest` 扫描拦截。
 
 ---
 
@@ -41,7 +41,7 @@ Servlet `Ordered.HIGHEST_PRECEDENCE` 为 `Integer.MIN_VALUE`，**严禁**对它�
    - `trusted-proxies`：匹配可信代理的 Java 正则，未配置时 `XForwardedHeadersFilter` 不会向下游注入 `X-Forwarded-*` 头，`RequestEnrichmentFilter` 亦据此决定是否采纳 `X-Forwarded-For` / `X-Real-IP`。
    - `x-forwarded-request-headers-filter.*`：显式保持 `enabled: true` 及各 `*-append: true`。
    - `websocket.allowed-origin-patterns`：显式配置（基线 `*`、`prod` 绑定 `CORS_ALLOWED_ORIGINS`），否则 `OriginHandshakeInterceptor` 默认拒绝所有跨源 WebSocket 握手。
-   - `routes`：Gateway WebMVC **不提供** WebFlux 式的 `discovery.locator` 自动路由，新增业务服务须在 `routes` 中显式声明（`lb://<serviceId>`），更具体的路径写在兜底前缀路由之前；HTTP 路由可按需挂载 `CircuitBreaker`（`fallbackPath: /fallback/{svc}`）与仅限 `GET` 的 `Retry`，WebSocket 长连接路由不挂熔断与重试。
+   - `routes`：Gateway WebMVC **不提供**自动服务发现路由，新增业务服务须在 `routes` 中显式声明（`lb://<serviceId>`），更具体的路径写在兜底前缀路由之前；HTTP 路由可按需挂载 `CircuitBreaker`（`fallbackPath: /fallback/{svc}`）与仅限 `GET` 的 `Retry`，WebSocket 长连接路由不挂熔断与重试。
 2. **下游代理超时**：使用 Spring Boot 标准 HTTP 客户端配置 `spring.http.clients.connect-timeout` / `read-timeout`（作用于 WebMVC Gateway 使用的 `RestClient`），不存在 `webmvc.httpclient.*` 键；Resilience4j `disable-time-limiter: true` 避免默认 1s TimeLimiter 误杀长请求。
 3. **WebSocket 代理**：类路径保留 `spring-boot-starter-websocket` 后，`lb://system` 路由会自动识别 `Upgrade: websocket` 请求并透明代理升级，无需写 `lb:ws://`。
 4. **Tomcat 连接上限**：`server.tomcat.max-connections` 保持 `20000`（不低于下游 `system`），避免高并发长连接先撞 Tomcat 默认 8192 上限。

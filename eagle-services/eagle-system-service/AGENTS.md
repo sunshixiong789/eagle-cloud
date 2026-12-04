@@ -6,7 +6,7 @@
 
 - 8 个业务模块：`userrole`、`log`、`operations`、`message`、`realtime`、`file`、`dictionary`、`base`。
 - 跨模块调用**只允许**通过显式声明的 `allowedDependencies` + `@NamedInterface` / Port 协作，禁止穿透其他模块内部包（`ModulithArchitectureTest` 无豁免拦截）。
-- `system.file`（MinIO / 本地文件存储）与 `system.realtime`（STOMP WebSocket + Redis 广播）为服务内模块能力，旧 `eagle-oss-minio-starter` / `eagle-websocket-starter` 已移除，勿再引用。
+- `system.file`（MinIO / 本地文件存储）与 `system.realtime`（STOMP WebSocket + Redis 广播）为服务内模块能力，直接在服务内按模块化边界使用与维护。
 - 消费 `eagle-auth-service` 集成事件时，在消费侧独立声明 `XxxMessage` 并按 `BaseEvent.eventId` 幂等，**禁止** import `auth` 侧事件类。
 - 修改 `@Entity` 表结构、字段或索引时，必须在 `src/main/resources/db/migration/` 新增 Flyway 迁移脚本（默认 `ddl-auto: validate`）。
 

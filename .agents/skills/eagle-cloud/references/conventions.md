@@ -6,10 +6,9 @@
 
 - **技术基线**：Java 25（**未开启 `--enable-preview`**）、Spring Boot 4.2.x、Spring Cloud 2026.0.x、Spring Modulith 2.2.x、Hibernate 7.4.x、**Jackson 3**（核心类在 `tools.jackson.*`，注解仍在 `com.fasterxml.jackson.annotation.*`）。
 - **先求证再编码**：不要凭 Spring Boot 3 / Jackson 2 记忆编造 API，也不要凭直觉猜 Eagle 自有工具类签名，先对照本 Skill `references/*.md` 与项目现有实现。
-- **已移除能力（绝对禁止引用或自行补回）**：
-  - **无多租户**：`eagle-tenant-starter`、`TenantContextHolder`、`@TenantFilter`、`eagle.tenant.*`、新表 `tenant_id` 列均不存在。
-  - **无 WebFlux / Reactor**：全栈为纯 Servlet + Java 25 虚拟线程。
-  - **无 Nacos / RocketMQ / Sentinel / Seata / `@DataPermission` / `@Sensitive`**：注册中心用 Consul，MQ 用 RabbitMQ（`eagle-amqp-starter`），方法级限流用 `eagle-resilience-starter` / `RedisRateLimiter`，跨服务一致性用本地事务 + Outbox（`eagle-outbox-starter`），日志脱敏仅用 `LogMask`。
+- **基础设施与运行栈约束**：
+  - **运行模型**：全栈为纯 Servlet + Java 25 虚拟线程，禁止引入 WebFlux / Reactor。
+  - **组件选型**：注册中心用 Consul，MQ 用 RabbitMQ（`eagle-amqp-starter`），方法级限流用 `eagle-resilience-starter` / `RedisRateLimiter`，跨服务一致性用本地事务 + Outbox（`eagle-outbox-starter`），日志脱敏仅用 `LogMask`。
 
 ## 二、DDD 分层、Java 25 与数据建模
 

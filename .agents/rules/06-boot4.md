@@ -103,11 +103,11 @@ public CacheProtectionUtil cacheProtectionUtil(RedisTemplate<String, Object> red
 }
 ```
 
-**注意**：`META-INF/spring.factories` 并未完全废弃 —— `EnableAutoConfiguration` 这一项迁到了 `.imports`，但 `ApplicationListener` / `EnvironmentPostProcessor` / `ApplicationContextInitializer` 仍走 `spring.factories`。原先靠它的 `eagle-elasticsearch-starter` / `eagle-seata-starter` 已移除，但这条机制本身有效：**新 starter 若要注册这三类扩展点，仍必须用 `spring.factories`，不能只写 `.imports`。**
+**注意**：`META-INF/spring.factories` 仍负责注册 `ApplicationListener` / `EnvironmentPostProcessor` / `ApplicationContextInitializer`，仅自动配置类迁到了 `.imports`。**新 starter 若要注册这三类扩展点，仍必须使用 `spring.factories`，不能只写 `.imports`。**
 
-## HTTP 客户端：`RestTemplate` 已退场
+## HTTP 客户端：统一使用 `RestClient`
 
-本仓库已全面收敛为 **Servlet / WebMVC + Java 25 虚拟线程**，**禁止引入 WebFlux / Reactor 依赖**；`RestTemplate` 使用数为 **0**。同步调用统一用 `RestClient` + `@HttpExchange` HTTP Service Interface（`eagle-restclient-starter`）。
+本仓库运行模型为 **Servlet / WebMVC + Java 25 虚拟线程**，**禁止引入 WebFlux / Reactor 依赖**，也不使用 `RestTemplate`。同步调用统一用 `RestClient` + `@HttpExchange` HTTP Service Interface（`eagle-restclient-starter`）。
 
 ```java
 @HttpExchange("/api/v1/inventory")

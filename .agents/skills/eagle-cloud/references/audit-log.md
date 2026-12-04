@@ -153,9 +153,8 @@ public class AuditQueryService {
 
 - ❌ `@AuditLog` 标在私有方法上 → ✅ 必须是 `public` 方法且通过 Spring 代理调用（同类内部自调用无效）
 - ❌ 敏感接口未设 `logArgs = false` → ✅ 密码、Token 字段会被序列化进 `request_args`
-- ❌ 误以为表名是 `t_audit_log` 或存在租户字段 → ✅ 现网表名为 `eagle_audit_log`，无租户字段（多租户已移除）
+- ❌ 误以为表名是 `t_audit_log` → ✅ 表名为 `eagle_audit_log`
 - ❌ 异步监听未执行 → ✅ 确认 `taskExecutor` Bean 已注册（`eagle-common-starter` 默认注册）
-- ❌ 使用不存在的 `TenantAwareSecurityAuditLogUserProvider` → ✅ 统一使用 `SecurityAuditLogUserProvider`
 
 ## 关联参考
 

@@ -6,6 +6,7 @@
 
 - **架构**：DDD、六边形架构、Spring Modulith 模块化单体，保留未来微服务拆分能力。
 - **技术栈**：Java 25（未开启 `--enable-preview`）、Gradle 9.9.x（Groovy DSL，`./gradlew`）、Spring Boot 4.2.0、Spring Cloud 2026.0.0、Spring Modulith 2.2.0、Hibernate 7.4.x、Jackson 3（核心类 `tools.jackson.*`，注解仍 `com.fasterxml.jackson.annotation.*`）。
+- **基础设施栈**：纯 Servlet + Java 25 虚拟线程运行模型（禁用 WebFlux / Reactor），注册配置中心为 Consul，消息队列为 RabbitMQ，日志脱敏使用 `LogMask`。
 - **`eagle-services/`**：
   - `eagle-auth-service`（认证授权核心服务）
   - `eagle-system-service`（8 模块 Spring Modulith 单体服务）
@@ -21,10 +22,6 @@
 - 优先使用内置代码检索工具或 `rg` / `rg --files` 定位代码；遵循目标模块已有结构、命名和实现模式。
 - 只修改任务相关文件，不覆盖用户已有改动，不做无关重构或全局格式化。
 - 先定位根因再修复，禁止以吞异常、放宽校验、删除测试或硬编码配置掩盖问题。
-- **已移除能力（禁止引用或自行补回）**：
-  - **无多租户**：`eagle-tenant-starter`、`TenantContextHolder`、`@TenantFilter`、`eagle.tenant.*` 与新表 `tenant_id` 列均不存在。
-  - **无 WebFlux / Reactor**：全仓（含网关）为纯 Servlet + Java 25 虚拟线程。
-  - **无 Nacos / RocketMQ / Sentinel / Seata / `@DataPermission` / `@Sensitive`**：注册中心为 Consul，MQ 为 RabbitMQ，日志脱敏仅用 `LogMask`。
 
 ## 后端硬约束
 
@@ -68,9 +65,9 @@
 | DDD 分层、Modulith、领域事件、集成事件 | `.agents/rules/02-architecture.md` |
 | REST、OpenAPI、异常、错误码、i18n | `.agents/rules/03-api-error.md` |
 | JPA、索引、事务、并发、Schema | `.agents/rules/04-data.md` |
-| 安全、数据权限、审计与日志（多租户已移除） | `.agents/rules/05-security.md` |
+| 安全、数据权限、审计与日志 | `.agents/rules/05-security.md` |
 | Spring Boot 4、Jackson 3、Starter、HTTP 客户端 | `.agents/rules/06-boot4.md` |
-| 高频陷阱、存量违例、PR 自检 | `.agents/rules/07-checklist.md` |
+| 高频陷阱与 PR 自检 | `.agents/rules/07-checklist.md` |
 | 内聚、耦合、可维护性 | `.agents/rules/08-quality.md` |
 | 网关边界、Gateway WebMVC、Filter 顺序 | `.agents/rules/09-gateway.md` |
 

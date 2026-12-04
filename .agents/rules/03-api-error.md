@@ -22,7 +22,7 @@
 `eagle-resource-server-starter` 的 filter chain 已是 `permitPaths.permitAll() + anyRequest().authenticated()`，**默认就要求登录**。由此：
 
 ```java
-// ❌ 多余：filter chain 已强制登录（已清零，由 ArchUnit 门禁自动拦截）
+// ❌ 多余：filter chain 已强制登录（由 ArchUnit 门禁自动拦截）
 @PreAuthorize("isAuthenticated()")
 @GetMapping("/me")
 public UserResponse me() { ... }
@@ -33,7 +33,7 @@ public UserResponse me() { ... }
 ```
 
 ```java
-// ❌ 无效：不会让接口变公开，路径不在白名单仍 401（已清零，由 ArchUnit 门禁自动拦截）
+// ❌ 无效：不会让接口变公开，路径不在白名单仍 401（由 ArchUnit 门禁自动拦截）
 @PreAuthorize("permitAll()")
 ```
 
@@ -147,7 +147,7 @@ public enum OrderErrorCode implements ErrorCode {
 | 10000–10999 | 用户域 `UserErrorCode`（10001–10014） |
 | 11000–11999 | 认证域 `AuthErrorCode`（11001–11061） |
 | 12000–15999 | common-starter：`DataErrorCode`(12001–12006) / `OperationErrorCode`(13001–13006) / `FileErrorCode`(14001–14005) / `ExternalErrorCode`(15001–15003) |
-| `16000–16999` | `AmqpErrorCode`（16001–16003，继承自原 rocketmq-starter 号段） |
+| `16000–16999` | `AmqpErrorCode`（16001–16003） |
 | `18000–18999` | `IdempotencyErrorCode`（18001–18003） |
 | `20000–29999` | 系统管理域共享号段（跳号不重叠）：`SystemErrorCode`(20001–20003, 20005, 20008) / `DictErrorCode`(20004, 20009–20010) / `LogErrorCode`(20006) |
 | `30500–30599` | `MessageErrorCode`(30501–30502) / `AnnouncementErrorCode`(30551–30553) |
@@ -155,11 +155,6 @@ public enum OrderErrorCode implements ErrorCode {
 | `90000–90999` | `LockErrorCode`（90001–90004） |
 
 **新增取号**：starter 用 `18100–19999`；业务域用 `50000–89999`。**禁止**复用上表号段。
-
-**已随 starter 移除而释放**：`17000–17999`（notification）、`90001-90004` 的 ai 那一半。
-释放的号**不要立刻复用** —— 老客户端可能仍按旧码分支处理。
-
-原 `40001–40003`（`FileErrorCode` / `IdempotencyErrorCode`）与 `90001–90004` 撞号均已清零。
 
 ## i18n
 

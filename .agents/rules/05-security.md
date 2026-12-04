@@ -62,11 +62,9 @@ SecurityFilterChain filterChain(HttpSecurity http, EagleJwtAuthenticationConvert
 - 字段级加密用 `eagle-encrypt-starter` 的 `EncryptedStringConverter` + `@Convert`
 - **禁止** `Random` 生成 Token / 验证码，必须 `SecureRandom`
 
-## 脱敏：只有日志脱敏，没有响应脱敏
+## 脱敏：日志脱敏工具
 
-**本仓库没有 `@Sensitive` 注解，也没有响应体自动脱敏机制** —— 不要臆造。
-
-唯一可用的是 [LogMask](../../eagle-starter/eagle-common-starter/src/main/java/com/eagle/common/util/LogMask.java)，静态方法，**仅用于日志输出，不用于响应体和存储**：
+使用 [LogMask](../../eagle-starter/eagle-common-starter/src/main/java/com/eagle/common/util/LogMask.java) 静态方法脱敏，**仅用于日志输出，不用于响应体和存储**：
 
 ```java
 log.info("用户注册 username={}, phone={}, email={}",
@@ -96,7 +94,7 @@ log.info("用户注册 username={}, phone={}, email={}",
 
 ## 速率限制
 
-`eagle-sentinel-starter` **已移除**，当前有两条限流路径：
+当前提供两条限流路径：
 
 | 场景 | 手段 |
 |---|---|
@@ -109,31 +107,13 @@ log.info("用户注册 username={}, phone={}, email={}",
 
 # 数据权限
 
-## 多租户能力已整体移除
-
-`eagle-tenant-starter` 源码已清空并移出 `settings.gradle`。**以下全部不存在，不要写、也不要"顺手补回来"**：
-
-- `TenantContextHolder`、`@TenantFilter`、`TenantIdFilter`
-- 配置键 `eagle.tenant.*`（含 `mode` / `enabled`）
-- `TenantAwareSecurityAuditLogUserProvider`
-
-残留痕迹**不代表能力还在**：少数类的 Javadoc 里还提到 `TenantContextHolder`，那是历史说明。
-新表**不要**再加 `tenant_id` 列。
-
-若将来要恢复多租户，须重新引入 starter 并同步重写本节 —— 在那之前，
-任何"租户隔离"需求都要先和需求方确认，不要自行用 `WHERE tenant_id = ?` 土法实现。
-
-## 行级数据权限
-
-无 `@DataPermission` / `DataPermissionProvider` / `DataPermissionContext` —— **不要按注解式数据权限写代码**。
-
-当前只剩业务侧的范围枚举 [DataScope](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/userrole/domain/model/enums/DataScope.java)，作为 `Role` 的普通字段（默认 `SELF`）：
+行级数据范围通过业务侧枚举 [DataScope](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/userrole/domain/model/enums/DataScope.java) 表达，作为 `Role` 的字段（默认 `SELF`）：
 
 ```java
 private DataScope dataScope = DataScope.SELF;   // ALL / SELF / DEPT / DEPT_AND_CHILD / CUSTOM
 ```
 
-需要按范围过滤时，在应用服务或 Repository 查询条件里**显式**处理。
+需要按范围过滤时，在应用服务或 Repository 查询条件里**显式**处理（本底座不提供注解式全局数据权限拦截）。
 
 ---
 
@@ -156,7 +136,7 @@ private DataScope dataScope = DataScope.SELF;   // ALL / SELF / DEPT / DEPT_AND_
 - 敏感数据导出（用户列表、订单列表）
 - 删除聚合根
 
-用户身份由 `SecurityAuditLogUserProvider` 提供（多租户版本已随 tenant-starter 一并移除）。
+用户身份由 `SecurityAuditLogUserProvider` 提供。
 
 ---
 

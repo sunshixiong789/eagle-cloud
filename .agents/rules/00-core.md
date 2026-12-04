@@ -2,7 +2,7 @@
 
 最高优先级。只记录**模型默认会做错**的项目决策；通用代码质量（缩进、大小写、Conventional Commits）按默认能力执行。
 
-规则写的是**应然**。凡与存量代码冲突处已标注违例数——**新代码按规则写，不要为达标批量改存量**。
+规则写的是工程约束与编码标准，新代码与重构均按以下规范执行。
 
 ## 不确定时先求证，不要凭记忆写
 
@@ -23,7 +23,7 @@ Eagle 自有 API（`DistributedLock` / `CacheProtectionUtil` / `AbstractAmqpList
 ## 配置注入：禁止 `@Value`
 
 ```java
-// ❌ 禁（已清零，由 ArchUnit 门禁拦截）
+// ❌ 禁（由 ArchUnit 门禁拦截）
 @Value("${eagle.payment.gateway-url}") private String url;
 
 // ✅ @ConfigurationProperties，Properties 类放 infrastructure/config/ 或与四层平级的 {module}/config/（如 auth: core/config，见 07-checklist.md）
@@ -141,8 +141,8 @@ PR 自测记录具体场景、命令及结果。涉及真实基础设施的断�
 - 新增第三方依赖先进 BOM 再引用
 - **禁止业务 PR 夹带依赖升级**（独立 PR + 独立评审）
 - starter 依赖范围：核心用 `api`，可选用 `compileOnly`（配 `@ConditionalOnClass`）
-- **禁止**业务模块自行集成 Redisson / RabbitMQ Client —— 收敛到对应 starter（MinIO SDK 例外：已随 `eagle-oss-minio-starter` 移除，仅收敛在 `eagle-system-service` 的 `system.file` 模块内，版本由 `eagle-bom` 统一管理）
-- 已启用的 Starter 以 `settings.gradle` 为准。已移除的模块见 [Starter 集中索引](../../docs/EagleStarter集中索引.md#已移除不要再引用)。
+- **禁止**业务模块自行集成 Redisson / RabbitMQ Client —— 收敛到对应 starter（MinIO SDK 例外：仅封装在 `eagle-system-service` 的 `system.file` 模块内，版本由 `eagle-bom` 统一管理）
+- 现役 Starter 列表与职责边界见 [Starter 集中索引](../../docs/EagleStarter集中索引.md)，启用范围与版本对齐以 `settings.gradle` 和 `eagle-bom` 为准。
 
 ## Git
 

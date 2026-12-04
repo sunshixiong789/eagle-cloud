@@ -25,7 +25,7 @@ description: >-
 | 任务或关键词 | 必读文档 |
 |---|---|
 | 新建独立业务服务、`com.eagle.service` 插件、`eagle-bom`、Maven/Nexus 接入、`scaffoldService -Pmode=standalone`、对接 Auth/Gateway/Consul、跨仓复用本 Skill | `references/getting-started.md` |
-| 底座核心规范、Boot 4 / Jackson 3 / Java 25、DDD 分层、Modulith、NullAway、Checkstyle（接口中文 Javadoc / `record` DTO）、ArchUnit、无多租户 / 禁 WebFlux、高频踩坑速查 | `references/conventions.md` |
+| 底座核心规范、Boot 4 / Jackson 3 / Java 25、DDD 分层、Modulith、NullAway、Checkstyle（接口中文 Javadoc / `record` DTO）、ArchUnit、禁 WebFlux、高频踩坑速查 | `references/conventions.md` |
 | 异常体系（`AppException` / `ForbiddenException` / `ErrorCode`）、`BaseEvent`、`LogMask`、`AlertService`、`BusinessMetrics`、`DistributedLock` 接口、`AsyncConfig`、灰度/压测、`AbstractLayeredArchitectureTest` | `references/common.md` |
 | JPA、Hibernate、`BaseAggregateRoot<T>`、`BaseEntity`、审计字段（`createBy/createTime`）、Flyway、批处理、慢 SQL、投影与 `@EntityGraph` | `references/data-jpa.md` |
 | Redis 缓存、`@Cacheable`、Redisson 分布式锁、击穿防护（`getWithMutex` 4 参）、限流、布隆过滤器、计数器、延迟队列、Pub/Sub | `references/redis.md` |

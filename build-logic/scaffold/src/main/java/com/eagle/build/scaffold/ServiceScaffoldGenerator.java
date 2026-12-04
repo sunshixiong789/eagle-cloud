@@ -916,7 +916,7 @@ public final class ServiceScaffoldGenerator {
 
                 ## 硬性约束
 
-                - **先求证再编码**：禁止凭 Boot 3 / Jackson 2 记忆编造 API；不引用已移除能力（无多租户 / `TenantContextHolder`、无 WebFlux / Reactor、无 Nacos / RocketMQ / Sentinel / Seata）。
+                - **先求证再编码**：禁止凭 Boot 3 / Jackson 2 记忆编造 API；运行模型为纯 Servlet + Java 25 虚拟线程（禁用 WebFlux / Reactor），注册配置用 Consul，MQ 用 RabbitMQ。
                 - **DDD 分层与 Modulith**：保持 `interfaces -> application -> domain <- infrastructure`，跨模块通过 Port / 领域事件 / `@NamedInterface` 协作。
                 - **接口、DTO 与异常**：`interfaces.dto` 顶层使用 `record`；直接返回业务数据（无 `ApiResult`）；错误码实现 `ErrorCode` 并使用对应 `AppException`（资源不存在用 `toNotFoundException()`）。
                 - **工程门禁**：生产包声明 `@NullMarked`（NullAway）；JPA 实体禁 `@Data`/`@Builder`；**所有生产 Java `interface` 及其公开/包级方法必须编写中文 Javadoc**（`checkstyleMain` 强制校验）；默认测试离线可运行，领域模型分支覆盖率 ≥ 60%%。
