@@ -146,6 +146,7 @@ PR 自测记录具体场景、命令及结果。涉及真实基础设施的断�
 
 ## Git
 
+- **验收后自动本地提交**：单个功能模块或独立任务完成并通过全部验收（编译、Checkstyle、单测）后，自动仅暂存本次任务相关文件并本地 `git commit`（不自动 `git push`，不混入用户原有未提交改动或敏感文件）；验收未通过或用户声明暂不提交时不提交。
 - 主干 `master`，功能分支短生命周期（`feature/` `fix/` `chore/`）
 - 带 scope 的 Conventional Commits，scope 用模块 / starter / 领域名
 - 业务变更、格式化、重命名、依赖升级**不混在同一 commit**

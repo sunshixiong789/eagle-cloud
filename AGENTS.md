@@ -82,5 +82,7 @@
 
 ## Git
 
-- Commit 使用带 scope 的 Conventional Commits，例如 `feat(auth): add account aggregate root`。
+- **验收后自动本地提交**：每完成一个功能模块或独立任务，且对应的编译、静态检查与测试验收全部通过后，**自动执行本地 `git commit`**（无需再等待确认）；但**不自动 `git push`**（仅在用户明确要求时推送）。
+- **提交边界与安全**：提交前先检查 `git status -s`，**只暂存本次任务相关的文件**，严禁把用户原有的未提交无关改动、`.env`、`gradle.properties`、密钥或临时产物一并提交；若验收未通过、沙箱无法验证或用户要求暂不提交，则不提交并说明原因。
+- Commit 使用带 scope 的 Conventional Commits（例如 `feat(auth): add account aggregate root`），提交后在答复中注明 commit hash 与变更摘要。
 - 不执行破坏性 Git 命令，不覆盖或清理用户已有改动。

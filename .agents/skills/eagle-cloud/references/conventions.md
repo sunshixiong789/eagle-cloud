@@ -61,3 +61,8 @@
 | 8 | Starter 装配规则 | 无 `eagle.xxx.enabled` 总开关，引入即生效；Starter 内工具类须 `@Bean` 显式注册 |
 | 9 | 日志脱敏与指标 | 日志用 `LogMask.phone/email/idCard/token`；业务指标用 `BusinessMetrics`，tag 禁高基数（如 `userId` / `orderId`） |
 | 10 | 生产必改默认值 | `eagle.tracing.sampling-probability` 默认 `1.0`（生产应降为 `0.1` 等）；`open-in-view` 保持 `false` |
+
+## 六、Git 与自动提交约定
+
+- **验收后自动本地提交**：单个功能模块或独立任务完成开发，且 `checkstyleMain`、单测及架构校验全部通过后，自动仅暂存本次任务相关文件执行本地 `git commit`（使用带 scope 的 Conventional Commits），**不自动 `git push`**。
+- 提交前先看 `git status -s`，严禁把用户原有未提交无关改动、`.env`、密钥或构建产物带入提交；验收未通过或用户要求先不提交时保留工作区改动并汇报。

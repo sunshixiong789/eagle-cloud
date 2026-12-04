@@ -9,7 +9,7 @@
 3. **TDD 实现**：先写能证明行为的失败测试，再做最小实现；遵循当前服务结构与四层 DDD 边界。
 4. **验证**：运行 `./gradlew checkstyleMain test`（多模块仓先跑受影响服务 `test`）；涉及 Modulith 时确认 `ModulithArchitectureTest` 通过；涉及领域分支或公共契约变更补跑 `jacocoTestCoverageVerification`。
 5. **评审**：对照 `references/conventions.md` 的核心红线与高频踩坑表，检查架构边界、API、数据、安全、并发、日志、测试和兼容性。
-6. **收尾**：检查差异和未验证项；如用户要求提交，使用带 scope 的 Conventional Commit，并给出准确的变更与验证摘要。
+6. **收尾**：检查 `git status -s` 与未验证项；若全部验收通过且用户未要求暂缓，仅暂存本次任务相关文件自动执行本地 `git commit`（带 scope 的 Conventional Commit，不自动 `git push`），并给出 commit hash、变更与验证摘要。
 
 ## 按阶段加载知识
 

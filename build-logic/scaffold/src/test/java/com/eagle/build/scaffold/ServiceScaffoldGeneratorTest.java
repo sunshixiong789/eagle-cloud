@@ -114,6 +114,7 @@ class ServiceScaffoldGeneratorTest {
         assertTrue(agentsMd.contains("com.easemind.payment"));
         assertTrue(agentsMd.contains(".agents/skills/eagle-cloud/SKILL.md"));
         assertTrue(agentsMd.contains("./gradlew checkstyleMain test"));
+        assertTrue(agentsMd.contains("git commit"));
         String appYml = Files.readString(targetDir.resolve("src/main/resources/application.yml"));
         assertTrue(appYml.contains("extra-allowed-type-prefixes:"));
         assertTrue(appYml.contains("- com.easemind.payment."));

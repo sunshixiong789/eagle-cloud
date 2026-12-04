@@ -931,6 +931,10 @@ public final class ServiceScaffoldGenerator {
                 ./gradlew checkstyleMain test
                 ./gradlew build jacocoTestCoverageVerification
                 ```
+
+                ## Git
+
+                - 每完成一个功能模块或独立任务并通过上述验证验收后，自动检查 `git status -s`、仅暂存本次任务相关文件并执行本地 `git commit`（带 scope 的 Conventional Commits），不自动 `git push`，不混入用户原有无关改动或敏感文件。
                 """.formatted(
                 spec.serviceArtifactName(),
                 spec.eagleVersion(),
