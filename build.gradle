@@ -4,5 +4,7 @@ plugins {
     id 'eagle.scaffold-conventions'
 }
 
+def defaultEagleVersion = '2.0.0-SNAPSHOT'
+
 group = 'com.eagle'
-version = '2.0.0-SNAPSHOT'
+version = providers.gradleProperty('eagleVersion').getOrElse(defaultEagleVersion)

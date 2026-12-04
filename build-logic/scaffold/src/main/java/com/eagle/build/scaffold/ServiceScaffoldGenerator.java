@@ -485,6 +485,13 @@ public final class ServiceScaffoldGenerator {
                   async:
                     concurrency-limit: ${EAGLE_ASYNC_CONCURRENCY_LIMIT:128}
                 """);
+        if (spec.features().contains(ScaffoldFeature.REDIS) && !spec.basePackage().startsWith("com.eagle.")) {
+            sb.append("""
+                      redis:
+                        extra-allowed-type-prefixes:
+                          - %s.
+                    """.formatted(spec.basePackage()));
+        }
         if (spec.features().contains(ScaffoldFeature.AMQP)) {
             sb.append("""
                       amqp:

@@ -38,12 +38,21 @@ jobs:
       - uses: actions/checkout@v6.0.2
         with:
           persist-credentials: false
-      - name: Run Trivy filesystem vulnerability, secret & misconfig scan
+      - name: Run Trivy secret scan (blocking)
         uses: aquasecurity/trivy-action@0.30.0
         with:
           scan-type: 'fs'
           scan-ref: '.'
-          scanners: 'vuln,secret,misconfig'
+          scanners: 'secret'
+          format: 'table'
+          exit-code: '1'
+      # 上游 CVE / 配置项维持告警输出，避免上游未发补丁时阻断日常合入。
+      - name: Run Trivy vulnerability & misconfig scan
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln,misconfig'
           severity: 'HIGH,CRITICAL'
           format: 'table'
           exit-code: '0'

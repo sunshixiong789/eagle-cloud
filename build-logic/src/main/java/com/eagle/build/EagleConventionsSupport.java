@@ -4,7 +4,9 @@ import org.gradle.api.Project;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Properties;
 
 /**
@@ -16,11 +18,41 @@ import java.util.Properties;
  */
 public final class EagleConventionsSupport {
 
+    public static final BigDecimal DEFAULT_EXTERNAL_INSTRUCTION_COVERAGE = new BigDecimal("0.50");
+    public static final BigDecimal DEFAULT_DOMAIN_BRANCH_COVERAGE = new BigDecimal("0.60");
+
     private static final String BUILD_PROPS_RESOURCE = "/com/eagle/build/eagle-build.properties";
     private static final String CHECKSTYLE_RESOURCE = "/com/eagle/build/checkstyle/checkstyle.xml";
     private static final Properties BUILD_PROPS = loadBuildProperties();
+    private static final Map<String, BigDecimal> RECORDED_INSTRUCTION_BASELINES = Map.ofEntries(
+            Map.entry("eagle-auth-service", new BigDecimal("0.65")),
+            Map.entry("eagle-gateway-service", new BigDecimal("0.70")),
+            Map.entry("eagle-system-service", new BigDecimal("0.53")),
+            Map.entry("eagle-amqp-starter", new BigDecimal("0.58")),
+            Map.entry("eagle-audit-log-starter", new BigDecimal("0.17")),
+            Map.entry("eagle-common-starter", new BigDecimal("0.35")),
+            Map.entry("eagle-data-jpa-starter", new BigDecimal("0.70")),
+            Map.entry("eagle-encrypt-starter", new BigDecimal("0.75")),
+            Map.entry("eagle-id-generator-starter", new BigDecimal("0.48")),
+            Map.entry("eagle-idempotency-starter", new BigDecimal("0.69")),
+            Map.entry("eagle-openapi-starter", new BigDecimal("0.74")),
+            Map.entry("eagle-outbox-starter", new BigDecimal("0.85")),
+            Map.entry("eagle-redis-starter", new BigDecimal("0.21")),
+            Map.entry("eagle-resilience-starter", new BigDecimal("0.28")),
+            Map.entry("eagle-resource-server-starter", new BigDecimal("0.48")),
+            Map.entry("eagle-restclient-starter", new BigDecimal("0.92")),
+            Map.entry("eagle-scheduler-starter", new BigDecimal("0.95")),
+            Map.entry("eagle-tracing-starter", new BigDecimal("0.95"))
+    );
 
     private EagleConventionsSupport() {
+    }
+
+    /**
+     * 读取模块默认的指令覆盖率基线；未登记在台账中的外部服务采用默认下限 {@code 0.50}。
+     */
+    public static BigDecimal defaultInstructionCoverage(String projectName) {
+        return RECORDED_INSTRUCTION_BASELINES.getOrDefault(projectName, DEFAULT_EXTERNAL_INSTRUCTION_COVERAGE);
     }
 
     /**

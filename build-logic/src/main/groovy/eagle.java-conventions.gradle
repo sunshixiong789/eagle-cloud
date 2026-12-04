@@ -1,5 +1,6 @@
 // 服务与 Starter 共用的 Java 编译、注解处理、单元测试和覆盖率配置。
 import com.eagle.build.EagleConventionsSupport
+import com.eagle.build.EagleCoverageExtension
 
 plugins {
     id 'java-library'
@@ -106,48 +107,43 @@ tasks.named('jacocoTestReport', JacocoReport) {
     }
 }
 
-// CI 显式执行覆盖率校验。模块指令覆盖率以完整测试为基线，领域模型另设分支覆盖率门槛。
-def minimumInstructionCoverage = [
-        'eagle-auth-service'          : 0.65,
-        'eagle-gateway-service'       : 0.70,
-        'eagle-system-service'        : 0.53,
-        'eagle-amqp-starter'           : 0.58,
-        'eagle-audit-log-starter'      : 0.17,
-        'eagle-common-starter'         : 0.35,
-        'eagle-data-jpa-starter'       : 0.70,
-        'eagle-encrypt-starter'        : 0.75,
-        'eagle-id-generator-starter'   : 0.48,
-        'eagle-idempotency-starter'    : 0.69,
-        'eagle-openapi-starter'        : 0.74,
-        'eagle-outbox-starter'         : 0.85,
-        'eagle-redis-starter'          : 0.21,
-        'eagle-resilience-starter'     : 0.28,
-        'eagle-resource-server-starter': 0.48,
-        'eagle-restclient-starter'     : 0.92,
-        'eagle-scheduler-starter'      : 0.95,
-        'eagle-tracing-starter'        : 0.95,
-][project.name]
+// CI 显式执行覆盖率校验。已登记模块沿用台账基线，外部独立服务默认启用通用基线并支持通过 eagleCoverage 覆盖。
+def eagleCoverage = extensions.create('eagleCoverage', EagleCoverageExtension)
+eagleCoverage.enabled.convention(true)
+eagleCoverage.minimumInstructionCoverage.convention(EagleConventionsSupport.defaultInstructionCoverage(project.name))
+eagleCoverage.minimumDomainBranchCoverage.convention(EagleConventionsSupport.DEFAULT_DOMAIN_BRANCH_COVERAGE)
 
 tasks.named('jacocoTestCoverageVerification', JacocoCoverageVerification) {
-    onlyIf('模块已记录覆盖率基线') { minimumInstructionCoverage != null }
-    if (minimumInstructionCoverage == null) {
+    dependsOn(tasks.named('test'))
+    onlyIf('已启用 eagleCoverage 覆盖率校验') { eagleCoverage.enabled.get() }
+}
+
+afterEvaluate {
+    if (!eagleCoverage.enabled.get()) {
         return
     }
-    dependsOn(tasks.named('test'))
-    violationRules {
-        rule {
-            element = 'BUNDLE'
-            limit {
-                counter = 'INSTRUCTION'
-                minimum = minimumInstructionCoverage
+    def instructionMin = eagleCoverage.minimumInstructionCoverage.getOrNull()
+    def domainBranchMin = eagleCoverage.minimumDomainBranchCoverage.getOrNull()
+    tasks.named('jacocoTestCoverageVerification', JacocoCoverageVerification) {
+        violationRules {
+            if (instructionMin != null && instructionMin > BigDecimal.ZERO) {
+                rule {
+                    element = 'BUNDLE'
+                    limit {
+                        counter = 'INSTRUCTION'
+                        minimum = instructionMin
+                    }
+                }
             }
-        }
-        rule {
-            element = 'PACKAGE'
-            includes = ['*.domain.model']
-            limit {
-                counter = 'BRANCH'
-                minimum = 0.60
+            if (domainBranchMin != null && domainBranchMin > BigDecimal.ZERO) {
+                rule {
+                    element = 'PACKAGE'
+                    includes = ['*.domain.model']
+                    limit {
+                        counter = 'BRANCH'
+                        minimum = domainBranchMin
+                    }
+                }
             }
         }
     }

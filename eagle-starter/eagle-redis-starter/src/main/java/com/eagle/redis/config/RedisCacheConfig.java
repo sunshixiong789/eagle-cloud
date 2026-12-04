@@ -34,6 +34,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -108,13 +109,8 @@ public class RedisCacheConfig {
     public ObjectMapper redisObjectMapper(RedisProperties properties) {
         BasicPolymorphicTypeValidator.Builder ptvBuilder = BasicPolymorphicTypeValidator.builder()
                 .allowIfSubTypeIsArray();
-        if (properties.getAllowedTypePrefixes() != null) {
-            for (String prefix : properties.getAllowedTypePrefixes()) {
-                if (StringUtils.hasText(prefix)) {
-                    ptvBuilder.allowIfSubType(prefix.trim());
-                }
-            }
-        }
+        registerAllowedPrefixes(ptvBuilder, properties.getAllowedTypePrefixes());
+        registerAllowedPrefixes(ptvBuilder, properties.getExtraAllowedTypePrefixes());
         return JsonMapper.builder()
                 .activateDefaultTyping(
                         ptvBuilder.build(),
@@ -122,6 +118,18 @@ public class RedisCacheConfig {
                         JsonTypeInfo.As.PROPERTY)
                 .findAndAddModules()
                 .build();
+    }
+
+    private static void registerAllowedPrefixes(
+            BasicPolymorphicTypeValidator.Builder builder, @Nullable List<String> prefixes) {
+        if (prefixes == null) {
+            return;
+        }
+        for (String prefix : prefixes) {
+            if (StringUtils.hasText(prefix)) {
+                builder.allowIfSubType(prefix.trim());
+            }
+        }
     }
 
     /**

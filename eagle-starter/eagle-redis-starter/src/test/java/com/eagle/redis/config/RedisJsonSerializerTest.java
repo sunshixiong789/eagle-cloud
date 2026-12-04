@@ -1,6 +1,7 @@
 package com.eagle.redis.config;
 
 import com.eagle.redis.properties.RedisProperties;
+import com.external.sample.ExternalCacheDto;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -9,6 +10,7 @@ import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.data.redis.serializer.SerializationException;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -186,6 +188,35 @@ class RedisJsonSerializerTest {
         org.junit.jupiter.api.Assertions.assertThrows(
                 SerializationException.class,
                 () -> serializer.deserialize(malicious));
+    }
+
+    @Test
+    @DisplayName("默认白名单拒绝非 com.eagle.* 外部业务包，避免未声明扩展前缀时意外放行")
+    void shouldRejectExternalPackageWhenExtraPrefixNotConfigured() {
+        ExternalCacheDto dto = new ExternalCacheDto("ORD-001", LocalDateTime.of(2026, 12, 4, 16, 0));
+        byte[] bytes = serializer.serialize(dto);
+        org.junit.jupiter.api.Assertions.assertThrows(
+                SerializationException.class,
+                () -> serializer.deserialize(bytes));
+    }
+
+    @Test
+    @DisplayName("配置 extraAllowedTypePrefixes 后允许外部业务包且不覆盖内置基础白名单")
+    void shouldAllowExternalPackageWhenExtraAllowedTypePrefixesConfigured() {
+        RedisProperties props = new RedisProperties();
+        props.setExtraAllowedTypePrefixes(List.of("com.external."));
+        RedisSerializer<Object> customSerializer = config.redisJsonSerializer(config.redisObjectMapper(props));
+
+        ExternalCacheDto externalDto = new ExternalCacheDto("ORD-002", LocalDateTime.of(2026, 12, 4, 16, 30));
+        Object externalBack = customSerializer.deserialize(customSerializer.serialize(externalDto));
+        assertEquals(externalDto, externalBack);
+
+        SampleRecord eagleRecord = new SampleRecord("eagle", List.of("redis", "cache"));
+        Object eagleBack = customSerializer.deserialize(customSerializer.serialize(eagleRecord));
+        assertEquals(eagleRecord, eagleBack);
+
+        Object listBack = customSerializer.deserialize(customSerializer.serialize(List.of("a")));
+        assertEquals(List.of("a"), listBack);
     }
 
     private Object roundTrip(Object value) {

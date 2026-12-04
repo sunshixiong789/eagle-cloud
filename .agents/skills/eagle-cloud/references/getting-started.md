@@ -128,6 +128,15 @@ dependencies {
 ./gradlew build jacocoTestCoverageVerification  # 完整构建与覆盖率校验
 ```
 
+`com.eagle.service` 默认对外部服务启用 `eagleCoverage` 门禁（默认整体指令覆盖率 ≥ `0.50`、`*.domain.model` 分支覆盖率 ≥ `0.60`），可在服务 `build.gradle` 中按需调整：
+
+```groovy
+eagleCoverage {
+    minimumInstructionCoverage = 0.60
+    minimumDomainBranchCoverage = 0.60
+}
+```
+
 ## 六、在多仓库间复用本 Skill
 
 - **单仓自带（推荐）**：通过 `scaffoldService -Pmode=standalone` 生成的服务会自动包含本 Skill（`.agents/skills/eagle-cloud/`）及定制 `AGENTS.md`，团队成员 clone 即用。

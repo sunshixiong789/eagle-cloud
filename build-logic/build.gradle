@@ -8,9 +8,13 @@ plugins {
 }
 
 def resolveRootEagleVersion = {
+    def overrideVersion = providers.gradleProperty('eagleVersion').getOrNull()
+    if (overrideVersion != null && !overrideVersion.isBlank()) {
+        return overrideVersion.trim()
+    }
     def rootBuild = file('../build.gradle')
     if (rootBuild.exists()) {
-        def matcher = Pattern.compile(/(?m)^\s*version\s*=\s*['"]([^'"]+)['"]/).matcher(rootBuild.getText('UTF-8'))
+        def matcher = Pattern.compile(/(?m)^\s*(?:def\s+defaultEagleVersion|version)\s*=\s*['"]([^'"]+)['"]/).matcher(rootBuild.getText('UTF-8'))
         if (matcher.find()) {
             return matcher.group(1)
         }
@@ -27,6 +31,7 @@ dependencies {
     implementation "org.graalvm.buildtools:native-gradle-plugin:${libs.versions.graalvmNativePlugin.get()}"
     implementation "net.ltgt.errorprone:net.ltgt.errorprone.gradle.plugin:${libs.versions.errorPronePlugin.get()}"
 
+    testImplementation gradleTestKit()
     testImplementation platform("org.springframework.boot:spring-boot-dependencies:${libs.versions.springBoot.get()}")
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

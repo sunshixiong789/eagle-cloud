@@ -117,7 +117,8 @@ public class UserService {
 | `eagle.redis.key-prefix` | String | `""` | Key 前缀 |
 | `eagle.redis.transaction-aware` | boolean | `true` | 事务提交后才写缓存 |
 | `eagle.redis.cache-ttls` | Map | `{}` | 按 `cacheName` 独立 TTL |
-| `eagle.redis.allowed-type-prefixes` | List\<String\> | `["com.eagle.", "java.util.", "java.time.", "java.math.", "java.lang.", "org.springframework.data.domain."]` | Redis JSON 多态反序列化允许的包前缀白名单 |
+| `eagle.redis.allowed-type-prefixes` | List\<String\> | `["com.eagle.", "java.util.", "java.time.", "java.math.", "java.lang.", "org.springframework.data.domain."]` | Redis JSON 多态反序列化允许的包前缀白名单（直接配置会覆盖默认值） |
+| `eagle.redis.extra-allowed-type-prefixes` | List\<String\> | `[]` | **追加**的包前缀白名单，非 `com.eagle.*` 外部业务服务推荐用此项追加自身包前缀 |
 
 Redis 连接走 Spring Boot 标准 `spring.data.redis.*`。
 
@@ -130,6 +131,7 @@ Redis 连接走 Spring Boot 标准 `spring.data.redis.*`。
 - ❌ 高并发热点扣减用 SQL → ✅ `decrementIfSufficient`（CAS）
 - ❌ 同 key 高 QPS 不防击穿 → ✅ 用 `getWithMutex`
 - ❌ 列表全期一致 TTL → ✅ `jitter()` 加抖动防雪崩
+- ❌ 非 `com.eagle.*` 服务直接覆盖 `allowed-type-prefixes` → ✅ 用 `eagle.redis.extra-allowed-type-prefixes` 追加自身包前缀（如 `com.easemind.`），保留内置基础类型白名单
 
 ## 关联参考
 

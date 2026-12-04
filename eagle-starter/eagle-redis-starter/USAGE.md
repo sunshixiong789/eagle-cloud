@@ -117,7 +117,8 @@ public class UserService {
 | `eagle.redis.key-prefix` | String | `""` | Key 前缀 |
 | `eagle.redis.transaction-aware` | boolean | `true` | 事务提交后才写缓存 |
 | `eagle.redis.cache-ttls` | Map | `{}` | 按 cacheName 独立 TTL |
-| `eagle.redis.allowed-type-prefixes` | `List<String>` | `["com.eagle.", "java.util.", "java.time.", "java.math.", "java.lang.", "org.springframework.data.domain."]` | Redis JSON 多态反序列化允许的类型包名前缀白名单 |
+| `eagle.redis.allowed-type-prefixes` | `List<String>` | `["com.eagle.", "java.util.", "java.time.", "java.math.", "java.lang.", "org.springframework.data.domain."]` | Redis JSON 多态反序列化允许的类型包名前缀白名单（直接配置会覆盖默认值） |
+| `eagle.redis.extra-allowed-type-prefixes` | `List<String>` | `[]` | **追加**的包名前缀白名单，非 `com.eagle.*` 外部服务推荐用此项追加自身包前缀 |
 | `eagle.lock.type` | String / enum | `REDIS`（缺省匹配） | 为 `redis` 或未配置时装配 `RedisDistributedLock` |
 | `spring.cache.type` | String | `redis`（缺省匹配） | 为 `redis` 或未配置时装配 `RedisCacheConfig` |
 

@@ -73,4 +73,12 @@ public class RedisProperties {
             "java.lang.",
             "org.springframework.data.domain."
     ));
+
+    /**
+     * 追加的 Redis JSON 多态反序列化允许包名前缀白名单。
+     *
+     * <p>与 {@link #allowedTypePrefixes} 合并生效，供外部业务服务（非 {@code com.eagle.*} 包名）
+     * 追加自身业务包前缀（如 {@code com.easemind.}），无需重抄或覆盖内置的基础类型白名单。
+     */
+    private List<String> extraAllowedTypePrefixes = new ArrayList<>();
 }

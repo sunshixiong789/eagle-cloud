@@ -49,6 +49,8 @@ class ServiceScaffoldGeneratorTest {
         assertTrue(buildGradle.contains("project(':eagle-starter:eagle-data-jpa-starter')"));
         assertTrue(buildGradle.contains("project(':eagle-starter:eagle-redis-starter')"));
         assertTrue(buildGradle.contains("project(':eagle-starter:eagle-amqp-starter')"));
+        String appYml = Files.readString(targetDir.resolve("src/main/resources/application.yml"));
+        assertFalse(appYml.contains("extra-allowed-type-prefixes:"));
 
         assertTrue(Files.exists(targetDir.resolve("src/main/java/com/eagle/order/EagleOrderApplication.java")));
         assertTrue(Files.exists(targetDir.resolve("src/main/java/com/eagle/order/core/package-info.java")));
@@ -112,6 +114,9 @@ class ServiceScaffoldGeneratorTest {
         assertTrue(agentsMd.contains("com.easemind.payment"));
         assertTrue(agentsMd.contains(".agents/skills/eagle-cloud/SKILL.md"));
         assertTrue(agentsMd.contains("./gradlew checkstyleMain test"));
+        String appYml = Files.readString(targetDir.resolve("src/main/resources/application.yml"));
+        assertTrue(appYml.contains("extra-allowed-type-prefixes:"));
+        assertTrue(appYml.contains("- com.easemind.payment."));
     }
 
     @Test
