@@ -3,7 +3,7 @@ package com.eagle.system.userrole.infrastructure.adapter;
 import com.eagle.system.userrole.domain.model.enums.RoleStatus;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
-import com.eagle.system.userrole.infrastructure.config.AdminProperties;
+import com.eagle.system.userrole.config.AdminProperties;
 import com.eagle.system.userrole.domain.port.AccountQueryPort;
 import com.eagle.system.operations.domain.port.UserRoleStatisticsPort;
 import lombok.RequiredArgsConstructor;

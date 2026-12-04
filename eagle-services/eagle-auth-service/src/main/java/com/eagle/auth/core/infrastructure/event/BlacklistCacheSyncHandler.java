@@ -6,7 +6,7 @@ import com.eagle.auth.core.domain.model.Account;
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
 import com.eagle.auth.core.domain.port.OnlineUserPort;
 import com.eagle.auth.core.domain.repository.AccountRepository;
-import com.eagle.auth.core.infrastructure.cache.BlacklistCacheStore;
+import com.eagle.auth.core.domain.port.BlacklistCacheStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;

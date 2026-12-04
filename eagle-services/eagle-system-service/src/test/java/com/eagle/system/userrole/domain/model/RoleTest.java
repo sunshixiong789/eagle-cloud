@@ -1,14 +1,18 @@
 package com.eagle.system.userrole.domain.model;
 
+import com.eagle.common.exception.DomainException;
 import com.eagle.system.userrole.domain.model.enums.DataScope;
 import com.eagle.system.userrole.domain.model.enums.RoleStatus;
 import com.eagle.system.userrole.domain.model.enums.RoleType;
+import com.eagle.system.userrole.domain.model.enums.SystemErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RoleTest {
@@ -61,18 +65,34 @@ class RoleTest {
             assertEquals("旧描述", role.getRoleDesc());
             assertEquals(99, role.getSortOrder());
         }
+
+        @Test
+        @DisplayName("系统内置角色拒绝更新信息")
+        void shouldRejectSystemRoleUpdate() {
+            Role role = Role.createSystemRole("超级管理员", "super_admin", "系统内置", 1, DataScope.ALL);
+            DomainException ex = assertThrows(DomainException.class,
+                    () -> role.updateInfo("新名", null, null));
+            assertEquals(SystemErrorCode.ROLE_SYSTEM_PROTECTED, ex.getErrorCode());
+        }
     }
 
     @Nested
-    @DisplayName("changeDataScope")
-    class SetDataScope {
+    @DisplayName("assertDeletable")
+    class AssertDeletable {
 
         @Test
-        @DisplayName("应替换Scope")
-        void shouldReplaceScope() {
+        @DisplayName("业务角色允许删除")
+        void shouldAllowBusinessRoleDelete() {
             Role role = Role.create("Op", "op", "operator", 5);
-            role.changeDataScope(DataScope.DEPT_AND_CHILD);
-            assertEquals(DataScope.DEPT_AND_CHILD, role.getDataScope());
+            assertDoesNotThrow(role::assertDeletable);
+        }
+
+        @Test
+        @DisplayName("系统内置角色拒绝删除")
+        void shouldRejectSystemRoleDelete() {
+            Role role = Role.createSystemRole("超级管理员", "super_admin", "系统内置", 1, DataScope.ALL);
+            DomainException ex = assertThrows(DomainException.class, role::assertDeletable);
+            assertEquals(SystemErrorCode.ROLE_SYSTEM_PROTECTED, ex.getErrorCode());
         }
     }
 
@@ -90,6 +110,14 @@ class RoleTest {
             role.enable();
             assertEquals(RoleStatus.NORMAL, role.getStatus());
             assertTrue(role.isActive());
+        }
+
+        @Test
+        @DisplayName("系统内置角色拒绝禁用")
+        void shouldRejectSystemRoleDisable() {
+            Role role = Role.createSystemRole("超级管理员", "super_admin", "系统内置", 1, DataScope.ALL);
+            DomainException ex = assertThrows(DomainException.class, role::disable);
+            assertEquals(SystemErrorCode.ROLE_SYSTEM_PROTECTED, ex.getErrorCode());
         }
     }
 }

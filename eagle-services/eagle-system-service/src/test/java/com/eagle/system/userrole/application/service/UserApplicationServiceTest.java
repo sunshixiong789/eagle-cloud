@@ -11,7 +11,7 @@ import com.eagle.system.log.application.query.LogQueries;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
 import com.eagle.system.userrole.domain.service.RoleValidationService;
-import com.eagle.system.userrole.infrastructure.config.AdminProperties;
+import com.eagle.system.userrole.config.AdminProperties;
 import com.eagle.system.userrole.interfaces.dto.request.UpdateProfileRequest;
 import com.eagle.system.userrole.interfaces.dto.request.UpdateUserRequest;
 import com.eagle.system.userrole.interfaces.dto.request.UserQueryRequest;

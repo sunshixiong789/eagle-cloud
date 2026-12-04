@@ -19,11 +19,13 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.BatchSize;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -49,7 +51,7 @@ import java.util.Set;
  */
 @Entity
 @Getter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "sys_user", comment = "系统用户表", indexes = {
         @Index(name = "idx_account_id", columnList = "account_id", unique = true),
         @Index(name = "idx_username", columnList = "username"),
@@ -158,6 +160,13 @@ public class User extends BaseAggregateRoot<User> {
             pendingCreatedEvent = false;
             createdPhone = null;
         }
+    }
+
+    /**
+     * 获取用户已分配角色 ID 的只读视图，外部不得绕过 {@link #assignRoles(Set)} 直接修改内部集合。
+     */
+    public Set<Long> getRoleIds() {
+        return Collections.unmodifiableSet(this.roleIds);
     }
 
     /**

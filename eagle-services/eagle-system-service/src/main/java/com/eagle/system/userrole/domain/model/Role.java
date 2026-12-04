@@ -4,6 +4,7 @@ import com.eagle.datajpa.base.AuditableEntity;
 import com.eagle.system.userrole.domain.model.enums.DataScope;
 import com.eagle.system.userrole.domain.model.enums.RoleStatus;
 import com.eagle.system.userrole.domain.model.enums.RoleType;
+import com.eagle.system.userrole.domain.model.enums.SystemErrorCode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -108,9 +109,10 @@ public class Role extends AuditableEntity {
     }
 
     /**
-     * 更新角色信息
+     * 更新角色信息（系统内置角色受保护，不允许修改）。
      */
     public void updateInfo(String roleName, String roleDesc, Integer sortOrder) {
+        ensureNotSystemRole();
         if (roleName != null) {
             this.roleName = roleName;
         }
@@ -123,10 +125,10 @@ public class Role extends AuditableEntity {
     }
 
     /**
-     * 变更数据范围
+     * 校验角色是否允许删除（系统内置角色不可删除）。
      */
-    public void changeDataScope(DataScope dataScope) {
-        this.dataScope = dataScope;
+    public void assertDeletable() {
+        ensureNotSystemRole();
     }
 
     /**
@@ -137,10 +139,17 @@ public class Role extends AuditableEntity {
     }
 
     /**
-     * 禁用角色
+     * 禁用角色（系统内置角色受保护，不允许禁用）。
      */
     public void disable() {
+        ensureNotSystemRole();
         this.status = RoleStatus.DISABLED;
+    }
+
+    private void ensureNotSystemRole() {
+        if (isSystemRole()) {
+            throw SystemErrorCode.ROLE_SYSTEM_PROTECTED.toDomainException();
+        }
     }
 
     /**

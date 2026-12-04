@@ -8,7 +8,7 @@ import com.eagle.auth.core.domain.model.Blacklist;
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
 import com.eagle.auth.core.domain.repository.AccountRepository;
 import com.eagle.auth.core.domain.repository.BlacklistRepository;
-import com.eagle.auth.core.infrastructure.cache.BlacklistCacheStore;
+import com.eagle.auth.core.domain.port.BlacklistCacheStore;
 import com.eagle.auth.core.config.AdminProperties;
 import com.eagle.auth.core.interfaces.dto.response.BlacklistResponse;
 import lombok.RequiredArgsConstructor;

@@ -1,4 +1,4 @@
-package com.eagle.system.userrole.infrastructure.persistence;
+package com.eagle.system.userrole.domain.repository;
 
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.enums.RoleStatus;

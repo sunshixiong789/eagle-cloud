@@ -103,6 +103,14 @@ public abstract class AbstractLayeredArchitectureTest {
         }
 
         @Test
+        @DisplayName("application 层不得直接依赖 infrastructure")
+        void applicationShouldNotDependOnInfrastructure() {
+            check(noClasses().that().resideInAPackage("..application..")
+                    .should().dependOnClassesThat().resideInAPackage("..infrastructure..")
+                    .because("应用层应依赖领域端口或应用内支持类，不得反向依赖基础设施实现"));
+        }
+
+        @Test
         @DisplayName("domain 层不得依赖 Web / Servlet 框架")
         void domainShouldNotDependOnWebFramework() {
             check(noClasses().that().resideInAPackage("..domain..")

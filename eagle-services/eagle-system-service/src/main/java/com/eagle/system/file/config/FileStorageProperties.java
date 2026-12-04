@@ -1,4 +1,4 @@
-package com.eagle.system.file.infrastructure.config;
+package com.eagle.system.file.config;
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;

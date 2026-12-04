@@ -5,7 +5,7 @@ import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.enums.SystemErrorCode;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
-import com.eagle.system.userrole.infrastructure.persistence.RoleSpecification;
+import com.eagle.system.userrole.domain.repository.RoleSpecification;
 import com.eagle.system.userrole.interfaces.dto.request.CreateRoleRequest;
 import com.eagle.system.userrole.interfaces.dto.request.RoleQueryRequest;
 import com.eagle.system.userrole.interfaces.dto.request.UpdateRoleRequest;
@@ -46,10 +46,6 @@ public class RoleApplicationService {
     @Transactional(rollbackFor = Exception.class)
     public RoleResponse updateRole(Long id, UpdateRoleRequest request) {
         Role role = findRoleById(id);
-        if (role.isSystemRole()) {
-            throw SystemErrorCode.ROLE_SYSTEM_PROTECTED.toDomainException();
-        }
-
         role.updateInfo(
                 request.roleName(),
                 request.roleDesc(),
@@ -64,9 +60,7 @@ public class RoleApplicationService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteRole(Long id) {
         Role role = findRoleById(id);
-        if (role.isSystemRole()) {
-            throw SystemErrorCode.ROLE_SYSTEM_PROTECTED.toDomainException();
-        }
+        role.assertDeletable();
         roleRepository.delete(role);
     }
 
@@ -121,9 +115,6 @@ public class RoleApplicationService {
     @Transactional(rollbackFor = Exception.class)
     public void disableRole(Long id) {
         Role role = findRoleById(id);
-        if (role.isSystemRole()) {
-            throw SystemErrorCode.ROLE_SYSTEM_PROTECTED.toDomainException();
-        }
         role.disable();
         roleRepository.save(role);
     }

@@ -8,7 +8,7 @@ import com.eagle.auth.core.domain.model.valueobject.ProfileHints;
 import com.eagle.auth.core.domain.port.AuthorizationInfo;
 import com.eagle.auth.core.domain.port.AuthorizationPort;
 import com.eagle.auth.core.domain.repository.AccountRepository;
-import com.eagle.auth.core.infrastructure.security.BlacklistChecker;
+import com.eagle.auth.core.application.support.BlacklistChecker;
 import com.eagle.common.dto.EagleUser;
 import com.eagle.common.exception.NotFoundException;
 import org.junit.jupiter.api.DisplayName;

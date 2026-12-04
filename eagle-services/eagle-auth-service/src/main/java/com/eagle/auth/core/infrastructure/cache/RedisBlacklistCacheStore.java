@@ -1,6 +1,7 @@
 package com.eagle.auth.core.infrastructure.cache;
 
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
+import com.eagle.auth.core.domain.port.BlacklistCacheStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;

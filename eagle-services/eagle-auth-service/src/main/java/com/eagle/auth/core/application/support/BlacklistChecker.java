@@ -1,4 +1,4 @@
-package com.eagle.auth.core.infrastructure.security;
+package com.eagle.auth.core.application.support;
 
 import com.eagle.auth.core.application.service.BlacklistApplicationService;
 import com.eagle.auth.core.domain.AuthErrorCode;

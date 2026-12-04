@@ -10,8 +10,8 @@ import com.eagle.auth.core.domain.model.valueobject.ProfileHints;
 import com.eagle.auth.core.domain.repository.AccountRepository;
 import com.eagle.auth.core.domain.service.SmsService;
 import com.eagle.auth.core.config.AdminProperties;
-import com.eagle.auth.core.infrastructure.security.BlacklistChecker;
-import com.eagle.auth.core.infrastructure.security.ClientIpHolder;
+import com.eagle.auth.core.application.support.BlacklistChecker;
+import com.eagle.auth.core.domain.port.ClientContextPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +43,7 @@ public class AccountApplicationService {
     private final SmsService smsService;
     private final AdminProperties adminProperties;
     private final BlacklistChecker blacklistChecker;
+    private final ClientContextPort clientContextPort;
 
     /**
      * 短信验证码 Web 登录：校验手机号格式和验证码后查找已绑定账号。
@@ -69,7 +70,7 @@ public class AccountApplicationService {
     @Transactional(rollbackFor = Exception.class)
     public Long register(String username, String rawPassword, @Nullable String phone,
                          @Nullable String email, @Nullable String nickname) {
-        blacklistChecker.checkRegister(phone, email, ClientIpHolder.get());
+        blacklistChecker.checkRegister(phone, email, clientContextPort.currentClientIp());
         return createAccountInternal(username, rawPassword, phone, nickname, null, email);
     }
 
@@ -236,12 +237,6 @@ public class AccountApplicationService {
             }
         });
         Account account = findAccountById(accountId);
-        if (account.getStatus() == AccountStatus.FROZEN) {
-            throw AuthErrorCode.ACCOUNT_FROZEN.toDomainException();
-        }
-        if (phone.equals(account.getPhone())) {
-            throw AuthErrorCode.PHONE_NOT_CHANGED.toDomainException();
-        }
         account.changePhone(phone);
         savePhoneWithUniquenessGuard(account);
     }

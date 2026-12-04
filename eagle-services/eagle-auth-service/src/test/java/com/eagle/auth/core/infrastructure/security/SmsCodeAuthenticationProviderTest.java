@@ -2,6 +2,7 @@ package com.eagle.auth.core.infrastructure.security;
 
 import com.eagle.common.dto.EagleUser;
 import com.eagle.auth.core.application.service.AccountApplicationService;
+import com.eagle.auth.core.application.support.BlacklistChecker;
 import com.eagle.auth.core.domain.model.Account;
 import com.eagle.auth.core.domain.model.enums.FreezeReason;
 import com.eagle.auth.core.domain.model.valueobject.ProfileHints;

@@ -9,7 +9,7 @@ import com.eagle.auth.core.domain.port.AuthorizationInfo;
 import com.eagle.auth.core.domain.port.AuthorizationPort;
 import com.eagle.auth.core.domain.repository.AccountRepository;
 import com.eagle.auth.core.config.AdminProperties;
-import com.eagle.auth.core.infrastructure.security.BlacklistChecker;
+import com.eagle.auth.core.application.support.BlacklistChecker;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;

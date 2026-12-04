@@ -93,6 +93,34 @@ class DictTest {
             AppException ex = assertThrows(NotFoundException.class, () -> dict.findItemById(999L));
             assertEquals(DictErrorCode.DICT_ITEM_NOT_FOUND, ex.getErrorCode());
         }
+
+        @Test
+        @DisplayName("应通过聚合根更新、停用与激活字典项")
+        void shouldUpdateAndToggleItemThroughAggregate() {
+            Dict dict = Dict.create(DictType.USER_STATUS, "用户状态", null, null);
+            DictItemEntity item = dict.addItem("V", "L", 0L, null, 1, null);
+            ReflectionTestUtils.setField(item, "id", 11L);
+
+            DictItemEntity updated = dict.updateItem(11L, "NEW_V", "新标签", "说明", 9, "备注");
+            assertEquals("NEW_V", updated.getItemValue());
+            assertEquals("新标签", updated.getName());
+            assertEquals(9, updated.getSortOrder());
+
+            dict.deactivateItem(11L);
+            assertEquals(DictStatus.INACTIVE, updated.getStatus());
+
+            dict.activateItem(11L);
+            assertEquals(DictStatus.ACTIVE, updated.getStatus());
+        }
+
+        @Test
+        @DisplayName("getDictItems 应返回不可修改视图")
+        void shouldReturnUnmodifiableDictItems() {
+            Dict dict = Dict.create(DictType.USER_STATUS, "用户状态", null, null);
+            DictItemEntity item = dict.addItem("V", "L", 0L, null, 1, null);
+            assertThrows(UnsupportedOperationException.class, () -> dict.getDictItems().add(item));
+            assertThrows(UnsupportedOperationException.class, () -> dict.getDictItems().clear());
+        }
     }
 
     @Nested

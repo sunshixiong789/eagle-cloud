@@ -3,6 +3,7 @@ package com.eagle.auth.core.infrastructure.security;
 import com.eagle.common.dto.ErrorResult;
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.ErrorCode;
+import com.eagle.auth.core.application.support.BlacklistChecker;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

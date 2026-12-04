@@ -2,7 +2,7 @@ package com.eagle.system.message.announcement.application.service;
 
 import com.eagle.system.message.announcement.domain.model.UserAnnouncementCursor;
 import com.eagle.system.message.announcement.domain.repository.UserAnnouncementCursorRepository;
-import com.eagle.system.message.announcement.infrastructure.cache.AnnouncementCache;
+import com.eagle.system.message.announcement.application.port.AnnouncementCachePort;
 import com.eagle.system.message.announcement.application.dto.AnnouncementSnapshot;
 import com.eagle.system.message.announcement.interfaces.dto.AnnouncementView;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +31,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class AnnouncementQueryApplicationService {
 
-    private final AnnouncementCache announcementCache;
+    private final AnnouncementCachePort announcementCache;
     private final UserAnnouncementCursorRepository cursorRepository;
 
     /** 当前用户应见公告（按 publish_time 降序），含已读标记。 */

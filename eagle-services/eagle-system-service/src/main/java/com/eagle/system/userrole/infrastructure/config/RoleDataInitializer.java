@@ -2,6 +2,7 @@ package com.eagle.system.userrole.infrastructure.config;
 
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.system.userrole.application.service.AccountEventApplicationService;
+import com.eagle.system.userrole.config.AdminProperties;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.enums.DataScope;

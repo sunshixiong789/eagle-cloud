@@ -225,9 +225,8 @@ public class DictApplicationService {
     @Transactional(rollbackFor = Exception.class)
     public DictItemResponse updateDictItem(Long dictId, Long itemId, UpdateDictItemRequest request) {
         Dict dict = findDictById(dictId);
-        DictItemEntity item = dict.findItemById(itemId);
-
-        item.updateInfo(
+        DictItemEntity item = dict.updateItem(
+                itemId,
                 request.itemValue(),
                 request.name(),
                 request.description(),
@@ -296,8 +295,7 @@ public class DictApplicationService {
     @Transactional(rollbackFor = Exception.class)
     public void activateDictItem(Long dictId, Long itemId) {
         Dict dict = findDictById(dictId);
-        DictItemEntity item = dict.findItemById(itemId);
-        item.activate();
+        dict.activateItem(itemId);
         dictRepository.save(dict);
     }
 
@@ -314,8 +312,7 @@ public class DictApplicationService {
     @Transactional(rollbackFor = Exception.class)
     public void deactivateDictItem(Long dictId, Long itemId) {
         Dict dict = findDictById(dictId);
-        DictItemEntity item = dict.findItemById(itemId);
-        item.deactivate();
+        dict.deactivateItem(itemId);
         dictRepository.save(dict);
     }
 

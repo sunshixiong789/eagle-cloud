@@ -1,4 +1,4 @@
-package com.eagle.auth.core.infrastructure.cache;
+package com.eagle.auth.core.domain.port;
 
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
 

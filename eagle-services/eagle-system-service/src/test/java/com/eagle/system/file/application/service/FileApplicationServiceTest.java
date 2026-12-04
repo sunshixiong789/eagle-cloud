@@ -7,7 +7,7 @@ import com.eagle.system.file.domain.model.FileMetadata;
 import com.eagle.system.file.domain.model.enums.FileErrorCode;
 import com.eagle.system.file.domain.port.FileStoragePort;
 import com.eagle.system.file.domain.repository.FileMetadataRepository;
-import com.eagle.system.file.infrastructure.config.FileStorageProperties;
+import com.eagle.system.file.config.FileStorageProperties;
 import com.eagle.system.file.interfaces.dto.response.FileMetadataResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

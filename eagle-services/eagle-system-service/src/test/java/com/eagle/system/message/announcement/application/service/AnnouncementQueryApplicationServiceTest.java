@@ -5,7 +5,7 @@ import com.eagle.system.message.announcement.domain.model.TargetFilter;
 import com.eagle.system.message.announcement.domain.model.TargetType;
 import com.eagle.system.message.announcement.domain.model.UserAnnouncementCursor;
 import com.eagle.system.message.announcement.domain.repository.UserAnnouncementCursorRepository;
-import com.eagle.system.message.announcement.infrastructure.cache.AnnouncementCache;
+import com.eagle.system.message.announcement.application.port.AnnouncementCachePort;
 import com.eagle.system.message.announcement.application.dto.AnnouncementSnapshot;
 import com.eagle.system.message.announcement.interfaces.dto.AnnouncementView;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,7 +37,7 @@ class AnnouncementQueryApplicationServiceTest {
     private static final LocalDateTime T3 = LocalDateTime.of(2026, 5, 20, 10, 0);
 
     @Mock
-    private AnnouncementCache announcementCache;
+    private AnnouncementCachePort announcementCache;
 
     @Mock
     private UserAnnouncementCursorRepository cursorRepository;

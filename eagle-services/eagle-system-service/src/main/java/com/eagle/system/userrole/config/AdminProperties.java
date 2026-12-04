@@ -1,4 +1,4 @@
-package com.eagle.system.userrole.infrastructure.config;
+package com.eagle.system.userrole.config;
 
 import lombok.Getter;
 import lombok.Setter;

@@ -2,7 +2,7 @@ package com.eagle.system.message.announcement.application.service;
 
 import com.eagle.system.message.announcement.domain.model.Announcement;
 import com.eagle.system.message.announcement.domain.repository.AnnouncementRepository;
-import com.eagle.system.message.announcement.infrastructure.cache.AnnouncementCache;
+import com.eagle.system.message.announcement.application.port.AnnouncementCachePort;
 import com.eagle.system.message.announcement.interfaces.dto.AnnouncementAdminView;
 import com.eagle.system.message.announcement.interfaces.dto.PublishAnnouncementRequest;
 import com.eagle.system.message.announcement.domain.model.AnnouncementErrorCode;
@@ -34,7 +34,7 @@ import java.time.LocalDateTime;
 public class AnnouncementAdminApplicationService {
 
     private final AnnouncementRepository announcementRepository;
-    private final AnnouncementCache announcementCache;
+    private final AnnouncementCachePort announcementCache;
 
     @Transactional
     public Announcement publish(PublishAnnouncementRequest req) {

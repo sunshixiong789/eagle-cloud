@@ -11,7 +11,8 @@ import com.eagle.auth.core.domain.model.valueobject.ProfileHints;
 import com.eagle.auth.core.domain.repository.AccountRepository;
 import com.eagle.auth.core.domain.service.SmsService;
 import com.eagle.auth.core.config.AdminProperties;
-import com.eagle.auth.core.infrastructure.security.BlacklistChecker;
+import com.eagle.auth.core.application.support.BlacklistChecker;
+import com.eagle.auth.core.domain.port.ClientContextPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -52,6 +53,8 @@ class AccountApplicationServiceTest {
     private AdminProperties adminProperties;
     @Mock
     private BlacklistChecker blacklistChecker;
+    @Mock
+    private ClientContextPort clientContextPort;
     @InjectMocks
     private AccountApplicationService service;
 

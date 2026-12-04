@@ -2,6 +2,7 @@ package com.eagle.auth.core.infrastructure.security;
 
 import com.eagle.common.exception.ServiceException;
 import com.eagle.auth.core.domain.AuthErrorCode;
+import com.eagle.auth.core.domain.port.SmsRateLimitPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -27,7 +28,7 @@ import java.time.Duration;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class SmsSendRateLimiter {
+public class SmsSendRateLimiter implements SmsRateLimitPort {
 
     private static final String IP_MIN_KEY = "auth:sms:ip-min:";
     private static final String IP_HOUR_KEY = "auth:sms:ip-hour:";
@@ -44,6 +45,7 @@ public class SmsSendRateLimiter {
      *
      * @param ip 客户端 IP（可为 null，null 时跳过 IP 级限流）
      */
+    @Override
     public void checkAndIncrement(@Nullable String ip) {
         if (ip == null || ip.isBlank()) {
             return;

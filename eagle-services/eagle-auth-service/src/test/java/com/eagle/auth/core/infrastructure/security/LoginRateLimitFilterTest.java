@@ -1,5 +1,6 @@
 package com.eagle.auth.core.infrastructure.security;
 
+import com.eagle.auth.core.application.support.BlacklistChecker;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.common.dto.ErrorResult;
 import jakarta.servlet.FilterChain;

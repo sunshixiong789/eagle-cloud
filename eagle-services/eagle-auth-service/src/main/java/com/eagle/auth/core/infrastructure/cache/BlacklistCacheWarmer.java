@@ -1,6 +1,7 @@
 package com.eagle.auth.core.infrastructure.cache;
 
 import com.eagle.auth.core.domain.model.Blacklist;
+import com.eagle.auth.core.domain.port.BlacklistCacheStore;
 import com.eagle.auth.core.domain.repository.BlacklistRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

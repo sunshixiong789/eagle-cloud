@@ -5,7 +5,7 @@ import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.port.AccountLifecyclePort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
-import com.eagle.system.userrole.infrastructure.config.AdminProperties;
+import com.eagle.system.userrole.config.AdminProperties;
 import com.eagle.system.userrole.application.event.AccountDeletedMessage;
 import com.eagle.system.userrole.application.event.AccountRegisteredMessage;
 import org.junit.jupiter.api.DisplayName;

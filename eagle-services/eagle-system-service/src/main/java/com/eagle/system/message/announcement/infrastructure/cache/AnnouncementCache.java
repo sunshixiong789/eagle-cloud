@@ -1,11 +1,12 @@
 package com.eagle.system.message.announcement.infrastructure.cache;
 
 import com.eagle.system.message.announcement.application.dto.AnnouncementSnapshot;
+import com.eagle.system.message.announcement.application.port.AnnouncementCachePort;
 import com.eagle.system.message.announcement.domain.model.Announcement;
 import com.eagle.system.message.announcement.domain.repository.AnnouncementRepository;
-import jakarta.annotation.Nullable;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.redisson.api.RBucket;
 import org.redisson.api.RedissonClient;
 import org.springframework.stereotype.Component;
@@ -40,7 +41,7 @@ import java.util.List;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class AnnouncementCache {
+public class AnnouncementCache implements AnnouncementCachePort {
 
     static final String ACTIVE_KEY = "announcement:active:v1";
     static final String CURSOR_KEY_PREFIX = "announcement:cursor:v1:";
@@ -58,6 +59,7 @@ public class AnnouncementCache {
      * 取所有有效公告快照。多次调用同时 miss 时回库次数 ≤ 实例数（可接受），
      * 真要无锁防击穿可换 {@code CacheProtectionUtil.getWithProtection()}。
      */
+    @Override
     public List<AnnouncementSnapshot> loadActive() {
         RBucket<String> bucket = redissonClient.getBucket(ACTIVE_KEY);
         String cached = bucket.get();
@@ -71,19 +73,21 @@ public class AnnouncementCache {
         return snapshots;
     }
 
+    @Override
     public void invalidateActiveCache() {
         redissonClient.getBucket(ACTIVE_KEY).delete();
         log.debug("announcement active cache invalidated");
     }
 
-    @Nullable
-    public LocalDateTime getCursor(Long userId) {
+    @Override
+    public @Nullable LocalDateTime getCursor(Long userId) {
         RBucket<Long> bucket = redissonClient.getBucket(cursorKey(userId));
         Long epochMs = bucket.get();
         return epochMs == null ? null : LocalDateTime.ofInstant(
                 java.time.Instant.ofEpochMilli(epochMs), java.time.ZoneId.systemDefault());
     }
 
+    @Override
     public void setCursor(Long userId, LocalDateTime time) {
         long epochMs = time.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
         redissonClient.getBucket(cursorKey(userId))

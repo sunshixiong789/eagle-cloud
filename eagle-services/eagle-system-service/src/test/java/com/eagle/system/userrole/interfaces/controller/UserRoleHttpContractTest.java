@@ -10,7 +10,7 @@ import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
 import com.eagle.system.userrole.domain.port.AccountQueryPort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
-import com.eagle.system.userrole.infrastructure.config.AdminProperties;
+import com.eagle.system.userrole.config.AdminProperties;
 import com.eagle.system.userrole.infrastructure.service.RoleValidationServiceImpl;
 import com.eagle.system.userrole.interfaces.controller.internal.AuthorizationInternalController;
 import com.eagle.system.userrole.interfaces.dto.request.AssignRolesRequest;

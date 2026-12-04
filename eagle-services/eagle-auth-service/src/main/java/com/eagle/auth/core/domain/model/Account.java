@@ -22,6 +22,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -43,7 +44,7 @@ import java.util.HexFormat;
  */
 @Entity
 @Getter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "auth_account", indexes = {
         @Index(name = "idx_account_username", columnList = "username", unique = true),
         @Index(name = "idx_account_phone", columnList = "phone", unique = true),
@@ -311,8 +312,8 @@ public class Account extends BaseAggregateRoot<Account> {
     /**
      * 修改手机号（替换已绑定的手机号，App 用户自助改号场景）。
      *
-     * <p>与 {@link #bindPhone(String)} 区别：允许覆盖已有手机号，并注册
-     * {@link AccountPhoneChangedEvent} 供下游同步。新号与旧号是否相同的判定在应用服务层。
+     * <p>与 {@link #bindPhone(String)} 区别：允许覆盖已有手机号，禁止改为当前相同手机号，
+     * 并注册 {@link AccountPhoneChangedEvent} 供下游同步。
      *
      * @param phone 新手机号
      */
@@ -320,6 +321,9 @@ public class Account extends BaseAggregateRoot<Account> {
         ensureNotFrozen();
         if (phone == null || phone.isBlank()) {
             throw AuthErrorCode.PHONE_REQUIRED.toDomainException();
+        }
+        if (phone.equals(this.phone)) {
+            throw AuthErrorCode.PHONE_NOT_CHANGED.toDomainException();
         }
         this.phone = phone;
         registerEvent(new AccountPhoneChangedEvent(getId(), phone));

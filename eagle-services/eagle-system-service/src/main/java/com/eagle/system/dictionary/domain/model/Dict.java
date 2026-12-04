@@ -23,6 +23,7 @@ import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -119,6 +120,38 @@ public class Dict extends AuditableEntity {
         );
         this.dictItems.add(item);
         return item;
+    }
+
+    /**
+     * 获取字典项集合的只读视图，外部不得绕过聚合根方法直接增删。
+     */
+    public List<DictItemEntity> getDictItems() {
+        return Collections.unmodifiableList(this.dictItems);
+    }
+
+    /**
+     * 更新指定字典项信息。
+     */
+    public DictItemEntity updateItem(Long itemId, @Nullable String itemValue, @Nullable String name,
+                                     @Nullable String description, @Nullable Integer sortOrder,
+                                     @Nullable String remarks) {
+        DictItemEntity item = findItemById(itemId);
+        item.updateInfo(itemValue, name, description, sortOrder, remarks);
+        return item;
+    }
+
+    /**
+     * 激活指定字典项。
+     */
+    public void activateItem(Long itemId) {
+        findItemById(itemId).activate();
+    }
+
+    /**
+     * 停用指定字典项。
+     */
+    public void deactivateItem(Long itemId) {
+        findItemById(itemId).deactivate();
     }
 
     /**

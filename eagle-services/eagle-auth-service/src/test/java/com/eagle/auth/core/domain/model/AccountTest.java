@@ -354,5 +354,14 @@ class AccountTest {
             AppException ex = assertThrows(DomainException.class, () -> account.changePhone("  "));
             assertEquals(AuthErrorCode.PHONE_REQUIRED, ex.getErrorCode());
         }
+
+        @Test
+        @DisplayName("新号与当前号相同时应抛 PHONE_NOT_CHANGED")
+        void shouldThrowWhenSamePhone() {
+            Account account = Account.create(USERNAME, PASSWORD, PHONE, HINTS);
+
+            AppException ex = assertThrows(DomainException.class, () -> account.changePhone(PHONE));
+            assertEquals(AuthErrorCode.PHONE_NOT_CHANGED, ex.getErrorCode());
+        }
     }
 }

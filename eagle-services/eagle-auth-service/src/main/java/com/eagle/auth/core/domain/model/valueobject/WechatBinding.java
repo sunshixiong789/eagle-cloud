@@ -2,7 +2,9 @@ package com.eagle.auth.core.domain.model.valueobject;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -31,8 +33,9 @@ import java.time.LocalDateTime;
  */
 @Embeddable
 @Getter
-@NoArgsConstructor
-@AllArgsConstructor
+@EqualsAndHashCode
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class WechatBinding {
 
     @Column(length = 128, comment = "微信小程序 openid")

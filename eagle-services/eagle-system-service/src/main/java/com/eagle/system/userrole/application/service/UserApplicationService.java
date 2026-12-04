@@ -12,7 +12,7 @@ import com.eagle.system.userrole.domain.repository.UserRepository;
 import com.eagle.system.userrole.domain.repository.UserSpecification;
 import com.eagle.system.userrole.domain.repository.UserSummary;
 import com.eagle.system.userrole.domain.service.RoleValidationService;
-import com.eagle.system.userrole.infrastructure.config.AdminProperties;
+import com.eagle.system.userrole.config.AdminProperties;
 import com.eagle.system.userrole.domain.port.AccountQueryPort;
 import com.eagle.system.userrole.domain.port.AccountBlacklistSnapshot;
 import com.eagle.system.userrole.domain.port.AccountSnapshot;

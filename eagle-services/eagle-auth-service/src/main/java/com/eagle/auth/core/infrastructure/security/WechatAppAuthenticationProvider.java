@@ -1,6 +1,7 @@
 package com.eagle.auth.core.infrastructure.security;
 
 import com.eagle.auth.core.application.service.WechatWebUserApplicationService;
+import com.eagle.auth.core.application.support.BlacklistChecker;
 import com.eagle.auth.core.domain.model.Account;
 import com.eagle.auth.core.domain.model.enums.WechatChannel;
 import com.eagle.auth.core.domain.service.WechatWebService;

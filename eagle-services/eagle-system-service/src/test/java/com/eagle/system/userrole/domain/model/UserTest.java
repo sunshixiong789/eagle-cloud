@@ -191,5 +191,13 @@ class UserTest {
             user.assignRoles(tenRoles);
             assertEquals(10, user.getRoleIds().size());
         }
+
+        @Test
+        @DisplayName("getRoleIds 应返回不可修改视图")
+        void shouldReturnUnmodifiableRoleIds() {
+            User user = User.create(ACCOUNT_ID, USERNAME, EMAIL, PROFILE);
+            user.assignRoles(Set.of(1L));
+            assertThrows(UnsupportedOperationException.class, () -> user.getRoleIds().add(2L));
+        }
     }
 }

@@ -6,7 +6,7 @@ import com.eagle.auth.core.domain.model.Account;
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
 import com.eagle.auth.core.domain.port.OnlineUserPort;
 import com.eagle.auth.core.domain.repository.AccountRepository;
-import com.eagle.auth.core.infrastructure.cache.BlacklistCacheStore;
+import com.eagle.auth.core.domain.port.BlacklistCacheStore;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
