@@ -1,8 +1,3 @@
----
-name: eagle-tracing
-description: Use when configuring distributed tracing in eagle-cloud projects — OpenTelemetry/W3C TraceContext/OTLP integration, Tempo/Prometheus observability, traceId/spanId MDC injection for log correlation, sampling probability
----
-
 # eagle-tracing-starter — 分布式链路追踪（OpenTelemetry / W3C / OTLP）
 
 ## 何时使用
@@ -19,7 +14,7 @@ description: Use when configuring distributed tracing in eagle-cloud projects �
 ## 依赖与启用
 
 ```gradle
-implementation project(':eagle-starter:eagle-tracing-starter')
+implementation 'com.eagle:eagle-tracing-starter'
 ```
 
 ```yaml
@@ -90,6 +85,6 @@ public class ComplexService {
 - ❌ 配置 `eagle.tracing.enabled` → ✅ 该字段不存在
 - ❌ 默认采样率以为是 `0.1` → ✅ 实际默认 **`1.0`**（全采样），生产必须显式调低
 
-## 关联规则
+## 关联参考
 
-- `.agents/rules/05-security.md` — MDC + 日志格式
+- `references/conventions.md` — 底座通用规范、DDD 分层、工程门禁与高频踩坑速查

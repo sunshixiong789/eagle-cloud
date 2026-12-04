@@ -1,8 +1,3 @@
----
-name: eagle-resilience
-description: Use when adding fault tolerance or rate limiting to eagle-cloud services — Resilience4J CircuitBreaker / Retry / TimeLimiter with pre-configured eagle-default instance, @RateLimit declarative QPS/concurrency limiter (RateLimitBehavior, 429 via RateLimitExceptionHandler), annotation composition order
----
-
 # eagle-resilience-starter — 熔断 / 重试 / 超时 / 声明式限流（Resilience4J）
 
 ## 何时使用
@@ -21,7 +16,7 @@ description: Use when adding fault tolerance or rate limiting to eagle-cloud ser
 ## 依赖与启用
 
 ```gradle
-implementation project(':eagle-starter:eagle-resilience-starter')
+implementation 'com.eagle:eagle-resilience-starter'
 ```
 
 引入后由 `EagleResilienceAutoConfiguration` 自动注册 `eagle-default` 实例（CircuitBreaker + Retry + TimeLimiter 三合一），并由 `EagleRateLimitAutoConfiguration` 注册 `RateLimitAspect` 与 `RateLimitExceptionHandler`。
@@ -174,7 +169,7 @@ public CompletableFuture<String> call() { ... }
 - ❌ 误以为 `@RateLimit` 是集群级限流 → ✅ 它是单进程维度（总阈值 = `qps × 副本数`）；集群限流走网关或 `RedisRateLimiter`
 - ❌ 引用已移除的 `eagle-ai-default` 实例或 `eagle-ai-starter` → ✅ 均已下线，统一使用 `eagle-default` 或自定义实例名
 
-## 关联规则
+## 关联参考
 
-- `.agents/rules/04-data.md` — 事务边界与超时控制
-- `.agents/rules/09-gateway.md` — 网关入口限流与异常优先级
+- `references/common.md` — `ErrorCode` 与全局异常映射
+- `references/conventions.md` — 底座通用规范、DDD 分层、工程门禁与高频踩坑速查

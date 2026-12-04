@@ -1,8 +1,3 @@
----
-name: eagle-scheduler
-description: Use when implementing distributed scheduled tasks in eagle-cloud projects — XXL-JOB integration, @XxlJob annotation, XxlJobHelper (getJobParam/getShardIndex/log), idempotency requirements
----
-
 # eagle-scheduler-starter — XXL-JOB 分布式定时任务
 
 ## 何时使用
@@ -20,7 +15,7 @@ description: Use when implementing distributed scheduled tasks in eagle-cloud pr
 ## 依赖与启用
 
 ```gradle
-implementation project(':eagle-starter:eagle-scheduler-starter')
+implementation 'com.eagle:eagle-scheduler-starter'
 ```
 
 ```yaml
@@ -127,6 +122,6 @@ Cron: 0 */5 * * * ?
 - ❌ 任务用 `Thread.sleep(很长)` → ✅ 拆分多次执行 + 状态记录
 - ❌ 在分片任务里不做幂等防护 → ✅ 调度中心重试或手动重跑可能触发同一分片再次执行
 
-## 关联规则
+## 关联参考
 
-- `.agents/rules/05-security.md` — `XxlJobHelper.log` vs SLF4J 与定时任务幂等
+- `references/conventions.md` — 底座通用规范、DDD 分层、工程门禁与高频踩坑速查

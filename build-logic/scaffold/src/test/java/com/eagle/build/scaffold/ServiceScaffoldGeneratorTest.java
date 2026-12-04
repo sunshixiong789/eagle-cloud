@@ -59,6 +59,8 @@ class ServiceScaffoldGeneratorTest {
         assertTrue(Files.exists(targetDir.resolve("src/test/java/com/eagle/order/LayeredArchitectureTest.java")));
         assertTrue(Files.exists(targetDir.resolve("src/test/java/com/eagle/order/ModulithArchitectureTest.java")));
         assertTrue(Files.exists(targetDir.resolve("src/test/java/com/eagle/order/ProfileConfigurationTest.java")));
+        assertFalse(Files.exists(targetDir.resolve("AGENTS.md")));
+        assertFalse(Files.exists(targetDir.resolve(".agents/skills/eagle-cloud/SKILL.md")));
         assertTrue(result.integrationChecklist().contains("include 'eagle-services:eagle-order-service'"));
         assertTrue(result.integrationChecklist().contains("CREATE DATABASE eagle_order;"));
     }
@@ -102,6 +104,14 @@ class ServiceScaffoldGeneratorTest {
                 targetDir.resolve("src/main/java/com/easemind/payment/EaglePaymentApplication.java"));
         assertTrue(appClass.contains("@EnableEagleAuditLogController"));
         assertTrue(appClass.contains("@EnableCaching"));
+
+        assertTrue(Files.exists(targetDir.resolve("AGENTS.md")));
+        assertTrue(Files.exists(targetDir.resolve(".agents/skills/eagle-cloud/SKILL.md")));
+        assertTrue(Files.exists(targetDir.resolve(".agents/skills/eagle-cloud/references/common.md")));
+        String agentsMd = Files.readString(targetDir.resolve("AGENTS.md"));
+        assertTrue(agentsMd.contains("com.easemind.payment"));
+        assertTrue(agentsMd.contains(".agents/skills/eagle-cloud/SKILL.md"));
+        assertTrue(agentsMd.contains("./gradlew checkstyleMain test"));
     }
 
     @Test
@@ -147,6 +157,9 @@ class ServiceScaffoldGeneratorTest {
         Files.writeString(root.resolve("config/checkstyle/checkstyle.xml"), "<module name=\"Checker\"/>");
         Files.createDirectories(root.resolve("eagle-services"));
         Files.writeString(root.resolve("eagle-services/Dockerfile"), "FROM eclipse-temurin:25-jre-alpine\n");
+        Files.createDirectories(root.resolve(".agents/skills/eagle-cloud/references"));
+        Files.writeString(root.resolve(".agents/skills/eagle-cloud/SKILL.md"), "# Eagle Cloud\n");
+        Files.writeString(root.resolve(".agents/skills/eagle-cloud/references/common.md"), "# Common\n");
         return root;
     }
 }

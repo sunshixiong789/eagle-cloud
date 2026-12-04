@@ -1,8 +1,3 @@
----
-name: eagle-amqp
-description: Use when working with RabbitMQ/Spring AMQP in eagle-cloud projects — DomainEventPublisher (publish), AbstractAmqpListener (extend with getTopic/getEventClass/handle, NOT @RabbitListener), AbstractDlqListener, ExchangeNaming, Spring Modulith / Namastack Outbox bridge (@Externalized, @OutboxHandler), and cross-service contract sync
----
-
 # eagle-amqp-starter — RabbitMQ 领域事件发布 / 死信处理
 
 ## 何时使用
@@ -19,7 +14,7 @@ description: Use when working with RabbitMQ/Spring AMQP in eagle-cloud projects 
 ## 依赖与启用
 
 ```gradle
-implementation project(':eagle-starter:eagle-amqp-starter')
+implementation 'com.eagle:eagle-amqp-starter'
 ```
 
 ```yaml
@@ -197,7 +192,7 @@ public class OrderCreatedDlqListener extends AbstractDlqListener<OrderCreatedMes
 - ❌ 给 DLQ 声明加 `ttl()` / `maxLength()` 等 arguments → ✅ 保留策略走 broker policy
 - ❌ 消息体放敏感字段 → ✅ 仅传 ID；消费端自行声明 `XxxMessage`
 
-## 关联规则
+## 关联参考
 
-- `.agents/rules/02-architecture.md` — 领域事件、Outbox 与跨服务事件契约
-- `.agents/rules/07-checklist.md` — MQ 幂等与契约同步自检
+- `references/outbox.md` — 事务发件箱（Spring Modulith + Namastack Outbox）外发配置
+- `references/conventions.md` — 底座通用规范、DDD 分层、工程门禁与高频踩坑速查

@@ -1,8 +1,3 @@
----
-name: eagle-openapi
-description: Use when configuring OpenAPI/Swagger documentation in eagle-cloud projects — SpringDoc annotations (@Tag/@Operation/@Schema/@ApiResponses), grouping, JWT security scheme
----
-
 # eagle-openapi-starter — Swagger / OpenAPI 3.0（SpringDoc）
 
 ## 何时使用
@@ -22,7 +17,7 @@ description: Use when configuring OpenAPI/Swagger documentation in eagle-cloud p
 
 ```gradle
 dependencies {
-    implementation project(':eagle-starter:eagle-openapi-starter')
+    implementation 'com.eagle:eagle-openapi-starter'
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
 }
@@ -173,8 +168,6 @@ public class OpenApiGroupConfig {
 - ❌ Controller 无 `@Tag` → ✅ 类级必须有
 - ❌ 配置写 `eagle.openapi.servers/groups` → ✅ 没有这些字段
 
-## 关联规则
+## 关联参考
 
-- `.agents/rules/03-api-error.md` — OpenAPI、DTO record 与 `Pageable` 三注解规范
-- `.agents/rules/05-security.md` — 生产关闭文档
-- `.agents/rules/09-gateway.md` — 网关 OpenAPI 文档聚合
+- `references/conventions.md` — 底座通用规范、DDD 分层、工程门禁与高频踩坑速查

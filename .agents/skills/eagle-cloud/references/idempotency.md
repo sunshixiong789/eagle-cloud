@@ -1,8 +1,3 @@
----
-name: eagle-idempotency
-description: Use when implementing API idempotency in eagle-cloud projects — @Idempotent annotation, TOKEN/BUSINESS_KEY/RESULT_CACHE modes, IdempotencyKeyExtractor, IdempotencyBusinessKeyResolver, and GET /idempotency/token
----
-
 # eagle-idempotency-starter — 接口幂等（TOKEN / BUSINESS_KEY / RESULT_CACHE）
 
 ## 何时使用
@@ -19,8 +14,8 @@ description: Use when implementing API idempotency in eagle-cloud projects — @
 ## 依赖与启用
 
 ```gradle
-implementation project(':eagle-starter:eagle-idempotency-starter')
-implementation project(':eagle-starter:eagle-redis-starter')   // Token 与结果缓存依赖 Redisson
+implementation 'com.eagle:eagle-idempotency-starter'
+implementation 'com.eagle:eagle-redis-starter'   // Token 与结果缓存依赖 Redisson
 ```
 
 ```yaml
@@ -113,6 +108,7 @@ public OrderResponse createV2(@Valid @RequestBody CreateOrderRequest request) {
 - ❌ Header 名编造 → ✅ 默认 **`X-Idempotency-Token`**（可在注解 `tokenHeader` 覆盖）
 - ❌ 查询接口加 `@Idempotent` → ✅ 仅用于写操作或异步通知
 
-## 关联规则
+## 关联参考
 
-- `.agents/rules/03-api-error.md` — 幂等、异常与接口约定
+- `references/redis.md` — Redisson 依赖与分布式锁/缓存说明
+- `references/conventions.md` — 底座通用规范、DDD 分层、工程门禁与高频踩坑速查

@@ -1,16 +1,10 @@
----
-name: eagle-common
-description: Use when working with DDD base classes (BaseAggregateRoot, BaseEntity), AppException/ErrorCode hierarchy (including ForbiddenException), BaseEvent, DistributedLock interface, MessageSourceUtil, LogMask, AlertService, BusinessMetrics, EagleUser, EagleAsyncProperties/AsyncConfig, or AbstractLayeredArchitectureTest in eagle-cloud projects
----
-
 # eagle-common-starter — 核心基础设施（基类、异常、事件、锁接口、通用工具）
 
 ## 何时使用
 
 **所有业务模块的依赖底座**——其他 starter 都依赖此模块。提供：
 
-- DDD 基类：`BaseAggregateRoot<T>`、`BaseEntity`
-- 领域事件基类：`BaseEvent`
+- 领域事件与架构基类：`BaseEvent` 与 `AbstractLayeredArchitectureTest`（注：JPA 聚合根 `BaseAggregateRoot<T>` 与子实体 `BaseEntity` 位于 `eagle-data-jpa-starter`，见 `references/data-jpa.md`）
 - 异常体系：`AppException` + `ErrorCode` 接口（5 个异常子类与工厂方法）
 - 通用错误码枚举：`CommonErrorCode` / `DataErrorCode` / `FileErrorCode` / `OperationErrorCode` / `ExternalErrorCode` / `LockErrorCode`
 - 全局异常处理器：Servlet 环境加载 `GlobalExceptionHandler`
@@ -20,18 +14,18 @@ description: Use when working with DDD base classes (BaseAggregateRoot, BaseEnti
 - i18n 静态工具：`MessageSourceUtil`
 - 业务指标：`BusinessMetrics`（Micrometer 封装）
 - 分布式锁抽象：`DistributedLock`（当前实现由 `eagle-redis-starter` 提供）
-- 通用 DTO：`ErrorResult`、`EagleUser`（`Result<T>` 仅兼容保留，REST API 按 ADR-0002 不使用包装类）
+- 通用 DTO：`ErrorResult`、`EagleUser`（`Result<T>` 仅兼容保留，对外 REST API 不使用包装类）
 - 全链路灰度 / 压测与追踪 MDC：`PressureTestContext` / `PressureTestFilter`（`X-Eagle-Gray` 染色与 MDC `gray`）、`GrayLoadBalancerAutoConfiguration`（按 Consul `metadata.gray` 路由与基线降级）、`RequestIdMdcFilter`
 - ArchUnit 共享基类（`testFixtures`）：`AbstractLayeredArchitectureTest`
 
 ## 依赖与启用
 
 ```gradle
-implementation project(':eagle-starter:eagle-common-starter')
+implementation 'com.eagle:eagle-common-starter'
 implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 
 // 业务服务架构测试复用：
-testImplementation testFixtures(project(':eagle-starter:eagle-common-starter'))
+testImplementation testFixtures('com.eagle:eagle-common-starter')
 ```
 
 引入即由 `EagleCommonAutoConfiguration` 与 `AsyncConfig` 自动生效，无需额外注解。
@@ -42,8 +36,8 @@ testImplementation testFixtures(project(':eagle-starter:eagle-common-starter'))
 
 | 类 | 说明 |
 |---|---|
-| `BaseAggregateRoot<T>` | 聚合根：`Long id` + 审计字段 + `@Version Long version` + `registerEvent()`（Spring Data `AbstractAggregateRoot`），禁止暴露 public setter 和 `@Builder` |
-| `BaseEntity` | 子实体：同上但**无事件能力**，`@Getter @Setter`（由聚合根级联管理） |
+| `BaseAggregateRoot<T>` | （位于 `eagle-data-jpa-starter`，`com.eagle.datajpa.base.*`）聚合根：`Long id` + 审计字段 + `@Version Long version` + `registerEvent()`（Spring Data `AbstractAggregateRoot`），禁止暴露 public setter 和 `@Builder` |
+| `BaseEntity` | （位于 `eagle-data-jpa-starter`，`com.eagle.datajpa.base.*`）子实体：同上但**无事件能力**，`@Getter @Setter`（由聚合根级联管理） |
 | `BaseEvent` | 领域事件基类：`String eventId`（time-ordered UUID）+ `LocalDateTime occurredOn` + `getEventType()` |
 
 **审计字段名**（注意——不是 `createdAt/updatedAt`）：`createBy`、`updateBy`、`createTime`、`updateTime`（`Long` + `LocalDateTime`）。
@@ -169,9 +163,7 @@ log.info("绑定手机号: phone={}", LogMask.phone(phone));
 - ❌ 引用 Bean 名 `eagleTaskExecutor` → ✅ 实际名为 `taskExecutor`
 - ❌ 字段写 `createdAt/updatedAt` → ✅ `createTime/updateTime`
 
-## 关联规则
+## 关联参考
 
-- `.agents/rules/00-core.md` — 基类、时间、金额与测试规则
-- `.agents/rules/02-architecture.md` — DDD 分层与 Modulith 边界
-- `.agents/rules/03-api-error.md` — 异常体系与无包装响应
-- `.agents/rules/04-data.md` — 事件与事务边界
+- `references/conventions.md` — 底座通用规范、DDD 分层、异常与高频踩坑速查
+- `references/data-jpa.md` — `BaseAggregateRoot<T>`、`BaseEntity` 与事务/持久化规范

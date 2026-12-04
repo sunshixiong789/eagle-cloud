@@ -1,8 +1,3 @@
----
-name: eagle-redis
-description: Use when working with Redis in eagle-cloud projects — Spring caching with @Cacheable, distributed locks (DistributedLock/Redisson), CacheProtectionUtil getWithMutex (4 params with Class type), bloom filter, rate limiting (token bucket / sliding window), atomic counters with CAS, delayed queue, Pub/Sub topic
----
-
 # eagle-redis-starter — Redis 缓存 + Redisson 分布式锁/限流/布隆/原子/延迟队列/Pub-Sub
 
 ## 何时使用
@@ -22,7 +17,7 @@ description: Use when working with Redis in eagle-cloud projects — Spring cach
 ## 依赖与启用
 
 ```gradle
-implementation project(':eagle-starter:eagle-redis-starter')
+implementation 'com.eagle:eagle-redis-starter'
 ```
 
 ```yaml
@@ -136,6 +131,6 @@ Redis 连接走 Spring Boot 标准 `spring.data.redis.*`。
 - ❌ 同 key 高 QPS 不防击穿 → ✅ 用 `getWithMutex`
 - ❌ 列表全期一致 TTL → ✅ `jitter()` 加抖动防雪崩
 
-## 关联规则
+## 关联参考
 
-- `.agents/rules/04-data.md` — 事件驱动缓存失效与一致性
+- `references/conventions.md` — 底座通用规范、DDD 分层、工程门禁与高频踩坑速查

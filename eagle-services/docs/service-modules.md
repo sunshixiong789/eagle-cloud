@@ -1,8 +1,3 @@
----
-name: eagle-service-modules
-description: Use when working across service bounded contexts, Spring Modulith module boundaries (@ApplicationModule / @NamedInterface / Port), Gateway WebMVC, smoke tests, or build-logic quality gates (NullAway, Checkstyle, ArchUnit, JaCoCo) in eagle-cloud
----
-
 # Eagle Cloud 服务模块地图与工程门禁
 
 本文件汇总 `eagle-services/` 下各服务的 Spring Modulith 模块划分、跨模块 Port / `@NamedInterface`、网关边界、冒烟测试与 `build-logic` 构建门禁。

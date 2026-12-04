@@ -6,8 +6,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -39,6 +41,7 @@ public final class ServiceScaffoldGenerator {
         writeResources(spec, targetDir, createdFiles);
         writeTestSources(spec, targetDir, createdFiles);
         writeReadme(spec, targetDir, createdFiles);
+        writeAgentGuidance(spec, targetDir, createdFiles);
 
         return new GenerateResult(targetDir, List.copyOf(createdFiles), buildIntegrationChecklist(spec));
     }
@@ -854,6 +857,84 @@ public final class ServiceScaffoldGenerator {
                     .append("   ```\n");
         }
         return sb.toString();
+    }
+
+    private void writeAgentGuidance(ScaffoldSpec spec, Path targetDir, List<Path> createdFiles) throws IOException {
+        if (spec.mode() != ScaffoldMode.STANDALONE) {
+            return;
+        }
+        writeFile(targetDir.resolve("AGENTS.md"), renderStandaloneAgentsMd(spec), createdFiles);
+        copyDirectoryIfExists(
+                repoRoot.resolve(".agents/skills/eagle-cloud"),
+                targetDir.resolve(".agents/skills/eagle-cloud"),
+                createdFiles);
+    }
+
+    private String renderStandaloneAgentsMd(ScaffoldSpec spec) {
+        String featureSummary = spec.features().isEmpty()
+                ? "none（仅核心底座）"
+                : spec.features().stream()
+                        .map(ScaffoldFeature::cliName)
+                        .sorted()
+                        .collect(Collectors.joining(", "));
+        String flywayRule = spec.features().contains(ScaffoldFeature.JPA)
+                ? "- **数据库迁移**：默认 `ddl-auto: validate`，新增或修改 `@Entity` 须同步新增 `src/main/resources/db/migration/` Flyway 脚本。\n"
+                : "";
+
+        return """
+                # %s 项目规则
+
+                本服务基于 **Eagle Cloud 底座**（`com.eagle.service` Gradle 插件 + `com.eagle:eagle-bom:%s`）构建。默认使用**简体中文**沟通（代码、命令、路径与技术专有名词保留英文）。
+
+                ## 服务基线
+
+                - **主包与模块**：根包 `%s`，核心模块 `%s`
+                - **端口**：业务端口 `%d`，隔离管理端口 `%d`
+                - **已启用特性**：%s
+                - **技术栈**：Java 25（未开启 `--enable-preview`）、Spring Boot 4.2.x、Spring Modulith 2.2.x、Hibernate 7.4.x、Jackson 3（`tools.jackson.*`，注解仍 `com.fasterxml.jackson.annotation.*`）
+
+                ## 硬性约束
+
+                - **先求证再编码**：禁止凭 Boot 3 / Jackson 2 记忆编造 API；不引用已移除能力（无多租户 / `TenantContextHolder`、无 WebFlux / Reactor、无 Nacos / RocketMQ / Sentinel / Seata）。
+                - **DDD 分层与 Modulith**：保持 `interfaces -> application -> domain <- infrastructure`，跨模块通过 Port / 领域事件 / `@NamedInterface` 协作。
+                - **接口、DTO 与异常**：`interfaces.dto` 顶层使用 `record`；直接返回业务数据（无 `ApiResult`）；错误码实现 `ErrorCode` 并使用对应 `AppException`（资源不存在用 `toNotFoundException()`）。
+                - **工程门禁**：生产包声明 `@NullMarked`（NullAway）；JPA 实体禁 `@Data`/`@Builder`；**所有生产 Java `interface` 及其公开/包级方法必须编写中文 Javadoc**（`checkstyleMain` 强制校验）；默认测试离线可运行，领域模型分支覆盖率 ≥ 60%%。
+                %s
+                ## 按需读取 Skill
+
+                本仓库自带 Eagle Cloud 底座开发 Skill：`.agents/skills/eagle-cloud/SKILL.md`。开发或修改底座相关能力时，先读 `.agents/skills/eagle-cloud/references/conventions.md`，再按路由表只加载本次需要的 `references/*.md`（不要一次性全量加载）。
+
+                ## 验证命令
+
+                ```bash
+                ./gradlew checkstyleMain test
+                ./gradlew build jacocoTestCoverageVerification
+                ```
+                """.formatted(
+                spec.serviceArtifactName(),
+                spec.eagleVersion(),
+                spec.basePackage(),
+                spec.module(),
+                spec.port(),
+                spec.mgmtPort(),
+                featureSummary,
+                flywayRule);
+    }
+
+    private void copyDirectoryIfExists(Path srcDir, Path dstDir, List<Path> createdFiles) throws IOException {
+        if (!Files.isDirectory(srcDir)) {
+            return;
+        }
+        List<Path> files;
+        try (Stream<Path> walk = Files.walk(srcDir)) {
+            files = walk.filter(Files::isRegularFile)
+                    .filter(path -> !".DS_Store".equals(path.getFileName().toString()))
+                    .sorted(Comparator.comparing(Path::toString))
+                    .toList();
+        }
+        for (Path file : files) {
+            copyFile(file, dstDir.resolve(srcDir.relativize(file)), createdFiles);
+        }
     }
 
     private void copyIfExists(Path src, Path dst, boolean executable, List<Path> createdFiles) throws IOException {

@@ -1,8 +1,3 @@
----
-name: eagle-data-jpa
-description: Use when working with JPA/Hibernate in eagle-cloud projects — entity mapping, Spring Data Repository, JPA Auditing (createBy/createTime auto-fill), batch writes, slow query thresholds, EntityGraph
----
-
 # eagle-data-jpa-starter — JPA Auditing 自动填充 + Hibernate 批量/慢 SQL 优化
 
 ## 何时使用
@@ -18,7 +13,7 @@ description: Use when working with JPA/Hibernate in eagle-cloud projects — ent
 ## 依赖与启用
 
 ```gradle
-implementation project(':eagle-starter:eagle-data-jpa-starter')
+implementation 'com.eagle:eagle-data-jpa-starter'
 ```
 
 ```yaml
@@ -43,6 +38,8 @@ eagle.jpa:
 
 | 类 | 用途 |
 |---|---|
+| `BaseAggregateRoot<T>` | `com.eagle.datajpa.base`：聚合根基类（`id` + `createBy/updateBy/createTime/updateTime` + `@Version` + `registerEvent()`，无 public setter，无 `deleted` 字段） |
+| `BaseEntity` | `com.eagle.datajpa.base`：子实体基类（同上但无领域事件能力，允许 `@Getter @Setter`，由聚合根级联管理） |
 | `JpaConfig` | `@EnableJpaAuditing` + 自动配置 Hibernate 批量与慢 SQL 属性 |
 | `SecurityAuditorAutoConfiguration` | `AuditorAware<Long>` 自动注册：从 `SecurityContextHolder` 提取 `EagleUser.getId()`，未登录回退 `0L` |
 | `JpaProperties` | 绑定 `eagle.jpa.*`（`batchSize`、`orderInserts`、`orderUpdates`、`slowQueryThresholdMillis`、`showSql`） |
@@ -142,13 +139,13 @@ JPA / Hibernate 标准配置走 `spring.jpa.*` 和 `spring.jpa.properties.hibern
 
 ## 常见错误
 
-- ❌ 生产 `ddl-auto: update` → ✅ `validate`（详见 `04-data.md`）
+- ❌ 生产 `ddl-auto: update` → ✅ `validate`（详见 `references/conventions.md`）
 - ❌ `open-in-view: true` → ✅ `false`
 - ❌ 列表返回完整聚合根 → ✅ 投影接口
 - ❌ 跨聚合 `@ManyToMany` → ✅ 存 ID 集合
 - ❌ 未实现 SecurityContext 时审计字段为 null → ✅ AuditorAware 兜底返回 `0L`，业务请求需完善 `EagleUser` 注入
 - ❌ 实体加 `@Data / @Builder` → ✅ `@Getter` + 静态工厂方法
 
-## 关联规则
+## 关联参考
 
-- `.agents/rules/04-data.md` — JPA、索引、事务与 Flyway 迁移规范
+- `references/conventions.md` — JPA、无物理外键、索引命名、事务与 Flyway 迁移红线

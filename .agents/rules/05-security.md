@@ -1,4 +1,4 @@
-# 安全、多租户与日志
+# 安全、数据权限、审计与日志
 
 三层架构：授权服务器（`eagle-auth-service`）+ 资源服务器（`eagle-resource-server-starter`）+ 网关。
 
@@ -49,7 +49,7 @@ SecurityFilterChain filterChain(HttpSecurity http, EagleJwtAuthenticationConvert
 
 - 有效期由 auth-service 配置：`access-token-ttl-seconds: 3600`（1 小时）、`refresh-token-ttl-seconds: 2592000`（30 天）
 - 仅签名不加密 —— **禁止**在 Token 中携带密码、身份证、手机号明文
-- 撤销与在线态走 Redis（[OnlineUserAdapter](eagle-services/eagle-auth-service/src/main/java/com/eagle/auth/core/infrastructure/adapter/OnlineUserAdapter.java)）：
+- 撤销与在线态走 Redis（[OnlineUserAdapter](../../eagle-services/eagle-auth-service/src/main/java/com/eagle/auth/core/infrastructure/adapter/OnlineUserAdapter.java)）：
   - 黑名单 `token:blacklist:{jti}`
   - 账号在线索引 `account:online:{accountId}`
 - **禁止**在 URL 中传 Token（会被日志 / Referer / 浏览器历史捕获）
@@ -66,7 +66,7 @@ SecurityFilterChain filterChain(HttpSecurity http, EagleJwtAuthenticationConvert
 
 **本仓库没有 `@Sensitive` 注解，也没有响应体自动脱敏机制** —— 不要臆造。
 
-唯一可用的是 [LogMask](eagle-starter/eagle-common-starter/src/main/java/com/eagle/common/util/LogMask.java)，静态方法，**仅用于日志输出，不用于响应体和存储**：
+唯一可用的是 [LogMask](../../eagle-starter/eagle-common-starter/src/main/java/com/eagle/common/util/LogMask.java)，静态方法，**仅用于日志输出，不用于响应体和存储**：
 
 ```java
 log.info("用户注册 username={}, phone={}, email={}",
@@ -92,7 +92,7 @@ log.info("用户注册 username={}, phone={}, email={}",
 | XSS | 富文本走 OWASP Java HTML Sanitizer 白名单 |
 | SSRF | 外部 URL 调用前校验域名白名单，**禁止**拿用户输入直接发 HTTP |
 | 反序列化 | **禁止** `ObjectInputStream` 反序列化用户输入 |
-| 文件上传 | 后缀白名单 + 魔数检测真实 MIME（**不信任**前端 `Content-Type`）+ 重命名为 UUID（详见 `eagle-oss-minio` skill） |
+| 文件上传 | 后缀白名单 + 魔数检测真实 MIME（**不信任**前端 `Content-Type`）+ 重命名为 UUID（详见 [oss-minio.md](../../eagle-services/docs/oss-minio.md)） |
 
 ## 速率限制
 
@@ -127,7 +127,7 @@ log.info("用户注册 username={}, phone={}, email={}",
 
 无 `@DataPermission` / `DataPermissionProvider` / `DataPermissionContext` —— **不要按注解式数据权限写代码**。
 
-当前只剩业务侧的范围枚举 [DataScope](eagle-services/eagle-system-service/src/main/java/com/eagle/system/userrole/domain/model/enums/DataScope.java)，作为 `Role` 的普通字段（默认 `SELF`）：
+当前只剩业务侧的范围枚举 [DataScope](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/userrole/domain/model/enums/DataScope.java)，作为 `Role` 的普通字段（默认 `SELF`）：
 
 ```java
 private DataScope dataScope = DataScope.SELF;   // ALL / SELF / DEPT / DEPT_AND_CHILD / CUSTOM
@@ -147,7 +147,7 @@ private DataScope dataScope = DataScope.SELF;   // ALL / SELF / DEPT / DEPT_AND_
 
 # 审计日志
 
-用 `eagle-audit-log-starter` 的 `@AuditLog`，异步落表 **`eagle_audit_log`**（[AuditLogRecord](eagle-starter/eagle-audit-log-starter/src/main/java/com/eagle/audit/model/AuditLogRecord.java)）。
+用 `eagle-audit-log-starter` 的 `@AuditLog`，异步落表 **`eagle_audit_log`**（[AuditLogRecord](../../eagle-starter/eagle-audit-log-starter/src/main/java/com/eagle/audit/model/AuditLogRecord.java)）。
 
 必须审计的操作：
 
@@ -167,7 +167,7 @@ private DataScope dataScope = DataScope.SELF;   // ALL / SELF / DEPT / DEPT_AND_
 
 ## 指标：`BusinessMetrics`
 
-[BusinessMetrics](eagle-starter/eagle-common-starter/src/main/java/com/eagle/common/metrics/BusinessMetrics.java)
+[BusinessMetrics](../../eagle-starter/eagle-common-starter/src/main/java/com/eagle/common/metrics/BusinessMetrics.java)
 由 `eagle-common-starter` 自动装配（存在 `MeterRegistry` 时生效），**直接注入即可**，不要自建 `Counter`/`Timer`：
 
 ```java

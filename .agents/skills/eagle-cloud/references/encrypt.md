@@ -1,8 +1,3 @@
----
-name: eagle-encrypt
-description: Use when encrypting sensitive JPA entity fields in eagle-cloud — EncryptedStringConverter with @Convert annotation, AES-256 field-level encryption/decryption via EncryptionService, transparent passthrough when secret-key not configured
----
-
 # eagle-encrypt-starter — JPA 字段级加密（AES-256）
 
 ## 何时使用
@@ -20,7 +15,7 @@ description: Use when encrypting sensitive JPA entity fields in eagle-cloud — 
 ## 依赖与启用
 
 ```gradle
-implementation project(':eagle-starter:eagle-encrypt-starter')
+implementation 'com.eagle:eagle-encrypt-starter'
 ```
 
 ```yaml
@@ -98,8 +93,6 @@ customerRepository.findByMobileHash(DigestUtils.sha256Hex(mobile + salt));
 - ❌ 生产 yml 明文写 `secret-key: abc123` → ✅ 环境变量或 Jasypt `ENC()` 注入
 - ❌ 开发期不配置密钥导致生产数据混乱 → ✅ dev/prod profile 分别配置，dev 可用固定测试密钥
 
-## 关联规则
+## 关联参考
 
-- `.agents/rules/05-security.md` — 敏感字段存储规范
-- `.agents/rules/00-core.md` — 加密配置与约定
-- `.agents/rules/04-data.md` — 表命名与字段注释规范
+- `references/conventions.md` — 底座通用规范、DDD 分层、工程门禁与高频踩坑速查

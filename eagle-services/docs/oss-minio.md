@@ -1,8 +1,3 @@
----
-name: eagle-oss-minio
-description: Use when implementing file storage (MinIO or local) in Eagle System, including FileStoragePort, bucket and object key design, and upload validation.
----
-
 # Eagle System 文件存储
 
 `system.file` 提供 `/api/files` 的上传、流式下载、元数据查询和软删除。应用层通过 `FileStoragePort` 读写文件内容，适配器位于 `file.infrastructure.storage`。System 直接依赖 MinIO SDK，BOM 管理其版本。
@@ -24,4 +19,4 @@ description: Use when implementing file storage (MinIO or local) in Eagle System
 - 新对象键使用 `{userId}/{yyyy/MM/dd}/{uuid}.{ext}`。下载存量文件时，以元数据中保存的 bucket 和对象键为准。
 - `FileStoragePort` 由 `LocalFileStorage`（`base-path/bucket/objectKey` 落盘）与 `MinioFileStorage`（上传后返回七天有效预签名 GET URL）实现；上传失败抛出 `FILE_UPLOAD_ERROR` 对应 `ServiceException`，文件不存在抛出 `FILE_NOT_FOUND` 对应 `NotFoundException`。
 - 下载按流读取，由响应写入方关闭输入流。软删除更新业务元数据。
-- 上传安全要求见 [安全规则](../../../rules/05-security.md)，服务配置见 [System 服务说明](../../../../eagle-services/eagle-system-service/README.md)。
+- 上传安全要求见 [安全规则](../../.agents/rules/05-security.md)，服务配置见 [System 服务说明](../eagle-system-service/README.md)。

@@ -1,69 +1,86 @@
 # Eagle Cloud 项目规则
 
-本文件是 Claude Code 与 Codex 共用的项目规则入口。只按当前任务读取相关规则和 Skill reference，不要一次性加载全部内容。
+本文件是 Codex、Antigravity 等 AI 编程工具共用的项目规则入口。默认使用**简体中文**沟通（代码、命令、路径与技术专有名词保留英文）。只按当前任务读取相关规则和 Skill reference，**不要一次性加载全部内容**。
 
-## 项目基线
+## 项目基线与仓库地图
 
-- 架构：DDD、六边形架构、Spring Modulith 模块化单体，保留未来微服务拆分能力。
-- 技术：Java 25、Gradle 9.x（Groovy DSL）、Spring Boot 4.2.0、Spring Cloud 2026.0.0、Spring Modulith 2.2.0、Hibernate 7.4.x（由 Boot 管理）。
-- `eagle-services/` 放置服务应用；业务模块遵循 `interfaces / application / domain / infrastructure` 分层。
-- `eagle-starter/` 放置可复用 Spring Boot Starter；`eagle-bom` 负责依赖版本对齐。
+- **架构**：DDD、六边形架构、Spring Modulith 模块化单体，保留未来微服务拆分能力。
+- **技术栈**：Java 25（未开启 `--enable-preview`）、Gradle 9.9.x（Groovy DSL，`./gradlew`）、Spring Boot 4.2.0、Spring Cloud 2026.0.0、Spring Modulith 2.2.0、Hibernate 7.4.x、Jackson 3（核心类 `tools.jackson.*`，注解仍 `com.fasterxml.jackson.annotation.*`）。
+- **`eagle-services/`**：
+  - `eagle-auth-service`（认证授权核心服务）
+  - `eagle-system-service`（8 模块 Spring Modulith 单体服务）
+  - `eagle-gateway-service`（Spring Cloud Gateway Server WebMVC，纯 Servlet + 虚拟线程）
+  - `eagle-smoke-test`（显式端到端冒烟测试，不进入默认 `test` / `check`）
+- **`eagle-starter/`**：15 个现役 Starter（以 `settings.gradle` 为准：`common`、`data-jpa`、`restclient`、`openapi`、`redis`、`resource-server`、`tracing`、`amqp`、`outbox`、`scheduler`、`resilience`、`encrypt`、`audit-log`、`idempotency`、`id-generator`）。
+- **`eagle-bom/` & `build-logic/`**：`eagle-bom` 负责依赖版本对齐（子模块不写第三方版本号）；`build-logic` 提供构建约定插件与 `scaffoldService` 脚手架。
+- **模块级约束**：`eagle-gateway-service`、`eagle-system-service`、`eagle-auth-service` 与 `eagle-starter/` 下配有轻量子目录 `AGENTS.md`，在该目录工作时会自动生效。
 
-## 工作方式
+## 工作方式与反幻觉红线
 
-- 修改前阅读相邻代码、构建配置、测试以及本文件索引的相关规则，不凭记忆套模板。
-- 使用 `rg` / `rg --files` 搜索；遵循目标模块已有结构、命名和实现模式。
+- **先求证再编码**：本仓为 Boot 4 / Jackson 3 / Hibernate 7 / Java 25 且含大量 Eagle 自有 API，修改前必须先阅读相邻实现、构建配置、测试和相关规则，**不要凭 Boot 3 / Jackson 2 记忆编造 API**。
+- 优先使用内置代码检索工具或 `rg` / `rg --files` 定位代码；遵循目标模块已有结构、命名和实现模式。
 - 只修改任务相关文件，不覆盖用户已有改动，不做无关重构或全局格式化。
-- 先定位根因再修复，不以吞异常、放宽校验、删除测试或硬编码配置掩盖问题。
-- 完成后优先运行受影响模块测试；公共契约、Gradle、跨模块或 Starter 变更再运行完整构建。无法运行时说明原因。
+- 先定位根因再修复，禁止以吞异常、放宽校验、删除测试或硬编码配置掩盖问题。
+- **已移除能力（禁止引用或自行补回）**：
+  - **无多租户**：`eagle-tenant-starter`、`TenantContextHolder`、`@TenantFilter`、`eagle.tenant.*` 与新表 `tenant_id` 列均不存在。
+  - **无 WebFlux / Reactor**：全仓（含网关）为纯 Servlet + Java 25 虚拟线程。
+  - **无 Nacos / RocketMQ / Sentinel / Seata / `@DataPermission` / `@Sensitive`**：注册中心为 Consul，MQ 为 RabbitMQ，日志脱敏仅用 `LogMask`。
 
 ## 后端硬约束
 
 - 分层依赖保持 `interfaces -> application -> domain <- infrastructure`。
-- 跨模块协作优先使用 Port、领域事件或 `@NamedInterface` 暴露接口，不直接穿透其他模块内部实现。
-- 聚合根继承 `BaseAggregateRoot<T>`，子实体继承 `BaseEntity`，领域事件基于 `BaseEvent`。
-- 错误码枚举实现 `ErrorCode`，通过工厂方法创建对应 `AppException`。
-- Starter 使用 `@AutoConfiguration` 和类型安全 Properties，并注册到 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`。
-- 配置通过 `application*.yml`、环境变量和配置属性类管理；不提交密钥、令牌、真实凭据或本地 `.env`。
-- 外部 API 使用明确的请求/响应 DTO，不暴露持久化实体；变更接口、事件、Schema 或配置键时处理兼容性和仓库内调用方。
-- 数据库、缓存、消息和远程调用需考虑幂等性、事务边界、超时、重试、失败处理和可观测性。
+- 跨模块协作仅通过 Port、领域事件或 `@NamedInterface` 暴露接口，不直接穿透其他模块内部包。
+- 聚合根继承 `BaseAggregateRoot<T>`（无 public setter），子实体继承 `BaseEntity`（审计字段为 `createBy/updateBy/createTime/updateTime`，无默认软删除字段），领域事件基于 `BaseEvent`；聚合间只存 ID，**禁止物理外键**。
+- 对外 API 直接返回数据（无 `ApiResult` 包装），不暴露持久化实体；`interfaces.dto` 顶层 DTO 一律使用 Java `record`。
+- 错误码枚举实现 `ErrorCode`，通过工厂方法创建对应 `AppException`（资源不存在用 `toNotFoundException()`）；变更接口、事件、Schema 或配置键时须处理兼容性与仓库内调用方。
+- 配置统一走 `@ConfigurationProperties`（禁止 `@Value("${...")`），通过 `application*.yml` 与环境变量管理；禁止提交密钥、令牌、真实凭据、`.env` 或本地 `gradle.properties`。
+- Starter 使用 `@AutoConfiguration` + 类型安全 Properties，注册到 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`，不设 `eagle.xxx.enabled` 总开关。
+- 数据库、缓存、消息和远程调用须考虑幂等性、事务边界、超时、重试、失败处理和可观测性；认证、上传、缓存和消息功能不得绕过已有安全与数据边界。
 
-## 测试与注释
+## 工程门禁、测试与注释
 
-- 默认测试不得依赖真实数据库、Redis、Consul、RabbitMQ、网络或文件系统；使用 Mockito、Fake 或 fixture 隔离基础设施。
-- 基础设施相关测试必须放入显式、单独执行的集成或冒烟测试集。
-- 修复缺陷时补充能复现问题的测试，测试名表达业务场景和预期结果。
-- 注释保持克制，只在复杂业务规则、架构约束、兼容性处理或非直观副作用处，用简短中文说明原因和边界。
-- 所有生产源码中的 Java `interface`（Port、Repository、Query、领域服务接口、投影接口、Starter 扩展点等）及其公开方法**必须编写中文 Javadoc**，说明契约职责、参数/返回值边界、异常或降级语义；该规则由 `config/checkstyle/checkstyle.xml` 在 `checkstyleMain` 构建阶段强制校验。
-- 不逐个为组件、函数或 Hook 写复述代码的注释；同步更新相关注释，删除过期注释和注释掉的代码。
+- **编译与静态门禁**：
+  - `compileJava`：启用 **NullAway**（JSpecify `@NullMarked` / `@Nullable`；`@NullMarked` 包内禁止冗余 `@NonNull`）。
+  - `checkstyleMain`：强制校验 4 项规则——JPA 实体禁 `@Data`/`@Builder`；`interfaces.dto` 顶层必须为 `record`；**所有生产源码 Java `interface` 及其公开/包级方法必须编写中文 Javadoc**（说明契约职责、参数/返回值与异常/降级边界）。
+  - `test`：ArchUnit（`LayeredArchitectureTest` / `ArchitectureBoundaryTest`）与 Spring Modulith（`ModulithArchitectureTest`）无冻结豁免；默认测试必须离线可运行，**不得依赖真实数据库、Redis、Consul、RabbitMQ、网络或文件系统**（使用 Mockito、Fake 或 fixture）。
+  - `jacocoTestCoverageVerification`：各模块指令覆盖率基线 + `*.domain.model` 包 **≥ 60% 分支覆盖率**。
+- **验证命令**（按改动范围选取；若当前沙箱缺少 JDK 25、Gradle 缓存或 Docker 导致无法运行，须在答复中明确说明原因）：
+  ```bash
+  ./gradlew :eagle-services:{svc}:test                                      # 受影响服务单测与架构测试（离线可跑）
+  ./gradlew :eagle-services:{svc}:test --tests "*ModulithArchitectureTest"  # Modulith 边界 / @NamedInterface 变更
+  ./gradlew checkstyleMain                                                  # 全仓 Checkstyle 门禁
+  ./gradlew :eagle-services:eagle-auth-service:updateEventContracts         # 跨服务集成事件变更后同步契约样例
+  ./gradlew build jacocoTestCoverageVerification                            # 公共契约 / Starter / BOM / Gradle 变更全检
+  ./gradlew -p build-logic test && ./gradlew verifyServiceTemplate          # build-logic 或脚手架变更
+  ./gradlew :eagle-services:eagle-smoke-test:smokeTest                      # 端到端冒烟测试（需 Docker / Testcontainers，显式触发）
+  ```
+- 修复缺陷时补充能复现问题的测试，测试名表达业务场景与预期结果（`should{行为}When{前提}` + 中文 `@DisplayName`）。
+- 注释保持克制，只在复杂业务规则、架构约束、兼容性处理或非直观副作用处用简短中文说明原因和边界；不写复述代码的注释，及时删除过期注释与注释掉的代码。
 
 ## 按需读取 Rules
 
-规则真源位于 `.agents/rules/`；Claude 通过 `.claude/rules/` 兼容链接读取同一内容。
+规则真源位于 `.agents/rules/`。只读取本次任务相关的 1–3 个规则，不要全量预加载；若文档与当前代码/测试不一致，以代码和测试为准并指出差异。
 
-| 场景 | 规则 |
+| 场景 | 规则路径 |
 | --- | --- |
-| 命名、Java 风格、Lombok、测试、依赖 | `00-core.md` |
-| Java 25：record、sealed、模式匹配、虚拟线程 | `01-java25.md` |
-| DDD 分层、Modulith、领域事件、集成事件 | `02-architecture.md` |
-| REST、OpenAPI、异常、错误码、i18n | `03-api-error.md` |
-| JPA、索引、事务、并发、Schema | `04-data.md` |
-| 安全、租户、数据权限、日志 | `05-security.md` |
-| Spring Boot 4、Jackson 3、Starter、HTTP 客户端 | `06-boot4.md` |
-| 高频陷阱、存量违例、PR 自检 | `07-checklist.md` |
-| 内聚、耦合、可维护性 | `08-quality.md` |
-| 网关边界、Gateway WebMVC、Filter 顺序 | `09-gateway.md` |
-
-只读取本次任务相关规则。Eagle 专有 API、配置、架构边界和踩坑记录必须遵守；与当前代码不一致时，以代码和测试为准并指出差异。
+| 命名、Java 风格、Lombok、空安全、测试、依赖 | `.agents/rules/00-core.md` |
+| Java 25：record、sealed、模式匹配、虚拟线程 | `.agents/rules/01-java25.md` |
+| DDD 分层、Modulith、领域事件、集成事件 | `.agents/rules/02-architecture.md` |
+| REST、OpenAPI、异常、错误码、i18n | `.agents/rules/03-api-error.md` |
+| JPA、索引、事务、并发、Schema | `.agents/rules/04-data.md` |
+| 安全、数据权限、审计与日志（多租户已移除） | `.agents/rules/05-security.md` |
+| Spring Boot 4、Jackson 3、Starter、HTTP 客户端 | `.agents/rules/06-boot4.md` |
+| 高频陷阱、存量违例、PR 自检 | `.agents/rules/07-checklist.md` |
+| 内聚、耦合、可维护性 | `.agents/rules/08-quality.md` |
+| 网关边界、Gateway WebMVC、Filter 顺序 | `.agents/rules/09-gateway.md` |
 
 ## 按需读取 Skill
 
-统一 Skill 真源位于 `.agents/skills/eagle-cloud/SKILL.md`；Claude 通过 `.claude/skills/eagle-cloud` 兼容链接发现同一 Skill。
+统一 Skill 真源位于 `.agents/skills/eagle-cloud/SKILL.md`，为 **100% 自包含、可跨业务仓库复用的底座开发 Skill**（覆盖 `getting-started.md`、`conventions.md` 与 15 个现役 Starter）。涉及 Eagle Cloud Starter、脚手架或基础设施能力时，先读取 `SKILL.md`，再按其路由表只读取实际需要的 `references/*.md`（`eagle-outbox-starter` 详尽运维手册另见 `eagle-starter/eagle-outbox-starter/USAGE.md`）。
 
-涉及 Eagle Cloud Starter、基础设施或端到端开发流程时，先读取统一 `SKILL.md`，再按其路由表只读取实际需要的 `references/*.md`。不要预加载全部 reference。
+本仓库内服务特有的模块划分与私有能力说明位于 `eagle-services/docs/`（`service-modules.md`、`oss-minio.md`、`websocket.md`、`consul-config.md`）。不要预加载全部文档。
 
-## Git 与安全
+## Git
 
 - Commit 使用带 scope 的 Conventional Commits，例如 `feat(auth): add account aggregate root`。
 - 不执行破坏性 Git 命令，不覆盖或清理用户已有改动。
-- 认证、租户、上传、缓存和消息功能不得绕过已有安全与数据边界。

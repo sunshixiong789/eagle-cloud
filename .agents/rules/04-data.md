@@ -2,7 +2,7 @@
 
 ## 基类与字段
 
-[BaseEntity](eagle-starter/eagle-data-jpa-starter/src/main/java/com/eagle/datajpa/base/BaseEntity.java) 提供且**仅提供**：
+[BaseEntity](../../eagle-starter/eagle-data-jpa-starter/src/main/java/com/eagle/datajpa/base/BaseEntity.java) 提供且**仅提供**：
 
 ```java
 Long id;  Long createBy;  Long updateBy;
@@ -62,7 +62,6 @@ private Set<Long> roleIds = new HashSet<>();
 ## 强制禁止物理外键
 
 **所有表禁止 `FOREIGN KEY` / `REFERENCES`**，含 `@ElementCollection` / `@CollectionTable` 默认会生成的那些。
-取舍理由见 [ADR-0001](../../docs/adr/0001-no-physical-foreign-keys.md)。
 
 理由：物理 FK 阻塞跨服务拆分、分库分表、数据迁移、批量导入。引用完整性由聚合根业务方法和应用层校验保证。
 
@@ -135,7 +134,7 @@ Page<OrderSummary> findOrderSummaries(Pageable pageable);
 
 ## 异步执行器
 
-`@Async` 统一用 Bean 名 `taskExecutor`（[AsyncConfig](eagle-starter/eagle-common-starter/src/main/java/com/eagle/common/config/AsyncConfig.java)），**禁止** `new Thread()` 和无界线程池。
+`@Async` 统一用 Bean 名 `taskExecutor`（[AsyncConfig](../../eagle-starter/eagle-common-starter/src/main/java/com/eagle/common/config/AsyncConfig.java)），**禁止** `new Thread()` 和无界线程池。
 
 | 模式 | 背压 |
 |---|---|
@@ -152,7 +151,7 @@ Page<OrderSummary> findOrderSummaries(Pageable pageable);
 
 **禁止 `ddl-auto: update`。**
 
-**硬规则**：新增或修改 `@Entity` 表结构、字段、索引时，**必须在同服务 `src/main/resources/db/migration/` 下新增 Flyway 迁移脚本**，否则应用启动和 `:eagle-services:smokeTest` 会因 schema validate 失败。
+**硬规则**：新增或修改 `@Entity` 表结构、字段、索引时，**必须在同服务 `src/main/resources/db/migration/` 下新增 Flyway 迁移脚本**，否则应用启动和 `:eagle-services:eagle-smoke-test:smokeTest` 会因 schema validate 失败。
 
 迁移规范：
 

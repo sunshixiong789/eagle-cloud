@@ -18,7 +18,7 @@ Eagle 自有 API（`DistributedLock` / `CacheProtectionUtil` / `AbstractAmqpList
 
 ## 回答语言
 
-对话、PR / commit 正文、文档正文 → **简体中文**。代码、命令、路径、技术名词（`Spring Modulith`、`@ApplicationModule`）→ 用户用英文提问时跟随中文。
+对话、PR / commit 正文、文档正文 → **简体中文**；代码、命令、路径、技术名词（`Spring Modulith`、`@ApplicationModule`）保留英文；用户用英文提问时仍使用简体中文回答。
 
 ## 配置注入：禁止 `@Value`
 
@@ -26,7 +26,7 @@ Eagle 自有 API（`DistributedLock` / `CacheProtectionUtil` / `AbstractAmqpList
 // ❌ 禁（已清零，由 ArchUnit 门禁拦截）
 @Value("${eagle.payment.gateway-url}") private String url;
 
-// ✅ @ConfigurationProperties，Properties 类放 infrastructure/config/
+// ✅ @ConfigurationProperties，Properties 类放 infrastructure/config/ 或与四层平级的 {module}/config/（如 auth: core/config，见 07-checklist.md）
 @Data @Validated @ConfigurationProperties(prefix = "eagle.payment")
 public class PaymentProperties {
     @NotBlank private String gatewayUrl;
@@ -141,7 +141,7 @@ PR 自测记录具体场景、命令及结果。涉及真实基础设施的断�
 - 新增第三方依赖先进 BOM 再引用
 - **禁止业务 PR 夹带依赖升级**（独立 PR + 独立评审）
 - starter 依赖范围：核心用 `api`，可选用 `compileOnly`（配 `@ConditionalOnClass`）
-- **禁止**业务模块自行集成 Redisson / RabbitMQ Client / MinIO Client —— 收敛到对应 starter
+- **禁止**业务模块自行集成 Redisson / RabbitMQ Client —— 收敛到对应 starter（MinIO SDK 例外：已随 `eagle-oss-minio-starter` 移除，仅收敛在 `eagle-system-service` 的 `system.file` 模块内，版本由 `eagle-bom` 统一管理）
 - 已启用的 Starter 以 `settings.gradle` 为准。已移除的模块见 [Starter 集中索引](../../docs/EagleStarter集中索引.md#已移除不要再引用)。
 
 ## Git

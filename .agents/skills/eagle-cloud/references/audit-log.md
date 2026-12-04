@@ -1,8 +1,3 @@
----
-name: eagle-audit-log
-description: Use when adding operation audit logging in eagle-cloud projects — @AuditLog annotation on service/controller methods, AuditLogHandler (JpaAuditLogHandler persists to eagle_audit_log, LoggingAuditLogHandler), AuditLogUserProvider, async event-driven via AuditLogEventListener, and optional AuditLogController via @EnableEagleAuditLogController
----
-
 # eagle-audit-log-starter — 操作审计日志
 
 ## 何时使用
@@ -14,9 +9,9 @@ description: Use when adding operation audit logging in eagle-cloud projects —
 ## 依赖与启用
 
 ```gradle
-implementation project(':eagle-starter:eagle-audit-log-starter')
+implementation 'com.eagle:eagle-audit-log-starter'
 // 需要持久化到 PostgreSQL 表 eagle_audit_log 时同时引入：
-implementation project(':eagle-starter:eagle-data-jpa-starter')
+implementation 'com.eagle:eagle-data-jpa-starter'
 ```
 
 ```yaml
@@ -152,7 +147,6 @@ public class AuditQueryService {
 - ❌ 异步监听未执行 → ✅ 确认 `taskExecutor` Bean 已注册（`eagle-common-starter` 默认注册）
 - ❌ 使用不存在的 `TenantAwareSecurityAuditLogUserProvider` → ✅ 统一使用 `SecurityAuditLogUserProvider`
 
-## 关联规则
+## 关联参考
 
-- `.agents/rules/05-security.md` — 审计日志与敏感字段规范
-- `.agents/rules/04-data.md` — Flyway 迁移与表命名规范
+- `references/conventions.md` — 底座通用规范、DDD 分层、工程门禁与高频踩坑速查

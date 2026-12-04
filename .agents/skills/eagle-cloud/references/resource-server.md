@@ -1,8 +1,3 @@
----
-name: eagle-resource-server
-description: Use when implementing OAuth2 resource server (JWT-protected service) in eagle-cloud projects — EagleAuthentication, SecurityUtils, InternalServiceSecurity (/internal/** service-to-service JWT), token blacklist revocation check, @PreAuthorize, EagleUser principal
----
-
 # eagle-resource-server-starter — OAuth2 资源服务器（JWT 鉴权 + 内部服务校验 + EagleUser）
 
 ## 何时使用
@@ -20,7 +15,7 @@ description: Use when implementing OAuth2 resource server (JWT-protected service
 ## 依赖与启用
 
 ```gradle
-implementation project(':eagle-starter:eagle-resource-server-starter')
+implementation 'com.eagle:eagle-resource-server-starter'
 implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 ```
 
@@ -153,7 +148,7 @@ JWT 解码走 `spring.security.oauth2.resourceserver.jwt.issuer-uri` 或 `jwk-se
 - ❌ Token 放 URL → ✅ 仅 `Authorization: Bearer xxx`
 - ❌ 配置写 `eagle.security.oauth2.resource-server.*` 或 `public-paths` → ✅ 真实是 `eagle.resource-server.permit-paths`
 
-## 关联规则
+## 关联参考
 
-- `.agents/rules/05-security.md` — 认证、内部调用与安全边界
-- `.agents/rules/03-api-error.md` — 权限声明、OpenAPI 与异常映射
+- `references/openapi.md` — 鉴权接口 OpenAPI 文档标注
+- `references/conventions.md` — 底座通用规范、DDD 分层、工程门禁与高频踩坑速查

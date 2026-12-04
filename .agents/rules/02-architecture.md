@@ -200,14 +200,14 @@ public class OrderPaidMessage extends BaseEvent {
 
 - **禁止**消费方 `import` 生产方的 `XxxIntegrationEvent`
 - **禁止**抽 "shared-events.jar" 或 `common/integration/` 共享类
-- 取舍理由与风险缓解见 [ADR-0003](../../docs/adr/0003-consumer-declares-own-event-class.md)；
+- 消费方独立声明消息 DTO 以解耦跨服务部署与独立演进；
   字段改名由 `docs/contracts/*.json` 契约测试兜底（生产方 auth-service + 消费方 system-service 双向）
 - 新增字段直接加；**删除 / 重命名 / 改类型 → 升 `eventVersion` 并灰度**（双发 → 切换 → 下线），过渡期 ≥ 3 个月
 
 ## Topic / Exchange / Queue 命名（AMQP）
 
 消息中间件是 **RabbitMQ**（`eagle-amqp-starter`），RocketMQ 已移除。命名由
-[ExchangeNaming](eagle-starter/eagle-amqp-starter/src/main/java/com/eagle/amqp/support/ExchangeNaming.java) 统一拼装，
+[ExchangeNaming](../../eagle-starter/eagle-amqp-starter/src/main/java/com/eagle/amqp/support/ExchangeNaming.java) 统一拼装，
 业务侧只提供 `getTopic()` 的逻辑名（下划线分隔，如 `user_message_send`）：
 
 | 对象 | 拼法 | 示例 |

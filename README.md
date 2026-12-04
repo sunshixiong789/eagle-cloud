@@ -579,10 +579,10 @@ throw PaymentErrorCode.GATEWAY_ERROR.toServiceException(cause);        // 500
 
 ### AI 开发规范
 
-Claude Code 与 Codex 共用同一套规则，无需装插件：
+Codex、Antigravity 等支持 `AGENTS.md` 与 `.agents/skills/` 标准的 AI 编程工具共用同一套规则，无需装插件：
 
-- `AGENTS.md` — 项目规则入口
-- `.agents/rules/` — 按场景读取的规则真源（`.claude/rules/` 是兼容链接）
+- `AGENTS.md` — 项目根规则入口（核心服务与 `eagle-starter/` 下另配有轻量目录级 `AGENTS.md`）
+- `.agents/rules/` — 按场景按需读取的规则真源
 - `.agents/skills/eagle-cloud/` — 统一 Skill，按任务加载 `references/*.md`
 
 ## 相关文档

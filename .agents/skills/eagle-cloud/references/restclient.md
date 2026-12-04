@@ -1,8 +1,3 @@
----
-name: eagle-restclient
-description: Use when implementing service-to-service HTTP clients in eagle-cloud projects — Spring RestClient / HTTP Service Interface (@HttpExchange), EagleRestServiceClientFactory (user header propagation), EagleOAuth2RestServiceClientFactory (OAuth2 client_credentials internal calls), and EagleResponseErrorHandler converting downstream errors to AppException
----
-
 # eagle-restclient-starter — 同步 RestClient + @HttpExchange
 
 ## 何时使用
@@ -15,7 +10,7 @@ description: Use when implementing service-to-service HTTP clients in eagle-clou
 ## 依赖与启用
 
 ```gradle
-implementation project(':eagle-starter:eagle-restclient-starter')
+implementation 'com.eagle:eagle-restclient-starter'
 // 涉及内部服务间 OAuth2 client_credentials 调用时额外引入：
 implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
 ```
@@ -156,7 +151,7 @@ RestClient wechatRestClient(RestClient.Builder builder) {
 - 流式下载：使用 `RestClient.exchange(...)` 自行处理响应流。
 - 异步任务 / 定时任务：无入站 Servlet 请求时，内部服务调用使用 `EagleOAuth2RestServiceClientFactory` 获取机器令牌。
 
-## 关联规则
+## 关联参考
 
-- `.agents/rules/06-boot4.md` — HTTP Client 位置、错误处理与 `RestClient` 规范
-- `.agents/rules/05-security.md` — 服务间 OAuth2 客户端凭据与令牌透传
+- `references/resource-server.md` — 下游 `/internal/**` 服务间鉴权校验
+- `references/conventions.md` — 底座通用规范、DDD 分层、工程门禁与高频踩坑速查

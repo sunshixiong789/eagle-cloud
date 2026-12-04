@@ -1,8 +1,3 @@
----
-name: eagle-id-generator
-description: Use when generating distributed IDs in eagle-cloud projects — Snowflake, UUID v7, TSID, NanoId, business order numbers (orderNo/payNo/refundNo) via IdGeneratorFacade or IdGeneratorUtil static helpers
----
-
 # eagle-id-generator-starter — Snowflake / UUID v7 / TSID / NanoId / 业务订单号
 
 ## 何时使用
@@ -18,7 +13,7 @@ description: Use when generating distributed IDs in eagle-cloud projects — Sno
 ## 依赖与启用
 
 ```gradle
-implementation project(':eagle-starter:eagle-id-generator-starter')
+implementation 'com.eagle:eagle-id-generator-starter'
 ```
 
 ```yaml
@@ -143,6 +138,6 @@ public String generateInviteCode() {
 - ❌ 把 `IdGeneratorFacade.nextId()` 用作前端可见 ID → ✅ Snowflake long 在前端可能精度丢失，用 `nextIdStr()` 或 JSON 序列化为
   String
 
-## 关联规则
+## 关联参考
 
-- `.agents/rules/04-data.md` — 主键策略
+- `references/conventions.md` — 底座通用规范、DDD 分层、工程门禁与高频踩坑速查

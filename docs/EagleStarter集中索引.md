@@ -99,7 +99,7 @@ implementation 'com.eagle:eagle-resilience-starter'
 
 ## 开发规范联动
 
-规则真源在 `.agents/rules/`（`.claude/rules/` 是兼容链接）。AI 编程按「功能 → starter → 规则」深入。
+规则真源在 `.agents/rules/`。AI 编程按「功能 → starter → 规则」深入。
 
 | 规则 | 关联 starter |
 |---|---|
