@@ -38,7 +38,7 @@ class OutboxDatabaseSmokeTest {
         try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
             database.start();
             verifyDatabase(database.getJdbcUrl(), database.getUsername(), database.getPassword(),
-                    "classpath:outbox/postgresql");
+                    "classpath:db/outbox/postgresql");
         }
     }
 

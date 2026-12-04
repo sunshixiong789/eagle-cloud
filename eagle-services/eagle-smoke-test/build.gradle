@@ -83,12 +83,6 @@ dependencies {
     smokeTestRuntimeOnly 'org.postgresql:postgresql'
 }
 
-tasks.named('processSmokeTestResources', ProcessResources) {
-    from(rootProject.layout.projectDirectory.file('eagle-services/eagle-auth-service/src/main/resources/db/migration/V202612030001__create_namastack_outbox.sql')) {
-        into 'outbox/postgresql'
-    }
-}
-
 tasks.named('smokeTest', Test) {
     description = 'Tests the packaged services with the production profile and disposable containers.'
     def smokeInputs = objects.newInstance(SmokeTestInputs)
