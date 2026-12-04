@@ -16,7 +16,7 @@
 - 分布式锁抽象：`DistributedLock`（当前实现由 `eagle-redis-starter` 提供）
 - 通用 DTO：`ErrorResult`、`EagleUser`（对外 REST API 不使用统一包装类）
 - 全链路灰度 / 压测与追踪 MDC：`PressureTestContext` / `PressureTestFilter`（`X-Eagle-Gray` 染色与 MDC `gray`）、`GrayLoadBalancerAutoConfiguration`（按 Consul `metadata.gray` 路由与基线降级）、`RequestIdMdcFilter`
-- ArchUnit 共享基类（`testFixtures`）：`AbstractLayeredArchitectureTest`
+- ArchUnit 与测试助手（`testFixtures`）：`AbstractLayeredArchitectureTest`、`EagleSecurityTestSupport`（构造 `EagleUser` / 切换清理 `SecurityContext`）
 
 ## 依赖与启用
 

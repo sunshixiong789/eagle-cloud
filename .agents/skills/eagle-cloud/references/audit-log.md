@@ -14,6 +14,16 @@ implementation 'com.eagle:eagle-audit-log-starter'
 implementation 'com.eagle:eagle-data-jpa-starter'
 ```
 
+Starter 已内置建表 Flyway 脚本，按服务数据库将对应路径加入 `spring.flyway.locations`：
+
+```yaml
+spring:
+  flyway:
+    locations:
+      - classpath:db/migration
+      - classpath:db/audit/postgresql   # MySQL 8.4 改为 classpath:db/audit/mysql
+```
+
 ```yaml
 eagle:
   audit-log:

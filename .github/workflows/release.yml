@@ -15,6 +15,10 @@ permissions:
   contents: read
   packages: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -45,6 +49,16 @@ jobs:
           ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" "-PeagleVersion=${{ steps.meta.outputs.version }}" -p build-logic test
           ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" "-PeagleVersion=${{ steps.meta.outputs.version }}" verifyServiceTemplate
           ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" "-PeagleVersion=${{ steps.meta.outputs.version }}" check jacocoTestCoverageVerification
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: release-verify-test-reports
+          path: |
+            **/build/reports/tests/
+            **/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
     outputs:
       version: ${{ steps.meta.outputs.version }}
 
@@ -106,6 +120,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6.0.0
       - name: Stage Boot JAR for ${{ matrix.service }}
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" "-PeagleVersion=${{ needs.verify.outputs.version }}" ":eagle-services:${{ matrix.service }}:stageBootJar"
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3.4.0
         with:
@@ -118,6 +134,8 @@ jobs:
           context: eagle-services
           file: eagle-services/Dockerfile
           push: ${{ github.event_name == 'push' }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
           build-args: |
             JAR_FILE=${{ matrix.service }}/build/docker/application.jar
             SERVER_PORT=${{ matrix.port }}

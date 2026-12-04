@@ -445,6 +445,20 @@ public final class ServiceScaffoldGenerator {
                         hibernate:
                           ddl-auto: validate
                     """.formatted(spec.dbName(), spec.pascalName()));
+            if (spec.features().contains(ScaffoldFeature.AUDIT_LOG)
+                    || spec.features().contains(ScaffoldFeature.OUTBOX)) {
+                sb.append("""
+                          flyway:
+                            locations:
+                              - classpath:db/migration
+                        """);
+                if (spec.features().contains(ScaffoldFeature.AUDIT_LOG)) {
+                    sb.append("        - classpath:db/audit/postgresql\n");
+                }
+                if (spec.features().contains(ScaffoldFeature.OUTBOX)) {
+                    sb.append("        - classpath:db/outbox/postgresql\n");
+                }
+            }
         }
         if (spec.features().contains(ScaffoldFeature.REDIS)) {
             sb.append("""

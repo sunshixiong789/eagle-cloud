@@ -20,6 +20,7 @@ implementation project(':eagle-starter:eagle-data-jpa-starter')
 ```
 
 - 引入即自动装配切面 `AuditLogAspect` 与事件监听 `AuditLogEventListener`。
+- Starter 已内置 `eagle_audit_log` 建表 Flyway 脚本（PostgreSQL 16：`classpath:db/audit/postgresql`；MySQL 8.4：`classpath:db/audit/mysql`），将对应路径加入服务的 `spring.flyway.locations` 即可。
 - 无 JPA 时降级为 `LoggingAuditLogHandler`（输出到应用日志）；类路径存在 `JpaRepository` 与 `EntityManager` 时自动启用 `JpaAuditLogHandler` 持久化到 `eagle_audit_log` 表。
 - 类路径存在 `SecurityContextHolder` 与 `Jwt` 时自动注册 `SecurityAuditLogUserProvider`；否则降级为匿名用户 `"anonymous"`。
 - 如需对外暴露 `/audit-logs` 与 `/audit-logs/{id}` 查询接口（仅 Servlet Web + JPA 环境），需在主应用类或配置类显式标注 **`@EnableEagleAuditLogController`**（默认不暴露，防止微服务无意开放端点）。

@@ -37,4 +37,5 @@ dependencies {
     testImplementation 'org.springframework:spring-webmvc'
     testImplementation 'org.apache.tomcat.embed:tomcat-embed-core'
     testImplementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
+    testImplementation 'tools.jackson.core:jackson-databind'
 }

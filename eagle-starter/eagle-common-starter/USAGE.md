@@ -15,6 +15,7 @@
 - 分布式锁抽象：`DistributedLock`（当前仓库由 `eagle-redis-starter` 提供 `RedisDistributedLock` 实现）
 - 告警 SPI：`AlertService`、`AlertEvent`、`AlertSeverity`、`LoggingAlertService`、`WebhookAlertService`、`WebhookFormat`、`AlertWebhookProperties`
 - 日志脱敏工具：`LogMask`（`phone` / `email` / `idCard` / `token`）
+- 测试基座（`testFixtures`）：`AbstractLayeredArchitectureTest`（DDD 分层 ArchUnit 基类）、`EagleSecurityTestSupport`（快速构造 `EagleUser` 与 `runAs` / `callAs` 上下文切换）
 - 通用 DTO 与常量：`ErrorResult`、`EagleUser`、`SecurityConstants`、`CacheConstants`、`CommonConstants`、`HttpClientProperties`
 - 全链路灰度 / 压测与上下文透传：`PressureTestFilter` / `PressureTestContext`（支持 `X-Eagle-Gray: true` 或灰度标签如 `canary`、MDC `gray`）、`GrayLoadBalancerAutoConfiguration`（配合 Consul `metadata.gray` 全链路灰度路由）、`RequestIdMdcFilter`
 

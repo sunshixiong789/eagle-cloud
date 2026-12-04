@@ -3,13 +3,49 @@ name: CI
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - '**/*.md'
+      - '.agents/**'
+      - '.idea/**'
   pull_request:
+  schedule:
+    # 每周一 UTC 02:00 定时安全巡检
+    - cron: '0 2 * * 1'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  lint:
+    if: ${{ github.event_name != 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - name: Lint GitHub Actions workflows
+        run: |
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz" \
+            | tar -xz -C /tmp actionlint
+          /tmp/actionlint -color
+      - name: Set up Helm
+        uses: azure/setup-helm@v5.1.0
+      - name: Lint & render Helm chart
+        run: |
+          helm lint deploy/helm/eagle-service
+          for values in deploy/helm/values-gateway.yaml deploy/helm/values-auth.yaml deploy/helm/values-system.yaml; do
+            helm lint deploy/helm/eagle-service -f "$values"
+            helm template test-release deploy/helm/eagle-service -f "$values" --set serviceMonitor.enabled=true > /dev/null
+          done
+
   build-and-smoke:
+    if: ${{ github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -30,10 +66,23 @@ jobs:
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" build jacocoTestCoverageVerification stageBootJar
       - name: Run production smoke test suite
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" :eagle-services:eagle-smoke-test:smokeTest
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: test-reports
+          path: |
+            **/build/reports/tests/
+            **/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   security-scan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - uses: actions/checkout@v6.0.2
         with:
@@ -46,7 +95,7 @@ jobs:
           scanners: 'secret'
           format: 'table'
           exit-code: '1'
-      # 上游 CVE / 配置项维持告警输出，避免上游未发补丁时阻断日常合入。
+      # 上游 CVE / 配置项维持告警输出并上传 SARIF 到 GitHub Security，避免上游未发补丁时阻断日常合入。
       - name: Run Trivy vulnerability & misconfig scan
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -54,5 +103,13 @@ jobs:
           scan-ref: '.'
           scanners: 'vuln,misconfig'
           severity: 'HIGH,CRITICAL'
-          format: 'table'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
           exit-code: '0'
+      - name: Upload Trivy scan results to GitHub Security
+        if: ${{ always() && hashFiles('trivy-results.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: 'trivy-results.sarif'
+          category: 'trivy-fs'

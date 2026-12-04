@@ -120,6 +120,35 @@ class ServiceScaffoldGeneratorTest {
     }
 
     @Test
+    @DisplayName("jpa 搭配 audit-log / outbox 时自动在 application.yml 挂载内置 Flyway DDL 路径")
+    void appendsStarterFlywayLocationsWhenJpaCombinedWithAuditOrOutbox(@TempDir Path tempDir) throws IOException {
+        Path repoRoot = createFakeRepoRoot(tempDir.resolve("repo"));
+        Path targetDir = tempDir.resolve("ease-ledger-service");
+
+        ScaffoldSpec spec = new ScaffoldSpec(
+                "ledger",
+                ScaffoldMode.STANDALONE,
+                "com.easemind",
+                "com.easemind.ledger",
+                "core",
+                8085,
+                18085,
+                62000,
+                ScaffoldFeature.parseCsv("jpa,audit-log,outbox"),
+                "2.0.0-SNAPSHOT",
+                Map.of("springBoot", "4.2.0", "nullAway", "0.14.4"),
+                targetDir,
+                false);
+
+        new ServiceScaffoldGenerator(repoRoot).generate(spec);
+
+        String appYml = Files.readString(targetDir.resolve("src/main/resources/application.yml"));
+        assertTrue(appYml.contains("classpath:db/migration"));
+        assertTrue(appYml.contains("classpath:db/audit/postgresql"));
+        assertTrue(appYml.contains("classpath:db/outbox/postgresql"));
+    }
+
+    @Test
     @DisplayName("特性解析自动展开传递依赖（idempotency -> redis，outbox -> jpa）")
     void expandsTransitiveFeatures() {
         Set<ScaffoldFeature> expanded = ScaffoldFeature.parseCsv("idempotency,outbox");

@@ -26,8 +26,15 @@ configurations.consumable('bootJarElements') {
     outgoing.artifact(bootJar)
 }
 
-group = rootProject.group
-version = rootProject.version
+// 多模块仓库未在子项目显式指定 group/version 时才继承根项目默认值，避免覆盖外部服务自定义版本。
+if (project != rootProject) {
+    if (group.toString().isEmpty() && !rootProject.group.toString().isEmpty()) {
+        group = rootProject.group
+    }
+    if (version == Project.DEFAULT_VERSION && rootProject.version != Project.DEFAULT_VERSION) {
+        version = rootProject.version
+    }
+}
 
 dependencies {
     // DevTools 仅加入开发类路径，单独导入 BOM 解析其版本。

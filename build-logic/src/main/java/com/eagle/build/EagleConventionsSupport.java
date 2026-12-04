@@ -29,7 +29,7 @@ public final class EagleConventionsSupport {
             Map.entry("eagle-gateway-service", new BigDecimal("0.70")),
             Map.entry("eagle-system-service", new BigDecimal("0.53")),
             Map.entry("eagle-amqp-starter", new BigDecimal("0.58")),
-            Map.entry("eagle-audit-log-starter", new BigDecimal("0.17")),
+            Map.entry("eagle-audit-log-starter", new BigDecimal("0.45")),
             Map.entry("eagle-common-starter", new BigDecimal("0.35")),
             Map.entry("eagle-data-jpa-starter", new BigDecimal("0.70")),
             Map.entry("eagle-encrypt-starter", new BigDecimal("0.85")),
