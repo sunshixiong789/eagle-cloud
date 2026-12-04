@@ -58,6 +58,8 @@ public abstract class AbstractLayeredArchitectureTest {
     private static final String COLLECTION_TABLE = "jakarta.persistence.CollectionTable";
     private static final String JOIN_TABLE = "jakarta.persistence.JoinTable";
     private static final String AGGREGATE_ROOT = "com.eagle.datajpa.base.BaseAggregateRoot";
+    private static final String ASSIGNED_ID_AGGREGATE_ROOT = "com.eagle.datajpa.base.AssignedIdAggregateRoot";
+    private static final String AUDITABLE_ENTITY = "com.eagle.datajpa.base.AuditableEntity";
     private static final String SPRING_VALUE = "org.springframework.beans.factory.annotation.Value";
     private static final String PRE_AUTHORIZE = "org.springframework.security.access.prepost.PreAuthorize";
 
@@ -129,6 +131,8 @@ public abstract class AbstractLayeredArchitectureTest {
         @DisplayName("领域模型不得暴露 public setter")
         void domainModelsShouldNotExposeSetters() {
             check(classes().that().areAssignableTo(AGGREGATE_ROOT)
+                    .or().areAssignableTo(ASSIGNED_ID_AGGREGATE_ROOT)
+                    .or().areAssignableTo(AUDITABLE_ENTITY)
                     .should(new ArchCondition<JavaClass>("不含 public setXxx 方法") {
                         @Override
                         public void check(JavaClass item, ConditionEvents events) {
@@ -139,7 +143,7 @@ public abstract class AbstractLayeredArchitectureTest {
                                             .violated(m, m.getFullName() + " 是 public setter")));
                         }
                     })
-                    .because("聚合根通过业务方法改状态;子实体按 rules/00-core.md 允许 @Setter")
+                    .because("聚合根和独立实体通过业务方法改状态;子实体按 rules/00-core.md 允许 @Setter")
                     .allowEmptyShould(true));
         }
 

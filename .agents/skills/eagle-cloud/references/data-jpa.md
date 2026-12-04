@@ -38,8 +38,10 @@ eagle.jpa:
 
 | 类 | 用途 |
 |---|---|
-| `BaseAggregateRoot<T>` | `com.eagle.datajpa.base`：聚合根基类（`id` + `createBy/updateBy/createTime/updateTime` + `@Version` + `registerEvent()`，无 public setter，无 `deleted` 字段） |
-| `BaseEntity` | `com.eagle.datajpa.base`：子实体基类（同上但无领域事件能力，允许 `@Getter @Setter`，由聚合根级联管理） |
+| `BaseAggregateRoot<T>` | `com.eagle.datajpa.base`：聚合根基类（`IDENTITY` 主键 `id` + `createBy/updateBy/createTime/updateTime` + `@Version` + `registerEvent()`，无 public setter，无 `deleted` 字段） |
+| `AssignedIdAggregateRoot<T>` | `com.eagle.datajpa.base`：预分配主键聚合根基类（配合 `eagle-id-generator-starter` 在构造时赋值 `id` 并实现 `Persistable<Long>`，无 public setter，创建时即可注册带 ID 领域事件；对外 JSON 长整型 ID 注意转 String 防精度丢失） |
+| `AuditableEntity` | `com.eagle.datajpa.base`：轻量独立实体基类（`IDENTITY` 主键 + 审计字段 + `@Version`，无领域事件能力且无 public setter，适用于不需要发事件的独立配置/元数据/日志表） |
+| `BaseEntity` | `com.eagle.datajpa.base`：聚合内子实体基类（同上但无领域事件能力，允许 `@Getter @Setter`，由聚合根级联管理） |
 | `JpaConfig` | `@EnableJpaAuditing` + 自动配置 Hibernate 批量与慢 SQL 属性 |
 | `SecurityAuditorAutoConfiguration` | `AuditorAware<Long>` 自动注册：从 `SecurityContextHolder` 提取 `EagleUser.getId()`，未登录回退 `0L` |
 | `JpaProperties` | 绑定 `eagle.jpa.*`（`batchSize`、`orderInserts`、`orderUpdates`、`slowQueryThresholdMillis`、`showSql`） |

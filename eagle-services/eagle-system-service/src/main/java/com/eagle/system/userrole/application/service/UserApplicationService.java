@@ -1,7 +1,6 @@
 package com.eagle.system.userrole.application.service;
 
 import com.eagle.audit.annotation.AuditLog;
-import com.eagle.system.userrole.application.mapper.UserMapper;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.enums.RoleStatus;
@@ -64,7 +63,6 @@ public class UserApplicationService {
             .and(Sort.by(Sort.Direction.DESC, "id"));
 
     private final UserRepository userRepository;
-    private final UserMapper userMapper;
     private final RoleValidationService roleValidationService;
     private final RoleRepository roleRepository;
     private final LogQueries logQueries;
@@ -80,7 +78,7 @@ public class UserApplicationService {
         User user = findUserById(id);
         applyProfileFields(user, request.name(), request.nickname(),
                 request.avatar(), request.email());
-        return userMapper.toResponse(userRepository.save(user));
+        return UserResponse.of(userRepository.save(user));
     }
 
     /**
@@ -90,7 +88,7 @@ public class UserApplicationService {
      */
     @Transactional(readOnly = true)
     public UserResponse getCurrentUserByAccountId(Long accountId) {
-        return userMapper.toResponse(findUserByAccountId(accountId));
+        return UserResponse.of(findUserByAccountId(accountId));
     }
 
     /**
@@ -102,7 +100,7 @@ public class UserApplicationService {
         User user = findUserByAccountId(accountId);
         applyProfileFields(user, request.name(), request.nickname(),
                 request.avatar(), request.email());
-        return userMapper.toResponse(userRepository.save(user));
+        return UserResponse.of(userRepository.save(user));
     }
 
     /**
@@ -127,7 +125,7 @@ public class UserApplicationService {
      */
     @Transactional(readOnly = true)
     public UserResponse getUserById(Long id) {
-        return userMapper.toResponse(findUserById(id));
+        return UserResponse.of(findUserById(id));
     }
 
     /**
@@ -186,7 +184,7 @@ public class UserApplicationService {
 
     private Page<UserResponse> enrichUserPage(Page<User> page) {
         if (page.isEmpty()) {
-            return page.map(userMapper::toResponse);
+            return page.map(UserResponse::of);
         }
         List<User> users = page.getContent();
         Set<Long> accountIds = new LinkedHashSet<>();
@@ -225,7 +223,7 @@ public class UserApplicationService {
                     .map(this::toAssignedRole)
                     .toList();
             AccountBlacklistSnapshot blacklist = accountId != null ? blacklistsByAccountId.get(accountId) : null;
-            UserResponse response = userMapper.toResponse(user).withEnrichment(
+            UserResponse response = UserResponse.of(user).withEnrichment(
                     assignedRoles,
                     latestLoginsByUsername.get(user.getUsername()),
                     accountId != null && onlineAccountIds.contains(accountId),

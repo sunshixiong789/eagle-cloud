@@ -1,5 +1,6 @@
 package com.eagle.system.dictionary.interfaces.dto.response;
 
+import com.eagle.system.dictionary.domain.model.Dict;
 import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
@@ -27,6 +28,20 @@ public record DictResponse(
         if (items != null) {
             items = List.copyOf(items);
         }
+    }
+
+    /** 从字典实体构造响应对象。 */
+    public static DictResponse of(Dict dict) {
+        return new DictResponse(
+                dict.getId(),
+                dict.getDictType().name(),
+                dict.getDictName(),
+                dict.getDescription(),
+                dict.getSystemFlag(),
+                dict.getStatus().name(),
+                dict.getRemarks(),
+                dict.getCreateTime(),
+                null);
     }
 
     /** 返回一个仅替换 items 的副本 —— 用于「先查字典、再挂载字典项」的两步组装。 */

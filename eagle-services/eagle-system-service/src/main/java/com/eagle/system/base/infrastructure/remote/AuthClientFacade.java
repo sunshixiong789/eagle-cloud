@@ -3,6 +3,7 @@ package com.eagle.system.base.infrastructure.remote;
 import com.eagle.system.userrole.domain.port.AccountBlacklistSnapshot;
 import com.eagle.system.base.infrastructure.remote.dto.AccountBatchRequest;
 import com.eagle.system.userrole.domain.port.AccountSnapshot;
+import com.eagle.system.operations.domain.port.OnlineSessionPort;
 import com.eagle.system.operations.domain.port.OnlineUserSnapshot;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
@@ -42,7 +43,7 @@ import java.util.Set;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class AuthClientFacade {
+public class AuthClientFacade implements OnlineSessionPort {
 
     private static final int MAX_BATCH_SIZE = 100;
 
@@ -54,6 +55,7 @@ public class AuthClientFacade {
      * 列出 auth-service 维护的全部在线用户。
      * 下游不可达 / 熔断开路 / 反序列化失败 → 降级返回空列表。
      */
+    @Override
     @CircuitBreaker(name = "eagle-default", fallbackMethod = "listOnlineUsersFallback")
     public List<OnlineUserSnapshot> listOnlineUsers() {
         return onlineUserClient.listOnlineUsers();
@@ -108,6 +110,7 @@ public class AuthClientFacade {
     /**
      * 强制下线指定 token。<strong>不</strong>走熔断/降级 — 这是写操作,必须由调用方感知失败。
      */
+    @Override
     public void forceLogout(String tokenId) {
         onlineUserClient.forceLogout(tokenId);
     }

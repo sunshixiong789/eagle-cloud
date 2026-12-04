@@ -3,8 +3,6 @@ package com.eagle.system.userrole.application.service;
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.NotFoundException;
-import com.eagle.system.userrole.application.mapper.RoleMapper;
-import com.eagle.system.userrole.application.mapper.UserMapper;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.enums.DataScope;
 import com.eagle.system.userrole.domain.model.enums.SystemErrorCode;
@@ -40,11 +38,7 @@ class RoleApplicationServiceTest {
     @Mock
     RoleRepository roleRepository;
     @Mock
-    RoleMapper roleMapper;
-    @Mock
     UserRepository userRepository;
-    @Mock
-    UserMapper userMapper;
     @InjectMocks
     RoleApplicationService service;
 
@@ -56,11 +50,6 @@ class RoleApplicationServiceTest {
         return Role.createSystemRole("Super", "super_admin", "system", 1, DataScope.ALL);
     }
 
-    /** mapper 返回值占位：这些用例只验证聚合根状态，不关心响应字段。 */
-    private static RoleResponse anyRoleResponse() {
-        return new RoleResponse(null, null, null, null, null, null, null, null, null);
-    }
-
     @Nested
     @DisplayName("createRole")
     class Create {
@@ -70,10 +59,10 @@ class RoleApplicationServiceTest {
             CreateRoleRequest req = new CreateRoleRequest("Manager", "manager", "desc", 10);
             Role saved = businessRole();
             when(roleRepository.save(any(Role.class))).thenReturn(saved);
-            when(roleMapper.toResponse(saved)).thenReturn(anyRoleResponse());
 
-            service.createRole(req);
+            RoleResponse response = service.createRole(req);
 
+            assertEquals("manager", response.roleCode());
             verify(roleRepository).save(any(Role.class));
         }
     }
@@ -87,11 +76,11 @@ class RoleApplicationServiceTest {
             Role role = businessRole();
             when(roleRepository.findById(ID)).thenReturn(Optional.of(role));
             when(roleRepository.save(role)).thenReturn(role);
-            when(roleMapper.toResponse(role)).thenReturn(anyRoleResponse());
 
             UpdateRoleRequest req = new UpdateRoleRequest("New Name", null, null);
-            service.updateRole(ID, req);
+            RoleResponse response = service.updateRole(ID, req);
             assertEquals("New Name", role.getRoleName());
+            assertEquals("New Name", response.roleName());
         }
 
         @Test

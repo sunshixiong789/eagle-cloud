@@ -1,6 +1,6 @@
 package com.eagle.system.dictionary.domain.model;
 
-import com.eagle.datajpa.base.BaseAggregateRoot;
+import com.eagle.datajpa.base.AuditableEntity;
 import com.eagle.system.dictionary.domain.model.entity.DictItemEntity;
 import com.eagle.system.dictionary.domain.model.enums.DictStatus;
 import com.eagle.system.dictionary.domain.model.enums.DictType;
@@ -17,6 +17,7 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -30,12 +31,12 @@ import java.util.List;
  * @author sunshixiong
  */
 @Getter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "sys_dict", comment = "字典类型表", indexes = {
         @Index(name = "idx_dict_type", columnList = "dict_type", unique = true)
 })
-public class Dict extends BaseAggregateRoot<Dict> {
+public class Dict extends AuditableEntity {
 
     @OneToMany(mappedBy = "dictId", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     private List<DictItemEntity> dictItems = new ArrayList<>();

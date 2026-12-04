@@ -1,7 +1,6 @@
 package com.eagle.auth.core.infrastructure.external;
 
 import com.eagle.auth.core.domain.AuthErrorCode;
-import com.eagle.auth.core.domain.service.AppleCredentialCipher;
 import com.eagle.common.exception.DomainException;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;

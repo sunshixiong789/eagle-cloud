@@ -1,4 +1,4 @@
 @NullMarked
-package com.eagle.system.file.application.mapper;
+package com.eagle.system.file.domain.model;
 
 import org.jspecify.annotations.NullMarked;

@@ -3,8 +3,7 @@ package com.eagle.system.file.application.service;
 import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.resource.server.util.SecurityUtils;
-import com.eagle.system.file.application.mapper.FileMapper;
-import com.eagle.system.file.domain.model.aggregate.FileMetadata;
+import com.eagle.system.file.domain.model.FileMetadata;
 import com.eagle.system.file.domain.model.enums.FileErrorCode;
 import com.eagle.system.file.domain.port.FileStoragePort;
 import com.eagle.system.file.domain.repository.FileMetadataRepository;
@@ -60,7 +59,7 @@ class FileApplicationServiceTest {
         properties = new FileStorageProperties();
         properties.setBucket(BUCKET);
         properties.setMaxSizeMb(1);
-        service = new FileApplicationService(fileRepository, storageService, properties, new FileMapper());
+        service = new FileApplicationService(fileRepository, storageService, properties);
 
         securityMock = Mockito.mockStatic(SecurityUtils.class);
         securityMock.when(SecurityUtils::getCurrentUserId).thenReturn(USER_ID);

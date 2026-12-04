@@ -1,6 +1,6 @@
 package com.eagle.system.file.domain.repository;
 
-import com.eagle.system.file.domain.model.aggregate.FileMetadata;
+import com.eagle.system.file.domain.model.FileMetadata;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;

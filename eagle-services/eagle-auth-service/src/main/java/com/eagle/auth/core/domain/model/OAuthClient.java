@@ -1,6 +1,6 @@
 package com.eagle.auth.core.domain.model;
 
-import com.eagle.datajpa.base.BaseAggregateRoot;
+import com.eagle.datajpa.base.AuditableEntity;
 import com.eagle.common.exception.DomainException;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.enums.MachineClient;
@@ -8,6 +8,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -28,12 +29,12 @@ import java.time.Instant;
  * @author sunshixiong
  */
 @Getter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "oauth2_client", comment = "OAuth2 客户端表", indexes = {
         @Index(name = "idx_client_id", columnList = "client_id", unique = true)
 })
-public class OAuthClient extends BaseAggregateRoot<OAuthClient> {
+public class OAuthClient extends AuditableEntity {
 
     @Column(name = "client_id", nullable = false, unique = true, length = 100, comment = "客户端 ID")
     private String clientId;

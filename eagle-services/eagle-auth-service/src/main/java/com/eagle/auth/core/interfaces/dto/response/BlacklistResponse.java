@@ -1,5 +1,6 @@
 package com.eagle.auth.core.interfaces.dto.response;
 
+import com.eagle.auth.core.domain.model.Blacklist;
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
@@ -38,4 +39,16 @@ public record BlacklistResponse(
         @Schema(description = "创建时间", example = "2026-05-19T10:00:00")
         LocalDateTime createTime
 ) {
+    /** 从黑名单聚合根构造响应对象。 */
+    public static BlacklistResponse of(Blacklist blacklist) {
+        return new BlacklistResponse(
+                blacklist.getId(),
+                blacklist.getType(),
+                blacklist.getValue(),
+                blacklist.getReason(),
+                blacklist.getExpiresAt(),
+                blacklist.getOperatorId(),
+                blacklist.getOperatorName(),
+                blacklist.getCreateTime());
+    }
 }

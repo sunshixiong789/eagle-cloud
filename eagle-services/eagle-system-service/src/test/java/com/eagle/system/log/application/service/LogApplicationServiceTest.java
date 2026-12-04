@@ -4,9 +4,9 @@ import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.common.exception.codes.DataErrorCode;
-import com.eagle.system.log.application.mapper.LogMapper;
 import com.eagle.system.log.domain.model.SysLog;
 import com.eagle.system.log.domain.model.enums.LogErrorCode;
+import com.eagle.system.log.domain.model.enums.LogStatus;
 import com.eagle.system.log.domain.repository.LogRepository;
 import com.eagle.system.log.domain.repository.LogSummary;
 import com.eagle.system.log.interfaces.dto.request.LogQueryRequest;
@@ -42,15 +42,12 @@ class LogApplicationServiceTest {
 
     @Mock
     LogRepository logRepository;
-    @Mock
-    LogMapper logMapper;
     @InjectMocks
     LogApplicationService service;
 
-    /** mapper 返回值占位：这些用例只验证分页与导出行为，不关心响应字段。 */
-    private static LogResponse anyLogResponse() {
-        return new LogResponse(null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null);
+    private static SysLog sampleLog() {
+        return SysLog.createOperationLog("操作", 1L, "alice", "127.0.0.1", "UA",
+                "{}", "ok", 10L, null, "system", LogStatus.SUCCESS);
     }
 
     @Nested
@@ -59,9 +56,8 @@ class LogApplicationServiceTest {
         @Test
         @DisplayName("应返回Log")
         void shouldReturnLog() {
-            SysLog log = new SysLog();
+            SysLog log = sampleLog();
             when(logRepository.findById(ID)).thenReturn(Optional.of(log));
-            when(logMapper.toResponse(log)).thenReturn(anyLogResponse());
             assertEquals(LogResponse.class, service.getLogById(ID).getClass());
         }
 
@@ -80,18 +76,16 @@ class LogApplicationServiceTest {
         @Test
         @DisplayName("应查询普通")
         void shouldQueryPlain() {
-            Page<SysLog> page = new PageImpl<>(List.of(new SysLog()));
+            Page<SysLog> page = new PageImpl<>(List.of(sampleLog()));
             when(logRepository.findAll(any(PageRequest.class))).thenReturn(page);
-            when(logMapper.toResponse(any(SysLog.class))).thenReturn(anyLogResponse());
             assertEquals(1, service.queryLogs(PageRequest.of(0, 10)).getTotalElements());
         }
 
         @Test
         @DisplayName("应应用Spec")
         void shouldApplySpec() {
-            Page<SysLog> page = new PageImpl<>(List.of(new SysLog()));
+            Page<SysLog> page = new PageImpl<>(List.of(sampleLog()));
             when(logRepository.findAll(ArgumentMatchers.<Specification<SysLog>>notNull(), any(PageRequest.class))).thenReturn(page);
-            when(logMapper.toResponse(any(SysLog.class))).thenReturn(anyLogResponse());
             LogQueryRequest req = new LogQueryRequest(null, null, "alice", null, null, null, null);
             assertEquals(1, service.queryLogs(req, PageRequest.of(0, 10)).getTotalElements());
         }

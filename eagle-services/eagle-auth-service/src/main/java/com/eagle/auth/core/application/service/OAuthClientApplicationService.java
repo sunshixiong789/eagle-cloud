@@ -1,6 +1,5 @@
 package com.eagle.auth.core.application.service;
 
-import com.eagle.auth.core.application.mapper.OAuthClientMapper;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.OAuthClient;
 import com.eagle.auth.core.domain.repository.OAuthClientRepository;
@@ -29,7 +28,6 @@ import java.util.Set;
 public class OAuthClientApplicationService {
 
     private final OAuthClientRepository oAuthClientRepository;
-    private final OAuthClientMapper oAuthClientMapper;
     private final PasswordEncoder passwordEncoder;
 
     /**
@@ -69,7 +67,7 @@ public class OAuthClientApplicationService {
         );
 
         OAuthClient saved = oAuthClientRepository.save(client);
-        return oAuthClientMapper.toResponse(saved);
+        return OAuthClientResponse.of(saved);
     }
 
     /**
@@ -107,7 +105,7 @@ public class OAuthClientApplicationService {
         );
 
         OAuthClient saved = oAuthClientRepository.save(client);
-        return oAuthClientMapper.toResponse(saved);
+        return OAuthClientResponse.of(saved);
     }
 
     /**
@@ -133,7 +131,7 @@ public class OAuthClientApplicationService {
     public OAuthClientResponse getClientById(Long id) {
         OAuthClient client = oAuthClientRepository.findById(id)
                 .orElseThrow(AuthErrorCode.CLIENT_NOT_FOUND::toNotFoundException);
-        return oAuthClientMapper.toResponse(client);
+        return OAuthClientResponse.of(client);
     }
 
     /**
@@ -145,7 +143,7 @@ public class OAuthClientApplicationService {
     @Transactional(readOnly = true)
     public Page<OAuthClientResponse> queryClients(Pageable pageable) {
         return oAuthClientRepository.findAll(pageable)
-                .map(oAuthClientMapper::toResponse);
+                .map(OAuthClientResponse::of);
     }
 
     /**

@@ -2,7 +2,6 @@ package com.eagle.system.userrole.application.service;
 
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.NotFoundException;
-import com.eagle.system.userrole.application.mapper.UserMapper;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.enums.Gender;
@@ -62,8 +61,6 @@ class UserApplicationServiceTest {
     @Mock
     UserRepository userRepository;
     @Mock
-    UserMapper userMapper;
-    @Mock
     RoleValidationService roleValidationService;
     @Mock
     RoleRepository roleRepository;
@@ -81,15 +78,6 @@ class UserApplicationServiceTest {
         return User.create(ACCOUNT_ID, "alice", "alice@example.com", profile);
     }
 
-    /**
-     * UserMapper 的返回值占位：只填用例关心的字段，其余为 null / false。
-     * 富化字段（角色、在线态、黑名单）由被测方法自己回填，不在这里给。
-     */
-    private static UserResponse mappedResponse(Long id, Long accountId, String username) {
-        return new UserResponse(id, accountId, username, null, null, null, null, null,
-                null, null, false, null, false, null, null);
-    }
-
     @Nested
     @DisplayName("updateUser")
     class Update {
@@ -99,13 +87,13 @@ class UserApplicationServiceTest {
             User user = sampleUser();
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
             when(userRepository.save(user)).thenReturn(user);
-            when(userMapper.toResponse(user)).thenReturn(mappedResponse(null, null, null));
 
             UpdateUserRequest req = new UpdateUserRequest(null, null, "NewNick", null, "new@example.com");
 
-            service.updateUser(USER_ID, req);
+            UserResponse response = service.updateUser(USER_ID, req);
 
             assertEquals("NewNick", user.getProfile().getNickname());
+            assertEquals("NewNick", response.nickname());
             assertEquals("new@example.com", user.getEmail());
         }
 
@@ -125,7 +113,6 @@ class UserApplicationServiceTest {
             String originalNick = user.getProfile().getNickname();
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
             when(userRepository.save(user)).thenReturn(user);
-            when(userMapper.toResponse(user)).thenReturn(mappedResponse(null, null, null));
 
             service.updateUser(USER_ID, new UpdateUserRequest(null, null, null, null, null));
 
@@ -141,7 +128,7 @@ class UserApplicationServiceTest {
         void shouldEnrichUserList() {
             User user = sampleUser();
             user.assignRoles(Set.of(1L));
-            UserResponse base = mappedResponse(USER_ID, ACCOUNT_ID, "alice");
+            ReflectionTestUtils.setField(user, "id", USER_ID);
             Role admin = Role.create("Admin", "admin", null, 1);
             ReflectionTestUtils.setField(admin, "id", 1L);
             LocalDateTime lastLoginAt = LocalDateTime.of(2026, 5, 20, 9, 30);
@@ -150,7 +137,6 @@ class UserApplicationServiceTest {
             when(userRepository.findAll(ArgumentMatchers.<Specification<User>>notNull(),
                     any(PageRequest.class)))
                     .thenReturn(new PageImpl<>(List.of(user)));
-            when(userMapper.toResponse(user)).thenReturn(base);
             when(roleRepository.findAllById(Set.of(1L))).thenReturn(List.of(admin));
             when(logQueries.latestSuccessfulLogins(Set.of("alice"))).thenReturn(Map.of("alice", lastLoginAt));
             when(accountsPort.findOnlineAccountIds(Set.of(ACCOUNT_ID))).thenReturn(Set.of(ACCOUNT_ID));
@@ -208,10 +194,10 @@ class UserApplicationServiceTest {
         void shouldEnrichPhonesWithSingleBatchCall() {
             User first = sampleUser();
             first.assignRoles(Set.of(1L));
+            ReflectionTestUtils.setField(first, "id", USER_ID);
             User second = User.create(201L, "bob", "bob@example.com", null);
             second.assignRoles(Set.of(2L));
-            UserResponse firstResponse = mappedResponse(USER_ID, ACCOUNT_ID, "alice");
-            UserResponse secondResponse = mappedResponse(101L, 201L, "bob");
+            ReflectionTestUtils.setField(second, "id", 101L);
             Role r1 = Role.create("Admin", "admin", null, 1);
             ReflectionTestUtils.setField(r1, "id", 1L);
             Role r2 = Role.create("Op", "op", null, 2);
@@ -221,8 +207,6 @@ class UserApplicationServiceTest {
             when(adminProperties.getUsername()).thenReturn("admin");
             when(userRepository.findAll(ArgumentMatchers.<Specification<User>>notNull(),
                     any(PageRequest.class))).thenReturn(new PageImpl<>(List.of(first, second)));
-            when(userMapper.toResponse(first)).thenReturn(firstResponse);
-            when(userMapper.toResponse(second)).thenReturn(secondResponse);
             when(logQueries.latestSuccessfulLogins(Set.of("alice", "bob")))
                     .thenReturn(Map.of("alice", aliceLogin));
             when(accountsPort.findOnlineAccountIds(Set.of(ACCOUNT_ID, 201L)))
@@ -290,13 +274,12 @@ class UserApplicationServiceTest {
         @DisplayName("应按 accountId 返回当前用户")
         void shouldReturnByAccountId() {
             User user = sampleUser();
-            UserResponse mapped = mappedResponse(null, ACCOUNT_ID, "alice");
             when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
-            when(userMapper.toResponse(user)).thenReturn(mapped);
 
             UserResponse res = service.getCurrentUserByAccountId(ACCOUNT_ID);
 
             assertEquals(ACCOUNT_ID, res.accountId());
+            assertEquals("alice", res.username());
         }
 
         @Test
@@ -318,13 +301,13 @@ class UserApplicationServiceTest {
             User user = sampleUser();
             when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
             when(userRepository.save(user)).thenReturn(user);
-            when(userMapper.toResponse(user)).thenReturn(mappedResponse(null, null, null));
 
             UpdateProfileRequest req = new UpdateProfileRequest(null, "NewNick", null, "new@example.com");
 
-            service.updateCurrentUserByAccountId(ACCOUNT_ID, req);
+            UserResponse res = service.updateCurrentUserByAccountId(ACCOUNT_ID, req);
 
             assertEquals("NewNick", user.getProfile().getNickname());
+            assertEquals("NewNick", res.nickname());
             assertEquals("new@example.com", user.getEmail());
         }
 

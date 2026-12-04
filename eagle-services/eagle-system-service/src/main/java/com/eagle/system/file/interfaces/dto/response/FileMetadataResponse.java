@@ -1,5 +1,6 @@
 package com.eagle.system.file.interfaces.dto.response;
 
+import com.eagle.system.file.domain.model.FileMetadata;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.LocalDateTime;
@@ -19,4 +20,17 @@ public record FileMetadataResponse(
         @Schema(description = "下载 / 访问 URL", example = "/api/files/10086") String url,
         @Schema(description = "上传时间") LocalDateTime uploadedAt
 ) {
+    private static final String URL_TEMPLATE = "/api/files/%d";
+
+    /** 从文件元数据实体构造响应对象。 */
+    public static FileMetadataResponse of(FileMetadata metadata) {
+        return new FileMetadataResponse(
+                metadata.getId(),
+                metadata.getOriginalName(),
+                metadata.getSize(),
+                metadata.getContentType(),
+                metadata.getUploadedBy(),
+                String.format(URL_TEMPLATE, metadata.getId()),
+                metadata.getCreateTime());
+    }
 }

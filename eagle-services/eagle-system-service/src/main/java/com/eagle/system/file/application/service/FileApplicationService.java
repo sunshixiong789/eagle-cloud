@@ -1,8 +1,7 @@
 package com.eagle.system.file.application.service;
 
 import com.eagle.resource.server.util.SecurityUtils;
-import com.eagle.system.file.application.mapper.FileMapper;
-import com.eagle.system.file.domain.model.aggregate.FileMetadata;
+import com.eagle.system.file.domain.model.FileMetadata;
 import com.eagle.system.file.domain.model.enums.FileErrorCode;
 import com.eagle.system.file.domain.port.FileStoragePort;
 import com.eagle.system.file.domain.repository.FileMetadataRepository;
@@ -39,7 +38,6 @@ public class FileApplicationService {
     private final FileMetadataRepository fileRepository;
     private final FileStoragePort storageService;
     private final FileStorageProperties properties;
-    private final FileMapper fileMapper;
 
     /**
      * 上传文件。
@@ -76,7 +74,7 @@ public class FileApplicationService {
         FileMetadata saved = fileRepository.save(metadata);
         log.info("file uploaded: id={}, bucket={}, key={}, size={}, uploadedBy={}",
                 saved.getId(), bucket, objectKey, file.getSize(), uploadedBy);
-        return fileMapper.toResponse(saved);
+        return FileMetadataResponse.of(saved);
     }
 
     /**
@@ -104,7 +102,7 @@ public class FileApplicationService {
      */
     @Transactional(readOnly = true)
     public FileMetadataResponse getMetadata(Long id) {
-        return fileMapper.toResponse(loadOrThrow(id));
+        return FileMetadataResponse.of(loadOrThrow(id));
     }
 
     /**

@@ -1,8 +1,6 @@
 package com.eagle.system.userrole.application.service;
 
 import com.eagle.audit.annotation.AuditLog;
-import com.eagle.system.userrole.application.mapper.RoleMapper;
-import com.eagle.system.userrole.application.mapper.UserMapper;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.enums.SystemErrorCode;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
@@ -29,9 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RoleApplicationService {
 
     private final RoleRepository roleRepository;
-    private final RoleMapper roleMapper;
     private final UserRepository userRepository;
-    private final UserMapper userMapper;
 
     @Transactional(rollbackFor = Exception.class)
     public RoleResponse createRole(CreateRoleRequest request) {
@@ -43,7 +39,7 @@ public class RoleApplicationService {
         );
 
         Role saved = roleRepository.save(role);
-        return roleMapper.toResponse(saved);
+        return RoleResponse.of(saved);
     }
 
     @AuditLog(module = "角色管理", action = "更新角色")
@@ -61,7 +57,7 @@ public class RoleApplicationService {
         );
 
         Role saved = roleRepository.save(role);
-        return roleMapper.toResponse(saved);
+        return RoleResponse.of(saved);
     }
 
     @AuditLog(module = "角色管理", action = "删除角色")
@@ -77,12 +73,12 @@ public class RoleApplicationService {
     @Transactional(readOnly = true)
     public RoleResponse getRoleById(Long id) {
         Role role = findRoleById(id);
-        return roleMapper.toResponse(role);
+        return RoleResponse.of(role);
     }
 
     @Transactional(readOnly = true)
     public Page<RoleResponse> listRoles(Pageable pageable) {
-        return roleRepository.findAll(pageable).map(roleMapper::toResponse);
+        return roleRepository.findAll(pageable).map(RoleResponse::of);
     }
 
     /**
@@ -98,7 +94,7 @@ public class RoleApplicationService {
                 .where(RoleSpecification.roleNameLike(request.roleName()))
                 .and(RoleSpecification.roleCodeEquals(request.roleCode()))
                 .and(RoleSpecification.statusEquals(request.status()));
-        return roleRepository.findAll(spec, pageable).map(roleMapper::toResponse);
+        return roleRepository.findAll(spec, pageable).map(RoleResponse::of);
     }
 
     /**
@@ -112,7 +108,7 @@ public class RoleApplicationService {
     public Page<UserResponse> getUsersByRoleId(Long roleId, Pageable pageable) {
         roleRepository.findById(roleId)
                 .orElseThrow(SystemErrorCode.ROLE_NOT_FOUND::toNotFoundException);
-        return userRepository.findByRoleId(roleId, pageable).map(userMapper::toResponse);
+        return userRepository.findByRoleId(roleId, pageable).map(UserResponse::of);
     }
 
     @Transactional(rollbackFor = Exception.class)

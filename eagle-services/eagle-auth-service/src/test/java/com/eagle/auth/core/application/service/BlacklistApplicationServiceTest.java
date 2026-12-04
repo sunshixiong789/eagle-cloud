@@ -3,7 +3,6 @@ package com.eagle.auth.core.application.service;
 import com.eagle.common.exception.ConflictException;
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.auth.core.application.command.AddBlacklistCommand;
-import com.eagle.auth.core.application.mapper.BlacklistMapper;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.Blacklist;
 import com.eagle.auth.core.domain.model.Account;
@@ -40,8 +39,6 @@ class BlacklistApplicationServiceTest {
 
     @Mock
     BlacklistRepository repository;
-    @Mock
-    BlacklistMapper mapper;
     @Mock
     BlacklistCacheStore cacheStore;
     @Mock

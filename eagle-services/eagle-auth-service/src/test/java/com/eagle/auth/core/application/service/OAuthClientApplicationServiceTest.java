@@ -3,7 +3,6 @@ package com.eagle.auth.core.application.service;
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.ConflictException;
 import com.eagle.common.exception.NotFoundException;
-import com.eagle.auth.core.application.mapper.OAuthClientMapper;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.OAuthClient;
 import com.eagle.auth.core.domain.repository.OAuthClientRepository;
@@ -46,8 +45,6 @@ class OAuthClientApplicationServiceTest {
     @Mock
     OAuthClientRepository oAuthClientRepository;
     @Mock
-    OAuthClientMapper oAuthClientMapper;
-    @Mock
     PasswordEncoder passwordEncoder;
     @InjectMocks
     OAuthClientApplicationService service;
@@ -72,12 +69,6 @@ class OAuthClientApplicationServiceTest {
                 86400L);
     }
 
-    /** mapper 返回值占位：这些用例只验证入库内容，不关心响应字段。 */
-    private OAuthClientResponse anyResponse() {
-        return new OAuthClientResponse(null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null);
-    }
-
     @Nested
     @DisplayName("createClient")
     class Create {
@@ -87,9 +78,9 @@ class OAuthClientApplicationServiceTest {
             when(oAuthClientRepository.existsByClientId(CLIENT_ID)).thenReturn(false);
             when(passwordEncoder.encode("plain-secret")).thenReturn("{bcrypt}secret");
             when(oAuthClientRepository.save(any(OAuthClient.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(oAuthClientMapper.toResponse(any(OAuthClient.class))).thenReturn(anyResponse());
 
-            service.createClient(createReq());
+            OAuthClientResponse response = service.createClient(createReq());
+            assertEquals(CLIENT_ID, response.clientId());
 
             ArgumentCaptor<OAuthClient> captor = ArgumentCaptor.forClass(OAuthClient.class);
             verify(oAuthClientRepository).save(captor.capture());
@@ -118,7 +109,6 @@ class OAuthClientApplicationServiceTest {
             OAuthClient existing = sampleClient();
             when(oAuthClientRepository.findById(ID)).thenReturn(Optional.of(existing));
             when(oAuthClientRepository.save(existing)).thenReturn(existing);
-            when(oAuthClientMapper.toResponse(existing)).thenReturn(anyResponse());
 
             // 只改名称与两个 TTL，其余 null 表示不修改
             UpdateOAuthClientRequest req = new UpdateOAuthClientRequest(
@@ -200,9 +190,9 @@ class OAuthClientApplicationServiceTest {
             OAuthClient c = sampleClient();
             Page<OAuthClient> page = new PageImpl<>(List.of(c));
             when(oAuthClientRepository.findAll(any(PageRequest.class))).thenReturn(page);
-            when(oAuthClientMapper.toResponse(c)).thenReturn(anyResponse());
             Page<OAuthClientResponse> result = service.queryClients(PageRequest.of(0, 10));
             assertEquals(1, result.getTotalElements());
+            assertEquals(CLIENT_ID, result.getContent().getFirst().clientId());
         }
     }
 }

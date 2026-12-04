@@ -1,10 +1,11 @@
 package com.eagle.system.base.domain.model;
 
-import com.eagle.datajpa.base.BaseAggregateRoot;
+import com.eagle.datajpa.base.AuditableEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -22,13 +23,13 @@ import java.time.LocalDateTime;
  */
 @Entity
 @Getter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "sys_dead_letter", indexes = {
         @Index(name = "idx_dlr_topic_status", columnList = "topic, status"),
         @Index(name = "idx_dlr_event_id", columnList = "event_id"),
         @Index(name = "idx_dlr_create_time", columnList = "create_time")
 })
-public class DeadLetterRecord extends BaseAggregateRoot<DeadLetterRecord> {
+public class DeadLetterRecord extends AuditableEntity {
 
     /** 集成事件 eventId(UUID v7,来自 BaseEvent),允许为 null 防御反序列化失败场景。 */
     @Column(name = "event_id", length = 64, comment = "集成事件 eventId(UUID v7)")

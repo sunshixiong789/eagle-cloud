@@ -1,8 +1,6 @@
 package com.eagle.system.dictionary.application.service;
 
 import com.eagle.audit.annotation.AuditLog;
-import com.eagle.system.dictionary.application.mapper.DictItemMapper;
-import com.eagle.system.dictionary.application.mapper.DictMapper;
 import com.eagle.system.dictionary.domain.model.Dict;
 import com.eagle.system.dictionary.domain.model.entity.DictItemEntity;
 import com.eagle.system.dictionary.domain.model.enums.DictType;
@@ -41,8 +39,6 @@ import java.util.stream.Collectors;
 public class DictApplicationService {
 
     private final DictRepository dictRepository;
-    private final DictMapper dictMapper;
-    private final DictItemMapper dictItemMapper;
 
     // ==================== 字典操作 ====================
 
@@ -60,7 +56,7 @@ public class DictApplicationService {
         );
 
         Dict saved = dictRepository.save(dict);
-        return dictMapper.toResponse(saved);
+        return DictResponse.of(saved);
     }
 
     /**
@@ -80,7 +76,7 @@ public class DictApplicationService {
         );
 
         Dict saved = dictRepository.save(dict);
-        return dictMapper.toResponse(saved);
+        return DictResponse.of(saved);
     }
 
     /**
@@ -105,7 +101,7 @@ public class DictApplicationService {
     @Transactional(readOnly = true)
     public DictResponse getDictById(Long id) {
         Dict dict = findDictById(id);
-        return dictMapper.toResponse(dict);
+        return DictResponse.of(dict);
     }
 
     /**
@@ -123,7 +119,7 @@ public class DictApplicationService {
         DictType type = DictType.valueOf(dictType);
         Dict dict = dictRepository.findByDictType(type)
                 .orElseThrow(DictErrorCode.DICT_NOT_FOUND::toNotFoundException);
-        return dictMapper.toResponse(dict)
+        return DictResponse.of(dict)
                 .withItems(buildDictItemTree(dict.getDictItems(), 0L));
     }
 
@@ -143,7 +139,7 @@ public class DictApplicationService {
                 .toList();
         List<Dict> list = dictRepository.findByDictTypeIn(types);
         return list.stream()
-                .map(dict -> dictMapper.toResponse(dict)
+                .map(dict -> DictResponse.of(dict)
                         .withItems(buildDictItemTree(dict.getDictItems(), 0L)))
                 .toList();
     }
@@ -153,7 +149,7 @@ public class DictApplicationService {
      */
     @Transactional(readOnly = true)
     public Page<DictResponse> queryDict(Pageable pageable) {
-        return dictRepository.findAll(pageable).map(dictMapper::toResponse);
+        return dictRepository.findAll(pageable).map(DictResponse::of);
     }
 
     /**
@@ -211,7 +207,7 @@ public class DictApplicationService {
         );
 
         dictRepository.save(dict);
-        return dictItemMapper.toResponse(item);
+        return DictItemResponse.of(item);
     }
 
     /**
@@ -240,7 +236,7 @@ public class DictApplicationService {
         );
 
         dictRepository.save(dict);
-        return dictItemMapper.toResponse(item);
+        return DictItemResponse.of(item);
     }
 
     /**
@@ -272,7 +268,7 @@ public class DictApplicationService {
     public DictItemResponse getDictItemById(Long dictId, Long itemId) {
         Dict dict = findDictById(dictId);
         DictItemEntity item = dict.findItemById(itemId);
-        return dictItemMapper.toResponse(item);
+        return DictItemResponse.of(item);
     }
 
     /**
@@ -336,7 +332,7 @@ public class DictApplicationService {
                 .sorted(Comparator.comparing(DictItemEntity::getSortOrder,
                         Comparator.nullsLast(Comparator.naturalOrder())))
                 // record 不可变：先递归生成子节点，再连同子节点一次性构造父节点
-                .map(item -> dictItemMapper.toResponse(item,
+                .map(item -> DictItemResponse.of(item,
                         buildDictItemTree(allItems, item.getId())))
                 .collect(Collectors.toList());
     }

@@ -1,7 +1,6 @@
 package com.eagle.system.log.application.service;
 
 import com.eagle.common.exception.codes.DataErrorCode;
-import com.eagle.system.log.application.mapper.LogMapper;
 import com.eagle.system.log.domain.model.SysLog;
 import com.eagle.system.log.domain.model.enums.LogErrorCode;
 import com.eagle.system.log.domain.repository.LogRepository;
@@ -43,7 +42,6 @@ import java.util.List;
 public class LogApplicationService {
 
     private final LogRepository logRepository;
-    private final LogMapper logMapper;
 
     /**
      * 根据 ID 查询日志详情
@@ -56,7 +54,7 @@ public class LogApplicationService {
     public LogResponse getLogById(Long id) {
         SysLog log = logRepository.findById(id)
                 .orElseThrow(LogErrorCode.LOG_NOT_FOUND::toNotFoundException);
-        return logMapper.toResponse(log);
+        return LogResponse.of(log);
     }
 
     /**
@@ -67,7 +65,7 @@ public class LogApplicationService {
      */
     @Transactional(readOnly = true)
     public Page<LogResponse> queryLogs(Pageable pageable) {
-        return logRepository.findAll(pageable).map(logMapper::toResponse);
+        return logRepository.findAll(pageable).map(LogResponse::of);
     }
 
     /**
@@ -82,7 +80,7 @@ public class LogApplicationService {
     @Transactional(readOnly = true)
     public Page<LogResponse> queryLogs(LogQueryRequest request, Pageable pageable) {
         Specification<SysLog> spec = buildSpec(request);
-        return logRepository.findAll(spec, pageable).map(logMapper::toResponse);
+        return logRepository.findAll(spec, pageable).map(LogResponse::of);
     }
 
     /**

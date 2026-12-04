@@ -1,8 +1,6 @@
 package com.eagle.system.userrole.interfaces.controller;
 
 import com.eagle.system.log.application.query.LogQueries;
-import com.eagle.system.userrole.application.mapper.RoleMapper;
-import com.eagle.system.userrole.application.mapper.UserMapper;
 import com.eagle.system.userrole.application.service.AuthorizationQueryApplicationService;
 import com.eagle.system.userrole.application.service.RoleApplicationService;
 import com.eagle.system.userrole.application.service.UserApplicationService;
@@ -56,7 +54,7 @@ class UserRoleHttpContractTest {
     @EnableMethodSecurity
     @Import({UserController.class, RoleController.class, AuthorizationInternalController.class,
             UserApplicationService.class, RoleApplicationService.class, AuthorizationQueryApplicationService.class,
-            UserMapper.class, RoleMapper.class, RoleValidationServiceImpl.class, AdminProperties.class})
+            RoleValidationServiceImpl.class, AdminProperties.class})
     static class Config {}
 
     @Autowired UserController users;

@@ -40,8 +40,10 @@ eagle.jpa:
 
 | 类 | 用途 |
 |---|---|
-| `BaseAggregateRoot<T>` | 聚合根基类（`com.eagle.datajpa.base`）：`Long id` + 审计字段（`createBy / updateBy / createTime / updateTime`）+ `@Version Long version` + `registerEvent()` |
-| `BaseEntity` | 子实体基类（`com.eagle.datajpa.base`）：含 `id`、审计字段与 `@Version`，无领域事件能力 |
+| `BaseAggregateRoot<T>` | 聚合根基类（`com.eagle.datajpa.base`）：`Long id`（`IDENTITY` 自增）+ 审计字段（`createBy / updateBy / createTime / updateTime`）+ `@Version Long version` + `registerEvent()` |
+| `AssignedIdAggregateRoot<T>` | 预分配主键聚合根基类（`com.eagle.datajpa.base`）：结合 `eagle-id-generator-starter`（TSID / Snowflake）在构造时分配 ID，实现 `Persistable<Long>` 避免 `SELECT` 探测且工厂内可直接 `registerEvent()` |
+| `AuditableEntity` | 轻量独立实体基类（`com.eagle.datajpa.base`）：含 `IDENTITY` 主键、审计字段与 `@Version`，**无**领域事件容器、**不**暴露 `@Setter`，适用于无需聚合根/事件的独立表或配置表 |
+| `BaseEntity` | 聚合内子实体基类（`com.eagle.datajpa.base`）：含 `id`、审计字段与 `@Version`，无领域事件能力，允许 `@Setter` 由聚合根级联管理 |
 | `JpaConfig` | `@EnableJpaAuditing` + 注册 `eagleHibernatePropertiesConfigurer` |
 | `SecurityAuditorAutoConfiguration` | 仅当类路径存在 Spring Security `Authentication` 时自动注册 `AuditorAware<Long>`（提取 `EagleUser.getId()`，未登录回退 `0L`） |
 

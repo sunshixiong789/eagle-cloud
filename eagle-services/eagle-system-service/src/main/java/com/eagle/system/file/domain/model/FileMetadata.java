@@ -1,17 +1,18 @@
-package com.eagle.system.file.domain.model.aggregate;
+package com.eagle.system.file.domain.model;
 
-import com.eagle.datajpa.base.BaseAggregateRoot;
+import com.eagle.datajpa.base.AuditableEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 文件元数据聚合根
+ * 文件元数据实体
  * <p>
  * 持有文件在对象存储中的位置（bucket + objectKey）与业务侧的展示信息（原始名、大小、MIME）。
  * 业务表只引用 {@code id}，不直接拼接 OSS URL（满足 {@code eagle-services/docs/oss-minio.md}）。
@@ -22,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  */
 @Entity
 @Getter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "sys_file", comment = "文件元数据表",
         uniqueConstraints = {
                 @UniqueConstraint(name = "uk_file_bucket_key", columnNames = {"bucket", "object_key"})
@@ -30,7 +31,7 @@ import org.jspecify.annotations.Nullable;
         indexes = {
                 @Index(name = "idx_file_uploaded_by", columnList = "uploaded_by")
         })
-public class FileMetadata extends BaseAggregateRoot<FileMetadata> {
+public class FileMetadata extends AuditableEntity {
 
     @Column(name = "bucket", nullable = false, updatable = false, length = 64, comment = "存储桶")
     private String bucket;

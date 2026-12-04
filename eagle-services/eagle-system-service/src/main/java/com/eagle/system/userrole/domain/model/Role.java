@@ -1,6 +1,6 @@
 package com.eagle.system.userrole.domain.model;
 
-import com.eagle.datajpa.base.BaseAggregateRoot;
+import com.eagle.datajpa.base.AuditableEntity;
 import com.eagle.system.userrole.domain.model.enums.DataScope;
 import com.eagle.system.userrole.domain.model.enums.RoleStatus;
 import com.eagle.system.userrole.domain.model.enums.RoleType;
@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
@@ -28,8 +29,8 @@ import lombok.NoArgsConstructor;
         @Index(name = "idx_role_type", columnList = "role_type"),
         @Index(name = "idx_status_role", columnList = "status")
 })
-@NoArgsConstructor
-public class Role extends BaseAggregateRoot<Role> {
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Role extends AuditableEntity {
 
     @NotBlank(message = "角色名称不能为空")
     @Size(max = 64, message = "角色名称长度不能超过64个字符")

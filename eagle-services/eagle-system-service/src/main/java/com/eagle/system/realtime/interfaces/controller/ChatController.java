@@ -1,7 +1,7 @@
 package com.eagle.system.realtime.interfaces.controller;
 
 import com.eagle.common.exception.codes.OperationErrorCode;
-import com.eagle.system.realtime.application.service.ChatApplicationService;
+import com.eagle.system.realtime.domain.port.ChatPushPort;
 import com.eagle.system.realtime.interfaces.dto.ChatMessage;
 import com.eagle.system.realtime.interfaces.dto.PrivateMessage;
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,7 +29,7 @@ import java.security.Principal;
 @RequiredArgsConstructor
 public class ChatController {
 
-    private final ChatApplicationService chatApplicationService;
+    private final ChatPushPort chatPushPort;
 
     /**
      * 广播消息：将消息推送到所有订阅了 {@code /topic/public} 的客户端。
@@ -47,7 +47,7 @@ public class ChatController {
             throw OperationErrorCode.MESSAGE_REQUIRED.toDomainException();
         }
         log.debug("用户 {} 发送广播消息", principal != null ? principal.getName() : "匿名");
-        chatApplicationService.broadcast(message);
+        chatPushPort.broadcastPublic(message);
     }
 
     /**
@@ -70,7 +70,7 @@ public class ChatController {
             throw OperationErrorCode.MESSAGE_REQUIRED.toDomainException();
         }
         log.debug("用户 {} 发送私信给 {}", principal != null ? principal.getName() : "匿名", message.to());
-        chatApplicationService.sendPrivateMessage(message.to(), message);
+        chatPushPort.sendPrivate(message.to(), message);
     }
 
     /**

@@ -1,7 +1,6 @@
 package com.eagle.auth.core.infrastructure.external;
 
 import com.eagle.auth.core.domain.AuthErrorCode;
-import com.eagle.auth.core.domain.service.AppleCredentialCipher;
 import com.eagle.auth.core.domain.service.AppleIdentityService;
 import com.eagle.auth.core.infrastructure.external.AppleTokenClient.AppleTokenSet;
 import org.jspecify.annotations.Nullable;

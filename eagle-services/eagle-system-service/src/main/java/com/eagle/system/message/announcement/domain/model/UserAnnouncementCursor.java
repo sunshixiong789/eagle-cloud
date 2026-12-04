@@ -1,6 +1,6 @@
 package com.eagle.system.message.announcement.domain.model;
 
-import com.eagle.datajpa.base.BaseAggregateRoot;
+import com.eagle.datajpa.base.AuditableEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
@@ -29,7 +29,7 @@ import java.time.LocalDateTime;
 @Table(name = "user_announcement_cursor", comment = "用户公告读位游标", indexes = {
         @Index(name = "uk_user_announcement_cursor_user", columnList = "user_id", unique = true)
 })
-public class UserAnnouncementCursor extends BaseAggregateRoot<UserAnnouncementCursor> {
+public class UserAnnouncementCursor extends AuditableEntity {
 
     @Column(name = "user_id", nullable = false, comment = "用户 ID")
     private Long userId;

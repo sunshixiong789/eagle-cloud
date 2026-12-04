@@ -1,5 +1,7 @@
 package com.eagle.system.userrole.interfaces.dto.response;
 
+import com.eagle.system.userrole.domain.model.User;
+import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
@@ -60,6 +62,27 @@ public record UserResponse(
         @Schema(description = "已分配角色列表")
         @Nullable List<AssignedRoleResponse> roles
 ) {
+
+    /** 从用户聚合根构造基础响应对象（跨聚合字段后续由应用服务通过 {@link #withEnrichment} / {@link #withPhone} 补齐）。 */
+    public static UserResponse of(User user) {
+        UserProfile profile = user.getProfile();
+        return new UserResponse(
+                user.getId(),
+                user.getAccountId(),
+                user.getUsername(),
+                null,
+                user.getEmail(),
+                profile != null ? profile.getName() : null,
+                profile != null ? profile.getNickname() : null,
+                profile != null ? profile.getAvatar() : null,
+                user.getCreateTime(),
+                null,
+                false,
+                null,
+                false,
+                null,
+                null);
+    }
 
     /**
      * 补齐跨聚合的富化字段：角色、最后登录时间、在线态、黑名单状态。

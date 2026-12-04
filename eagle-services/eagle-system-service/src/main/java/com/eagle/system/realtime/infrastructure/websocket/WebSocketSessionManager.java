@@ -10,18 +10,26 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 @RequiredArgsConstructor
 class WebSocketSessionManager implements ChatPushPort, RealtimePushPort {
 
+    private static final String PUBLIC_CHAT_DESTINATION = "/topic/public";
+    private static final String PRIVATE_CHAT_DESTINATION = "/queue/private";
+
     private final WebSocketMessageDispatcher dispatcher;
     private final SimpMessagingTemplate localMessagingTemplate;
     private final WebSocketMetrics metrics;
 
     @Override
-    public void sendToUser(String userId, String destination, Object payload) {
-        send(destination, () -> dispatcher.dispatchToUser(userId, destination, payload));
+    public void sendPrivate(String userId, Object payload) {
+        sendToUser(userId, PRIVATE_CHAT_DESTINATION, payload);
     }
 
     @Override
-    public void broadcast(String destination, Object payload) {
-        send(destination, () -> dispatcher.dispatchBroadcast(destination, payload));
+    public void broadcastPublic(Object payload) {
+        send(PUBLIC_CHAT_DESTINATION, () -> dispatcher.dispatchBroadcast(PUBLIC_CHAT_DESTINATION, payload));
+    }
+
+    @Override
+    public void sendToUser(String userId, String destination, Object payload) {
+        send(destination, () -> dispatcher.dispatchToUser(userId, destination, payload));
     }
 
     @Override

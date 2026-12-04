@@ -2,7 +2,6 @@ package com.eagle.auth.core.application.service;
 
 import com.eagle.auth.core.application.command.AddBlacklistCommand;
 import com.eagle.auth.core.application.command.BlacklistQuery;
-import com.eagle.auth.core.application.mapper.BlacklistMapper;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.Account;
 import com.eagle.auth.core.domain.model.Blacklist;
@@ -33,7 +32,6 @@ import java.util.Optional;
 public class BlacklistApplicationService {
 
     private final BlacklistRepository repository;
-    private final BlacklistMapper mapper;
     private final BlacklistCacheStore cacheStore;
     private final AccountRepository accountRepository;
     private final AdminProperties adminProperties;
@@ -48,7 +46,7 @@ public class BlacklistApplicationService {
         } else {
             page = repository.findAll(pageable);
         }
-        return page.map(mapper::toResponse);
+        return page.map(BlacklistResponse::of);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -66,7 +64,7 @@ public class BlacklistApplicationService {
         Blacklist saved = repository.save(blacklist);
         log.info("blacklist added: id={}, type={}, value={}",
                 saved.getId(), saved.getType(), saved.getValue());
-        return mapper.toResponse(saved);
+        return BlacklistResponse.of(saved);
     }
 
     private void ensureNotAdminAccountBlacklist(AddBlacklistCommand cmd) {

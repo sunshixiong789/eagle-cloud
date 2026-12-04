@@ -24,7 +24,7 @@
 | `realtime` | `message::realtime-push` | —（实现 `RealtimePushPort` 与 `ChatPushPort`） | STOMP WebSocket 长连接、聊天入口与 Redis 集群广播 |
 | `file` | 默认（无跨模块业务依赖） | —（内部 `FileStoragePort`） | 文件元数据管理、本地 / MinIO 对象存储上传下载与软删除 |
 | `dictionary` | `{}` | — | 数据字典与字典项管理 |
-| `base` | `userrole::port`、`log::dead-letter`、`operations::port` | — | 服务级安全配置、共享 Auth HTTP 客户端、各出站 Port 适配器（`AccountQueryAdapter`、`OnlineSessionAdapter`、`DeadLetterAdapter`） |
+| `base` | `userrole::port`、`log::dead-letter`、`operations::port` | — | 服务级安全配置、共享 Auth HTTP 客户端（`AuthClientFacade` 直接实现 `OnlineSessionPort`）、出站 Port 适配器（`AccountQueryAdapter`、`DeadLetterAdapter`） |
 
 ## 三、`eagle-auth-service` 模块与跨服务契约
 

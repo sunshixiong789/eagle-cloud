@@ -1,5 +1,6 @@
 package com.eagle.system.dictionary.interfaces.dto.response;
 
+import com.eagle.system.dictionary.domain.model.entity.DictItemEntity;
 import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
@@ -29,5 +30,27 @@ public record DictItemResponse(
         if (children != null) {
             children = List.copyOf(children);
         }
+    }
+
+    /** 从字典项实体构造不含子节点的响应对象。 */
+    public static DictItemResponse of(DictItemEntity entity) {
+        return of(entity, null);
+    }
+
+    /** 带子节点的映射：树形结构自底向上构建，调用方先递归生成 children 再传入。 */
+    public static DictItemResponse of(DictItemEntity entity, @Nullable List<DictItemResponse> children) {
+        return new DictItemResponse(
+                entity.getId(),
+                entity.getDictId(),
+                entity.getItemValue(),
+                entity.getName(),
+                entity.getDictType().name(),
+                entity.getParentId(),
+                entity.getDescription(),
+                entity.getSortOrder(),
+                entity.getStatus().name(),
+                entity.getRemarks(),
+                entity.getCreateTime(),
+                children);
     }
 }

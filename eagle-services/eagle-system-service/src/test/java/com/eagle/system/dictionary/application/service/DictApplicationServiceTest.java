@@ -2,8 +2,6 @@ package com.eagle.system.dictionary.application.service;
 
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.NotFoundException;
-import com.eagle.system.dictionary.application.mapper.DictItemMapper;
-import com.eagle.system.dictionary.application.mapper.DictMapper;
 import com.eagle.system.dictionary.domain.model.Dict;
 import com.eagle.system.dictionary.domain.model.entity.DictItemEntity;
 import com.eagle.system.dictionary.domain.model.enums.DictType;
@@ -11,7 +9,6 @@ import com.eagle.system.dictionary.domain.model.enums.DictErrorCode;
 import com.eagle.system.dictionary.domain.repository.DictRepository;
 import com.eagle.system.dictionary.interfaces.dto.request.CreateDictItemRequest;
 import com.eagle.system.dictionary.interfaces.dto.request.CreateDictRequest;
-import com.eagle.system.dictionary.interfaces.dto.response.DictItemResponse;
 import com.eagle.system.dictionary.interfaces.dto.response.DictResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -45,10 +42,6 @@ class DictApplicationServiceTest {
 
     @Mock
     DictRepository dictRepository;
-    @Mock
-    DictMapper dictMapper;
-    @Mock
-    DictItemMapper dictItemMapper;
     @InjectMocks
     DictApplicationService service;
 
@@ -56,16 +49,6 @@ class DictApplicationServiceTest {
         Dict dict = Dict.create(DictType.USER_STATUS, "用户状态", null, null);
         ReflectionTestUtils.setField(dict, "id", DICT_ID);
         return dict;
-    }
-
-    /** mapper 返回值占位：这些用例只验证聚合根状态，不关心响应字段。 */
-    private static DictResponse anyDictResponse() {
-        return new DictResponse(null, null, null, null, null, null, null, null, null);
-    }
-
-    private static DictItemResponse anyDictItemResponse() {
-        return new DictItemResponse(null, null, null, null, null, null,
-                null, null, null, null, null, null);
     }
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -86,7 +69,6 @@ class DictApplicationServiceTest {
         Dict dict = sampleDict();
         when(dictRepository.findByDictType(DictType.USER_STATUS)).thenReturn(Optional.of(dict));
         when(dictRepository.findByDictTypeIn(List.of(DictType.USER_STATUS))).thenReturn(List.of(dict));
-        when(dictMapper.toResponse(dict)).thenReturn(anyDictResponse());
         when(dictRepository.existsById(DICT_ID)).thenReturn(true);
 
         try (var context = new AnnotationConfigApplicationContext()) {
@@ -118,10 +100,10 @@ class DictApplicationServiceTest {
             CreateDictRequest req = new CreateDictRequest("USER_STATUS", "用户状态", null, null);
             Dict saved = sampleDict();
             when(dictRepository.save(any(Dict.class))).thenReturn(saved);
-            when(dictMapper.toResponse(saved)).thenReturn(anyDictResponse());
 
-            service.createDict(req);
+            DictResponse response = service.createDict(req);
 
+            assertEquals("USER_STATUS", response.dictType());
             verify(dictRepository).save(any(Dict.class));
         }
     }
@@ -167,11 +149,11 @@ class DictApplicationServiceTest {
             Dict dict = sampleDict();
             when(dictRepository.findById(DICT_ID)).thenReturn(Optional.of(dict));
             when(dictRepository.save(dict)).thenReturn(dict);
-            when(dictItemMapper.toResponse(any(DictItemEntity.class))).thenReturn(anyDictItemResponse());
 
             CreateDictItemRequest req = new CreateDictItemRequest("ACTIVE", "已激活", 0L, null, 1, null);
 
-            service.createDictItem(DICT_ID, req);
+            var itemResponse = service.createDictItem(DICT_ID, req);
+            assertEquals("ACTIVE", itemResponse.itemValue());
             assertEquals(1, dict.getDictItems().size());
             verify(dictRepository).save(dict);
         }
