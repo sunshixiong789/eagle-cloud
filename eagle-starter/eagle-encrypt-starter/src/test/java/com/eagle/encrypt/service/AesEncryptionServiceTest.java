@@ -4,7 +4,10 @@ import com.eagle.encrypt.converter.EncryptedStringConverter;
 import com.eagle.encrypt.properties.EncryptProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -33,10 +36,13 @@ class AesEncryptionServiceTest {
         assertThat(c1).isNotEqualTo(c2);
         assertThat(service.decrypt(c1)).isEqualTo("13800138000");
 
-        // 篡改密文末尾字符应触发 GCM AuthTag 校验失败
-        String tampered = c1.substring(0, c1.length() - 2) + (c1.endsWith("AA") ? "BB" : "AA");
+        String prefix = "enc:gcm:v1:";
+        byte[] payload = Base64.getDecoder().decode(c1.substring(prefix.length()));
+        payload[payload.length - 1] ^= 1;
+        String tampered = prefix + Base64.getEncoder().encodeToString(payload);
         assertThatThrownBy(() -> service.decrypt(tampered))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(IllegalStateException.class)
+                .hasCauseInstanceOf(AEADBadTagException.class);
     }
 
     @Test
@@ -124,5 +130,56 @@ class AesEncryptionServiceTest {
         assertThatThrownBy(() -> service.decrypt("enc:gcm:badformat")).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> service.decrypt("not-base64!!!")).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> service.decrypt("AAAA")).isInstanceOf(IllegalStateException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "'enc:gcm::AAAA', 非法 GCM 密文格式",
+            "'enc:gcm:v1:', 非法 GCM 密文格式",
+            "'enc:gcm:v1:AAAA', 密文长度不足",
+            "'enc:gcm:v1:%%%!', 字段解密失败"
+    })
+    @DisplayName("按格式、长度和编码错误拒绝无法解密的 GCM 数据")
+    void shouldReportSpecificFailureWhenGcmEnvelopeIsInvalid(String ciphertext, String message) {
+        EncryptProperties properties = new EncryptProperties();
+        properties.setSecretKey("fixture-key");
+        AesEncryptionService service = new AesEncryptionService(properties);
+
+        assertThatThrownBy(() -> service.decrypt(ciphertext))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(message);
+    }
+
+    @Test
+    @DisplayName("密钥环与单密钥配置同时存在时，优先使用规范化后的密钥环版本")
+    void shouldPrioritizeKeyRingWhenBothKeySourcesAreConfigured() {
+        EncryptProperties properties = new EncryptProperties();
+        properties.setActiveKeyId(" v1 ");
+        properties.setKeys(Map.of(" v1 ", "fixture-ring-key", "unused", " "));
+        properties.setSecretKey("fixture-single-key");
+        AesEncryptionService service = new AesEncryptionService(properties);
+
+        EncryptProperties ringOnly = new EncryptProperties();
+        ringOnly.setKeys(Map.of("v1", "fixture-ring-key"));
+        String plaintext = "配置 🧪";
+        String ciphertext = service.encrypt(plaintext);
+
+        assertThat(ciphertext).startsWith("enc:gcm:v1:");
+        assertThat(new AesEncryptionService(ringOnly).decrypt(ciphertext)).isEqualTo(plaintext);
+    }
+
+    @Test
+    @DisplayName("无属性注入时转换器仍拒绝读写非空明文")
+    void shouldFailClosedWhenConverterHasNoSpringDependencies() {
+        var converter = new EncryptedStringConverter();
+
+        assertThat(converter.convertToDatabaseColumn(null)).isNull();
+        assertThat(converter.convertToEntityAttribute(null)).isNull();
+        assertThatThrownBy(() -> converter.convertToDatabaseColumn("sample"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("未配置");
+        assertThatThrownBy(() -> converter.convertToEntityAttribute("sample"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("未配置");
     }
 }

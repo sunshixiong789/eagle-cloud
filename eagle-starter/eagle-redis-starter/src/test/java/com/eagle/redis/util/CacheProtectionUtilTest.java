@@ -6,6 +6,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.redisson.api.RLock;
@@ -17,17 +20,19 @@ import java.time.Duration;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -37,7 +42,9 @@ import static org.mockito.Mockito.when;
 class CacheProtectionUtilTest {
 
     private static final String CACHE_KEY = "product:123";
-    private static final String MUTEX_KEY_PREFIX = "eagle:mutex:";
+    private static final String MUTEX_KEY = "eagle:mutex:" + CACHE_KEY;
+    private static final String NULL_PLACEHOLDER = "__NULL__";
+    private static final Duration CACHE_TTL = Duration.ofMinutes(10);
     @Mock
     private RedissonClient redissonClient;
     @Mock
@@ -46,6 +53,8 @@ class CacheProtectionUtilTest {
     private ValueOperations<String, Object> valueOps;
     @Mock
     private RLock rLock;
+    @Mock
+    private Supplier<String> loader;
     private CacheProtectionUtil cacheProtectionUtil;
 
     @BeforeEach
@@ -63,82 +72,145 @@ class CacheProtectionUtilTest {
         }
 
         @Test
-        @DisplayName("获取使用互斥锁：命中时应返回从缓存")
-        void getWithMutex_shouldReturnFromCacheOnHit() {
-            String cachedValue = "cached-product";
-            when(valueOps.get(CACHE_KEY)).thenReturn(cachedValue);
+        @DisplayName("首次查询命中缓存时跳过锁与加载器")
+        void shouldReturnCachedValueWhenFirstReadHits() {
+            when(valueOps.get(CACHE_KEY)).thenReturn("cached-product");
 
-            String result = cacheProtectionUtil.getWithMutex(
-                    CACHE_KEY, Duration.ofMinutes(10), () -> "db-product", String.class);
-
-            assertEquals(cachedValue, result);
-            // Loader should never be called — no lock acquisition needed
-            verify(redissonClient, never()).getLock(anyString());
+            assertThat(getWithMutex()).isEqualTo("cached-product");
+            verifyNoInteractions(redissonClient, loader);
         }
 
         @Test
-        @DisplayName("获取使用互斥锁：缓存未命中时应调用Loader")
-        void getWithMutex_shouldCallLoaderOnCacheMiss() throws InterruptedException {
-            when(valueOps.get(CACHE_KEY))
-                    .thenReturn(null)   // 1st call: cache miss
-                    .thenReturn(null);  // 2nd call: double-check after lock acquisition
-            when(redissonClient.getLock(MUTEX_KEY_PREFIX + CACHE_KEY)).thenReturn(rLock);
-            when(rLock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(true);
-            when(rLock.isHeldByCurrentThread()).thenReturn(true);
+        @DisplayName("首次查询命中空值占位符时跳过锁与加载器")
+        void shouldReturnNullWhenFirstReadHitsPlaceholder() {
+            when(valueOps.get(CACHE_KEY)).thenReturn(NULL_PLACEHOLDER);
 
-            String result = cacheProtectionUtil.getWithMutex(
-                    CACHE_KEY, Duration.ofMinutes(10), () -> "db-product", String.class);
+            assertThat(getWithMutex()).isNull();
+            verifyNoInteractions(redissonClient, loader);
+        }
 
-            assertEquals("db-product", result);
-            verify(valueOps).set(eq(CACHE_KEY), eq("db-product"), any(Duration.class));
+        @Test
+        @DisplayName("拿锁后二次查询仍未命中时加载并以调用方 TTL 回填")
+        void shouldFillCacheWithRequestedTtlWhenBothReadsMiss() throws InterruptedException {
+            acquireMutex();
+            when(loader.get()).thenReturn("db-product");
+
+            assertThat(getWithMutex()).isEqualTo("db-product");
+
+            var order = inOrder(valueOps, redissonClient, rLock, loader);
+            order.verify(valueOps).get(CACHE_KEY);
+            order.verify(redissonClient).getLock(MUTEX_KEY);
+            order.verify(rLock).tryLock(3, 10, TimeUnit.SECONDS);
+            order.verify(valueOps).get(CACHE_KEY);
+            order.verify(loader).get();
+            order.verify(valueOps).set(CACHE_KEY, "db-product", CACHE_TTL);
+            order.verify(rLock).unlock();
+        }
+
+        @Test
+        @DisplayName("加载器返回空值时以五分钟 TTL 写入占位符并释放锁")
+        void shouldFillCacheWithPlaceholderWhenLoaderReturnsNull() throws InterruptedException {
+            acquireMutex();
+
+            assertThat(getWithMutex()).isNull();
+            verify(loader).get();
+            verify(valueOps).set(CACHE_KEY, NULL_PLACEHOLDER, Duration.ofMinutes(5));
+            verify(rLock).unlock();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"cached-product", NULL_PLACEHOLDER})
+        @DisplayName("拿锁后二次查询发现其他请求已经回填时跳过加载器并释放锁")
+        void shouldSkipLoaderWhenSecondReadUnderMutexHits(String cached) throws InterruptedException {
+            acquireMutex();
+            when(valueOps.get(CACHE_KEY)).thenReturn(null, cached);
+
+            assertThat(getWithMutex()).isEqualTo(NULL_PLACEHOLDER.equals(cached) ? null : cached);
+            verifyNoInteractions(loader);
+            verify(valueOps, never()).set(anyString(), any(), any(Duration.class));
             verify(rLock).unlock();
         }
 
         @Test
-        @DisplayName("获取使用互斥锁：空Loader时应返回nullPlaceholder")
-        void getWithMutex_shouldReturnNullPlaceholderOnEmptyLoader() throws InterruptedException {
-            when(valueOps.get(CACHE_KEY))
-                    .thenReturn(null)   // 1st call: cache miss
-                    .thenReturn(null);  // 2nd call: double-check after lock acquisition
-            when(redissonClient.getLock(MUTEX_KEY_PREFIX + CACHE_KEY)).thenReturn(rLock);
-            when(rLock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(true);
-            when(rLock.isHeldByCurrentThread()).thenReturn(true);
+        @DisplayName("拿锁超时后可读取其他请求回填的值")
+        void shouldUseRetriedValueWhenMutexTimesOut() throws InterruptedException {
+            when(redissonClient.getLock(MUTEX_KEY)).thenReturn(rLock);
+            when(rLock.tryLock(3, 10, TimeUnit.SECONDS)).thenReturn(false);
+            when(valueOps.get(CACHE_KEY)).thenReturn(null, "cached-product");
 
-            String result = cacheProtectionUtil.getWithMutex(
-                    CACHE_KEY, Duration.ofMinutes(10), () -> null, String.class);
+            assertThat(getWithMutex()).isEqualTo("cached-product");
+            verifyNoInteractions(loader);
+            verify(rLock, never()).unlock();
+        }
 
-            // Method should return null (not the placeholder string)
-            assertNull(result);
-            // Null placeholder "__NULL__" should be written to Redis
-            verify(valueOps).set(eq(CACHE_KEY), eq("__NULL__"), any(Duration.class));
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = NULL_PLACEHOLDER)
+        @DisplayName("拿锁超时后重读仍无值时返回空且不执行加载器")
+        void shouldReturnNullWhenMutexTimesOutAndRetriedValueIsAbsent(String retried)
+                throws InterruptedException {
+            when(redissonClient.getLock(MUTEX_KEY)).thenReturn(rLock);
+            when(rLock.tryLock(3, 10, TimeUnit.SECONDS)).thenReturn(false);
+            when(valueOps.get(CACHE_KEY)).thenReturn(null, retried);
+
+            assertThat(getWithMutex()).isNull();
+            var order = inOrder(valueOps, rLock);
+            order.verify(valueOps).get(CACHE_KEY);
+            order.verify(rLock).tryLock(3, 10, TimeUnit.SECONDS);
+            order.verify(valueOps).get(CACHE_KEY);
+            verifyNoInteractions(loader);
+            verify(rLock, never()).unlock();
         }
 
         @Test
-        @DisplayName("获取使用互斥锁：PlaceholderIs命中时应返回null")
-        void getWithMutex_shouldReturnNullWhenPlaceholderIsHit() {
-            when(valueOps.get(CACHE_KEY)).thenReturn("__NULL__");
+        @DisplayName("等锁被中断时保留线程中断状态且不解锁")
+        void shouldRestoreInterruptWhenWaitingForMutexIsInterrupted() throws InterruptedException {
+            when(redissonClient.getLock(MUTEX_KEY)).thenReturn(rLock);
+            when(rLock.tryLock(3, 10, TimeUnit.SECONDS)).thenThrow(new InterruptedException());
 
-            String result = cacheProtectionUtil.getWithMutex(
-                    CACHE_KEY, Duration.ofMinutes(10), () -> "db-value", String.class);
-
-            assertNull(result);
+            try {
+                assertThat(getWithMutex()).isNull();
+                assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            } finally {
+                Thread.interrupted();
+            }
+            verifyNoInteractions(loader);
+            verify(valueOps).get(CACHE_KEY);
+            verify(rLock, never()).unlock();
         }
 
         @Test
-        @DisplayName("获取使用互斥锁：应Use互斥锁Lock")
-        void getWithMutex_shouldUseMutexLock() throws InterruptedException {
-            when(valueOps.get(CACHE_KEY))
-                    .thenReturn(null)
-                    .thenReturn(null);
-            when(redissonClient.getLock(MUTEX_KEY_PREFIX + CACHE_KEY)).thenReturn(rLock);
-            when(rLock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(true);
-            when(rLock.isHeldByCurrentThread()).thenReturn(true);
+        @DisplayName("加载器抛出异常时保留原异常并释放锁")
+        void shouldReleaseMutexWhenLoaderThrows() throws InterruptedException {
+            acquireMutex();
+            var failure = new IllegalStateException("loader failed");
+            when(loader.get()).thenThrow(failure);
 
-            cacheProtectionUtil.getWithMutex(
-                    CACHE_KEY, Duration.ofMinutes(10), () -> "value", String.class);
-
-            verify(rLock).tryLock(anyLong(), anyLong(), any(TimeUnit.class));
+            assertThatThrownBy(this::getWithMutex).isSameAs(failure);
+            verify(valueOps, never()).set(anyString(), any(), any(Duration.class));
             verify(rLock).unlock();
+        }
+
+        @Test
+        @DisplayName("缓存回填抛出异常时保留原异常并释放锁")
+        void shouldReleaseMutexWhenCacheWriteThrows() throws InterruptedException {
+            acquireMutex();
+            var failure = new IllegalStateException("cache write failed");
+            when(loader.get()).thenReturn("db-product");
+            doThrow(failure).when(valueOps).set(CACHE_KEY, "db-product", CACHE_TTL);
+
+            assertThatThrownBy(this::getWithMutex).isSameAs(failure);
+            verify(rLock).unlock();
+        }
+
+        private String getWithMutex() {
+            return cacheProtectionUtil.getWithMutex(CACHE_KEY, CACHE_TTL, loader, String.class);
+        }
+
+        private void acquireMutex() throws InterruptedException {
+            when(redissonClient.getLock(MUTEX_KEY)).thenReturn(rLock);
+            when(rLock.tryLock(3, 10, TimeUnit.SECONDS)).thenReturn(true);
+            when(rLock.isHeldByCurrentThread()).thenReturn(true);
         }
     }
 

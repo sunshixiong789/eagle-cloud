@@ -9,6 +9,9 @@ import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.client.MockClientHttpRequest;
@@ -17,6 +20,8 @@ import org.springframework.mock.http.client.MockClientHttpResponse;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -90,18 +95,20 @@ class EagleResponseErrorHandlerTest {
             assertEquals("客户端 ID 已存在", ((ConflictException) ex).getMessageArgs()[0]);
         }
 
-        @Test
-        @DisplayName("403 / 429 / 500 → ServiceException，message 从 JSON 提取")
-        void shouldReturnServiceExceptionForOtherFailures() {
+        @ParameterizedTest
+        @ValueSource(ints = {401, 403, 429, 500, 599})
+        @DisplayName("其他下游 4xx 或 5xx 返回 ServiceException 并保留标准响应中的消息")
+        void shouldReturnServiceExceptionWhenThereIsNoDedicatedStatusMapping(int status) {
             String body = """
-                    {"status":500,"message":"服务器内部错误","errorCode":50001}
-                    """;
+                    {"status":%d,"message":"下游服务拒绝本次请求","errorCode":50001}
+                    """.formatted(status);
 
-            Exception ex = assertThrows(Exception.class,
-                    () -> handler.handleError(URL, HttpMethod.GET, response(500, body)));
-
-            assertInstanceOf(ServiceException.class, ex);
-            assertEquals("服务器内部错误", ((ServiceException) ex).getMessageArgs()[0]);
+            assertThatExceptionOfType(ServiceException.class)
+                    .isThrownBy(() -> handler.handleError(URL, HttpMethod.GET, response(status, body)))
+                    .satisfies(ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ExternalErrorCode.EXTERNAL_SERVICE_DETAIL);
+                        assertThat(ex.getMessageArgs()).containsExactly("下游服务拒绝本次请求");
+                    });
         }
     }
 
@@ -109,14 +116,14 @@ class EagleResponseErrorHandlerTest {
     @DisplayName("body 异常或缺失时的降级行为")
     class Fallback {
 
-        @Test
-        @DisplayName("body 为空 → 回退到 HTTP 状态码描述")
-        void shouldFallbackToHttpStatusWhenBodyIsEmpty() {
-            Exception ex = assertThrows(Exception.class,
-                    () -> handler.handleError(URL, HttpMethod.GET, response(404, null)));
-
-            assertInstanceOf(NotFoundException.class, ex);
-            assertEquals("HTTP 404", ((NotFoundException) ex).getMessageArgs()[0]);
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {" \r\n\t"})
+        @DisplayName("响应体缺失或全为空白时使用 HTTP 状态码文案")
+        void shouldFallbackToHttpStatusWhenBodyIsEmptyOrBlank(String body) {
+            assertThatExceptionOfType(NotFoundException.class)
+                    .isThrownBy(() -> handler.handleError(URL, HttpMethod.GET, response(404, body)))
+                    .satisfies(ex -> assertThat(ex.getMessageArgs()).containsExactly("HTTP 404"));
         }
 
         @Test
@@ -131,17 +138,31 @@ class EagleResponseErrorHandlerTest {
             assertEquals(htmlBody, ((ServiceException) ex).getMessageArgs()[0]);
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "{\"status\":500}",
+                "{\"status\":500,\"message\":null}",
+                "{\"status\":500,\"message\":\" \"}",
+                "{\"status\":500,\"message\":"
+        })
+        @DisplayName("JSON 缺少可用消息或无法解析时保留原始响应体")
+        void shouldUseRawBodyWhenJsonHasNoUsableMessage(String body) {
+            assertThatExceptionOfType(ServiceException.class)
+                    .isThrownBy(() -> handler.handleError(URL, HttpMethod.GET, response(500, body)))
+                    .satisfies(ex -> assertThat(ex.getMessageArgs()).containsExactly(body));
+        }
+
         @Test
-        @DisplayName("body 超过 200 字符 → 截断并追加省略号")
-        void shouldTruncateLongNonJsonBody() {
-            String longBody = "x".repeat(300);
+        @DisplayName("原始响应体在 200 字符时保持完整，超过边界时只保留前 200 字符")
+        void shouldTruncateRawBodyWhenItExceedsTwoHundredCharacters() {
+            String prefix = "失败".repeat(100);
 
-            Exception ex = assertThrows(Exception.class,
-                    () -> handler.handleError(URL, HttpMethod.GET, response(500, longBody)));
-
-            String message = (String) ((ServiceException) ex).getMessageArgs()[0];
-            assertEquals(203, message.length());
-            assertEquals("...", message.substring(200));
+            assertThatExceptionOfType(ServiceException.class)
+                    .isThrownBy(() -> handler.handleError(URL, HttpMethod.GET, response(500, prefix)))
+                    .satisfies(ex -> assertThat(ex.getMessageArgs()).containsExactly(prefix));
+            assertThatExceptionOfType(ServiceException.class)
+                    .isThrownBy(() -> handler.handleError(URL, HttpMethod.GET, response(500, prefix + "尾")))
+                    .satisfies(ex -> assertThat(ex.getMessageArgs()).containsExactly(prefix + "..."));
         }
     }
 
@@ -150,9 +171,11 @@ class EagleResponseErrorHandlerTest {
     class ErrorHandlerContract {
 
         @Test
-        @DisplayName("isError：2xx 返回 false，4xx/5xx 返回 true")
+        @DisplayName("仅 4xx 和 5xx 被识别为下游错误")
         void shouldDetectErrorStatusCode() {
+            assertFalse(handler.isError(HttpStatus.CONTINUE));
             assertFalse(handler.isError(HttpStatus.OK));
+            assertFalse(handler.isError(HttpStatus.FOUND));
             assertTrue(handler.isError(HttpStatus.BAD_REQUEST));
             assertTrue(handler.isError(HttpStatus.NOT_FOUND));
             assertTrue(handler.isError(HttpStatus.INTERNAL_SERVER_ERROR));

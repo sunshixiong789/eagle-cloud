@@ -7,12 +7,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * {@link EagleJwtAuthenticationConverter} 单元测试。
@@ -74,5 +76,46 @@ class EagleJwtAuthenticationConverterTest {
         assertThat(token.getAuthorities())
                 .extracting(GrantedAuthority::getAuthority)
                 .containsExactly("SCOPE_profile");
+    }
+
+    @Test
+    @DisplayName("没有用户名声明时沿用 subject，显式空角色不会产生角色权限")
+    void shouldUseSubjectWhenUsernameClaimIsAbsent() {
+        Jwt jwt = fixtureJwt()
+                .subject("alice")
+                .claim(SecurityConstants.DETAILS_ROLES, List.of())
+                .build();
+
+        var authentication = (EagleAuthentication) converter.convert(jwt);
+
+        assertThat(authentication.getPrincipal().getUsername()).isEqualTo("alice");
+        assertThat(authentication.getAuthorities()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("没有用户名和 subject 时拒绝构造用户身份")
+    void shouldRejectUserAuthenticationWhenUsernameAndSubjectAreAbsent() {
+        Jwt jwt = fixtureJwt().claim("scope", "profile").build();
+
+        assertThatThrownBy(() -> converter.convert(jwt))
+                .isInstanceOf(InvalidBearerTokenException.class)
+                .hasMessageContaining("Missing username");
+    }
+
+    @Test
+    @DisplayName("用户认证链拒绝已由解码器识别的服务身份")
+    void shouldRejectUserAuthenticationWhenTokenIsForServiceUse() {
+        Jwt jwt = fixtureJwt()
+                .subject("fixture-service")
+                .claim(SecurityConstants.TOKEN_USE, SecurityConstants.SERVICE_TOKEN)
+                .build();
+
+        assertThatThrownBy(() -> converter.convert(jwt))
+                .isInstanceOf(InvalidBearerTokenException.class)
+                .hasMessageContaining("user access token");
+    }
+
+    private static Jwt.Builder fixtureJwt() {
+        return Jwt.withTokenValue("test-credential").header("alg", "RS256");
     }
 }

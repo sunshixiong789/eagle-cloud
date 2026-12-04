@@ -9,6 +9,7 @@ dependencies {
 
     // JpaConfig 通过 SecurityContextHolder 取审计用户；消费方启用 security 时该 Bean 才生效
     compileOnly 'org.springframework.security:spring-security-core'
+    testImplementation 'org.springframework.security:spring-security-core'
 
     // PostgreSQL 驱动随 Starter 进入消费方的运行时类路径。
     runtimeOnly 'org.postgresql:postgresql'

@@ -2,6 +2,7 @@ package com.eagle.audit.config;
 
 import com.eagle.audit.aspect.AuditLogAspect;
 import com.eagle.audit.context.AuditLogUserProvider;
+import com.eagle.audit.context.SecurityAuditLogUserProvider;
 import com.eagle.audit.handler.AuditLogHandler;
 import com.eagle.audit.handler.JpaAuditLogHandler;
 import com.eagle.audit.handler.LoggingAuditLogHandler;
@@ -13,7 +14,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackages;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.security.oauth2.jwt.Jwt;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,6 +69,39 @@ class EagleAuditLogAutoConfigurationTest {
         jpaRunner(REPOSITORY_PACKAGE).run(context ->
                 assertThat(AutoConfigurationPackages.get(context.getBeanFactory()))
                         .containsExactly(REPOSITORY_PACKAGE, MODEL_PACKAGE));
+    }
+
+    @Test
+    @DisplayName("存在 JWT 集成时以 Security 操作者提供者替换匿名回退")
+    void shouldPreferSecurityUserProviderWhenJwtIsAvailable() {
+        runner.withConfiguration(AutoConfigurations.of(EagleAuditLogSecurityAutoConfiguration.class))
+                .run(context -> assertThat(context)
+                        .hasSingleBean(AuditLogUserProvider.class)
+                        .hasSingleBean(SecurityAuditLogUserProvider.class));
+    }
+
+    @Test
+    @DisplayName("JWT 可选依赖缺失时仍可装配匿名操作者")
+    void shouldKeepAnonymousProviderWhenJwtIsMissing() {
+        runner.withConfiguration(AutoConfigurations.of(EagleAuditLogSecurityAutoConfiguration.class))
+                .withClassLoader(new FilteredClassLoader(Jwt.class))
+                .run(context -> {
+                    assertThat(context).hasSingleBean(AuditLogUserProvider.class);
+                    assertThat(context.getBean(AuditLogUserProvider.class).getCurrentUserId())
+                            .isEqualTo("anonymous");
+                });
+    }
+
+    @Test
+    @DisplayName("应用自定义操作者提供者优先于匿名和 Security 实现")
+    void shouldRespectApplicationUserProviderWhenOneIsSupplied() {
+        AuditLogUserProvider custom = mock(AuditLogUserProvider.class);
+        runner.withConfiguration(AutoConfigurations.of(EagleAuditLogSecurityAutoConfiguration.class))
+                .withBean(AuditLogUserProvider.class, () -> custom)
+                .run(context -> {
+                    assertThat(context).hasSingleBean(AuditLogUserProvider.class);
+                    assertThat(context.getBean(AuditLogUserProvider.class)).isSameAs(custom);
+                });
     }
 
     private ApplicationContextRunner jpaRunner(String basePackage) {

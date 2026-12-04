@@ -1,6 +1,7 @@
 package com.eagle.resilience.config;
 
 import com.eagle.resilience.aspect.RateLimitAspect;
+import com.eagle.resilience.handler.RateLimitExceptionHandler;
 import com.eagle.resilience.properties.ResilienceProperties;
 import io.github.resilience4j.bulkhead.BulkheadRegistry;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -11,6 +12,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+
+import java.io.IOException;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -42,6 +47,7 @@ class EagleResilienceAutoConfigurationTest {
                             .hasSingleBean(RateLimiterRegistry.class)
                             .hasSingleBean(BulkheadRegistry.class)
                             .hasSingleBean(RateLimitAspect.class)
+                            .doesNotHaveBean(RateLimitExceptionHandler.class)
                             .hasSingleBean(ResilienceProperties.class);
 
                     CircuitBreakerRegistry cbRegistry = context.getBean(CircuitBreakerRegistry.class);
@@ -51,10 +57,67 @@ class EagleResilienceAutoConfigurationTest {
                     assertThat(retryRegistry.getDefaultConfig().getMaxAttempts()).isEqualTo(4);
                     assertThat(retryRegistry.getDefaultConfig().getIntervalBiFunction().apply(1, null))
                             .isEqualTo(500L);
+                    assertThat(retryRegistry.getDefaultConfig().getIntervalBiFunction().apply(3, null))
+                            .isEqualTo(500L);
 
                     TimeLimiterRegistry tlRegistry = context.getBean(TimeLimiterRegistry.class);
                     assertThat(tlRegistry.getDefaultConfig().getTimeoutDuration()).hasSeconds(3);
                 });
+    }
+
+    @Test
+    @DisplayName("指数退避从基础间隔开始，按乘数增长并受最大间隔限制")
+    void shouldCapRetryIntervalsWhenExponentialBackoffIsConfigured() {
+        contextRunner.withPropertyValues(
+                "eagle.resilience.retry.wait-duration=125ms",
+                "eagle.resilience.retry.exponential-backoff-multiplier=3",
+                "eagle.resilience.retry.exponential-max-wait-duration=1s"
+        ).run(context -> {
+            var delay = context.getBean(RetryRegistry.class).retry("catalog").getRetryConfig().getIntervalBiFunction();
+
+            assertThat(delay.apply(1, null)).isEqualTo(125L);
+            assertThat(delay.apply(2, null)).isEqualTo(375L);
+            assertThat(delay.apply(3, null)).isEqualTo(1000L);
+            assertThat(delay.apply(4, null)).isEqualTo(1000L);
+        });
+    }
+
+    @Test
+    @DisplayName("配置忽略异常时熔断器仅统计该配置之外的失败")
+    void shouldCountOnlyUnignoredFailuresWhenIgnoreExceptionsAreConfigured() {
+        contextRunner.withPropertyValues(
+                "eagle.resilience.circuit-breaker.ignore-exceptions[0]=java.io.IOException"
+        ).run(context -> {
+            var breaker = context.getBean(CircuitBreakerRegistry.class).circuitBreaker("catalog");
+
+            breaker.onError(10, TimeUnit.MILLISECONDS, new IOException("cancelled file read"));
+            assertThat(breaker.getMetrics().getNumberOfBufferedCalls()).isZero();
+
+            breaker.onError(10, TimeUnit.MILLISECONDS, new IllegalStateException("catalog unavailable"));
+            assertThat(breaker.getMetrics().getNumberOfFailedCalls()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    @DisplayName("可以同时配置超时时间与超时后保留运行任务")
+    void shouldKeepRunningFutureWhenTimeLimiterCancellationIsDisabled() {
+        contextRunner.withPropertyValues(
+                "eagle.resilience.time-limiter.timeout-duration=350ms",
+                "eagle.resilience.time-limiter.cancel-running-future=false"
+        ).run(context -> {
+            var config = context.getBean(TimeLimiterRegistry.class).timeLimiter("catalog").getTimeLimiterConfig();
+
+            assertThat(config.getTimeoutDuration()).hasMillis(350);
+            assertThat(config.shouldCancelRunningFuture()).isFalse();
+        });
+    }
+
+    @Test
+    @DisplayName("Servlet 容器装配限流 HTTP 异常处理器")
+    void shouldRegisterRateLimitExceptionHandlerWhenServletApplicationStarts() {
+        new WebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(EagleRateLimitAutoConfiguration.class))
+                .run(context -> assertThat(context).hasSingleBean(RateLimitExceptionHandler.class));
     }
 
     @Test

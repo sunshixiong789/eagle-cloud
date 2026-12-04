@@ -5,10 +5,14 @@ import com.eagle.amqp.config.EagleAmqpAutoConfiguration;
 import com.eagle.amqp.config.EagleAmqpDefaultsEnvironmentPostProcessor;
 import com.eagle.amqp.publisher.DomainEventPublisher;
 import com.eagle.amqp.support.EagleRepublishRecoverer;
+import com.eagle.amqp.support.PublishConfirmLogger;
+import com.eagle.amqp.support.UnroutableMessageLogger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.retry.MessageRecoverer;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration;
@@ -66,6 +70,17 @@ class AmqpAutoConfigurationTest {
             runner.run(context -> assertThat(context)
                     .hasBean("eagleAmqpListenerContainerFactory")
                     .hasBean("eagleAmqpDlqListenerContainerFactory"));
+        }
+
+        @Test
+        @DisplayName("自动装配的发送模板启用 mandatory 并接入 confirm 和 return 回调")
+        void shouldAttachReliabilityCallbacksWhenPublisherTemplateIsAutoConfigured() {
+            runner.run(context -> {
+                RabbitTemplate template = context.getBean(RabbitTemplate.class);
+                assertThat(template.isMandatoryFor(new Message(new byte[0]))).isTrue();
+                assertThat(template).extracting("confirmCallback").isInstanceOf(PublishConfirmLogger.class);
+                assertThat(template).extracting("returnsCallback").isInstanceOf(UnroutableMessageLogger.class);
+            });
         }
     }
 

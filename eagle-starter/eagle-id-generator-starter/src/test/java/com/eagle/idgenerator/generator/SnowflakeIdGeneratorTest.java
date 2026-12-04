@@ -5,16 +5,24 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -98,32 +106,68 @@ class SnowflakeIdGeneratorTest {
             String idStr = generator.nextIdStr();
             assertTrue(idStr.matches("\\d+"), "Snowflake string id must be numeric: " + idStr);
         }
+
+        @Test
+        @DisplayName("时钟回拨超出容忍范围时拒绝发号，恢复后其他线程可继续发号")
+        void shouldReleaseLockWhenClockMovesBackwardsBeyondTolerance() throws Exception {
+            // 预置上次发号时间来模拟回拨，无需更改系统时钟。
+            ReflectionTestUtils.setField(generator, "lastTimestamp",
+                    System.currentTimeMillis() + Duration.ofHours(1).toMillis());
+
+            assertThatThrownBy(generator::nextId)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Clock moved backwards");
+
+            ReflectionTestUtils.setField(generator, "lastTimestamp", -1L);
+            var next = new FutureTask<>(generator::nextId);
+            Thread.startVirtualThread(next);
+            assertThat(next.get(5, TimeUnit.SECONDS)).isPositive();
+        }
     }
 
     @Nested
     @DisplayName("constructor")
     class Constructor {
 
-        @Test
-        @DisplayName("workerId 超出范围时应抛出")
-        void shouldThrowWhenWorkerIdOutOfRange() {
+        @ParameterizedTest
+        @ValueSource(longs = {-1L, 32L})
+        @DisplayName("机器编号低于下界或高于上界时拒绝配置")
+        void shouldThrowWhenWorkerIdOutOfRange(long workerId) {
             IdGeneratorProperties props = new IdGeneratorProperties();
-            props.setWorkerId(32);
+            props.setWorkerId(workerId);
             props.setDatacenterId(1);
 
-            assertThrows(IllegalArgumentException.class,
-                    () -> new SnowflakeIdGenerator(props));
+            assertThatThrownBy(() -> new SnowflakeIdGenerator(props))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("workerId");
         }
 
-        @Test
-        @DisplayName("datacenterId 超出范围时应抛出")
-        void shouldThrowWhenDatacenterIdOutOfRange() {
+        @ParameterizedTest
+        @ValueSource(longs = {-1L, 32L})
+        @DisplayName("数据中心编号低于下界或高于上界时拒绝配置")
+        void shouldThrowWhenDatacenterIdOutOfRange(long datacenterId) {
             IdGeneratorProperties props = new IdGeneratorProperties();
             props.setWorkerId(1);
-            props.setDatacenterId(32);
+            props.setDatacenterId(datacenterId);
 
-            assertThrows(IllegalArgumentException.class,
-                    () -> new SnowflakeIdGenerator(props));
+            assertThatThrownBy(() -> new SnowflakeIdGenerator(props))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("datacenterId");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"0,31", "31,0", "17,3"})
+        @DisplayName("合法机器编号和数据中心编号分别编码到对应位")
+        void shouldEncodeNodeFieldsWhenNodeIdsAreSupported(long workerId, long datacenterId) {
+            IdGeneratorProperties props = new IdGeneratorProperties();
+            props.setWorkerId(workerId);
+            props.setDatacenterId(datacenterId);
+
+            long id = new SnowflakeIdGenerator(props).nextId();
+
+            assertThat((id >>> 12) & 0x1fL).isEqualTo(workerId);
+            assertThat((id >>> 17) & 0x1fL).isEqualTo(datacenterId);
+            assertThat(id & 0xfffL).isZero();
         }
     }
 }

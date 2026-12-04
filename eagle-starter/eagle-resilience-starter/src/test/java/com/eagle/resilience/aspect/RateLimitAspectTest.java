@@ -12,6 +12,7 @@ import org.aspectj.lang.reflect.MethodSignature;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 import java.lang.reflect.Method;
 
@@ -106,6 +107,24 @@ class RateLimitAspectTest {
         assertThat(rateLimiterRegistry.find("ClassLimitedService.methodB")).isPresent();
     }
 
+    @Test
+    @DisplayName("Spring AOP 代理中方法级限流覆盖类级限流并仅计入方法资源")
+    void shouldApplyOnlyMethodLimitWhenClassAndMethodAreAnnotated() {
+        var factory = new AspectJProxyFactory(new ClassLimitedService());
+        factory.addAspect(aspect);
+        ClassLimitedService proxy = factory.getProxy();
+
+        assertThat(proxy.methodA()).isEqualTo("A");
+        assertThat(proxy.methodOverride()).isEqualTo("method");
+
+        assertThat(rateLimiterRegistry.find("ClassLimitedService.methodA")).hasValueSatisfying(limiter ->
+                assertThat(limiter.getRateLimiterConfig().getLimitForPeriod()).isEqualTo(1));
+        assertThat(rateLimiterRegistry.find("method-quota")).hasValueSatisfying(limiter ->
+                assertThat(limiter.getRateLimiterConfig().getLimitForPeriod()).isEqualTo(2));
+        assertThat(rateLimiterRegistry.find("ClassLimitedService.methodOverride")).isEmpty();
+        assertThat(rateLimiterRegistry.find("ignored-on-class")).isEmpty();
+    }
+
     private static ProceedingJoinPoint mockJoinPoint(Object target, String methodName) throws NoSuchMethodException {
         Method method = target.getClass().getMethod(methodName);
         MethodSignature signature = mock(MethodSignature.class);
@@ -144,6 +163,11 @@ class RateLimitAspectTest {
 
         public String methodB() {
             return "B";
+        }
+
+        @RateLimit(resource = "method-quota", qps = 2)
+        public String methodOverride() {
+            return "method";
         }
     }
 }

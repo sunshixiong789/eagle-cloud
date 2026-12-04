@@ -4,6 +4,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.TransactionStatus;
@@ -28,6 +29,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("OutboxMaintenance 保留清理与指标")
@@ -49,7 +51,7 @@ class OutboxMaintenanceTest {
 
         @Test
         @DisplayName("存在多批过期记录时连续排空并在不足一批时停止，同时累计清理指标")
-        void shouldDrainMultipleBatchesUntilTailAndRecordMetric() {
+        void shouldDrainAndCountBatchesWhenLastBatchIsPartial() {
             JdbcClient jdbc = mock(JdbcClient.class);
             JdbcClient.StatementSpec claimSpec = mock(JdbcClient.StatementSpec.class);
             JdbcClient.MappedQuerySpec<String> claimQuery = mock();
@@ -78,8 +80,40 @@ class OutboxMaintenanceTest {
 
                 assertThat(registry.get("eagle.outbox.retention.purged").functionCounter().count())
                         .isEqualTo(3.0);
+                var statements = ArgumentCaptor.forClass(String.class);
+                verify(jdbc, times(4)).sql(statements.capture());
+                assertThat(statements.getAllValues().getFirst()).contains("SELECT id FROM outbox_record",
+                        "status = 'COMPLETED'", "completed_at < :cutoff", "ORDER BY completed_at, id");
+                assertThat(statements.getAllValues().get(1)).contains("DELETE FROM outbox_record",
+                        "id IN (:ids)", "status = 'COMPLETED'");
                 verify(claimSpec, times(2)).param("cutoff", Timestamp.from(NOW.minus(Duration.ofDays(7))));
+                verify(claimSpec, times(2)).param("batch", 2);
+                verify(purgeSpec).param("ids", List.of("id-1", "id-2"));
+                verify(purgeSpec).param("ids", List.of("id-3"));
                 verify(purgeSpec, times(2)).update();
+            } finally {
+                registry.close();
+            }
+        }
+
+        @Test
+        @DisplayName("事务没有返回删除数时结束本轮且清理计数保持为零")
+        void shouldStopWithoutCountingWhenTransactionReturnsNoResult() {
+            JdbcClient jdbc = mock(JdbcClient.class);
+            TransactionOperations transaction = mock(TransactionOperations.class);
+            when(transaction.execute(any())).thenReturn(null);
+            var props = new OutboxRetentionProperties(Duration.ofDays(7), 2, Duration.ofMinutes(1));
+            var maintenance = new OutboxMaintenance(jdbc, transaction, "outbox_record", props, FIXED_CLOCK);
+
+            var registry = new SimpleMeterRegistry();
+            try {
+                maintenance.bindTo(registry);
+
+                maintenance.purgeCompleted();
+
+                verify(transaction).execute(any());
+                verifyNoInteractions(jdbc);
+                assertThat(registry.get("eagle.outbox.retention.purged").functionCounter().count()).isZero();
             } finally {
                 registry.close();
             }

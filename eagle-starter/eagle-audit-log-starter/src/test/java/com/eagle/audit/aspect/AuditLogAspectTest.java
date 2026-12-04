@@ -15,6 +15,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -127,6 +128,53 @@ class AuditLogAspectTest {
 
         AuditLog annotation = SampleService.class.getMethod("minimalAudit").getAnnotation(AuditLog.class);
         assertThat(aspect.around(joinPoint, annotation)).isEqualTo("done");
+    }
+
+    @Test
+    @DisplayName("代理 IP 缺失或无效时记录直连地址，无参和空返回仍发布成功审计")
+    void shouldCaptureRemoteAddressWhenForwardingHeadersAreInvalid() throws Throwable {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("X-Forwarded-For", "unknown");
+        request.addHeader("X-Real-IP", " ");
+        request.setRemoteAddr("192.0.2.10");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+        ProceedingJoinPoint joinPoint = mock(ProceedingJoinPoint.class);
+        when(joinPoint.getArgs()).thenReturn(new Object[0]);
+        AuditLog annotation = SampleService.class.getMethod("fullAudit").getAnnotation(AuditLog.class);
+
+        assertThat(aspect.around(joinPoint, annotation)).isNull();
+
+        var event = ArgumentCaptor.forClass(AuditLogEvent.class);
+        verify(publisher).publishEvent(event.capture());
+        AuditLogEntry entry = event.getValue().getEntry();
+        assertThat(entry.getClientIp()).isEqualTo("192.0.2.10");
+        assertThat(entry.getRequestArgs()).isEqualTo("[]");
+        assertThat(entry.getResponseData()).isNull();
+        assertThat(entry.isSuccess()).isTrue();
+    }
+
+    @Test
+    @DisplayName("参数和返回值无法序列化时记录占位符，保留业务返回值")
+    void shouldRecordSerializationPlaceholderWhenAuditPayloadCannotBeWritten() throws Throwable {
+        properties.setMaxArgsLength(100);
+        properties.setMaxResultLength(100);
+        ObjectMapper mapper = mock(ObjectMapper.class);
+        when(mapper.writeValueAsString(any())).thenThrow(mock(JacksonException.class));
+        var failingSerializerAspect = new AuditLogAspect(properties, publisher, mapper, userProvider);
+        ProceedingJoinPoint joinPoint = mock(ProceedingJoinPoint.class);
+        when(joinPoint.getArgs()).thenReturn(new Object[]{"sample"});
+        when(joinPoint.proceed()).thenReturn("done");
+        AuditLog annotation = SampleService.class.getMethod("fullAudit").getAnnotation(AuditLog.class);
+
+        assertThat(failingSerializerAspect.around(joinPoint, annotation)).isEqualTo("done");
+
+        var event = ArgumentCaptor.forClass(AuditLogEvent.class);
+        verify(publisher).publishEvent(event.capture());
+        AuditLogEntry entry = event.getValue().getEntry();
+        assertThat(entry.getClientIp()).isNull();
+        assertThat(entry.getRequestArgs()).isEqualTo("[serialization failed]");
+        assertThat(entry.getResponseData()).isEqualTo("[serialization failed]");
+        assertThat(entry.isSuccess()).isTrue();
     }
 
     static class SampleService {

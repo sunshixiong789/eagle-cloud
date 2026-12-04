@@ -1,5 +1,7 @@
 package com.eagle.http.client.config;
 
+import com.eagle.common.exception.ConflictException;
+import com.eagle.common.exception.codes.ExternalErrorCode;
 import com.eagle.common.http.HttpClientProperties;
 import com.eagle.http.client.error.EagleResponseErrorHandler;
 import com.eagle.http.client.interceptor.PropagatingHeadersClientHttpRequestInterceptor;
@@ -19,6 +21,8 @@ import org.springframework.cloud.client.loadbalancer.LoadBalancerAutoConfigurati
 import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 import org.springframework.cloud.client.loadbalancer.LoadBalancerRequest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
@@ -26,6 +30,7 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.service.annotation.GetExchange;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
@@ -34,6 +39,7 @@ import java.net.URI;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -42,6 +48,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 /**
@@ -50,6 +57,11 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
  * @author eagle
  */
 class EagleRestClientAutoConfigurationTest {
+
+    private static final URI ORDERS_URL = URI.create("https://inventory.example/orders/42");
+    private static final String CONFLICT_BODY = """
+            {"status":409,"message":"库存订单冲突","errorCode":10042}
+            """;
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(
@@ -179,5 +191,46 @@ class EagleRestClientAutoConfigurationTest {
                             .containsExactly("Authorization", "X-Tenant-Id");
                     assertThat(properties.isErrorHandlerEnabled()).isFalse();
                 });
+    }
+
+    @Test
+    @DisplayName("普通 Boot RestClient 默认将下游 409 转成 Eagle ConflictException")
+    void shouldTranslateDownstreamErrorWhenClientUsesDefaultConfiguration() {
+        contextRunner.run(context -> {
+            RestClient.Builder builder = context.getBean(RestClient.Builder.class);
+            MockRestServiceServer server = mockDownstreamConflict(builder);
+
+            assertThatExceptionOfType(ConflictException.class)
+                    .isThrownBy(() -> builder.build().get().uri(ORDERS_URL).retrieve().toBodilessEntity())
+                    .satisfies(ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo(ExternalErrorCode.EXTERNAL_SERVICE_DETAIL);
+                        assertThat(ex.getMessageArgs()).containsExactly("库存订单冲突");
+                    });
+            server.verify();
+        });
+    }
+
+    @Test
+    @DisplayName("关闭 Eagle 错误转换后普通 Boot RestClient 保留原生 HTTP 异常与响应体")
+    void shouldKeepNativeHttpErrorWhenEagleErrorHandlerIsDisabled() {
+        contextRunner.withPropertyValues("eagle.http-client.error-handler-enabled=false").run(context -> {
+            RestClient.Builder builder = context.getBean(RestClient.Builder.class);
+            MockRestServiceServer server = mockDownstreamConflict(builder);
+
+            assertThatExceptionOfType(HttpClientErrorException.class)
+                    .isThrownBy(() -> builder.build().get().uri(ORDERS_URL).retrieve().toBodilessEntity())
+                    .satisfies(ex -> {
+                        assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                        assertThat(ex.getResponseBodyAsString()).isEqualTo(CONFLICT_BODY);
+                    });
+            server.verify();
+        });
+    }
+
+    private static MockRestServiceServer mockDownstreamConflict(RestClient.Builder builder) {
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo(ORDERS_URL)).andRespond(withStatus(HttpStatus.CONFLICT)
+                .contentType(MediaType.APPLICATION_JSON).body(CONFLICT_BODY));
+        return server;
     }
 }
