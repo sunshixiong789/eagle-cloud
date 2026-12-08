@@ -2,6 +2,7 @@ package com.eagle.http.client.config;
 
 import com.eagle.common.http.HttpClientProperties;
 import com.eagle.http.client.error.EagleResponseErrorHandler;
+import com.eagle.http.client.interceptor.LoadBalancerExceptionTranslatingInterceptor;
 import com.eagle.http.client.interceptor.PropagatingHeadersClientHttpRequestInterceptor;
 import com.eagle.http.client.support.EagleRestClientCustomizer;
 import com.eagle.http.client.support.EagleRestServiceClientFactory;
@@ -139,7 +140,8 @@ public class EagleRestClientAutoConfiguration {
         @ConditionalOnMissingBean(name = "loadBalancedRestClientBuilder")
         public RestClient.Builder loadBalancedRestClientBuilder(RestClientBuilderConfigurer configurer) {
             log.info("Eagle load-balanced RestClient.Builder enabled");
-            return configurer.configure(RestClient.builder());
+            return configurer.configure(RestClient.builder())
+                    .requestInterceptor(new LoadBalancerExceptionTranslatingInterceptor());
         }
     }
 }

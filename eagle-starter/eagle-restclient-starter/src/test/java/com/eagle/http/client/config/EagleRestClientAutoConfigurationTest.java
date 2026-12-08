@@ -31,6 +31,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.service.annotation.GetExchange;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
@@ -225,6 +226,31 @@ class EagleRestClientAutoConfigurationTest {
                     });
             server.verify();
         });
+    }
+
+    @Test
+    @DisplayName("负载均衡器找不到实例抛出 IllegalStateException 时通过 loadBalancedRestClientBuilder 转为 ResourceAccessException")
+    void shouldTranslateLoadBalancerNoInstancesExceptionOnLoadBalancedBuilder() {
+        contextRunner
+                .withConfiguration(AutoConfigurations.of(LoadBalancerAutoConfiguration.class))
+                .withBean(LoadBalancerClient.class, () -> {
+                    LoadBalancerClient lbClient = mock(LoadBalancerClient.class);
+                    try {
+                        when(lbClient.execute(eq("system"), any(LoadBalancerRequest.class)))
+                                .thenThrow(new IllegalStateException("No instances available for system"));
+                        when(lbClient.choose("system")).thenReturn(null);
+                    } catch (Exception ignored) {
+                    }
+                    return lbClient;
+                })
+                .run(context -> {
+                    RestClient.Builder builder = context.getBean("loadBalancedRestClientBuilder", RestClient.Builder.class);
+
+                    assertThatExceptionOfType(ResourceAccessException.class)
+                            .isThrownBy(() -> builder.clone().baseUrl("http://system").build()
+                                    .get().uri("/internal/authorization/1").retrieve().toBodilessEntity())
+                            .withMessageContaining("No instances available for system");
+                });
     }
 
     private static MockRestServiceServer mockDownstreamConflict(RestClient.Builder builder) {
