@@ -85,7 +85,8 @@ class TenantDomainTest {
             Collection<Object> events = domainEvents(tenant);
             assertThat(events).hasSize(1);
             TenantCreatedEvent event = (TenantCreatedEvent) events.iterator().next();
-            assertThat(event.getTenantId()).isEqualTo("t_acme");
+            assertThat(event.getCreatedTenantId()).isEqualTo("t_acme");
+            assertThat(event.getTenantId()).isEqualTo("0");
             assertThat(event.getOwnerAccountId()).isEqualTo(88L);
         }
 

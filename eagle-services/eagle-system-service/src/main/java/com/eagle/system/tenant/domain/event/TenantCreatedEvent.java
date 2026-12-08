@@ -1,9 +1,9 @@
 package com.eagle.system.tenant.domain.event;
 
 import com.eagle.common.event.BaseEvent;
-import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -13,22 +13,23 @@ import org.jspecify.annotations.Nullable;
  * 监听并为新租户预置默认角色及初始化所有者权限。仅在当前服务进程内传递，不发布至 MQ。
  */
 @Getter
-@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Setter
+@NoArgsConstructor
 public class TenantCreatedEvent extends BaseEvent {
 
-    private String tenantId = "";
+    private String createdTenantId = "";
 
     private @Nullable Long ownerAccountId;
 
     /**
      * 构造租户创建成功领域事件。
      *
-     * @param tenantId       新创建的租户编码
-     * @param ownerAccountId 可选的租户初始所有者账号 ID
+     * @param createdTenantId 新创建的租户编码
+     * @param ownerAccountId  可选的租户初始所有者账号 ID
      */
-    public TenantCreatedEvent(String tenantId, @Nullable Long ownerAccountId) {
+    public TenantCreatedEvent(String createdTenantId, @Nullable Long ownerAccountId) {
         super();
-        this.tenantId = tenantId;
+        this.createdTenantId = createdTenantId;
         this.ownerAccountId = ownerAccountId;
     }
 }

@@ -130,7 +130,7 @@ spring:
   flyway:
     locations: classpath:db/migration/system
   messages:
-    basename: messages,i18n/system-messages
+    basename: messages,i18n/system-messages,i18n/tenant-messages
   jpa:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     show-sql: false
