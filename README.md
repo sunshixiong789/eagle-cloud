@@ -433,6 +433,30 @@ k6 run perf/k6/gateway-baseline.js
 - **自动生成内容**：DDD 四层骨架、`@ApplicationModule` + `ModulithArchitectureTest` + `LayeredArchitectureTest` + `ProfileConfigurationTest`、Flyway 基线脚本、`application.yml` / `local` / `dev` / `prod`（含隔离管理端口、ECS JSON 日志、OTLP 与 Consul `metadata.gray`）。
 - **模板防漂移守护**：随时运行 `./gradlew verifyServiceTemplate` 验证生成模板仍可通过最新 Checkstyle、NullAway、ArchUnit 与 Modulith 检查。
 
+## 作为独立项目模板导出（整仓换标 `exportProjectTemplate`）
+
+如需基于本仓库开启一套**完全独立、全仓去 `eagle` 化**的新项目（包名、模块、Gradle 插件 ID、配置前缀、环境变量、Docker/Helm、文档与 AI 规则同步重写）：
+
+```bash
+# 最简用法（自动推导 group=com.nova、repoName=nova-cloud、displayName="Nova Cloud"、domain=nova.com）
+./gradlew exportProjectTemplate --brand=nova --target=../nova-cloud --init-git
+
+# 完整覆写用法（支持多级包名与自定义仓库/域名）
+./gradlew exportProjectTemplate \
+  --brand=novapay \
+  --group=io.acme.novapay \
+  --repo-name=nova-pay-cloud \
+  --display-name="Nova Pay Cloud" \
+  --domain=novapay.io \
+  --target=../nova-pay-cloud \
+  --init-git \
+  --force
+```
+
+- **可用参数**（亦支持 `-Pkey=value`）：`--brand`（必填，小写字母数字单段）、`--target`（必填，目标目录）、`--group`、`--repo-name`、`--display-name`、`--domain`、`--init-git`、`--force`。
+- **安全与门禁**：基于 `git ls-files` 干净导出（自动跳过 `.git`、`.gradle`、`build/`、`gradle.properties`、`.env`），保护二进制文件并重绘 `banner.txt`，导出后自动执行全仓零残留审计；生产部署前请记得替换开发态 `jwt-keystore.p12`。
+- **模板防漂移验证**：运行 `./gradlew verifyProjectTemplate` 可将当前仓库导出为多级包名测试项目并自动校验零残留及全量 `build-logic test`、`verifyServiceTemplate`、`checkstyleMain test`。
+
 ## 可观测性与链路追踪（Prometheus + Tempo + Grafana）
 
 三服务在 `prod` profile 下统一采用**业务端口与管理端口隔离**、**ECS 结构化 JSON 日志**与 **OpenTelemetry（OTLP）链路追踪**：

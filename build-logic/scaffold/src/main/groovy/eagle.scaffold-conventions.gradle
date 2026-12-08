@@ -3,6 +3,8 @@ import com.eagle.build.scaffold.ScaffoldMode
 import com.eagle.build.scaffold.ScaffoldServiceTask
 import com.eagle.build.scaffold.ScaffoldSpec
 import com.eagle.build.scaffold.ServiceScaffoldGenerator
+import com.eagle.build.template.ExportProjectTemplateTask
+import com.eagle.build.template.VerifyProjectTemplateTask
 import org.gradle.process.ExecOperations
 
 import javax.inject.Inject
@@ -109,4 +111,17 @@ tasks.register('verifyServiceTemplate', VerifyServiceTemplateTask) {
     repoRootDir.set(layout.projectDirectory)
     eagleVersion.set(providers.provider { project.version.toString() })
     sampleProjectDir.set(layout.buildDirectory.dir('verify-service-template/eagle-sample-service'))
+}
+
+tasks.register('exportProjectTemplate', ExportProjectTemplateTask) {
+    group = 'eagle'
+    description = 'Exports the entire repository as a standalone project with a custom brand, package group, and domain.'
+    repoRootDir.set(layout.projectDirectory)
+}
+
+tasks.register('verifyProjectTemplate', VerifyProjectTemplateTask) {
+    group = 'verification'
+    description = 'Exports the repository to a multi-segment package sample project, audits for zero residuals, and runs build-logic test, verifyServiceTemplate, and checkstyleMain test.'
+    repoRootDir.set(layout.projectDirectory)
+    sampleProjectDir.set(layout.buildDirectory.dir('verify-project-template/sample-project'))
 }
