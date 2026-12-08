@@ -1,8 +1,11 @@
 package com.eagle.http.client.interceptor;
 
 import com.eagle.common.constant.SecurityConstants;
-import com.eagle.common.pressuretest.PressureTestContext;
 import com.eagle.common.http.HttpClientProperties;
+import com.eagle.common.pressuretest.PressureTestContext;
+import com.eagle.common.tenant.TenantContextHolder;
+import com.eagle.common.tenant.TenantIdValidator;
+import com.eagle.common.tenant.TenantRuntime;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -75,6 +78,17 @@ public class PropagatingHeadersClientHttpRequestInterceptor implements ClientHtt
                     request.getHeaders().set(headerName, value);
                     log.debug("HTTP header propagated: {}", headerName);
                 }
+            }
+        }
+
+        if (TenantRuntime.isEnabled()) {
+            String tenantHeader = TenantRuntime.getHeaderName();
+            String currentTenant = TenantContextHolder.getTenantId();
+            if (!TenantContextHolder.isIgnoreTenant() && currentTenant != null && TenantIdValidator.isValid(currentTenant)) {
+                request.getHeaders().set(tenantHeader, currentTenant);
+            } else {
+                // 忽略租户隔离或未绑定租户时显式剥离入站拷贝头，防止旧租户上下文泄漏到下游。
+                request.getHeaders().remove(tenantHeader);
             }
         }
 

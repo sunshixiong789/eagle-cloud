@@ -1,5 +1,9 @@
 package com.eagle.http.client.support;
 
+import com.eagle.common.tenant.TenantContext;
+import com.eagle.common.tenant.TenantContextHolder;
+import com.eagle.common.tenant.TenantIdValidator;
+import com.eagle.common.tenant.TenantRuntime;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletContext;
@@ -56,8 +60,8 @@ import java.util.Objects;
  * 进程内 {@link ClientHttpRequestFactory} 实现：将命中本地聚合服务的同步 {@code RestClient}
  * 请求直接调度至当前容器的 {@link DispatcherServlet}，跳过网络、LoadBalancer 与端口环回。
  *
- * <p>调度期间自动隔离并恢复 {@link RequestContextHolder} 与 {@link SecurityContextHolder}
- * （若类路径存在 Spring Security），确保外部用户态不会泄漏到内部接口且外层请求上下文不受污染。
+ * <p>调度期间自动隔离并恢复 {@link RequestContextHolder}、{@link TenantContextHolder} 与 {@link SecurityContextHolder}
+ * （若类路径存在 Spring Security），确保外部用户态与租户上下文不会泄漏到内部接口且外层请求上下文不受污染。
  */
 @RequiredArgsConstructor
 public class InProcessClientHttpRequestFactory implements ClientHttpRequestFactory {
@@ -124,7 +128,16 @@ public class InProcessClientHttpRequestFactory implements ClientHttpRequestFacto
 
             RequestAttributes previousAttrs = RequestContextHolder.getRequestAttributes();
             Object previousSecurity = SECURITY_PRESENT ? SecurityContextIsolator.clear() : null;
+            TenantContext previousTenant = TenantContextHolder.capture();
             try {
+                if (TenantRuntime.isEnabled()) {
+                    // 先清空外层租户与 ignoreTenant 标记，避免未携带租户头的内部调用继承外层上下文。
+                    TenantContextHolder.clear();
+                    String headerTenant = headers.getFirst(TenantRuntime.getHeaderName());
+                    if (headerTenant != null && TenantIdValidator.isValid(headerTenant)) {
+                        TenantContextHolder.setTenantId(headerTenant);
+                    }
+                }
                 servlet.service(servletRequest, servletResponse);
                 responseState.flushWriter();
             } catch (ServletException ex) {
@@ -137,6 +150,7 @@ public class InProcessClientHttpRequestFactory implements ClientHttpRequestFacto
                 if (SECURITY_PRESENT) {
                     SecurityContextIsolator.restore(previousSecurity);
                 }
+                TenantContextHolder.restore(previousTenant);
             }
             return responseState.toClientHttpResponse();
         }
