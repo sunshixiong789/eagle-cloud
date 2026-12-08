@@ -34,7 +34,7 @@ public class IdempotentSharedTableResourceProvider implements ResourceProvider {
                     + "(eagle_audit_log|event_publication|outbox_record|outbox_instance|outbox_partition)\\b");
     private static final Pattern CREATE_AUDIT_INDEX = Pattern.compile(
             "(?i)\\bcreate\\s+index\\s+(?!if\\s+not\\s+exists\\b)"
-                    + "(idx_audit_log_occurred_at|idx_audit_log_operator|idx_audit_log_module"
+                    + "(idx_audit_log_occurred_at|idx_audit_log_operator|idx_audit_log_module|idx_audit_log_tenant"
                     + "|event_publication_serialized_event_hash_idx|event_publication_by_completion_date_idx"
                     + "|idx_outbox_[a-z0-9_]+)\\b");
 
