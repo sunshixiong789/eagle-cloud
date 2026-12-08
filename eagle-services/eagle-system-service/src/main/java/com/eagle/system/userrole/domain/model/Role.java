@@ -1,6 +1,6 @@
 package com.eagle.system.userrole.domain.model;
 
-import com.eagle.datajpa.base.AuditableEntity;
+import com.eagle.datajpa.base.TenantAuditableEntity;
 import com.eagle.system.userrole.domain.model.enums.DataScope;
 import com.eagle.system.userrole.domain.model.enums.RoleStatus;
 import com.eagle.system.userrole.domain.model.enums.RoleType;
@@ -11,6 +11,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -26,13 +27,14 @@ import org.jspecify.annotations.Nullable;
  */
 @Getter
 @Entity
-@Table(name = "sys_role", comment = "系统角色表", indexes = {
-        @Index(name = "idx_role_code", columnList = "role_code", unique = true),
-        @Index(name = "idx_role_type", columnList = "role_type"),
-        @Index(name = "idx_status_role", columnList = "status")
-})
+@Table(name = "sys_role", comment = "系统角色表",
+        uniqueConstraints = @UniqueConstraint(name = "uk_role_tenant_code", columnNames = {"tenant_id", "role_code"}),
+        indexes = {
+                @Index(name = "idx_role_tenant_type", columnList = "tenant_id, role_type"),
+                @Index(name = "idx_role_tenant_status", columnList = "tenant_id, status")
+        })
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class Role extends AuditableEntity {
+public class Role extends TenantAuditableEntity {
 
     @NotBlank(message = "角色名称不能为空")
     @Size(max = 64, message = "角色名称长度不能超过64个字符")
@@ -41,7 +43,7 @@ public class Role extends AuditableEntity {
 
     @NotBlank(message = "角色标识不能为空")
     @Size(max = 64, message = "角色标识长度不能超过64个字符")
-    @Column(nullable = false, length = 64, unique = true, comment = "角色标识")
+    @Column(nullable = false, length = 64, comment = "角色标识")
     private String roleCode;
 
     @Size(max = 255, message = "角色描述长度不能超过255个字符")
