@@ -1,6 +1,7 @@
 package com.eagle.auth.core.infrastructure.remote.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Set;
 
@@ -12,8 +13,16 @@ import java.util.Set;
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record AuthorizationInfoDto(
-        String name,
-        String avatar,
-        Set<String> roleCodes
+        @Nullable String name,
+        @Nullable String avatar,
+        @Nullable Set<String> roleCodes,
+        @Nullable String tenantId
 ) {
+
+    /**
+     * 兼容构造器（无租户字段）。
+     */
+    public AuthorizationInfoDto(@Nullable String name, @Nullable String avatar, @Nullable Set<String> roleCodes) {
+        this(name, avatar, roleCodes, null);
+    }
 }

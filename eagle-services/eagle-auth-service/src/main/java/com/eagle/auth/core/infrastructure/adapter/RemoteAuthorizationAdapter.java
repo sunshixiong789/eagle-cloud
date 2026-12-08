@@ -5,16 +5,17 @@ import com.eagle.auth.core.domain.port.AuthorizationPort;
 import com.eagle.auth.core.infrastructure.remote.SystemAuthorizationClient;
 import com.eagle.auth.core.infrastructure.remote.dto.AuthorizationInfoDto;
 import com.eagle.common.exception.NotFoundException;
-import tools.jackson.databind.ObjectMapper;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.util.Optional;
@@ -22,20 +23,14 @@ import java.util.Set;
 
 /**
  * {@link AuthorizationPort} 的远程实现:通过 RestClient 调 eagle-system-service
- * 的 {@code /internal/authorization/{accountId}} 内部端点,把姓名 + 角色码注入到 JWT claims。
+ * 的 {@code /internal/authorization/{accountId}} 内部端点,把姓名 + 角色码 + 租户上下文注入到 JWT claims。
  *
- * <p><strong>容错策略</strong> (.agents/skills/eagle-cloud/references/resilience.md):
+ * <p><strong>容错与多租户安全策略</strong>:
  * <ul>
- *   <li>{@code @Retry} 对瞬时异常做指数退避重试,最多 3 次</li>
- *   <li>{@code @CircuitBreaker} 包裹整个调用:连续失败触发熔断,半开探测自动恢复</li>
- *   <li>{@code fallbackMethod} 在熔断开路 / 重试耗尽 / 下游不可达时,读取 Redis 缓存里
- *       该 accountId <em>最近一次成功</em>的授权快照(TTL 24h),保证认证流程不被下游故障击穿</li>
- *   <li>HTTP 404 ({@link NotFoundException}):意味着"账号无关联 User"——这是<strong>业务正常</strong>
- *       结果,清理该账号的历史快照并返回 {@code empty()},<em>不</em>计入熔断器失败、<em>不</em>触发降级</li>
+ *   <li>仅网络/下游不可达异常（{@link RestClientException} / {@link CallNotPermittedException}）走 Redis 缓存降级</li>
+ *   <li>HTTP 403 ({@code ForbiddenException}) 必须原样传播，<strong>严禁</strong>降级命中缓存</li>
+ *   <li>缓存键按租户分桶隔离：{@code eagle:auth:authorization:{accountId}} 或 {@code ...:{accountId}:t:{tenantId}}</li>
  * </ul>
- *
- * <p><strong>缓存键</strong>: {@code eagle:auth:authorization:{accountId}},值是 {@link AuthorizationInfoDto}
- * 的 JSON。查到用户时覆盖快照，用户不存在时清除快照，降级读取不延长有效期。
  *
  * @author sunshixiong
  */
@@ -56,83 +51,98 @@ public class RemoteAuthorizationAdapter implements AuthorizationPort {
     @Retry(name = "eagle-default")
     @CircuitBreaker(name = "eagle-default", fallbackMethod = "findFromCache")
     public Optional<AuthorizationInfo> findAuthorizationInfo(Long accountId) {
+        return fetchAndCache(accountId, null);
+    }
+
+    @Override
+    @Retry(name = "eagle-default")
+    @CircuitBreaker(name = "eagle-default", fallbackMethod = "findFromCache")
+    public Optional<AuthorizationInfo> findAuthorizationInfo(Long accountId, @Nullable String tenantId) {
+        return fetchAndCache(accountId, tenantId);
+    }
+
+    private Optional<AuthorizationInfo> fetchAndCache(Long accountId, @Nullable String tenantId) {
         AuthorizationInfoDto dto;
         try {
-            dto = systemAuthorizationClient.findByAccountId(accountId);
+            dto = tenantId == null
+                    ? systemAuthorizationClient.findByAccountId(accountId)
+                    : systemAuthorizationClient.findByAccountId(accountId, tenantId);
         } catch (NotFoundException ex) {
             try {
-                redisTemplate.delete(cacheKey(accountId));
+                redisTemplate.delete(cacheKey(accountId, tenantId));
             } catch (RuntimeException cacheEx) {
-                log.warn("authorization cache eviction failed: accountId={}", accountId, cacheEx);
+                log.warn("authorization cache eviction failed: accountId={}, tenantId={}",
+                        accountId, tenantId, cacheEx);
             }
-            log.debug("authorization not found, accountId={}", accountId);
+            log.debug("authorization not found, accountId={}, tenantId={}", accountId, tenantId);
             return Optional.empty();
         }
-        cache(accountId, dto);
+        cache(accountId, tenantId, dto);
         return Optional.of(toAuthorizationInfo(dto));
     }
 
     /**
-     * 降级路径:熔断开路 / 重试耗尽 / 下游不可达时,从 Redis 读最近一次成功的快照。
-     *
-     * <p>fallback 方法签名规约:同一原方法参数列表 + 末尾追加 {@link Throwable}。
-     * 仅对"下游不可达类"异常生效,编程错误(NPE / IllegalState 等)直接上抛,不被本方法掩盖。
-     *
-     * <p>package-private 暴露以便单测直接验证降级行为(不必启动 Resilience4J AOP)。
+     * 兼容无租户参数的降级回调入口。
      */
     @SuppressWarnings("unused")
     Optional<AuthorizationInfo> findFromCache(Long accountId, Throwable ex) {
+        return findFromCache(accountId, null, ex);
+    }
+
+    /**
+     * 降级路径:熔断开路 / 重试耗尽 / 下游不可达时,从 Redis 读最近一次成功的快照。
+     * 403 ForbiddenException、编程错误等非不可达异常直接上抛，绝不读取缓存。
+     */
+    @SuppressWarnings("unused")
+    Optional<AuthorizationInfo> findFromCache(Long accountId, @Nullable String tenantId, Throwable ex) {
         if (!isFallbackEligible(ex)) {
             sneakyThrow(ex);
         }
-        Optional<AuthorizationInfo> cached = readCache(accountId);
+        Optional<AuthorizationInfo> cached = readCache(accountId, tenantId);
         if (cached.isPresent()) {
-            log.warn("authorization remote unavailable, served from cache: accountId={}, reason={}",
-                    accountId, ex.toString());
+            log.warn("authorization remote unavailable, served from cache: accountId={}, tenantId={}, reason={}",
+                    accountId, tenantId, ex.toString());
             return cached;
         }
-        log.warn("authorization remote unavailable, no cache: accountId={}, reason={}",
-                accountId, ex.toString());
+        log.warn("authorization remote unavailable, no cache: accountId={}, tenantId={}, reason={}",
+                accountId, tenantId, ex.toString());
         return Optional.empty();
     }
 
     private static AuthorizationInfo toAuthorizationInfo(AuthorizationInfoDto dto) {
         Set<String> roleCodes = dto.roleCodes() != null ? dto.roleCodes() : Set.of();
-        return new AuthorizationInfo(dto.name(), dto.avatar(), roleCodes);
+        return new AuthorizationInfo(dto.name(), dto.avatar(), roleCodes, dto.tenantId());
     }
 
-    private void cache(Long accountId, AuthorizationInfoDto dto) {
+    private void cache(Long accountId, @Nullable String tenantId, AuthorizationInfoDto dto) {
         try {
             String json = objectMapper.writeValueAsString(dto);
-            redisTemplate.opsForValue().set(cacheKey(accountId), json, CACHE_TTL);
+            redisTemplate.opsForValue().set(cacheKey(accountId, tenantId), json, CACHE_TTL);
         } catch (RuntimeException e) {
-            // 缓存写失败不影响主流程（含 Jackson 3 序列化异常，已是 RuntimeException）
-            log.warn("authorization cache write failed: accountId={}", accountId, e);
+            log.warn("authorization cache write failed: accountId={}, tenantId={}", accountId, tenantId, e);
         }
     }
 
-    private Optional<AuthorizationInfo> readCache(Long accountId) {
+    private Optional<AuthorizationInfo> readCache(Long accountId, @Nullable String tenantId) {
         try {
-            String json = redisTemplate.opsForValue().get(cacheKey(accountId));
+            String json = redisTemplate.opsForValue().get(cacheKey(accountId, tenantId));
             if (json == null) {
                 return Optional.empty();
             }
             AuthorizationInfoDto dto = objectMapper.readValue(json, AuthorizationInfoDto.class);
             return Optional.of(toAuthorizationInfo(dto));
         } catch (RuntimeException e) {
-            log.warn("authorization cache read failed: accountId={}", accountId, e);
+            log.warn("authorization cache read failed: accountId={}, tenantId={}", accountId, tenantId, e);
             return Optional.empty();
         }
     }
 
-    private static String cacheKey(Long accountId) {
-        return CACHE_KEY_PREFIX + accountId;
+    private static String cacheKey(Long accountId, @Nullable String tenantId) {
+        return tenantId == null
+                ? CACHE_KEY_PREFIX + accountId
+                : CACHE_KEY_PREFIX + accountId + ":t:" + tenantId;
     }
 
-    /**
-     * 只有"下游不可达类"异常才走降级。NPE / IllegalState / IllegalArgument 等编程错误
-     * 必须上抛,由全局异常处理器返回 5xx,避免掩盖 bug。
-     */
     private static boolean isFallbackEligible(Throwable ex) {
         return ex instanceof RestClientException
                 || ex instanceof CallNotPermittedException;

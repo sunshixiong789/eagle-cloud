@@ -87,6 +87,10 @@ public class AuthenticationEventListener {
                 ClientIpHolder.getUserAgent(),
                 success,
                 failReason);
+        if (authentication != null && authentication.getPrincipal() instanceof EagleUser user
+                && user.getTenantId() != null) {
+            event.setTenantId(user.getTenantId());
+        }
         loginLogPublisher.publish(event);
     }
 

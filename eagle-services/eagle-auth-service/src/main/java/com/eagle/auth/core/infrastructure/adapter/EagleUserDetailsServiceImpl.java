@@ -1,16 +1,18 @@
 package com.eagle.auth.core.infrastructure.adapter;
 
-import com.eagle.common.constant.SecurityConstants;
-import com.eagle.common.dto.EagleUser;
+import com.eagle.auth.core.application.support.BlacklistChecker;
+import com.eagle.auth.core.config.AdminProperties;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.Account;
 import com.eagle.auth.core.domain.model.enums.AccountStatus;
 import com.eagle.auth.core.domain.port.AuthorizationInfo;
 import com.eagle.auth.core.domain.port.AuthorizationPort;
 import com.eagle.auth.core.domain.repository.AccountRepository;
-import com.eagle.auth.core.config.AdminProperties;
-import com.eagle.auth.core.application.support.BlacklistChecker;
+import com.eagle.common.constant.SecurityConstants;
+import com.eagle.common.dto.EagleUser;
+import com.eagle.common.tenant.TenantRuntime;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -26,12 +28,7 @@ import java.util.stream.Collectors;
 /**
  * Spring Security UserDetailsService 实现。
  *
- * <p>从 {@link AccountRepository} 取认证凭据，从 {@link AuthorizationPort} 取授权信息。
- * 各 grant Provider 在自动注册前已校验 IP / PHONE / OPENID 黑名单（早拒绝、省 DB）；
- * 本服务额外做一次 {@code ACCOUNT_ID} 黑名单校验——这是密码登录与所有自定义 grant
- * 签发 token 前共同的必经路径，在此一处即可拦截"账号被加黑后再次登录"。
- *
- * <p>依赖方向：auth 内部调用，无跨模块依赖（六边形架构 Driven Port）。
+ * <p>从 {@link AccountRepository} 取认证凭据，从 {@link AuthorizationPort} 按可选目标租户取授权信息与租户上下文。
  *
  * @author sunshixiong
  */
@@ -48,12 +45,24 @@ public class EagleUserDetailsServiceImpl implements UserDetailsService {
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String username)
             throws UsernameNotFoundException {
+        return loadUserByUsernameAndTenant(username, null);
+    }
+
+    /**
+     * 按用户名及可选目标租户编码加载用户认证与租户内授权信息。
+     *
+     * @param username 登录用户名
+     * @param tenantId 可选目标租户编码（{@code null} 表示按默认/最近策略自动选租户）
+     * @return 完整认证用户实体
+     */
+    @Transactional(readOnly = true)
+    public EagleUser loadUserByUsernameAndTenant(String username, @Nullable String tenantId) {
         Account account = accountRepository.findByUsername(username)
                 .orElseThrow(AuthErrorCode.ACCOUNT_NOT_FOUND::toNotFoundException);
 
         blacklistChecker.checkAccount(account.getId());
 
-        AuthorizationInfo authInfo = loadAuthorization(account);
+        AuthorizationInfo authInfo = loadAuthorization(account, tenantId);
 
         return new EagleUser(
                 account.getId(),
@@ -69,17 +78,24 @@ public class EagleUserDetailsServiceImpl implements UserDetailsService {
                 authInfo.roleCodes().stream()
                         .<GrantedAuthority>map(code ->
                                 new SimpleGrantedAuthority(SecurityConstants.ROLE_START + code))
-                        .collect(Collectors.toList())
+                        .collect(Collectors.toList()),
+                authInfo.tenantId()
         );
     }
 
-    private AuthorizationInfo loadAuthorization(Account account) {
+    private AuthorizationInfo loadAuthorization(Account account, @Nullable String tenantId) {
         if (authorizationPort.isPresent()) {
-            return authorizationPort.get().findAuthorizationInfo(account.getId())
-                    .orElseGet(AuthorizationInfo::empty);
+            Optional<AuthorizationInfo> result = tenantId == null
+                    ? authorizationPort.get().findAuthorizationInfo(account.getId())
+                    : authorizationPort.get().findAuthorizationInfo(account.getId(), tenantId);
+            return result.orElseGet(AuthorizationInfo::empty);
         }
         if (account.isBootstrapAdmin() && account.getUsername().equals(adminProperties.getUsername())) {
-            return new AuthorizationInfo(adminProperties.getName(), null, Set.of("admin"));
+            String fallbackTenantId = TenantRuntime.isEnabled() ? TenantRuntime.getDefaultTenantId() : null;
+            Set<String> fallbackRoles = TenantRuntime.isEnabled()
+                    ? Set.of("super_admin", "admin")
+                    : Set.of("admin");
+            return new AuthorizationInfo(adminProperties.getName(), null, fallbackRoles, fallbackTenantId);
         }
         return AuthorizationInfo.empty();
     }

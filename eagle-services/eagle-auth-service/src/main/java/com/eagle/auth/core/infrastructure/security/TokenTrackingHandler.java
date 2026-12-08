@@ -115,6 +115,8 @@ public class TokenTrackingHandler implements AuthenticationSuccessHandler {
                 ? Math.max(Duration.between(Instant.now(), expiresAt).getSeconds(), 0L)
                 : 3600L;
 
+        String tenantId = claims.get(SecurityConstants.DETAILS_TENANT_ID) instanceof String s && !s.isBlank()
+                ? s : null;
         String userAgent = request.getHeader("User-Agent");
         OnlineUserInfo info = new OnlineUserInfo(
                 jti, accountId,
@@ -123,7 +125,8 @@ public class TokenTrackingHandler implements AuthenticationSuccessHandler {
                 LocalDateTime.now(), LocalDateTime.now(),
                 parseBrowser(userAgent),
                 parseOs(userAgent),
-                expiresIn
+                expiresIn,
+                tenantId
         );
         onlineUserPort.trackLogin(info);
         log.debug("Tracked online user: {}, jti: {}", sub, jti);

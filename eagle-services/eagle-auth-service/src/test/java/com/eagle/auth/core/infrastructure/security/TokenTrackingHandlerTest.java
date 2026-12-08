@@ -228,5 +228,22 @@ class TokenTrackingHandlerTest {
 
             verify(onlineUserPort, never()).trackLogin(any());
         }
+
+        @Test
+        @DisplayName("claims 包含 tenant_id 时应写入 OnlineUserInfo.tenantId")
+        void shouldTrackTenantIdWhenPresentInClaims() throws Exception {
+            OAuth2AccessTokenAuthenticationToken tokenAuth = buildTokenAuth(
+                    "h.p.s", "alice",
+                    Map.of("jti", "jti-t1", SecurityConstants.DETAILS_USER_ID, 77L,
+                            SecurityConstants.DETAILS_TENANT_ID, "t_acme"),
+                    Instant.now().plusSeconds(300));
+
+            handler.onAuthenticationSuccess(new MockHttpServletRequest(),
+                    new MockHttpServletResponse(), tokenAuth);
+
+            ArgumentCaptor<OnlineUserInfo> captor = ArgumentCaptor.forClass(OnlineUserInfo.class);
+            verify(onlineUserPort).trackLogin(captor.capture());
+            assertThat(captor.getValue().tenantId()).isEqualTo("t_acme");
+        }
     }
 }
