@@ -1,6 +1,9 @@
 package com.eagle.gateway.filter;
 
+import com.eagle.common.constant.SecurityConstants;
 import com.eagle.common.dto.ErrorResult;
+import com.eagle.common.tenant.TenantIdValidator;
+import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.gateway.config.GatewayDynamicGovernanceService;
 import com.eagle.gateway.config.GatewayDynamicGovernanceService.RateLimitOverride;
 import com.eagle.gateway.config.GatewayRateLimitProperties;
@@ -238,7 +241,7 @@ public class GatewayRateLimitFilter extends OncePerRequestFilter implements Orde
     }
 
     private String resolveDimensionKey(HttpServletRequest request, KeyDimension dimension, String clientIp) {
-        return switch (dimension) {
+        String baseKey = switch (dimension) {
             case IP -> clientIp;
             case USER -> {
                 String subject = extractJwtSubject(request);
@@ -250,9 +253,46 @@ public class GatewayRateLimitFilter extends OncePerRequestFilter implements Orde
             }
             case GLOBAL -> "global";
         };
+        if (dimension != KeyDimension.GLOBAL && TenantRuntime.isEnabled()) {
+            String tenantId = extractJwtTenantId(request);
+            if (tenantId != null) {
+                return "t:" + tenantId + ":" + baseKey;
+            }
+        }
+        return baseKey;
     }
 
     private @Nullable String extractJwtSubject(HttpServletRequest request) {
+        JsonNode claims = extractJwtClaims(request);
+        if (claims == null) {
+            return null;
+        }
+        try {
+            String sub = claims.path("sub").asString(null);
+            return (sub != null && !sub.isBlank()) ? sub.trim() : null;
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private @Nullable String extractJwtTenantId(HttpServletRequest request) {
+        JsonNode claims = extractJwtClaims(request);
+        if (claims == null) {
+            return null;
+        }
+        try {
+            String rawTenantId = claims.path(SecurityConstants.DETAILS_TENANT_ID).asString(null);
+            if (rawTenantId == null || rawTenantId.isBlank()) {
+                return null;
+            }
+            String tenantId = rawTenantId.trim();
+            return TenantIdValidator.isValid(tenantId) ? tenantId : null;
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private @Nullable JsonNode extractJwtClaims(HttpServletRequest request) {
         String auth = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (auth == null || auth.length() <= 7 || !auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
             return null;
@@ -264,9 +304,7 @@ public class GatewayRateLimitFilter extends OncePerRequestFilter implements Orde
         }
         try {
             byte[] decoded = Base64.getUrlDecoder().decode(parts[1]);
-            JsonNode claims = objectMapper.readTree(decoded);
-            String sub = claims.path("sub").asString();
-            return (sub != null && !sub.isBlank()) ? sub.trim() : null;
+            return objectMapper.readTree(decoded);
         } catch (RuntimeException ex) {
             return null;
         }

@@ -1,5 +1,6 @@
 package com.eagle.common.monolith;
 
+import com.eagle.common.tenant.TenantHeaderValidationFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -93,6 +94,19 @@ public class MonolithWebAutoConfiguration {
     @ConditionalOnMissingBean
     public MonolithPrefixStripFilter monolithPrefixStripFilter(MonolithRoutingProperties routingProperties) {
         return new MonolithPrefixStripFilter(routingProperties);
+    }
+
+    /**
+     * 注册多租户入口请求头校验过滤器。
+     *
+     * @param objectMapperProvider Jackson 3 ObjectMapper 提供者
+     * @return TenantHeaderValidationFilter
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public TenantHeaderValidationFilter monolithTenantHeaderValidationFilter(
+            ObjectProvider<ObjectMapper> objectMapperProvider) {
+        return new TenantHeaderValidationFilter(objectMapperProvider.getIfAvailable(ObjectMapper::new));
     }
 
     void assertSecureCorsInProd() {
