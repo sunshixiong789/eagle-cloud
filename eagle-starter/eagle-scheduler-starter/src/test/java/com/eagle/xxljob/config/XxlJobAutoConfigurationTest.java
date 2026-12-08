@@ -1,7 +1,9 @@
 package com.eagle.xxljob.config;
 
 import com.eagle.xxljob.properties.XxlJobProperties;
+import com.eagle.xxljob.support.LocalXxlJobScheduler;
 import com.xxl.job.core.executor.impl.XxlJobSpringExecutor;
+import com.xxl.job.core.handler.annotation.XxlJob;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -64,6 +66,31 @@ class XxlJobAutoConfigurationTest {
                 .withClassLoader(new FilteredClassLoader(XxlJobSpringExecutor.class))
                 .run(context -> assertThat(context).hasNotFailed()
                         .doesNotHaveBean("xxlJobExecutor")
+                        .doesNotHaveBean(LocalXxlJobScheduler.class)
                         .doesNotHaveBean(XxlJobProperties.class));
+    }
+
+    @Test
+    @DisplayName("mode=local 时不创建 XXL-Job 执行器而启用 LocalXxlJobScheduler")
+    void shouldUseLocalSchedulerWhenModeIsLocal() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(XxlJobAutoConfiguration.class))
+                .withBean(SampleJobBean.class)
+                .withPropertyValues(
+                        "eagle.xxl-job.mode=local",
+                        "eagle.xxl-job.local-pool-size=2")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).doesNotHaveBean(XxlJobSpringExecutor.class);
+                    assertThat(context).hasSingleBean(LocalXxlJobScheduler.class);
+                    LocalXxlJobScheduler scheduler = context.getBean(LocalXxlJobScheduler.class);
+                    assertThat(scheduler.registeredJobNames()).containsExactly("sampleJob");
+                });
+    }
+
+    static class SampleJobBean {
+        @XxlJob("sampleJob")
+        public void execute() {
+        }
     }
 }

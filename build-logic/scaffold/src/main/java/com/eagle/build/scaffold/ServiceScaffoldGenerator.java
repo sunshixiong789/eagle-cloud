@@ -921,6 +921,7 @@ public final class ServiceScaffoldGenerator {
                 - **DDD 分层与 Modulith**：保持 `interfaces -> application -> domain <- infrastructure`，跨模块通过 Port / 领域事件 / `@NamedInterface` 协作。
                 - **接口、DTO 与异常**：`interfaces.dto` 顶层使用 `record`；直接返回业务数据（无 `ApiResult`）；错误码实现 `ErrorCode` 并使用对应 `AppException`（资源不存在用 `toNotFoundException()`）。
                 - **工程门禁**：生产包声明 `@NullMarked`（NullAway）；JPA 实体禁 `@Data`/`@Builder`；**所有生产 Java `interface` 及其公开/包级方法必须编写中文 Javadoc**（`checkstyleMain` 强制校验）；默认测试离线可运行，领域模型分支覆盖率 ≥ 60%%。
+                - **双模式安全链**：若新增自定义 `SecurityFilterChain`，须标注 `@ConditionalOnProperty(prefix = "eagle.deployment", name = "mode", havingValue = "microservice", matchIfMissing = true)` 避免单体聚合冲突；公开路径统一配置在 `eagle.resource-server.permit-paths`。
                 %s
                 ## 按需读取 Skill
 

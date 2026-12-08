@@ -37,6 +37,7 @@ public class MonolithDefaultsEnvironmentPostProcessor implements EnvironmentPost
         defaults.put("spring.messages.basename", String.join(",", basenames));
         defaults.put("spring.flyway.locations", "classpath:db/migration/monolith");
         defaults.put("spring.flyway.fail-on-missing-locations", "false");
+        defaults.put("eagle.xxl-job.mode", "local");
         environment.getPropertySources().addLast(new MapPropertySource(PROPERTY_SOURCE_NAME, defaults));
     }
 

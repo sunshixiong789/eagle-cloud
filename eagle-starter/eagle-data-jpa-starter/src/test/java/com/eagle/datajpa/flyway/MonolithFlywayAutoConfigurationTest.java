@@ -108,9 +108,22 @@ class MonolithFlywayAutoConfigurationTest {
         }
         assertThat(IdempotentSharedTableResourceProvider.normalizeSharedDdl(
                 "CREATE TABLE eagle_audit_log (id int);" + System.lineSeparator()
-                        + "CREATE INDEX idx_audit_log_module ON eagle_audit_log(id);"))
+                        + "CREATE INDEX idx_audit_log_module ON eagle_audit_log(id);" + System.lineSeparator()
+                        + "CREATE TABLE event_publication (id uuid);" + System.lineSeparator()
+                        + "CREATE INDEX event_publication_by_completion_date_idx ON event_publication(id);"
+                        + System.lineSeparator()
+                        + "CREATE TABLE outbox_record (id varchar(64));" + System.lineSeparator()
+                        + "CREATE TABLE outbox_instance (instance_id varchar(64));" + System.lineSeparator()
+                        + "CREATE TABLE outbox_partition (partition_number int);" + System.lineSeparator()
+                        + "CREATE INDEX idx_outbox_status ON outbox_record(id);"))
                 .contains("create table if not exists eagle_audit_log")
-                .contains("create index if not exists idx_audit_log_module");
+                .contains("create index if not exists idx_audit_log_module")
+                .contains("create table if not exists event_publication")
+                .contains("create index if not exists event_publication_by_completion_date_idx")
+                .contains("create table if not exists outbox_record")
+                .contains("create table if not exists outbox_instance")
+                .contains("create table if not exists outbox_partition")
+                .contains("create index if not exists idx_outbox_status");
         assertThat("ok".getBytes(StandardCharsets.UTF_8)).hasSize(2);
     }
 }

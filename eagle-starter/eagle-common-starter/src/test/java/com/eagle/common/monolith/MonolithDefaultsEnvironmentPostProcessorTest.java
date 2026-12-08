@@ -46,6 +46,8 @@ class MonolithDefaultsEnvironmentPostProcessorTest {
                 .isEqualTo("classpath:db/migration/monolith");
         assertThat(environment.getProperty("spring.flyway.fail-on-missing-locations"))
                 .isEqualTo("false");
+        assertThat(environment.getProperty("eagle.xxl-job.mode"))
+                .isEqualTo("local");
     }
 
     @Test
@@ -54,12 +56,15 @@ class MonolithDefaultsEnvironmentPostProcessorTest {
         MockEnvironment environment = new MockEnvironment();
         environment.getPropertySources().addFirst(new MapPropertySource("appConfig", Map.of(
                 "eagle.deployment.mode", "monolith",
-                "spring.messages.basename", "messages,i18n/custom-messages"
+                "spring.messages.basename", "messages,i18n/custom-messages",
+                "eagle.xxl-job.mode", "xxl-job"
         )));
 
         postProcessor.postProcessEnvironment(environment, new SpringApplication());
 
         assertThat(environment.getProperty("spring.messages.basename"))
                 .isEqualTo("messages,i18n/custom-messages");
+        assertThat(environment.getProperty("eagle.xxl-job.mode"))
+                .isEqualTo("xxl-job");
     }
 }

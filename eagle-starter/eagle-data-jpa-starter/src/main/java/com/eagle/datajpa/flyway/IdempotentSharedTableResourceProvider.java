@@ -22,17 +22,21 @@ import java.util.regex.Pattern;
  * 基于模块子目录的 Flyway 资源加载器。
  *
  * <p>单库单 {@code public} schema 模式下，按模块各自路径 {@code classpath*:db/migration/{module}/*.sql}
- * 加载 SQL 迁移脚本；当 {@code normalizeSharedTables=true} 时，自动将多服务重复声明的公共审计表
- * {@code eagle_audit_log} 及其索引规范化为 {@code IF NOT EXISTS}，在不改写原服务 SQL 文件与历史校验和
- * 的前提下实现同库幂等迁移。
+ * 加载 SQL 迁移脚本；当 {@code normalizeSharedTables=true} 时，自动将多服务可能重复声明的共享表
+ * （{@code eagle_audit_log}、{@code event_publication}、{@code outbox_record}、
+ * {@code outbox_instance}、{@code outbox_partition}）及其索引规范化为 {@code IF NOT EXISTS}，
+ * 在不改写原服务 SQL 文件与历史校验和的前提下实现同库幂等迁移。
  */
 public class IdempotentSharedTableResourceProvider implements ResourceProvider {
 
     private static final Pattern CREATE_AUDIT_TABLE = Pattern.compile(
-            "(?i)\\bcreate\\s+table\\s+(?!if\\s+not\\s+exists\\b)(eagle_audit_log)\\b");
+            "(?i)\\bcreate\\s+table\\s+(?!if\\s+not\\s+exists\\b)"
+                    + "(eagle_audit_log|event_publication|outbox_record|outbox_instance|outbox_partition)\\b");
     private static final Pattern CREATE_AUDIT_INDEX = Pattern.compile(
             "(?i)\\bcreate\\s+index\\s+(?!if\\s+not\\s+exists\\b)"
-                    + "(idx_audit_log_occurred_at|idx_audit_log_operator|idx_audit_log_module)\\b");
+                    + "(idx_audit_log_occurred_at|idx_audit_log_operator|idx_audit_log_module"
+                    + "|event_publication_serialized_event_hash_idx|event_publication_by_completion_date_idx"
+                    + "|idx_outbox_[a-z0-9_]+)\\b");
 
     private final List<LoadableResource> resources;
     private final Map<String, LoadableResource> byName;

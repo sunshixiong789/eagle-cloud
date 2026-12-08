@@ -167,6 +167,8 @@ eagleCoverage {
 如果基于本底座新建了独立微服务仓库（或内部模块）并希望与 `eagle-auth-service`、`eagle-system-service` 合并为一个单体进程运行（单库单 `public` schema，不部署 Gateway / Consul / RabbitMQ）：
 
 1. **业务服务约定**：使用 `./gradlew scaffoldService -Pmode=standalone ...` 生成的服务已自动将 Flyway 与国际化文件隔离在 `db/migration/{serviceKey}/` 和 `i18n/{serviceKey}-messages_*.properties`。确保各业务模块也发布普通 JAR（保留 `application*.yml` 仅在各自 `*-exec.jar` 生效）。
+   - 若业务模块自定义了 `SecurityFilterChain`，必须标注 `@ConditionalOnProperty(prefix = "eagle.deployment", name = "mode", havingValue = "microservice", matchIfMissing = true)` 避免单体聚合冲突；公开路径统一配在 `eagle.resource-server.permit-paths`。
+   - 若使用了 `@XxlJob` 定时任务，单体模式默认由底座切换 `eagle.xxl-job.mode=local`，可在单体配置中按需补充 `eagle.xxl-job.local-crons.<jobName>`。
 2. **创建薄聚合启动壳**（参考仓库内 `eagle-services/eagle-monolith-service`）：
    - `build.gradle`：应用 `id 'com.eagle.service'`，依赖 `com.eagle:eagle-auth-service`、`com.eagle:eagle-system-service` 与自研业务模块（均由 `com.eagle:eagle-bom` 对齐版本）。
    - 启动类：使用 `ExcludeNestedSpringBootApplicationsFilter` 自动过滤各子模块 `@SpringBootApplication`，无需枚举主类名：

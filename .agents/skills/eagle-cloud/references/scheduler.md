@@ -104,15 +104,31 @@ Cron: 0 */5 * * * ?
 
 ## 配置项
 
-| key                                | 类型      | 默认                                    | 说明       |
-|------------------------------------|---------|---------------------------------------|----------|
-| `eagle.xxl-job.admin-addresses`    | String  | `http://localhost:8080/xxl-job-admin` | 调度中心     |
-| `eagle.xxl-job.access-token`       | String  | `""`                                  | 访问令牌     |
-| `eagle.xxl-job.app-name`           | String  | `""`                                  | 执行器名     |
-| `eagle.xxl-job.ip`                 | String  | `""`                                  | 留空自动     |
-| `eagle.xxl-job.port`               | int     | `0`                                   | 0 = 自动分配 |
-| `eagle.xxl-job.log-path`           | String  | `/data/applogs/xxl-job/jobhandler`    | 任务日志目录   |
-| `eagle.xxl-job.log-retention-days` | int     | `30`                                  | 日志保留     |
+| key                                | 类型                  | 默认                                    | 说明                                  |
+|------------------------------------|-----------------------|---------------------------------------|---------------------------------------|
+| `eagle.xxl-job.mode`               | Enum                  | `xxl-job`                             | `xxl-job`（微服务）\| `local`（单体本地） |
+| `eagle.xxl-job.local-crons`        | Map<String, String>   | `{}`                                  | 本地模式 `jobName -> 6 位 Cron` 映射    |
+| `eagle.xxl-job.local-pool-size`    | int                   | `4`                                   | 本地调度器线程池大小                    |
+| `eagle.xxl-job.admin-addresses`    | String                | `http://localhost:8080/xxl-job-admin` | 调度中心                              |
+| `eagle.xxl-job.access-token`       | String                | `""`                                  | 访问令牌                              |
+| `eagle.xxl-job.app-name`           | String                | `""`                                  | 执行器名                              |
+| `eagle.xxl-job.ip`                 | String                | `""`                                  | 留空自动                              |
+| `eagle.xxl-job.port`               | int                   | `0`                                   | 0 = 自动分配                          |
+| `eagle.xxl-job.log-path`           | String                | `/data/applogs/xxl-job/jobhandler`    | 任务日志目录                            |
+| `eagle.xxl-job.log-retention-days` | int                   | `30`                                  | 日志保留                              |
+
+### 单体本地调度模式（无 XXL-Job Admin）
+
+聚合单体（`eagle.deployment.mode=monolith`）默认由底座自动设为 `eagle.xxl-job.mode=local`，不连接 XXL-Job Admin 也不开启 Netty 执行器端口，而是通过 `LocalXxlJobScheduler` 扫描容器内无参 `@XxlJob` 并支持 `local-crons` 调度与 `trigger(jobName)` 手工触发：
+
+```yaml
+eagle:
+  xxl-job:
+    mode: local
+    local-pool-size: 4
+    local-crons:
+      orderTimeoutHandler: "0 */5 * * * *"
+```
 
 ## 常见错误
 
