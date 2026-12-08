@@ -103,16 +103,16 @@ public class OAuthClient extends AuditableEntity {
                                      String authorizationGrantTypes,
                                      @Nullable String redirectUris,
                                      @Nullable String scopes) {
-        if (clientId == null || clientId.isBlank()) {
+        if (clientId.isBlank()) {
             throw AuthErrorCode.CLIENT_ID_REQUIRED.toDomainException();
         }
         if (MachineClient.forClientId(clientId) != null) {
             throw AuthErrorCode.CLIENT_ID_EXISTS.toConflictException();
         }
-        if (clientName == null || clientName.isBlank()) {
+        if (clientName.isBlank()) {
             throw AuthErrorCode.CLIENT_NAME_REQUIRED.toDomainException();
         }
-        if (authorizationGrantTypes == null || authorizationGrantTypes.isBlank()) {
+        if (authorizationGrantTypes.isBlank()) {
             throw AuthErrorCode.CLIENT_GRANT_TYPE_REQ.toDomainException();
         }
 
@@ -209,7 +209,7 @@ public class OAuthClient extends AuditableEntity {
      * 启用客户端
      */
     public void enable() {
-        if (authorizationGrantTypes == null || authorizationGrantTypes.isBlank()) {
+        if (authorizationGrantTypes.isBlank()) {
             throw AuthErrorCode.CLIENT_GRANT_TYPE_REQ.toDomainException();
         }
         this.enabled = true;
