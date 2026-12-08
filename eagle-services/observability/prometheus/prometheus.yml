@@ -2,13 +2,10 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
-alerting:
-  alertmanagers:
-    - static_configs:
-        - targets: ['alertmanager:9093']
-
+# 告警通知已收敛至 Grafana Unified Alerting，Prometheus 保留规则评估以便在 /alerts 与 Grafana 中查看。
 rule_files:
   - /etc/prometheus/alerts.yml
+  - /etc/prometheus/eagle-outbox.rules.yml
 
 scrape_configs:
   - job_name: 'eagle-gateway'

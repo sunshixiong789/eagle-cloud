@@ -1,12 +1,16 @@
-# -------- 可选可观测性栈（Prometheus + Alertmanager + Tempo + Grafana）----------
+# -------- 中小规模生产可观测性栈（默认 Prometheus + Grafana；按需启用 Tempo）----------
 #
-# 用途：与 docker-compose.prod.yml（或带外部/同网络的应用）叠加以启用指标抓取、告警路由、OTLP 链路追踪与看板。
-# 启动：
+# 用途：与 docker-compose.prod.yml（或同网络应用）叠加，默认仅启动 Prometheus + Grafana（2 容器）。
+#       告警通知统一收敛至 Grafana Unified Alerting（Alerting -> Contact points 配置飞书/钉钉/企微/Webhook）。
+#
+# 启动（默认轻量模式：仅 Prometheus + Grafana）：
 #   docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --env-file .env.prod up -d
+#
+# 按需开启跨服务链路追踪（追加 --profile tracing 拉起 Tempo，并注入 EAGLE_TRACING_OTLP_ENDPOINT=http://tempo:4318/v1/traces）：
+#   docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --profile tracing --env-file .env.prod up -d
 #
 # 注意：
 #   - 仅通过内部网络 eagle-network 访问各服务隔离的管理端口（gateway:18080 / auth:19090 / system:18082）
-#   - 各业务服务通过 OTLP HTTP 上报链路：EAGLE_TRACING_OTLP_ENDPOINT=http://tempo:4318/v1/traces
 #   - 若在开发 compose（未启用独立管理端口）下使用，可自行覆写 prometheus.yml 的 target 端口
 
 networks:
@@ -16,9 +20,14 @@ networks:
 
 volumes:
   prometheus-data:
-  alertmanager-data:
   tempo-data:
   grafana-data:
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
 
 services:
   prometheus:
@@ -29,31 +38,25 @@ services:
       - "9091:9090"
     networks:
       - eagle-network
+    mem_limit: 512m
+    mem_reservation: 256m
+    logging: *default-logging
     volumes:
       - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ../config/prometheus/eagle-outbox.rules.yml:/etc/prometheus/eagle-outbox.rules.yml:ro
       - prometheus-data:/prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
       - '--storage.tsdb.retention.time=15d'
+      - '--storage.tsdb.retention.size=2GB'
       - '--web.enable-lifecycle'
-
-  alertmanager:
-    image: prom/alertmanager:v0.28.1
-    container_name: eagle-alertmanager
-    restart: unless-stopped
-    ports:
-      - "9093:9093"
-    networks:
-      - eagle-network
-    volumes:
-      - ./observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
-      - alertmanager-data:/alertmanager
 
   tempo:
     image: grafana/tempo:2.7.2
     container_name: eagle-tempo
+    profiles: ["tracing"]
     restart: unless-stopped
     command: ["-config.file=/etc/tempo.yml"]
     ports:
@@ -62,6 +65,9 @@ services:
       - "4318:4318"
     networks:
       - eagle-network
+    mem_limit: 512m
+    mem_reservation: 256m
+    logging: *default-logging
     volumes:
       - ./observability/tempo/tempo.yml:/etc/tempo.yml:ro
       - tempo-data:/var/tempo
@@ -74,6 +80,9 @@ services:
       - "3000:3000"
     networks:
       - eagle-network
+    mem_limit: 256m
+    mem_reservation: 128m
+    logging: *default-logging
     environment:
       - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
@@ -84,4 +93,3 @@ services:
       - grafana-data:/var/lib/grafana
     depends_on:
       - prometheus
-      - tempo

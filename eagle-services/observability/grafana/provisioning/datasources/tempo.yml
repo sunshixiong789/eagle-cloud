@@ -1,7 +1,9 @@
 apiVersion: 1
 
 datasources:
+  # 仅在 Compose 启动 --profile tracing（包含 tempo 容器）时生效
   - name: Tempo
+    uid: Tempo
     type: tempo
     access: proxy
     url: http://tempo:3200

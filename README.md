@@ -20,7 +20,7 @@
 4. **验收、压测、监控与上线**：
    - 运行 `./gradlew build jacocoTestCoverageVerification` 与 `:eagle-services:eagle-smoke-test:smokeTest` 做完整单测 + 容器端到端验收；
    - 使用 [`perf/k6/`](#压测基线脚本perfk6) 对网关做基线、灰度与限流 429 压测；
-   - 生产可通过 [`docker-compose.observability.yml`](#可观测性与链路追踪prometheus--tempo--grafana) 查看 Prometheus + Tempo + Grafana 全景看板，或使用 [`deploy/helm/`](#kubernetes-部署deployhelm) 部署到 K8s 集群。
+   - 生产可通过 [`docker-compose.observability.yml`](#可观测性与链路追踪prometheus--grafana按需启用-tempo) 查看 Prometheus + Grafana 全景看板（可选 `--profile tracing` 启用 Tempo 链路追踪），或使用 [`deploy/helm/`](#kubernetes-部署deployhelm) 部署到 K8s 集群。
 
 ## 特性
 
@@ -86,11 +86,11 @@ eagle-cloud/
 │   ├── eagle-system-service/           # 系统服务（:8082）
 │   ├── eagle-gateway-service/          # API 网关（:8080）
 │   ├── eagle-smoke-test/               # 跨服务生产配置冒烟测试（Testcontainers）
-│   ├── observability/                  # Prometheus / Alertmanager / Tempo / Grafana 数据源与预置看板
+│   ├── observability/                  # Prometheus / Grafana（可选 Tempo 链路追踪）数据源与预置看板
 │   ├── Dockerfile                      # 统一多阶段构建镜像（JAR_FILE / SERVER_PORT 参数化）
 │   ├── docker-compose.yml              # 开发环境：中间件 + 三服务
 │   ├── docker-compose.prod.yml         # 生产应用层
-│   ├── docker-compose.observability.yml # 可选可观测性栈（Prometheus / Alertmanager / Tempo / Grafana）
+│   ├── docker-compose.observability.yml # 可选可观测性栈（默认 Prometheus + Grafana；--profile tracing 启用 Tempo）
 │   ├── docker-compose.middleware.yml   # 生产中间件（Redis / Consul / RabbitMQ）
 │   └── docker-compose.pg.yml           # 自托管 PostgreSQL
 │
@@ -463,7 +463,7 @@ k6 run perf/k6/gateway-baseline.js
 - **安全与门禁**：基于 `git ls-files` 干净导出（自动跳过 `.git`、`.gradle`、`build/`、`gradle.properties`、`.env`），保护二进制文件并重绘 `banner.txt`，导出后自动执行全仓零残留审计；生产部署前请记得替换开发态 `jwt-keystore.p12`。
 - **模板防漂移验证**：运行 `./gradlew verifyProjectTemplate` 可将当前仓库导出为多级包名测试项目并自动校验零残留及全量 `build-logic test`、`verifyServiceTemplate`、`checkstyleMain test`。
 
-## 可观测性与链路追踪（Prometheus + Tempo + Grafana）
+## 可观测性与链路追踪（Prometheus + Grafana，按需启用 Tempo）
 
 三服务在 `prod` profile 下统一采用**业务端口与管理端口隔离**、**ECS 结构化 JSON 日志**与 **OpenTelemetry（OTLP）链路追踪**：
 
@@ -478,11 +478,14 @@ k6 run perf/k6/gateway-baseline.js
 - **一键启动可观测性栈**（与生产 Compose 叠加）：
   ```bash
   cd eagle-services
-  docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml up -d
+  # 默认轻量模式（Prometheus + Grafana，2 容器）
+  docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --env-file .env.prod up -d
+
+  # 需要跨服务分布式链路追踪时按需启用 Tempo（+1 容器）
+  docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --profile tracing --env-file .env.prod up -d
   ```
-  - **Grafana**：`http://localhost:3000`（已预置 Prometheus、Tempo 数据源与全景看板 `Eagle Cloud 微服务全景监控看板`）
-  - **Prometheus**：`http://localhost:9091`（含服务宕机、5xx、P99 延迟、HikariCP、JVM Heap、熔断器告警规则，支持 Alertmanager Webhook 路由）
-  - **Alertmanager**：`http://localhost:9093`
+  - **Grafana**：`http://localhost:3000`（已预置 Prometheus、Tempo 数据源与全景看板 `Eagle Cloud 微服务全景监控看板`；飞书/钉钉/企微/Webhook 告警通知直接在 Grafana `Alerting -> Contact points` 配置）
+  - **Prometheus**：`http://localhost:9091`（已加载核心告警规则 `alerts.yml` 与 Outbox 规则 `eagle-outbox.rules.yml`）
 
 ## 全链路灰度、内部契约与 API 版本治理
 
