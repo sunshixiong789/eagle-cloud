@@ -2,6 +2,10 @@ package com.eagle.resource.server.config;
 
 import com.eagle.common.constant.SecurityConstants;
 import com.eagle.common.dto.EagleUser;
+import com.eagle.common.exception.AppException;
+import com.eagle.common.tenant.TenantIdValidator;
+import com.eagle.common.tenant.TenantRuntime;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
@@ -68,8 +72,24 @@ public class EagleJwtAuthenticationConverter implements Converter<Jwt, AbstractA
         String name = jwt.getClaim(SecurityConstants.DETAILS_USER_NAME);
         String phone = jwt.getClaim(SecurityConstants.DETAILS_PHONE);
         String avatar = jwt.getClaim(SecurityConstants.DETAILS_AVATAR);
+        String tenantId = extractTenantId(jwt);
 
-        EagleUser user = new EagleUser(userId, username, "", name, phone, avatar, authorities);
+        EagleUser user = new EagleUser(userId, username, "", name, phone, avatar, authorities, tenantId);
         return new EagleAuthentication(jwt, user, authorities);
+    }
+
+    private static @Nullable String extractTenantId(Jwt jwt) {
+        if (!TenantRuntime.isEnabled()) {
+            return null;
+        }
+        String rawTenantId = jwt.getClaimAsString(SecurityConstants.DETAILS_TENANT_ID);
+        if (rawTenantId == null || rawTenantId.isBlank()) {
+            return null;
+        }
+        try {
+            return TenantIdValidator.validate(rawTenantId);
+        } catch (AppException ex) {
+            throw new InvalidBearerTokenException("Invalid tenant_id claim", ex);
+        }
     }
 }

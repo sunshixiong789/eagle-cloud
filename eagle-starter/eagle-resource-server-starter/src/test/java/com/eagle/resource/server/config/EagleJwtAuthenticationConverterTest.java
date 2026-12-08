@@ -2,6 +2,9 @@ package com.eagle.resource.server.config;
 
 import com.eagle.common.constant.SecurityConstants;
 import com.eagle.common.dto.EagleUser;
+import com.eagle.common.tenant.TenantProperties;
+import com.eagle.common.tenant.TenantRuntime;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
@@ -23,6 +26,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class EagleJwtAuthenticationConverterTest {
 
     private final EagleJwtAuthenticationConverter converter = new EagleJwtAuthenticationConverter();
+
+    @AfterEach
+    void tearDown() {
+        TenantRuntime.reset();
+    }
 
     @Test
     @DisplayName("应从 JWT 提取 EagleUser 字段并合并 ROLE_ 与 SCOPE_ 权限")
@@ -113,6 +121,55 @@ class EagleJwtAuthenticationConverterTest {
         assertThatThrownBy(() -> converter.convert(jwt))
                 .isInstanceOf(InvalidBearerTokenException.class)
                 .hasMessageContaining("user access token");
+    }
+
+    @Test
+    @DisplayName("多租户开启且 tenant_id 合法时写入 EagleUser.tenantId")
+    void shouldPopulateTenantIdWhenMultiTenancyEnabled() {
+        TenantProperties props = new TenantProperties();
+        props.setEnabled(true);
+        TenantRuntime.configureForTest(props);
+
+        Jwt jwt = fixtureJwt()
+                .subject("alice")
+                .claim(SecurityConstants.DETAILS_TENANT_ID, "t1")
+                .build();
+
+        var authentication = (EagleAuthentication) converter.convert(jwt);
+        assertThat(authentication.getPrincipal().getTenantId()).isEqualTo("t1");
+    }
+
+    @Test
+    @DisplayName("多租户开启且 tenant_id 非法时抛出 InvalidBearerTokenException")
+    void shouldRejectInvalidTenantIdClaimWhenMultiTenancyEnabled() {
+        TenantProperties props = new TenantProperties();
+        props.setEnabled(true);
+        TenantRuntime.configureForTest(props);
+
+        Jwt jwt = fixtureJwt()
+                .subject("alice")
+                .claim(SecurityConstants.DETAILS_TENANT_ID, "../bad")
+                .build();
+
+        assertThatThrownBy(() -> converter.convert(jwt))
+                .isInstanceOf(InvalidBearerTokenException.class)
+                .hasMessageContaining("Invalid tenant_id");
+    }
+
+    @Test
+    @DisplayName("多租户关闭时忽略 JWT 中的 tenant_id claim")
+    void shouldIgnoreTenantIdClaimWhenMultiTenancyDisabled() {
+        TenantProperties props = new TenantProperties();
+        props.setEnabled(false);
+        TenantRuntime.configureForTest(props);
+
+        Jwt jwt = fixtureJwt()
+                .subject("alice")
+                .claim(SecurityConstants.DETAILS_TENANT_ID, "t1")
+                .build();
+
+        var authentication = (EagleAuthentication) converter.convert(jwt);
+        assertThat(authentication.getPrincipal().getTenantId()).isNull();
     }
 
     private static Jwt.Builder fixtureJwt() {

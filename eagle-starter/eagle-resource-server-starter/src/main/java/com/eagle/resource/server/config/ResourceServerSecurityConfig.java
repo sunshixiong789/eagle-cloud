@@ -1,7 +1,8 @@
 package com.eagle.resource.server.config;
 
 import com.eagle.resource.server.properties.ResourceServerProperties;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -12,7 +13,9 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -39,7 +42,6 @@ import java.util.List;
 @EnableMethodSecurity(securedEnabled = true, jsr250Enabled = true)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass({HttpSecurity.class, SecurityFilterChain.class})
-@RequiredArgsConstructor
 public class ResourceServerSecurityConfig {
 
     private static final String[] DEFAULT_PERMIT_PATHS = {
@@ -54,6 +56,23 @@ public class ResourceServerSecurityConfig {
     };
 
     private final ResourceServerProperties properties;
+    private final TenantContextFilter tenantContextFilter;
+
+    public ResourceServerSecurityConfig(ResourceServerProperties properties) {
+        this(properties, new TenantContextFilter());
+    }
+
+    @Autowired
+    public ResourceServerSecurityConfig(
+            ResourceServerProperties properties,
+            ObjectProvider<ObjectMapper> objectMapperProvider) {
+        this(properties, new TenantContextFilter(objectMapperProvider.getIfAvailable(ObjectMapper::new)));
+    }
+
+    ResourceServerSecurityConfig(ResourceServerProperties properties, TenantContextFilter tenantContextFilter) {
+        this.properties = properties;
+        this.tenantContextFilter = tenantContextFilter;
+    }
 
     /**
      * 配置资源服务器的无状态安全过滤链。
@@ -83,6 +102,7 @@ public class ResourceServerSecurityConfig {
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
+                .addFilterAfter(tenantContextFilter, BearerTokenAuthenticationFilter.class)
                 .build();
     }
 
