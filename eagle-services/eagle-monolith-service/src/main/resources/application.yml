@@ -31,9 +31,6 @@ spring:
     virtual:
       enabled: ${VIRTUAL_THREADS_ENABLED:true}
 
-  messages:
-    basename: i18n/auth-messages,i18n/system-messages
-
   # 单体不使用 Consul 配置中心与服务发现。
   cloud:
     consul:
@@ -64,10 +61,7 @@ spring:
       auto-commit: true
       connection-test-query: SELECT 1
 
-  # 占位目录供 Boot 默认检查，实际按 auth -> system 顺序由 MonolithFlywayConfiguration 迁移。
-  flyway:
-    locations: classpath:db/migration/monolith
-
+  # Flyway 多模块目录（db/migration/{module}/*.sql）与 spring.flyway.locations 由自动装配发现执行。
   jpa:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     show-sql: false
@@ -136,6 +130,11 @@ namastack:
 eagle:
   deployment:
     mode: monolith
+  http-client:
+    in-process-all: true
+  authorization:
+    system:
+      enabled: true
   monolith:
     routing:
       strip-prefix-enabled: true

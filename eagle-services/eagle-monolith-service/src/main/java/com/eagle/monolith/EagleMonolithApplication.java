@@ -1,15 +1,13 @@
 package com.eagle.monolith;
 
 import com.eagle.audit.config.EnableEagleAuditLogController;
-import com.eagle.auth.EagleAuthApplication;
-import com.eagle.system.EagleSystemApplication;
+import com.eagle.common.monolith.ExcludeNestedSpringBootApplicationsFilter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
-import org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration;
-import org.springframework.boot.rabbitmq.autoconfigure.health.RabbitHealthContributorAutoConfiguration;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
@@ -22,23 +20,24 @@ import java.util.Optional;
  * Eagle Cloud 单体聚合启动入口。
  *
  * <p>将 {@code eagle-auth-service} 与 {@code eagle-system-service} 聚合为单个可执行进程，
- * 内置无网关前缀兼容、CORS、内部路径防护、进程内跨服务端口桥接与进程内事件分发，
- * 不依赖 Gateway、Consul 与 RabbitMQ。
+ * 基于通用 Starter 自动装配（无网关前缀剥离与内部路径阻断、进程内 {@code RestClient}、
+ * 进程内事件分发与多模块 Flyway 自动发现），不依赖 Gateway、Consul 与 RabbitMQ。
  *
- * <p>主类位于 {@code com.eagle.monolith}，避免与 {@code com.eagle.audit} 产生祖先/子包重叠；
- * 业务模块基础包通过 {@code MonolithSecurityConfig} 上的 {@code @AutoConfigurationPackage}
- * 协同注册，保证所有业务实体与 Repository 被正常扫描。
+ * <p>主类位于 {@code com.eagle.monolith}，通过 {@link ExcludeNestedSpringBootApplicationsFilter}
+ * 自动排除模块自有 {@code @SpringBootApplication} 主类，并通过 {@link AutoConfigurationPackage}
+ * 注册业务实体与 Repository 基础包。
  */
 @Slf4j
-@SpringBootApplication(exclude = {
-        RabbitAutoConfiguration.class,
-        RabbitHealthContributorAutoConfiguration.class
+@SpringBootApplication(excludeName = {
+        "org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration",
+        "org.springframework.boot.rabbitmq.autoconfigure.health.RabbitHealthContributorAutoConfiguration"
 })
 @ComponentScan(
         basePackages = {"com.eagle.monolith", "com.eagle.auth", "com.eagle.system"},
         excludeFilters = @ComponentScan.Filter(
-                type = FilterType.ASSIGNABLE_TYPE,
-                classes = {EagleAuthApplication.class, EagleSystemApplication.class}))
+                type = FilterType.CUSTOM,
+                classes = ExcludeNestedSpringBootApplicationsFilter.class))
+@AutoConfigurationPackage(basePackages = {"com.eagle.auth", "com.eagle.system"})
 @ConfigurationPropertiesScan(basePackages = {"com.eagle.monolith", "com.eagle.auth", "com.eagle.system"})
 @EnableCaching
 @EnableEagleAuditLogController

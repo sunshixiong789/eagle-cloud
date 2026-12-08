@@ -52,12 +52,16 @@ class ServiceScaffoldGeneratorTest {
         String appYml = Files.readString(targetDir.resolve("src/main/resources/application.yml"));
         assertFalse(appYml.contains("extra-allowed-type-prefixes:"));
 
+        assertTrue(appYml.contains("basename: messages,i18n/order-messages"));
+        assertTrue(appYml.contains("classpath:db/migration/order"));
+        assertTrue(Files.exists(targetDir.resolve("src/main/resources/i18n/order-messages_zh_CN.properties")));
+        assertTrue(Files.exists(targetDir.resolve("src/main/resources/i18n/order-messages_en.properties")));
         assertTrue(Files.exists(targetDir.resolve("src/main/java/com/eagle/order/EagleOrderApplication.java")));
         assertTrue(Files.exists(targetDir.resolve("src/main/java/com/eagle/order/core/package-info.java")));
         assertTrue(Files.exists(targetDir.resolve("src/main/java/com/eagle/order/core/domain/model/enums/OrderErrorCode.java")));
         assertTrue(Files.exists(targetDir.resolve("src/main/java/com/eagle/order/core/interfaces/dto/OrderStatusResponse.java")));
         assertTrue(Files.exists(targetDir.resolve("src/main/resources/application-prod.yml")));
-        assertTrue(Files.exists(targetDir.resolve("src/main/resources/db/migration/V1__init.sql")));
+        assertTrue(Files.exists(targetDir.resolve("src/main/resources/db/migration/order/V1__init.sql")));
         assertTrue(Files.exists(targetDir.resolve("src/test/java/com/eagle/order/LayeredArchitectureTest.java")));
         assertTrue(Files.exists(targetDir.resolve("src/test/java/com/eagle/order/ModulithArchitectureTest.java")));
         assertTrue(Files.exists(targetDir.resolve("src/test/java/com/eagle/order/ProfileConfigurationTest.java")));
@@ -144,7 +148,7 @@ class ServiceScaffoldGeneratorTest {
         new ServiceScaffoldGenerator(repoRoot).generate(spec);
 
         String appYml = Files.readString(targetDir.resolve("src/main/resources/application.yml"));
-        assertTrue(appYml.contains("classpath:db/migration"));
+        assertTrue(appYml.contains("classpath:db/migration/ledger"));
         assertTrue(appYml.contains("classpath:db/audit/postgresql"));
         assertTrue(appYml.contains("classpath:db/outbox/postgresql"));
     }

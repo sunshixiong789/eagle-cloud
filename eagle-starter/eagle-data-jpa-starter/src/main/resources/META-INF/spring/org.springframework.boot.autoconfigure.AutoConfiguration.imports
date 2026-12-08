@@ -1,2 +1,3 @@
 com.eagle.datajpa.config.JpaConfig
 com.eagle.datajpa.config.SecurityAuditorAutoConfiguration
+com.eagle.datajpa.flyway.MonolithFlywayAutoConfiguration

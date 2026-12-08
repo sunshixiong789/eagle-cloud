@@ -5,6 +5,7 @@ import com.eagle.http.client.error.EagleResponseErrorHandler;
 import com.eagle.http.client.interceptor.PropagatingHeadersClientHttpRequestInterceptor;
 import com.eagle.http.client.support.EagleRestClientCustomizer;
 import com.eagle.http.client.support.EagleRestServiceClientFactory;
+import com.eagle.http.client.support.InProcessClientHttpRequestFactory;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +24,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
+import org.springframework.web.servlet.DispatcherServlet;
 
 /**
  * Eagle RestClient 同步 HTTP 客户端自动配置。
@@ -71,11 +73,16 @@ public class EagleRestClientAutoConfiguration {
             RestClient.Builder restClientBuilder,
             ObjectProvider<HttpServiceProxyFactory> proxyFactory,
             @Qualifier("loadBalancedRestClientBuilder")
-            ObjectProvider<RestClient.Builder> loadBalancedRestClientBuilder) {
+            ObjectProvider<RestClient.Builder> loadBalancedRestClientBuilder,
+            ObjectProvider<HttpClientProperties> httpClientProperties,
+            @Qualifier("inProcessRestClientBuilder")
+            ObjectProvider<RestClient.Builder> inProcessRestClientBuilder) {
         return new EagleRestServiceClientFactory(
                 restClientBuilder,
                 loadBalancedRestClientBuilder.getIfAvailable(() -> restClientBuilder),
-                proxyFactory.getIfAvailable());
+                proxyFactory.getIfAvailable(),
+                httpClientProperties.getIfAvailable(HttpClientProperties::new),
+                inProcessRestClientBuilder.getIfAvailable());
     }
 
     /**
@@ -91,6 +98,31 @@ public class EagleRestClientAutoConfiguration {
         public PropagatingHeadersClientHttpRequestInterceptor propagatingHeadersClientHttpRequestInterceptor(
                 HttpClientProperties properties) {
             return new PropagatingHeadersClientHttpRequestInterceptor(properties);
+        }
+    }
+
+    /**
+     * 进程内 {@link DispatcherServlet} 直调支持：仅在 Servlet WebMVC 环境装配，
+     * 由 {@code eagle.http-client.in-process-all} 或 {@code eagle.http-client.in-process-services} 控制路由。
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass({DispatcherServlet.class, HttpServletRequest.class})
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    static class InProcessConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean
+        public InProcessClientHttpRequestFactory inProcessClientHttpRequestFactory(
+                ObjectProvider<DispatcherServlet> dispatcherServletProvider) {
+            return new InProcessClientHttpRequestFactory(dispatcherServletProvider);
+        }
+
+        @Bean(name = "inProcessRestClientBuilder", defaultCandidate = false)
+        @ConditionalOnMissingBean(name = "inProcessRestClientBuilder")
+        public RestClient.Builder inProcessRestClientBuilder(
+                RestClientBuilderConfigurer configurer,
+                InProcessClientHttpRequestFactory requestFactory) {
+            return configurer.configure(RestClient.builder()).requestFactory(requestFactory);
         }
     }
 

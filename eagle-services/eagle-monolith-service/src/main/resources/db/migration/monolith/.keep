@@ -1,1 +1,0 @@
-# Keeps classpath:db/migration/monolith present while MonolithFlywayConfiguration executes auth and system migrations.

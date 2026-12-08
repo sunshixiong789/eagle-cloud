@@ -13,11 +13,13 @@ dependencies {
     // EagleResponseErrorHandler 用 ObjectMapper 解析下游错误响应
     compileOnly 'tools.jackson.core:jackson-databind'
 
-    // PropagatingHeadersClientHttpRequestInterceptor 仅在 servlet 环境装配；
-    // 类编译需要 HttpServletRequest 符号，运行时由 servlet web 服务自身提供
+    // PropagatingHeadersClientHttpRequestInterceptor 与进程内直调仅在 servlet 环境装配；
+    // 类编译需要 HttpServletRequest / DispatcherServlet 符号，运行时由 servlet web 服务自身提供
     compileOnly 'jakarta.servlet:jakarta.servlet-api'
+    compileOnly 'org.springframework:spring-webmvc'
 
     // 只有显式引入 OAuth2 Client 的应用才装配服务身份客户端。
+    compileOnly 'org.springframework.security:spring-security-core'
     compileOnly 'org.springframework.security:spring-security-oauth2-client'
     compileOnly 'org.springframework.security:spring-security-oauth2-resource-server'
     // JwtAuthenticationToken 继承 AbstractOAuth2TokenAuthenticationToken<Jwt>，NullAway JSpecify 模式需解析 Jwt 符号
@@ -27,4 +29,7 @@ dependencies {
 
     testImplementation 'tools.jackson.core:jackson-databind'
     testImplementation 'jakarta.servlet:jakarta.servlet-api'
+    testImplementation 'org.springframework:spring-webmvc'
+    testImplementation 'org.springframework:spring-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc'
 }

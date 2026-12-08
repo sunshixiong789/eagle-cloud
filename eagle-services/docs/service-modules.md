@@ -88,3 +88,13 @@
 - `.agents/rules/07-checklist.md` — 必跑命令与自检清单
 - `.agents/rules/08-quality.md` — 守护机制现状与质量上限
 - `.agents/rules/09-gateway.md` — Gateway WebMVC 边界与 Filter 顺序
+
+## 单体聚合双模式（`eagle-monolith-service`）
+
+除独立部署的微服务与网关外，仓库提供 `eagle-services/eagle-monolith-service` 作为开箱即用的单体聚合启动壳（去掉 Gateway、Consul 与 RabbitMQ，多服务共用单库 `public` schema）：
+
+- **双模式发布与资源隔离**：`eagle-auth-service` 与 `eagle-system-service` 通过 `eagle.publishing-conventions` 发布普通 JAR（可执行胖包归档为 `-exec.jar`），并由 `eagle.service-conventions` 在普通 JAR 中自动排除各自 `application*.yml`、`banner.txt` 与 `static/favicon.ico`。各服务 SQL 与国际化资源均按 `db/migration/{serviceKey}/*.sql`、`i18n/{serviceKey}-messages_{zh_CN,en}.properties` 隔离。
+- **底座零侵入协同**：
+  - **去网关入口防护与前缀兼容**：`eagle-common-starter` 的 `MonolithWebAutoConfiguration` 自动装配 CORS（`prod`/`staging` fail-fast）、`/internal/**` 与带前缀 `actuator` 阻断过滤器及 `/auth`、`/system` 前缀剥离过滤器；`AuthWebSecurityConfig` 统一接管安全链并放行 `eagle.resource-server.permit-paths`。
+  - **进程内跨服务调用**：设置 `eagle.http-client.in-process-all: true` 后，`eagle-restclient-starter` 通过 `InProcessClientHttpRequestFactory` 将 `@HttpExchange` 请求直连本进程 `DispatcherServlet` 并自动跳过 OAuth2 client-credentials 取票，无需手写本地桥接适配器。
+  - **进程内事件与单库 Flyway 自动发现**：`eagle.amqp.transport: in-memory` 启用 `InMemoryDomainEventPublisher`；`MonolithFlywayAutoConfiguration` 自动发现类路径下 `db/migration/*/*.sql`（`auth` 优先）按模块独立历史表顺序迁移并幂等规范化共享表 `eagle_audit_log`；`MonolithDefaultsEnvironmentPostProcessor` 自动汇总 `messages` 与 `classpath*:i18n/*-messages*.properties`。

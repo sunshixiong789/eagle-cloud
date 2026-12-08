@@ -1,5 +1,18 @@
 plugins {
     id 'eagle.service-conventions'
+    id 'eagle.publishing-conventions'
+}
+
+tasks.named('bootJar') {
+    archiveClassifier = 'exec'
+}
+
+tasks.named('jar', Jar) {
+    archiveClassifier = ''
+}
+
+publishing.publications.register('mavenJava', MavenPublication) { publication ->
+    publication.from(components.named('java').get())
 }
 
 def eventContractsDirectory = rootProject.layout.projectDirectory.dir('docs/contracts')

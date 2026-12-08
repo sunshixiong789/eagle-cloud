@@ -62,6 +62,8 @@ dependencies {
                 'eagle-audit-log-starter',
                 'eagle-idempotency-starter',
                 'eagle-id-generator-starter',
+                'eagle-auth-service',
+                'eagle-system-service',
         ].each { artifact ->
             add('api', "com.eagle:${artifact}:${project.version}")
         }

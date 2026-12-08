@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Eagle HTTP 客户端共享配置属性。
@@ -48,5 +49,50 @@ public class HttpClientProperties {
      */
     private List<String> propagatedHeaders = new ArrayList<>(
             List.of("Authorization", "Accept-Language", "X-Request-Id", "X-Correlation-Id"));
+
+    /**
+     * 是否将所有通过 {@code createLoadBalancedClient} 创建的服务间调用均转为进程内直调（单体模式使用）。
+     */
+    private boolean inProcessAll = false;
+
+    /**
+     * 指定走进程内直调的服务名列表（支持混合部署场景按 serviceId 精确启用）。
+     */
+    private List<String> inProcessServices = new ArrayList<>();
+
+    /**
+     * 判断目标 {@code serviceId} 是否应走进程内直调。
+     *
+     * @param serviceId 服务名或 {@code http://serviceId}
+     * @return {@code true} 表示走进程内直调
+     */
+    public boolean isInProcessService(String serviceId) {
+        if (inProcessAll) {
+            return true;
+        }
+        if (inProcessServices.isEmpty()) {
+            return false;
+        }
+        String normalized = normalizeServiceId(serviceId);
+        for (String candidate : inProcessServices) {
+            if (candidate != null && !candidate.isBlank()
+                    && normalized.equalsIgnoreCase(normalizeServiceId(candidate))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String normalizeServiceId(String value) {
+        String trimmed = value.trim();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("http://")) {
+            trimmed = trimmed.substring("http://".length());
+        } else if (lower.startsWith("https://")) {
+            trimmed = trimmed.substring("https://".length());
+        }
+        int slash = trimmed.indexOf('/');
+        return slash >= 0 ? trimmed.substring(0, slash) : trimmed;
+    }
 
 }

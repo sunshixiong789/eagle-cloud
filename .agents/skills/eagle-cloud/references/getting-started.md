@@ -1,6 +1,26 @@
-# 基于 Eagle Cloud 底座新建与接入业务服务
+# 基于 Eagle Cloud 底座新建与接入业务项目、服务与模块
 
-本文档面向基于 Eagle Cloud 底座（`com.eagle.service` Gradle 插件 + `com.eagle:eagle-bom` + 15 个现役 Starter）构建独立业务微服务的场景。
+本文档面向基于 Eagle Cloud 底座（`com.eagle.service` Gradle 插件 + `com.eagle:eagle-bom` + 15 个现役 Starter + 模板生成器）创建独立新项目、新建业务微服务或划分服务内业务模块的场景。
+
+## 〇、整仓导出独立新项目（`exportProjectTemplate`）
+
+如需以整套底座为模板开启品牌、包名、仓库名、插件 ID 与配置前缀完全独立的新仓库，在源仓库根目录执行：
+
+```bash
+# 最简导出（自动推导 group=com.nova、repoName=nova-cloud、displayName="Nova Cloud"、domain=nova.com）
+./gradlew exportProjectTemplate --brand=nova --target=../nova-cloud --init-git
+
+# 支持多级包名覆写（完整参数还含 --repo-name、--display-name、--domain、--force）
+./gradlew exportProjectTemplate --brand=novapay --group=io.acme.novapay --target=../nova-pay-cloud --init-git
+```
+
+导出后进入目标仓库运行 `./gradlew -p build-logic test && ./gradlew checkstyleMain test` 验收，并在生产部署前替换开发态 `jwt-keystore.p12`。源仓库可通过 `./gradlew verifyProjectTemplate` 验证导出回归。
+
+## 〇·二、在现有服务内新增 Spring Modulith 业务模块
+
+1. 在服务包根下创建 `<module>` 目录，严格遵循单向分层：`interfaces/{controller,dto/{request,response}}` -> `application/{command,dto,service}` -> `domain/{model,repository,service,event,port}` <- `infrastructure/{adapter,persistence,remote,messaging}`，每个生产子包声明 `@NullMarked` `package-info.java`（**严禁** `application` 依赖 `interfaces.dto`）。
+2. 在模块根包 `package-info.java` 声明 `@ApplicationModule(displayName = "...", allowedDependencies = {})`；对外只读查询或领域事件子包加 `@NamedInterface`，下游通过 `domain/port` + `infrastructure/adapter` ACL 接入。
+3. 补齐 Flyway 脚本（`db/migration/<serviceKey>/`）与双语 i18n（`i18n/<serviceKey>-messages_{zh_CN,en}.properties`），运行 `./gradlew checkstyleMain test jacocoTestCoverageVerification` 验证（详版步骤见仓库 `docs/新建项目与模块指南.md`）。
 
 ## 一、推荐方式：用脚手架一键生成独立服务
 
@@ -141,3 +161,52 @@ eagleCoverage {
 
 - **单仓自带（推荐）**：通过 `scaffoldService -Pmode=standalone` 生成的服务会自动包含本 Skill（`.agents/skills/eagle-cloud/`）及定制 `AGENTS.md`，团队成员 clone 即用。
 - **本机全局共享**：可将本目录复制或软链接到 `~/.codex/skills/eagle-cloud`（Codex）与 `~/.gemini/config/skills/eagle-cloud`（Antigravity），即可在任意基于 Eagle Cloud 的业务仓库中自动激活。
+
+## 外部项目聚合成单体启动
+
+如果基于本底座新建了独立微服务仓库（或内部模块）并希望与 `eagle-auth-service`、`eagle-system-service` 合并为一个单体进程运行（单库单 `public` schema，不部署 Gateway / Consul / RabbitMQ）：
+
+1. **业务服务约定**：使用 `./gradlew scaffoldService -Pmode=standalone ...` 生成的服务已自动将 Flyway 与国际化文件隔离在 `db/migration/{serviceKey}/` 和 `i18n/{serviceKey}-messages_*.properties`。确保各业务模块也发布普通 JAR（保留 `application*.yml` 仅在各自 `*-exec.jar` 生效）。
+2. **创建薄聚合启动壳**（参考仓库内 `eagle-services/eagle-monolith-service`）：
+   - `build.gradle`：应用 `id 'com.eagle.service'`，依赖 `com.eagle:eagle-auth-service`、`com.eagle:eagle-system-service` 与自研业务模块（均由 `com.eagle:eagle-bom` 对齐版本）。
+   - 启动类：使用 `ExcludeNestedSpringBootApplicationsFilter` 自动过滤各子模块 `@SpringBootApplication`，无需枚举主类名：
+     ```java
+     @SpringBootApplication(excludeName = {
+             "org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration",
+             "org.springframework.boot.rabbitmq.autoconfigure.health.RabbitHealthContributorAutoConfiguration"
+     })
+     @ComponentScan(
+             basePackages = {"com.example.monolith", "com.eagle.auth", "com.eagle.system", "com.example.order"},
+             excludeFilters = @ComponentScan.Filter(
+                     type = FilterType.CUSTOM,
+                     classes = ExcludeNestedSpringBootApplicationsFilter.class))
+     @AutoConfigurationPackage(basePackages = {"com.eagle.auth", "com.eagle.system", "com.example.order"})
+     @ConfigurationPropertiesScan(basePackages = {"com.example.monolith", "com.eagle.auth", "com.eagle.system", "com.example.order"})
+     @EnableCaching
+     @EnableEagleAuditLogController
+     public class AppMonolithApplication { ... }
+     ```
+   - `application.yml`：开启核心开关即可，无需手动罗列 `spring.flyway.locations` 或 `spring.messages.basename`：
+     ```yaml
+     eagle:
+       deployment:
+         mode: monolith
+       amqp:
+         transport: in-memory
+       http-client:
+         in-process-all: true
+       authorization:
+         system:
+           enabled: true
+       monolith:
+         routing:
+           strip-prefixes: [/auth, /system, /order]
+     spring:
+       cloud:
+         consul:
+           enabled: false
+           config:
+             enabled: false
+           discovery:
+             enabled: false
+     ```

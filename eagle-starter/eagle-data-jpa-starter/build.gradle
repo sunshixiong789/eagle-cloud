@@ -9,7 +9,11 @@ dependencies {
 
     // JpaConfig 通过 SecurityContextHolder 取审计用户；消费方启用 security 时该 Bean 才生效
     compileOnly 'org.springframework.security:spring-security-core'
+    // 单体多模块 Flyway 自动发现仅在消费方引入 spring-boot-starter-flyway 时激活
+    compileOnly 'org.springframework.boot:spring-boot-starter-flyway'
     testImplementation 'org.springframework.security:spring-security-core'
+    testImplementation 'org.springframework.boot:spring-boot-starter-flyway'
+    testImplementation 'com.h2database:h2'
 
     // PostgreSQL 驱动随 Starter 进入消费方的运行时类路径。
     runtimeOnly 'org.postgresql:postgresql'

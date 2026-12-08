@@ -7,7 +7,6 @@ import com.eagle.system.userrole.infrastructure.remote.AuthAccountClient;
 import com.eagle.system.userrole.infrastructure.remote.UserRoleAuthClientFacade;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -18,7 +17,6 @@ import java.util.Set;
 
 @Slf4j
 @Component
-@ConditionalOnProperty(prefix = "eagle.deployment", name = "mode", havingValue = "microservice", matchIfMissing = true)
 @RequiredArgsConstructor
 class AccountQueryAdapter implements AccountQueryPort {
 

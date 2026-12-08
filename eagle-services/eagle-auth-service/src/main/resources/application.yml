@@ -126,7 +126,7 @@ spring:
   flyway:
     locations: classpath:db/migration/auth
   messages:
-    basename: i18n/auth-messages
+    basename: messages,i18n/auth-messages
   jpa:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     show-sql: false

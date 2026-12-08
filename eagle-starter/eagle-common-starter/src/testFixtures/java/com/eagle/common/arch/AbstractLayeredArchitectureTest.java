@@ -357,17 +357,46 @@ public abstract class AbstractLayeredArchitectureTest {
         }
 
         @Test
-        @DisplayName("双语 i18n 资源文件（messages_zh_CN / messages_en）key 必须一致")
+        @DisplayName("双语 i18n 资源文件（messages_zh_CN / messages_en 与 i18n/*-messages）key 必须一致")
         void i18nMessageFilesShouldHaveMatchingKeys() throws IOException {
-            Path zhPath = Paths.get("src/main/resources/messages_zh_CN.properties");
-            Path enPath = Paths.get("src/main/resources/messages_en.properties");
+            assertI18nPairMatches(
+                    Paths.get("src/main/resources/messages_zh_CN.properties"),
+                    Paths.get("src/main/resources/messages_en.properties"));
+
+            Path i18nDir = Paths.get("src/main/resources/i18n");
+            if (!Files.isDirectory(i18nDir)) {
+                return;
+            }
+            Set<String> prefixes = new TreeSet<>();
+            try (var stream = Files.list(i18nDir)) {
+                for (Path file : stream.toList()) {
+                    if (!Files.isRegularFile(file)) {
+                        continue;
+                    }
+                    String name = file.getFileName().toString();
+                    if (name.endsWith("-messages_zh_CN.properties")) {
+                        prefixes.add(name.substring(0, name.length() - "-messages_zh_CN.properties".length()));
+                    } else if (name.endsWith("-messages_en.properties")) {
+                        prefixes.add(name.substring(0, name.length() - "-messages_en.properties".length()));
+                    }
+                }
+            }
+            for (String prefix : prefixes) {
+                assertI18nPairMatches(
+                        i18nDir.resolve(prefix + "-messages_zh_CN.properties"),
+                        i18nDir.resolve(prefix + "-messages_en.properties"));
+            }
+        }
+
+        private void assertI18nPairMatches(Path zhPath, Path enPath) throws IOException {
             boolean zhExists = Files.exists(zhPath);
             boolean enExists = Files.exists(enPath);
             if (!zhExists && !enExists) {
                 return;
             }
             if (zhExists != enExists) {
-                Assertions.fail("i18n 文件必须成对存在: zh_CN=" + zhExists + ", en=" + enExists);
+                Assertions.fail("i18n 文件必须成对存在: " + zhPath + " (" + zhExists + "), "
+                        + enPath + " (" + enExists + ")");
             }
             Set<String> zhKeys = loadPropertyKeys(zhPath);
             Set<String> enKeys = loadPropertyKeys(enPath);
@@ -378,8 +407,8 @@ public abstract class AbstractLayeredArchitectureTest {
             missingInZh.removeAll(zhKeys);
 
             if (!missingInEn.isEmpty() || !missingInZh.isEmpty()) {
-                Assertions.fail("双语 i18n key 不一致:\n  messages_en.properties 缺失: "
-                        + missingInEn + "\n  messages_zh_CN.properties 缺失: " + missingInZh);
+                Assertions.fail("双语 i18n key 不一致:\n  " + enPath + " 缺失: "
+                        + missingInEn + "\n  " + zhPath + " 缺失: " + missingInZh);
             }
         }
     }

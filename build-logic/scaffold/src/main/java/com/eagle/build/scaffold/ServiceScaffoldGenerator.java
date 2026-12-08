@@ -111,16 +111,18 @@ public final class ServiceScaffoldGenerator {
 
     private void writeResources(ScaffoldSpec spec, Path targetDir, List<Path> createdFiles) throws IOException {
         Path resDir = targetDir.resolve("src/main/resources");
+        String serviceKey = spec.name().replace('-', '_');
         writeFile(resDir.resolve("application.yml"), renderApplicationYml(spec), createdFiles);
         writeFile(resDir.resolve("application-local.yml"), renderApplicationLocalYml(spec), createdFiles);
         writeFile(resDir.resolve("application-dev.yml"), renderApplicationDevYml(spec), createdFiles);
         writeFile(resDir.resolve("application-prod.yml"), renderApplicationProdYml(spec), createdFiles);
-        writeFile(resDir.resolve("messages_zh_CN.properties"),
+        writeFile(resDir.resolve("i18n/" + serviceKey + "-messages_zh_CN.properties"),
                 "error." + spec.dotName() + ".not_found=" + spec.pascalName() + " 资源不存在\n", createdFiles);
-        writeFile(resDir.resolve("messages_en.properties"),
+        writeFile(resDir.resolve("i18n/" + serviceKey + "-messages_en.properties"),
                 "error." + spec.dotName() + ".not_found=" + spec.pascalName() + " resource not found\n", createdFiles);
         if (spec.features().contains(ScaffoldFeature.JPA)) {
-            writeFile(resDir.resolve("db/migration/V1__init.sql"), renderFlywayInitSql(spec), createdFiles);
+            writeFile(resDir.resolve("db/migration/" + serviceKey + "/V1__init.sql"),
+                    renderFlywayInitSql(spec), createdFiles);
         }
     }
 
@@ -371,6 +373,7 @@ public final class ServiceScaffoldGenerator {
     }
 
     private String renderApplicationYml(ScaffoldSpec spec) {
+        String serviceKey = spec.name().replace('-', '_');
         StringBuilder sb = new StringBuilder();
         sb.append("""
                 server:
@@ -388,6 +391,8 @@ public final class ServiceScaffoldGenerator {
                   threads:
                     virtual:
                       enabled: ${VIRTUAL_THREADS_ENABLED:true}
+                  messages:
+                    basename: messages,i18n/%s-messages
                   config:
                     import: "optional:consul:"
                   cloud:
@@ -424,7 +429,7 @@ public final class ServiceScaffoldGenerator {
                       resourceserver:
                         jwt:
                           jwk-set-uri: ${EAGLE_OAUTH_JWK_SET_URI:http://localhost:9090/oauth2/jwks}
-                """.formatted(spec.port(), spec.name(), spec.name(), spec.pascalName()));
+                """.formatted(spec.port(), spec.name(), serviceKey, spec.name(), spec.pascalName()));
 
         if (spec.features().contains(ScaffoldFeature.JPA)) {
             sb.append("""
@@ -444,20 +449,15 @@ public final class ServiceScaffoldGenerator {
                         open-in-view: false
                         hibernate:
                           ddl-auto: validate
-                    """.formatted(spec.dbName(), spec.pascalName()));
-            if (spec.features().contains(ScaffoldFeature.AUDIT_LOG)
-                    || spec.features().contains(ScaffoldFeature.OUTBOX)) {
-                sb.append("""
-                          flyway:
-                            locations:
-                              - classpath:db/migration
-                        """);
-                if (spec.features().contains(ScaffoldFeature.AUDIT_LOG)) {
-                    sb.append("        - classpath:db/audit/postgresql\n");
-                }
-                if (spec.features().contains(ScaffoldFeature.OUTBOX)) {
-                    sb.append("        - classpath:db/outbox/postgresql\n");
-                }
+                      flyway:
+                        locations:
+                          - classpath:db/migration/%s
+                    """.formatted(spec.dbName(), spec.pascalName(), serviceKey));
+            if (spec.features().contains(ScaffoldFeature.AUDIT_LOG)) {
+                sb.append("        - classpath:db/audit/postgresql\n");
+            }
+            if (spec.features().contains(ScaffoldFeature.OUTBOX)) {
+                sb.append("        - classpath:db/outbox/postgresql\n");
             }
         }
         if (spec.features().contains(ScaffoldFeature.REDIS)) {
@@ -899,7 +899,8 @@ public final class ServiceScaffoldGenerator {
                         .sorted()
                         .collect(Collectors.joining(", "));
         String flywayRule = spec.features().contains(ScaffoldFeature.JPA)
-                ? "- **数据库迁移**：默认 `ddl-auto: validate`，新增或修改 `@Entity` 须同步新增 `src/main/resources/db/migration/` Flyway 脚本。\n"
+                ? "- **数据库迁移**：默认 `ddl-auto: validate`，新增或修改 `@Entity` 须同步新增 `src/main/resources/db/migration/"
+                        + spec.name().replace('-', '_') + "/` Flyway 脚本。\n"
                 : "";
 
         return """

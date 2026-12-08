@@ -1,5 +1,6 @@
 package com.eagle.http.client.support;
 
+import com.eagle.common.http.HttpClientProperties;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.client.RestClient;
@@ -12,13 +13,8 @@ import java.util.function.Consumer;
 /**
  * 同步阻塞 HTTP Service Interface 代理工厂（基于 {@link RestClient}）。
  *
- * <p>适合在业务配置中创建声明式客户端：
- * <pre>{@code
- * @Bean
- * InventoryClient inventoryClient(EagleRestServiceClientFactory factory) {
- *     return factory.createLoadBalancedClient(InventoryClient.class, "eagle-inventory-service");
- * }
- * }</pre>
+ * <p>微服务模式下通过 LoadBalancer 按服务名转发；单体模式下若目标 {@code serviceId}
+ * 命中 {@link HttpClientProperties#isInProcessService(String)}，则自动走进程内直调。
  *
  * @author eagle
  */
@@ -31,12 +27,36 @@ public class EagleRestServiceClientFactory {
 
     private @Nullable HttpServiceProxyFactory defaultProxyFactory;
 
+    private HttpClientProperties httpClientProperties = new HttpClientProperties();
+
+    private RestClient.@Nullable Builder inProcessRestClientBuilder;
+
     public EagleRestServiceClientFactory(RestClient.Builder restClientBuilder,
                                          RestClient.Builder loadBalancedRestClientBuilder,
                                          @Nullable HttpServiceProxyFactory defaultProxyFactory) {
+        this(restClientBuilder, loadBalancedRestClientBuilder, defaultProxyFactory, new HttpClientProperties(), null);
+    }
+
+    public EagleRestServiceClientFactory(RestClient.Builder restClientBuilder,
+                                         RestClient.Builder loadBalancedRestClientBuilder,
+                                         @Nullable HttpServiceProxyFactory defaultProxyFactory,
+                                         HttpClientProperties httpClientProperties,
+                                         RestClient.@Nullable Builder inProcessRestClientBuilder) {
         this.restClientBuilder = restClientBuilder;
         this.loadBalancedRestClientBuilder = loadBalancedRestClientBuilder;
         this.defaultProxyFactory = defaultProxyFactory;
+        this.httpClientProperties = httpClientProperties;
+        this.inProcessRestClientBuilder = inProcessRestClientBuilder;
+    }
+
+    /**
+     * 判断指定服务名当前是否走进程内直调。
+     *
+     * @param serviceId 服务 ID
+     * @return {@code true} 表示走进程内直调
+     */
+    public boolean isInProcessService(String serviceId) {
+        return inProcessRestClientBuilder != null && httpClientProperties.isInProcessService(serviceId);
     }
 
     public <T> T createClient(Class<T> serviceType) {
@@ -58,10 +78,15 @@ public class EagleRestServiceClientFactory {
 
     <T> T createLoadBalancedClient(Class<T> serviceType, String serviceId, Consumer<RestClient.Builder> customize) {
         Objects.requireNonNull(serviceId, "serviceId must not be null");
-        String baseUrl = serviceId.startsWith("http://") || serviceId.startsWith("https://")
-                ? serviceId
-                : "http://" + serviceId;
-        RestClient.Builder builder = loadBalancedRestClientBuilder.clone().baseUrl(baseUrl);
+        RestClient.Builder builder;
+        if (isInProcessService(serviceId) && inProcessRestClientBuilder != null) {
+            builder = inProcessRestClientBuilder.clone().baseUrl("http://localhost");
+        } else {
+            String baseUrl = serviceId.startsWith("http://") || serviceId.startsWith("https://")
+                    ? serviceId
+                    : "http://" + serviceId;
+            builder = loadBalancedRestClientBuilder.clone().baseUrl(baseUrl);
+        }
         customize.accept(builder);
         return createClient(serviceType, builder.build());
     }

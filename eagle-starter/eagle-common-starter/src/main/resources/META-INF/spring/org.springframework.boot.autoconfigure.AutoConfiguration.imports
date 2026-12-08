@@ -4,3 +4,4 @@ com.eagle.common.config.EagleCommonAutoConfiguration
 com.eagle.common.loadbalancer.GrayLoadBalancerAutoConfiguration
 com.eagle.common.lock.LockAutoConfiguration
 com.eagle.common.web.ApiGovernanceAutoConfiguration
+com.eagle.common.monolith.MonolithWebAutoConfiguration

@@ -4,11 +4,13 @@ import com.eagle.auth.core.infrastructure.security.BlacklistAwareJwtDecoder;
 import com.eagle.auth.core.infrastructure.security.LoginRateLimitFilter;
 import com.eagle.common.constant.SecurityConstants;
 import com.eagle.resource.server.config.EagleJwtAuthenticationConverter;
+import com.eagle.resource.server.properties.ResourceServerProperties;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -20,7 +22,6 @@ import org.springframework.security.web.context.SecurityContextRepository;
  * Business and web endpoint security for auth-service.
  */
 @Configuration
-@ConditionalOnProperty(prefix = "eagle.deployment", name = "mode", havingValue = "microservice", matchIfMissing = true)
 @RequiredArgsConstructor
 public class AuthWebSecurityConfig {
 
@@ -65,17 +66,34 @@ public class AuthWebSecurityConfig {
             BlacklistAwareJwtDecoder jwtDecoder,
             EagleJwtAuthenticationConverter jwtAuthenticationConverter,
             UserDetailsService userDetailsService,
-            RememberMeProperties rememberMeProperties) throws Exception {
+            RememberMeProperties rememberMeProperties,
+            ObjectProvider<ResourceServerProperties> resourceServerPropertiesProvider,
+            Environment environment) throws Exception {
+        boolean monolith = "monolith".equalsIgnoreCase(environment.getProperty("eagle.deployment.mode"));
+        ResourceServerProperties resourceServerProperties = resourceServerPropertiesProvider.getIfAvailable();
+        String[] extraPermitPaths = resourceServerProperties == null
+                ? new String[0]
+                : resourceServerProperties.getPermitPaths().stream()
+                        .filter(path -> path != null && !path.isBlank())
+                        .toArray(String[]::new);
+
         http
                 // JWT 无状态，必须禁用 CSRF
                 .csrf(AbstractHttpConfigurer::disable)
                 .securityContext(sc -> sc.securityContextRepository(securityContextRepository))
-                .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(FORM_LOGIN_PATHS).permitAll()
-                        .requestMatchers(BUSINESS_PUBLIC_PATHS).permitAll()
-                        .requestMatchers(INFRASTRUCTURE_PUBLIC_PATHS).permitAll()
-                        .requestMatchers("/actuator/**").hasRole("admin")
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(authorize -> {
+                    if (monolith) {
+                        authorize.requestMatchers("/internal/**").denyAll();
+                    }
+                    if (extraPermitPaths.length > 0) {
+                        authorize.requestMatchers(extraPermitPaths).permitAll();
+                    }
+                    authorize.requestMatchers(FORM_LOGIN_PATHS).permitAll()
+                            .requestMatchers(BUSINESS_PUBLIC_PATHS).permitAll()
+                            .requestMatchers(INFRASTRUCTURE_PUBLIC_PATHS).permitAll()
+                            .requestMatchers("/actuator/**").hasRole("admin")
+                            .anyRequest().authenticated();
+                })
                 .addFilterBefore(loginRateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .formLogin(form -> form.loginPage("/login").permitAll())
                 // 登录页"记住我"勾选（input name="remember-me"，Spring 默认参数名）签发 hash-token Cookie：
