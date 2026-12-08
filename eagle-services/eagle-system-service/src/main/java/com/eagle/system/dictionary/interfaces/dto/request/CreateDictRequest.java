@@ -1,5 +1,6 @@
 package com.eagle.system.dictionary.interfaces.dto.request;
 
+import com.eagle.system.dictionary.application.command.CreateDictCommand;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -19,4 +20,8 @@ public record CreateDictRequest(
         @Size(max = 500)
         String remarks
 ) {
+    /** 转换为应用层创建命令。 */
+    public CreateDictCommand toCommand() {
+        return new CreateDictCommand(dictType, dictName, description, remarks);
+    }
 }

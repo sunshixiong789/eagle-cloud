@@ -4,13 +4,12 @@ import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.common.exception.codes.DataErrorCode;
+import com.eagle.system.log.application.command.LogSearchQuery;
 import com.eagle.system.log.domain.model.SysLog;
 import com.eagle.system.log.domain.model.enums.LogErrorCode;
 import com.eagle.system.log.domain.model.enums.LogStatus;
 import com.eagle.system.log.domain.repository.LogRepository;
 import com.eagle.system.log.domain.repository.LogSummary;
-import com.eagle.system.log.interfaces.dto.request.LogQueryRequest;
-import com.eagle.system.log.interfaces.dto.response.LogResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -30,6 +29,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -58,7 +58,7 @@ class LogApplicationServiceTest {
         void shouldReturnLog() {
             SysLog log = sampleLog();
             when(logRepository.findById(ID)).thenReturn(Optional.of(log));
-            assertEquals(LogResponse.class, service.getLogById(ID).getClass());
+            assertSame(log, service.getLogById(ID));
         }
 
         @Test
@@ -85,9 +85,10 @@ class LogApplicationServiceTest {
         @DisplayName("应应用Spec")
         void shouldApplySpec() {
             Page<SysLog> page = new PageImpl<>(List.of(sampleLog()));
-            when(logRepository.findAll(ArgumentMatchers.<Specification<SysLog>>notNull(), any(PageRequest.class))).thenReturn(page);
-            LogQueryRequest req = new LogQueryRequest(null, null, "alice", null, null, null, null);
-            assertEquals(1, service.queryLogs(req, PageRequest.of(0, 10)).getTotalElements());
+            when(logRepository.findAll(ArgumentMatchers.<Specification<SysLog>>notNull(), any(PageRequest.class)))
+                    .thenReturn(page);
+            LogSearchQuery query = new LogSearchQuery(null, null, "alice", null, null, null, null);
+            assertEquals(1, service.queryLogs(query, PageRequest.of(0, 10)).getTotalElements());
         }
 
         @Test
@@ -97,7 +98,8 @@ class LogApplicationServiceTest {
             Page<LogSummary> page = new PageImpl<>(List.of(summary));
             when(logRepository.findLogSummariesBy(ArgumentMatchers.<Specification<SysLog>>notNull(), any(PageRequest.class)))
                     .thenReturn(page);
-            assertEquals(1, service.queryLogSummaries(new LogQueryRequest(null, null, null, null, null, null, null), PageRequest.of(0, 10))
+            assertEquals(1, service.queryLogSummaries(
+                    new LogSearchQuery(null, null, null, null, null, null, null), PageRequest.of(0, 10))
                     .getTotalElements());
         }
     }
@@ -111,7 +113,8 @@ class LogApplicationServiceTest {
             when(logRepository.count(ArgumentMatchers.<Specification<SysLog>>notNull())).thenReturn(10_001L);
             HttpServletResponse resp = new MockHttpServletResponse();
             AppException ex = assertThrows(DomainException.class,
-                    () -> service.exportLogs(new LogQueryRequest(null, null, null, null, null, null, null), "xlsx", resp));
+                    () -> service.exportLogs(
+                            new LogSearchQuery(null, null, null, null, null, null, null), "xlsx", resp));
             assertEquals(DataErrorCode.EXPORT_LIMIT_EXCEEDED, ex.getErrorCode());
         }
 
@@ -120,7 +123,7 @@ class LogApplicationServiceTest {
         void shouldWriteEmptyXlsx() throws Exception {
             when(logRepository.count(ArgumentMatchers.<Specification<SysLog>>notNull())).thenReturn(0L);
             MockHttpServletResponse resp = new MockHttpServletResponse();
-            service.exportLogs(new LogQueryRequest(null, null, null, null, null, null, null), "xlsx", resp);
+            service.exportLogs(new LogSearchQuery(null, null, null, null, null, null, null), "xlsx", resp);
             assertTrue(resp.getContentAsByteArray().length > 0);
             assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     resp.getContentType());

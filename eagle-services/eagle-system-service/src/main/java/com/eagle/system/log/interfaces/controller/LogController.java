@@ -46,7 +46,7 @@ public class LogController {
     @GetMapping("/{id}")
     @PreAuthorize("hasRole('admin')")
     public LogResponse getLogById(@Parameter(description = "日志ID") @PathVariable Long id) {
-        return logApplicationService.getLogById(id);
+        return LogResponse.of(logApplicationService.getLogById(id));
     }
 
     /**
@@ -61,7 +61,7 @@ public class LogController {
     public Page<LogResponse> queryLogs(@ParameterObject
                                        @Parameter(description = "分页参数（page=页码从0开始, size=每页条数, sort=排序字段）")
                                        @PageableDefault Pageable pageable) {
-        return logApplicationService.queryLogs(pageable);
+        return logApplicationService.queryLogs(pageable).map(LogResponse::of);
     }
 
     /**
@@ -80,7 +80,7 @@ public class LogController {
                                        @ParameterObject
                                        @Parameter(description = "分页参数（page=页码从0开始, size=每页条数, sort=排序字段）")
                                        @PageableDefault Pageable pageable) {
-        return logApplicationService.queryLogs(request, pageable);
+        return logApplicationService.queryLogs(request.toQuery(), pageable).map(LogResponse::of);
     }
 
     /**
@@ -97,6 +97,6 @@ public class LogController {
     public void exportLogs(LogQueryRequest request,
                            @RequestParam(defaultValue = "xlsx") String format,
                            HttpServletResponse response) throws IOException {
-        logApplicationService.exportLogs(request, format, response);
+        logApplicationService.exportLogs(request.toQuery(), format, response);
     }
 }

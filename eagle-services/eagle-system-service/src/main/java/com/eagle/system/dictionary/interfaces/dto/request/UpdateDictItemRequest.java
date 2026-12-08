@@ -1,5 +1,7 @@
 package com.eagle.system.dictionary.interfaces.dto.request;
 
+import com.eagle.system.dictionary.application.command.UpdateDictItemCommand;
+
 /**
  * 更新字典项请求
  * <p>
@@ -12,4 +14,8 @@ public record UpdateDictItemRequest(
         Integer sortOrder,
         String remarks
 ) {
+    /** 转换为应用层更新字典项命令。 */
+    public UpdateDictItemCommand toCommand() {
+        return new UpdateDictItemCommand(itemValue, name, description, sortOrder, remarks);
+    }
 }

@@ -17,6 +17,7 @@ import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 角色聚合根（充血模型）
@@ -45,6 +46,7 @@ public class Role extends AuditableEntity {
 
     @Size(max = 255, message = "角色描述长度不能超过255个字符")
     @Column(length = 255, comment = "角色描述")
+    @Nullable
     private String roleDesc;
 
     @NotNull(message = "角色类型不能为空")
@@ -71,7 +73,7 @@ public class Role extends AuditableEntity {
     /**
      * 创建业务角色（静态工厂方法）
      */
-    public static Role create(String roleName, String roleCode, String roleDesc, Integer sortOrder) {
+    public static Role create(String roleName, String roleCode, @Nullable String roleDesc, Integer sortOrder) {
         Role role = new Role();
         role.roleName = roleName;
         role.roleCode = roleCode;
@@ -95,7 +97,7 @@ public class Role extends AuditableEntity {
      * @param dataScope 数据范围
      * @return 新创建的系统角色
      */
-    public static Role createSystemRole(String roleName, String roleCode, String roleDesc,
+    public static Role createSystemRole(String roleName, String roleCode, @Nullable String roleDesc,
                                         Integer sortOrder, DataScope dataScope) {
         Role role = new Role();
         role.roleName = roleName;
@@ -111,7 +113,7 @@ public class Role extends AuditableEntity {
     /**
      * 更新角色信息（系统内置角色受保护，不允许修改）。
      */
-    public void updateInfo(String roleName, String roleDesc, Integer sortOrder) {
+    public void updateInfo(@Nullable String roleName, @Nullable String roleDesc, @Nullable Integer sortOrder) {
         ensureNotSystemRole();
         if (roleName != null) {
             this.roleName = roleName;

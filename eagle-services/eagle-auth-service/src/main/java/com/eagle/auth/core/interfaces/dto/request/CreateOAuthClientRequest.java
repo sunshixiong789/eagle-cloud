@@ -1,5 +1,6 @@
 package com.eagle.auth.core.interfaces.dto.request;
 
+import com.eagle.auth.core.application.command.CreateOAuthClientCommand;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.Nullable;
@@ -62,5 +63,22 @@ public record CreateOAuthClientRequest(
                 ? requireAuthorizationConsent : Boolean.FALSE;
         accessTokenTtlSeconds = accessTokenTtlSeconds != null ? accessTokenTtlSeconds : 3600L;
         refreshTokenTtlSeconds = refreshTokenTtlSeconds != null ? refreshTokenTtlSeconds : 2592000L;
+    }
+
+    /** 转换为应用层创建命令。 */
+    public CreateOAuthClientCommand toCommand() {
+        return new CreateOAuthClientCommand(
+                clientId,
+                clientSecret,
+                clientName,
+                clientAuthenticationMethods,
+                authorizationGrantTypes,
+                redirectUris,
+                scopes,
+                requireProofKey,
+                requireAuthorizationConsent,
+                accessTokenTtlSeconds,
+                refreshTokenTtlSeconds
+        );
     }
 }

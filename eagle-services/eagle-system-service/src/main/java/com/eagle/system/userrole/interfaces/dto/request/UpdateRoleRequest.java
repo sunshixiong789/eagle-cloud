@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.interfaces.dto.request;
 
+import com.eagle.system.userrole.application.command.UpdateRoleCommand;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -17,4 +18,8 @@ public record UpdateRoleRequest(
 
         Integer sortOrder
 ) {
+    /** 转换为应用层更新角色命令。 */
+    public UpdateRoleCommand toCommand() {
+        return new UpdateRoleCommand(roleName, roleDesc, sortOrder);
+    }
 }

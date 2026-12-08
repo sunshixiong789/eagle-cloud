@@ -1,5 +1,6 @@
 package com.eagle.system.log.interfaces.dto.request;
 
+import com.eagle.system.log.application.command.LoginLogSearchQuery;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.LocalDateTime;
@@ -25,4 +26,8 @@ public record LoginLogQueryRequest(
         @Schema(description = "结束时间")
         LocalDateTime endTime
 ) {
+    /** 转换为应用层登录日志检索条件。 */
+    public LoginLogSearchQuery toQuery() {
+        return new LoginLogSearchQuery(username, ip, status, startTime, endTime);
+    }
 }

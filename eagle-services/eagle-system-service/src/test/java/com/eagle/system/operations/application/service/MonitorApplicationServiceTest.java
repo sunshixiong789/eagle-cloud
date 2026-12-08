@@ -3,10 +3,10 @@ package com.eagle.system.operations.application.service;
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.codes.OperationErrorCode;
+import com.eagle.system.operations.application.dto.OnlineUserListView;
 import com.eagle.system.operations.domain.port.OnlineSessionPort;
 import com.eagle.system.operations.domain.port.OnlineUserSnapshot;
 import com.eagle.system.operations.domain.port.ServiceDiscoveryProbePort;
-import com.eagle.system.operations.interfaces.dto.response.OnlineUserListResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -89,7 +89,7 @@ class MonitorApplicationServiceTest {
                     "Chrome", "macOS", 3600L);
             when(onlineSessions.listOnlineUsers()).thenReturn(List.of(info));
 
-            OnlineUserListResponse resp = service.listOnlineUsers();
+            OnlineUserListView resp = service.listOnlineUsers();
 
             assertEquals(1, resp.totalCount());
             assertEquals("jti-1", resp.users().get(0).tokenId());
@@ -108,7 +108,7 @@ class MonitorApplicationServiceTest {
                     newer, newer, "Firefox", "Windows", 3600L);
             when(onlineSessions.listOnlineUsers()).thenReturn(List.of(oldSession, newSession));
 
-            OnlineUserListResponse resp = service.listOnlineUsers();
+            OnlineUserListView resp = service.listOnlineUsers();
 
             assertEquals(1, resp.totalCount());
             assertEquals("jti-new", resp.users().get(0).tokenId());
@@ -128,7 +128,7 @@ class MonitorApplicationServiceTest {
                     "Chrome", "Linux", 3600L);
             when(onlineSessions.listOnlineUsers()).thenReturn(List.of(a, b));
 
-            OnlineUserListResponse resp = service.listOnlineUsers();
+            OnlineUserListView resp = service.listOnlineUsers();
 
             assertEquals(2, resp.totalCount());
         }
@@ -146,7 +146,7 @@ class MonitorApplicationServiceTest {
                     newer, newer, "Firefox", "Windows", 3600L);
             when(onlineSessions.listOnlineUsers()).thenReturn(List.of(oldSession, newSession));
 
-            OnlineUserListResponse resp = service.listOnlineUsers();
+            OnlineUserListView resp = service.listOnlineUsers();
 
             assertEquals(1, resp.totalCount());
             assertEquals("jti-new", resp.users().get(0).tokenId());

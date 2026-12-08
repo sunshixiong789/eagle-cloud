@@ -1,16 +1,15 @@
 package com.eagle.system.userrole.application.service;
 
 import com.eagle.audit.annotation.AuditLog;
+import com.eagle.system.userrole.application.command.CreateRoleCommand;
+import com.eagle.system.userrole.application.command.RoleSearchQuery;
+import com.eagle.system.userrole.application.command.UpdateRoleCommand;
 import com.eagle.system.userrole.domain.model.Role;
+import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.enums.SystemErrorCode;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
-import com.eagle.system.userrole.domain.repository.UserRepository;
 import com.eagle.system.userrole.domain.repository.RoleSpecification;
-import com.eagle.system.userrole.interfaces.dto.request.CreateRoleRequest;
-import com.eagle.system.userrole.interfaces.dto.request.RoleQueryRequest;
-import com.eagle.system.userrole.interfaces.dto.request.UpdateRoleRequest;
-import com.eagle.system.userrole.interfaces.dto.response.RoleResponse;
-import com.eagle.system.userrole.interfaces.dto.response.UserResponse;
+import com.eagle.system.userrole.domain.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -30,30 +29,28 @@ public class RoleApplicationService {
     private final UserRepository userRepository;
 
     @Transactional(rollbackFor = Exception.class)
-    public RoleResponse createRole(CreateRoleRequest request) {
+    public Role createRole(CreateRoleCommand command) {
         Role role = Role.create(
-                request.roleName(),
-                request.roleCode(),
-                request.roleDesc(),
-                request.sortOrder()
+                command.roleName(),
+                command.roleCode(),
+                command.roleDesc(),
+                command.sortOrder()
         );
 
-        Role saved = roleRepository.save(role);
-        return RoleResponse.of(saved);
+        return roleRepository.save(role);
     }
 
     @AuditLog(module = "角色管理", action = "更新角色")
     @Transactional(rollbackFor = Exception.class)
-    public RoleResponse updateRole(Long id, UpdateRoleRequest request) {
+    public Role updateRole(Long id, UpdateRoleCommand command) {
         Role role = findRoleById(id);
         role.updateInfo(
-                request.roleName(),
-                request.roleDesc(),
-                request.sortOrder()
+                command.roleName(),
+                command.roleDesc(),
+                command.sortOrder()
         );
 
-        Role saved = roleRepository.save(role);
-        return RoleResponse.of(saved);
+        return roleRepository.save(role);
     }
 
     @AuditLog(module = "角色管理", action = "删除角色")
@@ -65,30 +62,29 @@ public class RoleApplicationService {
     }
 
     @Transactional(readOnly = true)
-    public RoleResponse getRoleById(Long id) {
-        Role role = findRoleById(id);
-        return RoleResponse.of(role);
+    public Role getRoleById(Long id) {
+        return findRoleById(id);
     }
 
     @Transactional(readOnly = true)
-    public Page<RoleResponse> listRoles(Pageable pageable) {
-        return roleRepository.findAll(pageable).map(RoleResponse::of);
+    public Page<Role> listRoles(Pageable pageable) {
+        return roleRepository.findAll(pageable);
     }
 
     /**
      * 条件查询角色（支持名称模糊、标识精确、状态过滤）
      *
-     * @param request  查询条件
+     * @param query    查询条件
      * @param pageable 分页参数
      * @return 角色分页结果
      */
     @Transactional(readOnly = true)
-    public Page<RoleResponse> queryRoles(RoleQueryRequest request, Pageable pageable) {
+    public Page<Role> queryRoles(RoleSearchQuery query, Pageable pageable) {
         Specification<Role> spec = Specification
-                .where(RoleSpecification.roleNameLike(request.roleName()))
-                .and(RoleSpecification.roleCodeEquals(request.roleCode()))
-                .and(RoleSpecification.statusEquals(request.status()));
-        return roleRepository.findAll(spec, pageable).map(RoleResponse::of);
+                .where(RoleSpecification.roleNameLike(query.roleName()))
+                .and(RoleSpecification.roleCodeEquals(query.roleCode()))
+                .and(RoleSpecification.statusEquals(query.status()));
+        return roleRepository.findAll(spec, pageable);
     }
 
     /**
@@ -99,10 +95,10 @@ public class RoleApplicationService {
      * @return 用户分页结果
      */
     @Transactional(readOnly = true)
-    public Page<UserResponse> getUsersByRoleId(Long roleId, Pageable pageable) {
+    public Page<User> getUsersByRoleId(Long roleId, Pageable pageable) {
         roleRepository.findById(roleId)
                 .orElseThrow(SystemErrorCode.ROLE_NOT_FOUND::toNotFoundException);
-        return userRepository.findByRoleId(roleId, pageable).map(UserResponse::of);
+        return userRepository.findByRoleId(roleId, pageable);
     }
 
     @Transactional(rollbackFor = Exception.class)

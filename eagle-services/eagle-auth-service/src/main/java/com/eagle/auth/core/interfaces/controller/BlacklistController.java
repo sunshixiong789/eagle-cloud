@@ -52,7 +52,8 @@ public class BlacklistController {
             @ParameterObject
             @Parameter(description = "分页参数（page 从 0 开始）")
             @PageableDefault Pageable pageable) {
-        return blacklistApplicationService.queryBlacklist(new BlacklistQuery(type, value), pageable);
+        return blacklistApplicationService.queryBlacklist(new BlacklistQuery(type, value), pageable)
+                .map(BlacklistResponse::of);
     }
 
     @Operation(summary = "新增黑名单条目")
@@ -62,12 +63,12 @@ public class BlacklistController {
     public BlacklistResponse add(@Valid @RequestBody AddBlacklistRequest request,
                                  @AuthenticationPrincipal @Nullable EagleUser principal) {
         String operatorName = principal != null && principal.getName() != null ? principal.getName() : "admin";
-        return blacklistApplicationService.addToBlacklist(
+        return BlacklistResponse.of(blacklistApplicationService.addToBlacklist(
                 new AddBlacklistCommand(
                         request.type(), request.value(), request.reason(),
                         request.expiresAt(),
                         principal != null ? principal.getId() : null,
-                        operatorName));
+                        operatorName)));
     }
 
     @Operation(summary = "删除黑名单条目")

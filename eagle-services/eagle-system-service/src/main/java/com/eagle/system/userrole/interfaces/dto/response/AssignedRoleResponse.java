@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.interfaces.dto.response;
 
+import com.eagle.system.userrole.application.dto.AssignedRoleView;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -17,4 +18,8 @@ public record AssignedRoleResponse(
         String roleCode,
         @Nullable String status
 ) {
+    /** 从应用层已分配角色视图构造响应对象。 */
+    public static AssignedRoleResponse of(AssignedRoleView view) {
+        return new AssignedRoleResponse(view.id(), view.roleName(), view.roleCode(), view.status());
+    }
 }

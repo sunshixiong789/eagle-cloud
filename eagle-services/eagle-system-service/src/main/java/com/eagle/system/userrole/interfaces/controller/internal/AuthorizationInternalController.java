@@ -34,6 +34,7 @@ public class AuthorizationInternalController {
     @GetMapping("/{accountId}")
     public ResponseEntity<AuthorizationView> findByAccountId(@PathVariable Long accountId) {
         return authorizationQueryApplicationService.findByAccountId(accountId)
+                .map(AuthorizationView::of)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }

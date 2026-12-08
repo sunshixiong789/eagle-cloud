@@ -37,7 +37,7 @@ public class AnnouncementAdminController {
     @Operation(summary = "发布公告（持久化 + 失效缓存 + 触发跨实例 WebSocket 广播）")
     @PostMapping
     public Map<String, Long> publish(@Valid @RequestBody PublishAnnouncementRequest request) {
-        return Map.of("id", adminService.publish(request).getId());
+        return Map.of("id", adminService.publish(request.toCommand()).getId());
     }
 
     @Operation(summary = "撤回公告（逻辑删除 + 失效缓存）")
@@ -49,6 +49,6 @@ public class AnnouncementAdminController {
     @Operation(summary = "公告分页列表（含已撤回/已过期，后台审计用）")
     @GetMapping
     public Page<AnnouncementAdminView> list(Pageable pageable) {
-        return adminService.listAll(pageable);
+        return adminService.listAll(pageable).map(AnnouncementAdminView::of);
     }
 }

@@ -1,13 +1,12 @@
 package com.eagle.system.operations.interfaces.controller;
 
+import com.eagle.system.operations.application.dto.DashboardStatsView;
+import com.eagle.system.operations.application.dto.OnlineUserListView;
+import com.eagle.system.operations.application.dto.OnlineUserView;
 import com.eagle.system.operations.application.service.DashboardApplicationService;
 import com.eagle.system.operations.application.service.MonitorApplicationService;
-import com.eagle.system.operations.interfaces.dto.response.DashboardStatsResponse;
-import com.eagle.system.operations.interfaces.dto.response.LogSummaryResponse;
-import com.eagle.system.operations.interfaces.dto.response.LoginTrendResponse;
-import com.eagle.system.operations.interfaces.dto.response.OnlineUserListResponse;
-import com.eagle.system.operations.interfaces.dto.response.OnlineUserResponse;
-import com.eagle.system.operations.interfaces.dto.response.ServiceStatusResponse;
+import com.eagle.system.operations.domain.port.LogStatisticsPort;
+import com.eagle.system.operations.domain.port.ServiceDiscoveryProbePort;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -64,9 +63,9 @@ class OperationsControllerTest {
     @DisplayName("普通用户通过原有看板接口读取统计、默认三十天趋势和日志分布")
     void shouldServeDashboardRoutesToUser() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("alice", null, "ROLE_user"));
-        when(dashboardService.getStats()).thenReturn(new DashboardStatsResponse(12, 3, 4, 2, 10, 100, 11, 1, 5));
-        when(dashboardService.getLoginTrend(30)).thenReturn(List.of(new LoginTrendResponse("2026-12-02", 10)));
-        when(dashboardService.getLogSummary()).thenReturn(List.of(new LogSummaryResponse("LOGIN", 10)));
+        when(dashboardService.getStats()).thenReturn(new DashboardStatsView(12, 3, 4, 2, 10, 100, 11, 1, 5));
+        when(dashboardService.getLoginTrend(30)).thenReturn(List.of(new LogStatisticsPort.LoginTrendPoint("2026-12-02", 10)));
+        when(dashboardService.getLogSummary()).thenReturn(List.of(new LogStatisticsPort.LogTypeCount("LOGIN", 10)));
 
         mvc.perform(get("/dashboard/stats")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.userCount").value(12)).andExpect(jsonPath("$.onlineUserCount").value(5));
@@ -80,10 +79,11 @@ class OperationsControllerTest {
     @DisplayName("管理员通过原有监控接口查看服务与会话并按令牌下线")
     void shouldServeMonitorRoutesToAdmin() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("admin", null, "ROLE_admin"));
-        var user = new OnlineUserResponse("jti", 7L, "alice", "127.0.0.1", null, null, null, null);
-        when(monitorService.listOnlineUsers()).thenReturn(new OnlineUserListResponse(1, List.of(user)));
+        var user = new OnlineUserView("jti", 7L, "alice", "127.0.0.1", null, null, null, null);
+        when(monitorService.listOnlineUsers()).thenReturn(new OnlineUserListView(1, List.of(user)));
         when(monitorService.listServices()).thenReturn(List.of(
-                new ServiceStatusResponse("auth", "auth", "DOWN", null, 0, List.of(), null, null, null)));
+                new ServiceDiscoveryProbePort.ServiceStatusSnapshot(
+                        "auth", "auth", "DOWN", null, 0, List.of(), null, null, null)));
 
         mvc.perform(get("/monitor/online-users")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalCount").value(1)).andExpect(jsonPath("$.users[0].tokenId").value("jti"));

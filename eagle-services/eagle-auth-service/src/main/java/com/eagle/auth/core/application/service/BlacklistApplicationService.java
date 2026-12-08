@@ -10,7 +10,6 @@ import com.eagle.auth.core.domain.repository.AccountRepository;
 import com.eagle.auth.core.domain.repository.BlacklistRepository;
 import com.eagle.auth.core.domain.port.BlacklistCacheStore;
 import com.eagle.auth.core.config.AdminProperties;
-import com.eagle.auth.core.interfaces.dto.response.BlacklistResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -37,20 +36,18 @@ public class BlacklistApplicationService {
     private final AdminProperties adminProperties;
 
     @Transactional(readOnly = true)
-    public Page<BlacklistResponse> queryBlacklist(BlacklistQuery query, Pageable pageable) {
-        Page<Blacklist> page;
+    public Page<Blacklist> queryBlacklist(BlacklistQuery query, Pageable pageable) {
         if (query.type() != null && query.value() != null && !query.value().isBlank()) {
-            page = repository.findByTypeAndValueContaining(query.type(), query.value(), pageable);
-        } else if (query.type() != null) {
-            page = repository.findByType(query.type(), pageable);
-        } else {
-            page = repository.findAll(pageable);
+            return repository.findByTypeAndValueContaining(query.type(), query.value(), pageable);
         }
-        return page.map(BlacklistResponse::of);
+        if (query.type() != null) {
+            return repository.findByType(query.type(), pageable);
+        }
+        return repository.findAll(pageable);
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public BlacklistResponse addToBlacklist(AddBlacklistCommand cmd) {
+    public Blacklist addToBlacklist(AddBlacklistCommand cmd) {
         ensureNotAdminAccountBlacklist(cmd);
         if (cmd.expiresAt() != null && !cmd.expiresAt().isAfter(LocalDateTime.now())) {
             throw AuthErrorCode.ACCOUNT_FREEZE_UNTIL_INVALID.toDomainException();
@@ -64,7 +61,7 @@ public class BlacklistApplicationService {
         Blacklist saved = repository.save(blacklist);
         log.info("blacklist added: id={}, type={}, value={}",
                 saved.getId(), saved.getType(), saved.getValue());
-        return BlacklistResponse.of(saved);
+        return saved;
     }
 
     private void ensureNotAdminAccountBlacklist(AddBlacklistCommand cmd) {

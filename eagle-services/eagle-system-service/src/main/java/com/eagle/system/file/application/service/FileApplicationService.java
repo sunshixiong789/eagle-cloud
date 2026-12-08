@@ -6,7 +6,6 @@ import com.eagle.system.file.domain.model.enums.FileErrorCode;
 import com.eagle.system.file.domain.port.FileStoragePort;
 import com.eagle.system.file.domain.repository.FileMetadataRepository;
 import com.eagle.system.file.config.FileStorageProperties;
-import com.eagle.system.file.interfaces.dto.response.FileMetadataResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -46,7 +45,7 @@ public class FileApplicationService {
      * @return 文件元数据
      */
     @Transactional(rollbackFor = Exception.class)
-    public FileMetadataResponse upload(MultipartFile file) {
+    public FileMetadata upload(MultipartFile file) {
         validateFile(file);
 
         String uploadedBy = currentUserId();
@@ -74,7 +73,7 @@ public class FileApplicationService {
         FileMetadata saved = fileRepository.save(metadata);
         log.info("file uploaded: id={}, bucket={}, key={}, size={}, uploadedBy={}",
                 saved.getId(), bucket, objectKey, file.getSize(), uploadedBy);
-        return FileMetadataResponse.of(saved);
+        return saved;
     }
 
     /**
@@ -101,8 +100,8 @@ public class FileApplicationService {
      * 查询文件元数据
      */
     @Transactional(readOnly = true)
-    public FileMetadataResponse getMetadata(Long id) {
-        return FileMetadataResponse.of(loadOrThrow(id));
+    public FileMetadata getMetadata(Long id) {
+        return loadOrThrow(id);
     }
 
     /**

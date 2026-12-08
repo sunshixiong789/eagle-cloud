@@ -1,5 +1,6 @@
 package com.eagle.auth.core.interfaces.dto.request;
 
+import com.eagle.auth.core.application.command.UpdateOAuthClientCommand;
 import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.Nullable;
 
@@ -36,4 +37,19 @@ public record UpdateOAuthClientRequest(
 
         @Nullable Long refreshTokenTtlSeconds
 ) {
+    /** 转换为应用层更新命令。 */
+    public UpdateOAuthClientCommand toCommand() {
+        return new UpdateOAuthClientCommand(
+                clientName,
+                clientSecret,
+                clientAuthenticationMethods,
+                authorizationGrantTypes,
+                redirectUris,
+                scopes,
+                requireProofKey,
+                requireAuthorizationConsent,
+                accessTokenTtlSeconds,
+                refreshTokenTtlSeconds
+        );
+    }
 }

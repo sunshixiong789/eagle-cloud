@@ -38,7 +38,9 @@ public class UserAnnouncementController {
         Long userId = requireUserId();
         Set<String> roles = CurrentUserContext.currentRoles();
         Set<String> tags = CurrentUserContext.currentTags();
-        return queryService.listForUser(userId, roles, tags);
+        return queryService.listForUser(userId, roles, tags).stream()
+                .map(AnnouncementView::of)
+                .toList();
     }
 
     @Operation(summary = "未读公告数")

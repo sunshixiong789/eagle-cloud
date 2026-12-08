@@ -63,7 +63,7 @@ public class FileController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public FileMetadataResponse upload(@RequestParam("file") MultipartFile file) {
-        return fileApplicationService.upload(file);
+        return FileMetadataResponse.of(fileApplicationService.upload(file));
     }
 
     @Operation(summary = "下载文件", description = "按 ID 流式下载。",
@@ -97,7 +97,7 @@ public class FileController {
             })
     @GetMapping("/{id}/info")
     public FileMetadataResponse info(@PathVariable Long id) {
-        return fileApplicationService.getMetadata(id);
+        return FileMetadataResponse.of(fileApplicationService.getMetadata(id));
     }
 
     @Operation(summary = "删除文件（软删除）",

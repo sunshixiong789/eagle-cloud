@@ -1,5 +1,6 @@
 package com.eagle.system.operations.interfaces.dto.response;
 
+import com.eagle.system.operations.application.dto.DashboardStatsView;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -37,4 +38,18 @@ public record DashboardStatsResponse(
         @Schema(description = "当前在线用户数（按账号去重）")
         long onlineUserCount
 ) {
+    /** 从应用层统计视图构造响应。 */
+    public static DashboardStatsResponse of(DashboardStatsView view) {
+        return new DashboardStatsResponse(
+                view.userCount(),
+                view.userCountLast7Days(),
+                view.roleCount(),
+                view.roleEnabledCount(),
+                view.todayLoginCount(),
+                view.todayLoginVsYesterday(),
+                view.todayLogCount(),
+                view.todayExceptionCount(),
+                view.onlineUserCount()
+        );
+    }
 }

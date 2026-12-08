@@ -44,7 +44,7 @@ public class OAuthClientController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('admin')")
     public OAuthClientResponse createClient(@Valid @RequestBody CreateOAuthClientRequest request) {
-        return oAuthClientApplicationService.createClient(request);
+        return OAuthClientResponse.of(oAuthClientApplicationService.createClient(request.toCommand()));
     }
 
     @Operation(summary = "更新OAuth客户端", description = "更新指定 OAuth2 客户端配置")
@@ -52,7 +52,7 @@ public class OAuthClientController {
     @PreAuthorize("hasRole('admin')")
     public OAuthClientResponse updateClient(@Parameter(description = "客户端ID") @PathVariable Long id,
                                             @Valid @RequestBody UpdateOAuthClientRequest request) {
-        return oAuthClientApplicationService.updateClient(id, request);
+        return OAuthClientResponse.of(oAuthClientApplicationService.updateClient(id, request.toCommand()));
     }
 
     @Operation(summary = "删除OAuth客户端", description = "删除指定 OAuth2 客户端")
@@ -67,7 +67,7 @@ public class OAuthClientController {
     @GetMapping("/{id}")
     @PreAuthorize("hasRole('admin')")
     public OAuthClientResponse getClientById(@Parameter(description = "客户端ID") @PathVariable Long id) {
-        return oAuthClientApplicationService.getClientById(id);
+        return OAuthClientResponse.of(oAuthClientApplicationService.getClientById(id));
     }
 
     @Operation(summary = "查询OAuth客户端列表", description = "分页查询所有 OAuth2 客户端")
@@ -76,7 +76,7 @@ public class OAuthClientController {
     public Page<OAuthClientResponse> queryClients(@ParameterObject
                                                   @Parameter(description = "分页参数（page=页码从0开始, size=每页条数, sort=排序字段）")
                                                   @PageableDefault Pageable pageable) {
-        return oAuthClientApplicationService.queryClients(pageable);
+        return oAuthClientApplicationService.queryClients(pageable).map(OAuthClientResponse::of);
     }
 
     @Operation(summary = "启用OAuth客户端", description = "启用指定的 OAuth2 客户端")

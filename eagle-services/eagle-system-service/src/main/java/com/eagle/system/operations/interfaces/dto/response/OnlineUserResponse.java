@@ -1,5 +1,7 @@
 package com.eagle.system.operations.interfaces.dto.response;
 
+import com.eagle.system.operations.application.dto.OnlineUserView;
+
 import java.time.LocalDateTime;
 
 /**
@@ -24,4 +26,17 @@ public record OnlineUserResponse(
         String browser,
         String os
 ) {
+    /** 从应用层在线用户视图构造响应。 */
+    public static OnlineUserResponse of(OnlineUserView view) {
+        return new OnlineUserResponse(
+                view.tokenId(),
+                view.userId(),
+                view.username(),
+                view.ip(),
+                view.loginTime(),
+                view.lastActiveTime(),
+                view.browser(),
+                view.os()
+        );
+    }
 }

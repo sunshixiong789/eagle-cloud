@@ -1,8 +1,9 @@
 package com.eagle.system.log.interfaces.controller;
 
+import com.eagle.system.log.application.command.LoginLogSearchQuery;
+import com.eagle.system.log.application.dto.LoginLogStatsView;
 import com.eagle.system.log.application.service.LoginLogQueryApplicationService;
 import com.eagle.system.log.interfaces.dto.request.LoginLogQueryRequest;
-import com.eagle.system.log.interfaces.dto.response.LoginLogStatsResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,9 +53,9 @@ class LoginLogControllerTest {
     void shouldServeExistingMonitorRouteForAdmin() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("admin", null, "ROLE_admin"));
         var page = PageRequest.of(0, 5);
-        var request = new LoginLogQueryRequest("alice", null, null, null, null);
+        var request = new LoginLogSearchQuery("alice", null, null, null, null);
         when(queries.queryLoginLogs(request, page))
-                .thenReturn(new LoginLogStatsResponse(12, 2, 8, new PageImpl<>(List.of(), page, 0)));
+                .thenReturn(new LoginLogStatsView(12, 2, 8, new PageImpl<>(List.of(), page, 0)));
 
         MockMvcBuilders.standaloneSetup(controller)
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())

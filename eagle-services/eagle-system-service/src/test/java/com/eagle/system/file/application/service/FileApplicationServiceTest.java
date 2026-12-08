@@ -8,7 +8,6 @@ import com.eagle.system.file.domain.model.enums.FileErrorCode;
 import com.eagle.system.file.domain.port.FileStoragePort;
 import com.eagle.system.file.domain.repository.FileMetadataRepository;
 import com.eagle.system.file.config.FileStorageProperties;
-import com.eagle.system.file.interfaces.dto.response.FileMetadataResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -98,13 +97,13 @@ class FileApplicationServiceTest {
             when(fileRepository.save(any(FileMetadata.class)))
                     .thenAnswer(invocation -> invocation.getArgument(0));
 
-            FileMetadataResponse response = service.upload(file);
+            FileMetadata response = service.upload(file);
 
             assertNotNull(response);
-            assertEquals("report.pdf", response.originalName());
-            assertEquals(5L, response.size());
-            assertEquals("application/pdf", response.contentType());
-            assertEquals(USER_ID.toString(), response.uploadedBy());
+            assertEquals("report.pdf", response.getOriginalName());
+            assertEquals(5L, response.getSize());
+            assertEquals("application/pdf", response.getContentType());
+            assertEquals(USER_ID.toString(), response.getUploadedBy());
 
             ArgumentCaptor<FileMetadata> captor = ArgumentCaptor.forClass(FileMetadata.class);
             verify(fileRepository).save(captor.capture());
@@ -162,10 +161,10 @@ class FileApplicationServiceTest {
                     "report.pdf", 100L, "application/pdf", null, USER_ID.toString());
             when(fileRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(metadata));
 
-            FileMetadataResponse response = service.getMetadata(1L);
+            FileMetadata response = service.getMetadata(1L);
 
-            assertEquals("report.pdf", response.originalName());
-            assertEquals(100L, response.size());
+            assertEquals("report.pdf", response.getOriginalName());
+            assertEquals(100L, response.getSize());
         }
 
         @Test

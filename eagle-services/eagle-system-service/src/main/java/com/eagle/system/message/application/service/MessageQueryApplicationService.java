@@ -2,7 +2,6 @@ package com.eagle.system.message.application.service;
 
 import com.eagle.system.message.domain.model.UserMessage;
 import com.eagle.system.message.domain.repository.UserMessageRepository;
-import com.eagle.system.message.interfaces.dto.UserMessageResponse;
 import com.eagle.system.message.domain.model.MessageErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,9 +23,8 @@ public class MessageQueryApplicationService {
     private final UserMessageRepository userMessageRepository;
 
     @Transactional(readOnly = true)
-    public Page<UserMessageResponse> listMy(Long userId, Pageable pageable) {
-        return userMessageRepository.findByUserIdOrderByCreateTimeDesc(userId, pageable)
-                .map(UserMessageResponse::of);
+    public Page<UserMessage> listMy(Long userId, Pageable pageable) {
+        return userMessageRepository.findByUserIdOrderByCreateTimeDesc(userId, pageable);
     }
 
     @Transactional(readOnly = true)

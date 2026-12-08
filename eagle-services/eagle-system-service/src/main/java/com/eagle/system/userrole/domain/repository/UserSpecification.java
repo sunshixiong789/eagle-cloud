@@ -1,6 +1,7 @@
 package com.eagle.system.userrole.domain.repository;
 
 import com.eagle.system.userrole.domain.model.User;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.domain.Specification;
 
 /**
@@ -39,7 +40,7 @@ public class UserSpecification {
      * @param username 用户名（null 时返回 null，该条件会被忽略）
      * @return JPA Specification
      */
-    public static Specification<User> usernameLike(String username) {
+    public static Specification<User> usernameLike(@Nullable String username) {
         return (root, query, cb) -> username == null ? null : cb.like(root.get("username"), "%" + username + "%");
     }
 
@@ -51,7 +52,7 @@ public class UserSpecification {
      * @param email 邮箱（null 时返回 null，该条件会被忽略）
      * @return JPA Specification
      */
-    public static Specification<User> emailLike(String email) {
+    public static Specification<User> emailLike(@Nullable String email) {
         return (root, query, cb) -> email == null ? null : cb.like(root.get("email"), "%" + email + "%");
     }
 
@@ -63,7 +64,7 @@ public class UserSpecification {
      * @param name 姓名（null 或空白时返回 null，该条件会被忽略）
      * @return JPA Specification
      */
-    public static Specification<User> nameLike(String name) {
+    public static Specification<User> nameLike(@Nullable String name) {
         return (root, query, cb) -> name == null || name.isBlank()
                 ? null : cb.like(root.get("profile").get("name"), "%" + name + "%");
     }
@@ -74,7 +75,7 @@ public class UserSpecification {
      * @param username 用户名（null 或空白时返回 null，该条件会被忽略）
      * @return JPA Specification
      */
-    public static Specification<User> usernameNotEqual(String username) {
+    public static Specification<User> usernameNotEqual(@Nullable String username) {
         return (root, query, cb) -> username == null || username.isBlank()
                 ? null : cb.notEqual(cb.lower(root.get("username")), username.toLowerCase());
     }

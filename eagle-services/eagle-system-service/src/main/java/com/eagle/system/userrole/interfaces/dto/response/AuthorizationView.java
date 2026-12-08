@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.interfaces.dto.response;
 
+import com.eagle.system.userrole.application.dto.AuthorizationResult;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Set;
@@ -16,4 +17,8 @@ import java.util.Set;
  * </ul>
  */
 public record AuthorizationView(@Nullable String name, @Nullable String avatar, Set<String> roleCodes) {
+    /** 从应用层授权查询结果构造响应视图。 */
+    public static AuthorizationView of(AuthorizationResult result) {
+        return new AuthorizationView(result.name(), result.avatar(), result.roleCodes());
+    }
 }

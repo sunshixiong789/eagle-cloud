@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.interfaces.dto.request;
 
+import com.eagle.system.userrole.application.command.CreateRoleCommand;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -20,4 +21,8 @@ public record CreateRoleRequest(
         @NotNull(message = "排序值不能为空")
         Integer sortOrder
 ) {
+    /** 转换为应用层创建角色命令。 */
+    public CreateRoleCommand toCommand() {
+        return new CreateRoleCommand(roleName, roleCode, roleDesc, sortOrder);
+    }
 }

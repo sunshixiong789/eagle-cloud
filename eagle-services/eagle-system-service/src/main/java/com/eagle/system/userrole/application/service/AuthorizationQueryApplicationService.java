@@ -1,10 +1,10 @@
 package com.eagle.system.userrole.application.service;
 
+import com.eagle.system.userrole.application.dto.AuthorizationResult;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
-import com.eagle.system.userrole.interfaces.dto.response.AuthorizationView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,11 +29,11 @@ public class AuthorizationQueryApplicationService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
 
-    public Optional<AuthorizationView> findByAccountId(Long accountId) {
-        return userRepository.findByAccountId(accountId).map(this::toView);
+    public Optional<AuthorizationResult> findByAccountId(Long accountId) {
+        return userRepository.findByAccountId(accountId).map(this::toResult);
     }
 
-    private AuthorizationView toView(User user) {
+    private AuthorizationResult toResult(User user) {
         String name = user.getProfile() != null ? user.getProfile().getName() : null;
         String avatar = user.getProfile() != null ? user.getProfile().getAvatar() : null;
         Set<String> roleCodes = Set.of();
@@ -44,6 +44,6 @@ public class AuthorizationQueryApplicationService {
                     .map(Role::getRoleCode)
                     .collect(Collectors.toSet());
         }
-        return new AuthorizationView(name, avatar, roleCodes);
+        return new AuthorizationResult(name, avatar, roleCodes);
     }
 }

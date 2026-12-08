@@ -3,12 +3,11 @@ package com.eagle.auth.core.application.service;
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.ConflictException;
 import com.eagle.common.exception.NotFoundException;
+import com.eagle.auth.core.application.command.CreateOAuthClientCommand;
+import com.eagle.auth.core.application.command.UpdateOAuthClientCommand;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.OAuthClient;
 import com.eagle.auth.core.domain.repository.OAuthClientRepository;
-import com.eagle.auth.core.interfaces.dto.request.CreateOAuthClientRequest;
-import com.eagle.auth.core.interfaces.dto.request.UpdateOAuthClientRequest;
-import com.eagle.auth.core.interfaces.dto.response.OAuthClientResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -54,8 +53,8 @@ class OAuthClientApplicationServiceTest {
                 "authorization_code,refresh_token", "http://localhost/cb", "openid,profile");
     }
 
-    private CreateOAuthClientRequest createReq() {
-        return new CreateOAuthClientRequest(
+    private CreateOAuthClientCommand createCmd() {
+        return new CreateOAuthClientCommand(
                 CLIENT_ID,
                 "plain-secret",
                 "Eagle Web",
@@ -79,8 +78,8 @@ class OAuthClientApplicationServiceTest {
             when(passwordEncoder.encode("plain-secret")).thenReturn("{bcrypt}secret");
             when(oAuthClientRepository.save(any(OAuthClient.class))).thenAnswer(inv -> inv.getArgument(0));
 
-            OAuthClientResponse response = service.createClient(createReq());
-            assertEquals(CLIENT_ID, response.clientId());
+            OAuthClient response = service.createClient(createCmd());
+            assertEquals(CLIENT_ID, response.getClientId());
 
             ArgumentCaptor<OAuthClient> captor = ArgumentCaptor.forClass(OAuthClient.class);
             verify(oAuthClientRepository).save(captor.capture());
@@ -94,7 +93,7 @@ class OAuthClientApplicationServiceTest {
         void shouldThrowWhenIdExists() {
             when(oAuthClientRepository.existsByClientId(CLIENT_ID)).thenReturn(true);
             AppException ex = assertThrows(ConflictException.class,
-                    () -> service.createClient(createReq()));
+                    () -> service.createClient(createCmd()));
             assertEquals(AuthErrorCode.CLIENT_ID_EXISTS, ex.getErrorCode());
             verify(oAuthClientRepository, never()).save(any());
         }
@@ -111,10 +110,10 @@ class OAuthClientApplicationServiceTest {
             when(oAuthClientRepository.save(existing)).thenReturn(existing);
 
             // 只改名称与两个 TTL，其余 null 表示不修改
-            UpdateOAuthClientRequest req = new UpdateOAuthClientRequest(
+            UpdateOAuthClientCommand cmd = new UpdateOAuthClientCommand(
                     "New Name", null, null, null, null, null, null, null, 7200L, 172800L);
 
-            service.updateClient(ID, req);
+            service.updateClient(ID, cmd);
 
             assertEquals("New Name", existing.getClientName());
             assertEquals(7200L, existing.getAccessTokenTtlSeconds());
@@ -124,10 +123,10 @@ class OAuthClientApplicationServiceTest {
         @DisplayName("缺失时应抛出")
         void shouldThrowWhenMissing() {
             when(oAuthClientRepository.findById(ID)).thenReturn(Optional.empty());
-            UpdateOAuthClientRequest req = new UpdateOAuthClientRequest(
+            UpdateOAuthClientCommand cmd = new UpdateOAuthClientCommand(
                     null, null, null, null, null, null, null, null, null, null);
             AppException ex = assertThrows(NotFoundException.class,
-                    () -> service.updateClient(ID, req));
+                    () -> service.updateClient(ID, cmd));
             assertEquals(AuthErrorCode.CLIENT_NOT_FOUND, ex.getErrorCode());
         }
     }
@@ -190,9 +189,9 @@ class OAuthClientApplicationServiceTest {
             OAuthClient c = sampleClient();
             Page<OAuthClient> page = new PageImpl<>(List.of(c));
             when(oAuthClientRepository.findAll(any(PageRequest.class))).thenReturn(page);
-            Page<OAuthClientResponse> result = service.queryClients(PageRequest.of(0, 10));
+            Page<OAuthClient> result = service.queryClients(PageRequest.of(0, 10));
             assertEquals(1, result.getTotalElements());
-            assertEquals(CLIENT_ID, result.getContent().getFirst().clientId());
+            assertEquals(CLIENT_ID, result.getContent().getFirst().getClientId());
         }
     }
 }

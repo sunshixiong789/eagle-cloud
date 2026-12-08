@@ -5,9 +5,9 @@ import com.eagle.system.message.announcement.domain.model.TargetFilter;
 import com.eagle.system.message.announcement.domain.model.TargetType;
 import com.eagle.system.message.announcement.domain.model.UserAnnouncementCursor;
 import com.eagle.system.message.announcement.domain.repository.UserAnnouncementCursorRepository;
-import com.eagle.system.message.announcement.application.port.AnnouncementCachePort;
 import com.eagle.system.message.announcement.application.dto.AnnouncementSnapshot;
-import com.eagle.system.message.announcement.interfaces.dto.AnnouncementView;
+import com.eagle.system.message.announcement.application.dto.UserAnnouncementItem;
+import com.eagle.system.message.announcement.application.port.AnnouncementCachePort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -68,9 +68,9 @@ class AnnouncementQueryApplicationServiceTest {
         void plainUserSeesAllOnly() {
             when(announcementCache.getCursor(USER_ID)).thenReturn(LocalDateTime.MIN);
 
-            List<AnnouncementView> result = service.listForUser(USER_ID, Set.of("user"), Set.of());
+            List<UserAnnouncementItem> result = service.listForUser(USER_ID, Set.of("user"), Set.of());
 
-            assertThat(result).extracting(AnnouncementView::id).containsExactly(1L);
+            assertThat(result).extracting(item -> item.snapshot().id()).containsExactly(1L);
         }
 
         @Test
@@ -78,9 +78,9 @@ class AnnouncementQueryApplicationServiceTest {
         void adminSeesAllAndAdminOnly() {
             when(announcementCache.getCursor(USER_ID)).thenReturn(LocalDateTime.MIN);
 
-            List<AnnouncementView> result = service.listForUser(USER_ID, Set.of("admin"), Set.of());
+            List<UserAnnouncementItem> result = service.listForUser(USER_ID, Set.of("admin"), Set.of());
 
-            assertThat(result).extracting(AnnouncementView::id).containsExactly(2L, 1L);
+            assertThat(result).extracting(item -> item.snapshot().id()).containsExactly(2L, 1L);
         }
 
         @Test
@@ -88,9 +88,9 @@ class AnnouncementQueryApplicationServiceTest {
         void vipSeesAllAndVipOnly() {
             when(announcementCache.getCursor(USER_ID)).thenReturn(LocalDateTime.MIN);
 
-            List<AnnouncementView> result = service.listForUser(USER_ID, Set.of(), Set.of("vip"));
+            List<UserAnnouncementItem> result = service.listForUser(USER_ID, Set.of(), Set.of("vip"));
 
-            assertThat(result).extracting(AnnouncementView::id).containsExactly(3L, 1L);
+            assertThat(result).extracting(item -> item.snapshot().id()).containsExactly(3L, 1L);
         }
 
         @Test
@@ -98,10 +98,10 @@ class AnnouncementQueryApplicationServiceTest {
         void readMarksByCursor() {
             when(announcementCache.getCursor(USER_ID)).thenReturn(T2);
 
-            List<AnnouncementView> result = service.listForUser(USER_ID, Set.of("admin"), Set.of());
+            List<UserAnnouncementItem> result = service.listForUser(USER_ID, Set.of("admin"), Set.of());
 
-            // T2 公告 isRead=true，T1 公告 isRead=true（都不晚于 cursor），T3 不可见
-            assertThat(result).extracting(AnnouncementView::id, AnnouncementView::isRead)
+            // T2 公告 read=true，T1 公告 read=true（都不晚于 cursor），T3 不可见
+            assertThat(result).extracting(item -> item.snapshot().id(), UserAnnouncementItem::read)
                     .containsExactly(
                             org.assertj.core.groups.Tuple.tuple(2L, true),
                             org.assertj.core.groups.Tuple.tuple(1L, true)

@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.interfaces.dto.request;
 
+import com.eagle.system.userrole.application.command.UpdateUserCommand;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotNull;
@@ -30,4 +31,8 @@ public record UpdateUserRequest(
         @Schema(description = "邮箱", example = "zhangsan@example.com")
         String email
 ) {
+    /** 转换为应用层更新用户命令。 */
+    public UpdateUserCommand toCommand() {
+        return new UpdateUserCommand(name, nickname, avatar, email);
+    }
 }

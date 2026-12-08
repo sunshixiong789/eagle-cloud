@@ -1,13 +1,18 @@
 package com.eagle.system.userrole.application.service;
 
 import com.eagle.audit.annotation.AuditLog;
+import com.eagle.system.userrole.application.command.UpdateProfileCommand;
+import com.eagle.system.userrole.application.command.UpdateUserCommand;
+import com.eagle.system.userrole.application.command.UserSearchQuery;
+import com.eagle.system.userrole.application.dto.AssignedRoleView;
+import com.eagle.system.userrole.application.dto.UserView;
 import com.eagle.system.userrole.application.support.UserPageLocalQuery;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.enums.RoleStatus;
 import com.eagle.system.userrole.domain.model.enums.UserErrorCode;
 import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
-import com.eagle.system.log.application.query.LogQueries;
+import com.eagle.system.userrole.domain.port.LoginHistoryPort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
 import com.eagle.system.userrole.domain.repository.UserSpecification;
@@ -17,11 +22,6 @@ import com.eagle.system.userrole.config.AdminProperties;
 import com.eagle.system.userrole.domain.port.AccountQueryPort;
 import com.eagle.system.userrole.domain.port.AccountBlacklistSnapshot;
 import com.eagle.system.userrole.domain.port.AccountSnapshot;
-import com.eagle.system.userrole.interfaces.dto.request.UpdateProfileRequest;
-import com.eagle.system.userrole.interfaces.dto.request.UpdateUserRequest;
-import com.eagle.system.userrole.interfaces.dto.request.UserQueryRequest;
-import com.eagle.system.userrole.interfaces.dto.response.AssignedRoleResponse;
-import com.eagle.system.userrole.interfaces.dto.response.UserResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -68,7 +68,7 @@ public class UserApplicationService {
     private final RoleValidationService roleValidationService;
     private final RoleRepository roleRepository;
     private final UserPageLocalQuery userPageLocalQuery;
-    private final LogQueries logQueries;
+    private final LoginHistoryPort loginHistoryPort;
     private final AccountQueryPort accountsPort;
     private final AdminProperties adminProperties;
 
@@ -77,11 +77,11 @@ public class UserApplicationService {
      */
     @AuditLog(module = "用户管理", action = "更新用户档案")
     @Transactional(rollbackFor = Exception.class)
-    public UserResponse updateUser(Long id, UpdateUserRequest request) {
+    public User updateUser(Long id, UpdateUserCommand command) {
         User user = findUserById(id);
-        applyProfileFields(user, request.name(), request.nickname(),
-                request.avatar(), request.email());
-        return UserResponse.of(userRepository.save(user));
+        applyProfileFields(user, command.name(), command.nickname(),
+                command.avatar(), command.email());
+        return userRepository.save(user);
     }
 
     /**
@@ -90,8 +90,8 @@ public class UserApplicationService {
      * 避免前端传 ID 造成的 accountId/userId 混淆与越权。
      */
     @Transactional(readOnly = true)
-    public UserResponse getCurrentUserByAccountId(Long accountId) {
-        return UserResponse.of(findUserByAccountId(accountId));
+    public User getCurrentUserByAccountId(Long accountId) {
+        return findUserByAccountId(accountId);
     }
 
     /**
@@ -99,11 +99,11 @@ public class UserApplicationService {
      */
     @AuditLog(module = "用户管理", action = "更新个人档案")
     @Transactional(rollbackFor = Exception.class)
-    public UserResponse updateCurrentUserByAccountId(Long accountId, UpdateProfileRequest request) {
+    public User updateCurrentUserByAccountId(Long accountId, UpdateProfileCommand command) {
         User user = findUserByAccountId(accountId);
-        applyProfileFields(user, request.name(), request.nickname(),
-                request.avatar(), request.email());
-        return UserResponse.of(userRepository.save(user));
+        applyProfileFields(user, command.name(), command.nickname(),
+                command.avatar(), command.email());
+        return userRepository.save(user);
     }
 
     /**
@@ -127,8 +127,8 @@ public class UserApplicationService {
      * 根据 ID 查询用户详情
      */
     @Transactional(readOnly = true)
-    public UserResponse getUserById(Long id) {
-        return UserResponse.of(findUserById(id));
+    public User getUserById(Long id) {
+        return findUserById(id);
     }
 
     /**
@@ -136,7 +136,7 @@ public class UserApplicationService {
      *
      * <p>本地数据库查询与跨服务 HTTP 聚合拆开执行，避免远程慢响应占用数据库连接。</p>
      */
-    public Page<UserResponse> queryUsers(Pageable pageable) {
+    public Page<UserView> queryUsers(Pageable pageable) {
         return enrichUserPage(userPageLocalQuery.loadPage(visibleUserSpec(), withDefaultUserSort(pageable)));
     }
 
@@ -145,11 +145,11 @@ public class UserApplicationService {
      *
      * <p>本地数据库查询与跨服务 HTTP 聚合拆开执行，避免远程慢响应占用数据库连接。</p>
      */
-    public Page<UserResponse> queryUsers(UserQueryRequest request, Pageable pageable) {
+    public Page<UserView> queryUsers(UserSearchQuery query, Pageable pageable) {
         Specification<User> spec = Specification
-                .where(UserSpecification.usernameLike(request.username()))
-                .and(UserSpecification.emailLike(request.email()))
-                .and(UserSpecification.nameLike(request.name()))
+                .where(UserSpecification.usernameLike(query.username()))
+                .and(UserSpecification.emailLike(query.email()))
+                .and(UserSpecification.nameLike(query.name()))
                 .and(visibleUserSpec());
         return enrichUserPage(userPageLocalQuery.loadPage(spec, withDefaultUserSort(pageable)));
     }
@@ -182,15 +182,15 @@ public class UserApplicationService {
      * @return 已分配角色列表
      */
     @Transactional(readOnly = true)
-    public List<AssignedRoleResponse> getUserRoles(Long userId) {
+    public List<AssignedRoleView> getUserRoles(Long userId) {
         User user = findUserById(userId);
         return getAssignedRoles(user);
     }
 
-    private Page<UserResponse> enrichUserPage(UserPageLocalQuery.LocalUserPage localPage) {
+    private Page<UserView> enrichUserPage(UserPageLocalQuery.LocalUserPage localPage) {
         Page<User> page = localPage.page();
         if (page.isEmpty()) {
-            return page.map(UserResponse::of);
+            return page.map(UserView::of);
         }
         List<User> users = page.getContent();
         Set<Long> accountIds = new LinkedHashSet<>();
@@ -216,33 +216,33 @@ public class UserApplicationService {
                 : accountsPort.findBlacklists(accountIds);
         Map<String, LocalDateTime> latestLoginsByUsername = usernames.isEmpty()
                 ? Map.of()
-                : logQueries.latestSuccessfulLogins(usernames);
+                : loginHistoryPort.latestSuccessfulLogins(usernames);
         Map<Long, Role> rolesById = localPage.rolesById();
         List<Set<Long>> roleIdsByIndex = localPage.roleIdsByIndex();
 
-        List<UserResponse> enriched = new ArrayList<>(users.size());
+        List<UserView> enriched = new ArrayList<>(users.size());
         for (int i = 0; i < users.size(); i++) {
             User user = users.get(i);
             Long accountId = user.getAccountId();
-            List<AssignedRoleResponse> assignedRoles = roleIdsByIndex.get(i).stream()
+            List<AssignedRoleView> assignedRoles = roleIdsByIndex.get(i).stream()
                     .map(rolesById::get)
                     .filter(Objects::nonNull)
                     .map(this::toAssignedRole)
                     .toList();
             AccountBlacklistSnapshot blacklist = accountId != null ? blacklistsByAccountId.get(accountId) : null;
-            UserResponse response = UserResponse.of(user).withEnrichment(
+            UserView view = UserView.of(user).withEnrichment(
                     assignedRoles,
                     latestLoginsByUsername.get(user.getUsername()),
                     accountId != null && onlineAccountIds.contains(accountId),
                     blacklist != null,
                     blacklist != null ? blacklist.id() : null);
             AccountSnapshot account = accountId != null ? accountsById.get(accountId) : null;
-            enriched.add(account != null ? response.withPhone(account.phone()) : response);
+            enriched.add(account != null ? view.withPhone(account.phone()) : view);
         }
         return new PageImpl<>(enriched, page.getPageable(), page.getTotalElements());
     }
 
-    private List<AssignedRoleResponse> getAssignedRoles(User user) {
+    private List<AssignedRoleView> getAssignedRoles(User user) {
         Set<Long> roleIds = user.getRoleIds();
         if (roleIds.isEmpty()) {
             return List.of();
@@ -252,8 +252,8 @@ public class UserApplicationService {
                 .toList();
     }
 
-    private AssignedRoleResponse toAssignedRole(Role role) {
-        return new AssignedRoleResponse(
+    private AssignedRoleView toAssignedRole(Role role) {
+        return new AssignedRoleView(
                 role.getId(),
                 role.getRoleName(),
                 role.getRoleCode(),

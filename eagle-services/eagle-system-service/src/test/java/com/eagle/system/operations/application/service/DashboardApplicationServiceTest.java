@@ -1,10 +1,8 @@
 package com.eagle.system.operations.application.service;
 
+import com.eagle.system.operations.application.dto.DashboardStatsView;
 import com.eagle.system.operations.domain.port.LogStatisticsPort;
 import com.eagle.system.operations.domain.port.UserRoleStatisticsPort;
-import com.eagle.system.operations.interfaces.dto.response.DashboardStatsResponse;
-import com.eagle.system.operations.interfaces.dto.response.LogSummaryResponse;
-import com.eagle.system.operations.interfaces.dto.response.LoginTrendResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -44,7 +42,7 @@ class DashboardApplicationServiceTest {
             when(logStatistics.countsForDay(any())).thenReturn(new LogStatisticsPort.DailyLogCounts(20, 10, 200, 1));
             when(monitorApplicationService.countOnlineUsers()).thenReturn(3L);
 
-            DashboardStatsResponse stats = service.getStats();
+            DashboardStatsView stats = service.getStats();
 
             assertEquals(50L, stats.userCount());
             assertEquals(5L, stats.userCountLast7Days());
@@ -64,7 +62,7 @@ class DashboardApplicationServiceTest {
             when(logStatistics.countsForDay(any())).thenReturn(new LogStatisticsPort.DailyLogCounts(5, 0, 0, 0));
             when(monitorApplicationService.countOnlineUsers()).thenReturn(0L);
 
-            DashboardStatsResponse stats = service.getStats();
+            DashboardStatsView stats = service.getStats();
             assertEquals(100.0, stats.todayLoginVsYesterday());
             assertEquals(0L, stats.onlineUserCount());
         }
@@ -77,15 +75,15 @@ class DashboardApplicationServiceTest {
         }
 
         @Test
-        @DisplayName("登录趋势与日志分布应翻译为运维模块独立响应 DTO")
-        void shouldMapTrendAndSummaryResponses() {
-            when(logStatistics.getLoginTrend(7))
-                    .thenReturn(List.of(new LogStatisticsPort.LoginTrendPoint("2026-12-08", 4)));
-            when(logStatistics.getLogSummary())
-                    .thenReturn(List.of(new LogStatisticsPort.LogTypeCount("LOGIN", 12)));
+        @DisplayName("登录趋势与日志分布应返回端口数据视图")
+        void shouldReturnTrendAndSummaryViews() {
+            var trend = List.of(new LogStatisticsPort.LoginTrendPoint("2026-12-08", 4));
+            var summary = List.of(new LogStatisticsPort.LogTypeCount("LOGIN", 12));
+            when(logStatistics.getLoginTrend(7)).thenReturn(trend);
+            when(logStatistics.getLogSummary()).thenReturn(summary);
 
-            assertEquals(List.of(new LoginTrendResponse("2026-12-08", 4)), service.getLoginTrend(7));
-            assertEquals(List.of(new LogSummaryResponse("LOGIN", 12)), service.getLogSummary());
+            assertEquals(trend, service.getLoginTrend(7));
+            assertEquals(summary, service.getLogSummary());
         }
     }
 }

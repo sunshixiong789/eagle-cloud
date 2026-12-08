@@ -1,5 +1,7 @@
 package com.eagle.system.operations.interfaces.dto.response;
 
+import com.eagle.system.operations.domain.port.LogStatisticsPort;
+
 /**
  * 仪表盘每日登录趋势响应。
  *
@@ -10,4 +12,8 @@ public record LoginTrendResponse(
         String date,
         long count
 ) {
+    /** 从端口趋势数据点构造响应。 */
+    public static LoginTrendResponse of(LogStatisticsPort.LoginTrendPoint point) {
+        return new LoginTrendResponse(point.date(), point.count());
+    }
 }

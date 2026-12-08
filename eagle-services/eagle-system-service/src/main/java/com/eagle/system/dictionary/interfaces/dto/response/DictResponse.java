@@ -1,5 +1,6 @@
 package com.eagle.system.dictionary.interfaces.dto.response;
 
+import com.eagle.system.dictionary.application.dto.DictView;
 import com.eagle.system.dictionary.domain.model.Dict;
 import org.jspecify.annotations.Nullable;
 
@@ -28,6 +29,22 @@ public record DictResponse(
         if (items != null) {
             items = List.copyOf(items);
         }
+    }
+
+    /** 从应用层字典读模型构造响应对象。 */
+    public static DictResponse of(DictView view) {
+        List<DictItemResponse> mappedItems = view.items() == null ? null
+                : view.items().stream().map(DictItemResponse::of).toList();
+        return new DictResponse(
+                view.id(),
+                view.dictType(),
+                view.dictName(),
+                view.description(),
+                view.systemFlag(),
+                view.status(),
+                view.remarks(),
+                view.createTime(),
+                mappedItems);
     }
 
     /** 从字典实体构造响应对象。 */

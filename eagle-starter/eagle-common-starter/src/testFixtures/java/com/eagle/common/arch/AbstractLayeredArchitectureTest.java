@@ -107,7 +107,17 @@ public abstract class AbstractLayeredArchitectureTest {
         void applicationShouldNotDependOnInfrastructure() {
             check(noClasses().that().resideInAPackage("..application..")
                     .should().dependOnClassesThat().resideInAPackage("..infrastructure..")
-                    .because("应用层应依赖领域端口或应用内支持类，不得反向依赖基础设施实现"));
+                    .because("应用层应依赖领域端口或应用内支持类，不得反向依赖基础设施实现")
+                    .allowEmptyShould(true));
+        }
+
+        @Test
+        @DisplayName("application 层不得反向依赖 interfaces")
+        void applicationShouldNotDependOnInterfaces() {
+            check(noClasses().that().resideInAPackage("..application..")
+                    .should().dependOnClassesThat().resideInAPackage("..interfaces..")
+                    .because("依赖方向必须保持 interfaces -> application -> domain <- infrastructure，应用层应使用自身 command/dto 或领域对象")
+                    .allowEmptyShould(true));
         }
 
         @Test

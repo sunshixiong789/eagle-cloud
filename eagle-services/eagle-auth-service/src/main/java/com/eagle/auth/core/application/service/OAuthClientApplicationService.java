@@ -1,11 +1,10 @@
 package com.eagle.auth.core.application.service;
 
+import com.eagle.auth.core.application.command.CreateOAuthClientCommand;
+import com.eagle.auth.core.application.command.UpdateOAuthClientCommand;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.OAuthClient;
 import com.eagle.auth.core.domain.repository.OAuthClientRepository;
-import com.eagle.auth.core.interfaces.dto.request.CreateOAuthClientRequest;
-import com.eagle.auth.core.interfaces.dto.request.UpdateOAuthClientRequest;
-import com.eagle.auth.core.interfaces.dto.response.OAuthClientResponse;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
@@ -33,79 +32,77 @@ public class OAuthClientApplicationService {
     /**
      * 创建客户端
      *
-     * @param request 创建请求
-     * @return 客户端响应
+     * @param command 创建命令
+     * @return 客户端领域实体
      */
     @Transactional(rollbackFor = Exception.class)
-    public OAuthClientResponse createClient(CreateOAuthClientRequest request) {
-        if (oAuthClientRepository.existsByClientId(request.clientId())) {
+    public OAuthClient createClient(CreateOAuthClientCommand command) {
+        if (oAuthClientRepository.existsByClientId(command.clientId())) {
             throw AuthErrorCode.CLIENT_ID_EXISTS.toConflictException();
         }
 
         String encodedSecret = null;
-        if (request.clientSecret() != null && !request.clientSecret().isBlank()) {
-            encodedSecret = passwordEncoder.encode(request.clientSecret());
+        if (command.clientSecret() != null && !command.clientSecret().isBlank()) {
+            encodedSecret = passwordEncoder.encode(command.clientSecret());
         }
 
         OAuthClient client = OAuthClient.create(
-                request.clientId(),
+                command.clientId(),
                 encodedSecret,
-                request.clientName(),
-                joinSet(request.clientAuthenticationMethods()),
-                joinRequiredSet(request.authorizationGrantTypes()),
-                joinSet(request.redirectUris()),
-                joinSet(request.scopes())
+                command.clientName(),
+                joinSet(command.clientAuthenticationMethods()),
+                joinRequiredSet(command.authorizationGrantTypes()),
+                joinSet(command.redirectUris()),
+                joinSet(command.scopes())
         );
 
         client.updateTokenSettings(
-                request.accessTokenTtlSeconds(),
-                request.refreshTokenTtlSeconds()
+                command.accessTokenTtlSeconds(),
+                command.refreshTokenTtlSeconds()
         );
         client.updateClientSettings(
-                request.requireProofKey(),
-                request.requireAuthorizationConsent()
+                command.requireProofKey(),
+                command.requireAuthorizationConsent()
         );
 
-        OAuthClient saved = oAuthClientRepository.save(client);
-        return OAuthClientResponse.of(saved);
+        return oAuthClientRepository.save(client);
     }
 
     /**
      * 更新客户端
      *
      * @param id      客户端主键 ID
-     * @param request 更新请求
-     * @return 客户端响应
+     * @param command 更新命令
+     * @return 客户端领域实体
      */
     @Transactional(rollbackFor = Exception.class)
-    public OAuthClientResponse updateClient(Long id, UpdateOAuthClientRequest request) {
+    public OAuthClient updateClient(Long id, UpdateOAuthClientCommand command) {
         OAuthClient client = oAuthClientRepository.findById(id)
                 .orElseThrow(AuthErrorCode.CLIENT_NOT_FOUND::toNotFoundException);
 
         String encodedSecret = null;
-        if (request.clientSecret() != null && !request.clientSecret().isBlank()) {
-            encodedSecret = passwordEncoder.encode(request.clientSecret());
+        if (command.clientSecret() != null && !command.clientSecret().isBlank()) {
+            encodedSecret = passwordEncoder.encode(command.clientSecret());
         }
 
         client.updateInfo(
-                request.clientName(),
+                command.clientName(),
                 encodedSecret,
-                joinSet(request.clientAuthenticationMethods()),
-                joinSet(request.authorizationGrantTypes()),
-                joinSet(request.redirectUris()),
-                joinSet(request.scopes())
+                joinSet(command.clientAuthenticationMethods()),
+                joinSet(command.authorizationGrantTypes()),
+                joinSet(command.redirectUris()),
+                joinSet(command.scopes())
         );
         client.updateTokenSettings(
-                request.accessTokenTtlSeconds(),
-                request.refreshTokenTtlSeconds()
+                command.accessTokenTtlSeconds(),
+                command.refreshTokenTtlSeconds()
         );
         client.updateClientSettings(
-                request.requireProofKey(),
-                request.requireAuthorizationConsent()
+                command.requireProofKey(),
+                command.requireAuthorizationConsent()
         );
 
-        OAuthClient saved = oAuthClientRepository.save(client);
-        return OAuthClientResponse.of(saved);
+        return oAuthClientRepository.save(client);
     }
 
     /**
@@ -125,25 +122,23 @@ public class OAuthClientApplicationService {
      * 查询单个客户端
      *
      * @param id 客户端主键 ID
-     * @return 客户端响应
+     * @return 客户端领域实体
      */
     @Transactional(readOnly = true)
-    public OAuthClientResponse getClientById(Long id) {
-        OAuthClient client = oAuthClientRepository.findById(id)
+    public OAuthClient getClientById(Long id) {
+        return oAuthClientRepository.findById(id)
                 .orElseThrow(AuthErrorCode.CLIENT_NOT_FOUND::toNotFoundException);
-        return OAuthClientResponse.of(client);
     }
 
     /**
      * 分页查询客户端列表
      *
      * @param pageable 分页参数
-     * @return 客户端分页响应
+     * @return 客户端分页结果
      */
     @Transactional(readOnly = true)
-    public Page<OAuthClientResponse> queryClients(Pageable pageable) {
-        return oAuthClientRepository.findAll(pageable)
-                .map(OAuthClientResponse::of);
+    public Page<OAuthClient> queryClients(Pageable pageable) {
+        return oAuthClientRepository.findAll(pageable);
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.interfaces.dto.response;
 
+import com.eagle.system.userrole.application.dto.UserView;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -63,7 +64,7 @@ public record UserResponse(
         @Nullable List<AssignedRoleResponse> roles
 ) {
 
-    /** 从用户聚合根构造基础响应对象（跨聚合字段后续由应用服务通过 {@link #withEnrichment} / {@link #withPhone} 补齐）。 */
+    /** 从用户聚合根构造基础响应对象。 */
     public static UserResponse of(User user) {
         UserProfile profile = user.getProfile();
         return new UserResponse(
@@ -84,25 +85,26 @@ public record UserResponse(
                 null);
     }
 
-    /**
-     * 补齐跨聚合的富化字段：角色、最后登录时间、在线态、黑名单状态。
-     * <p>
-     * 这些数据来自 auth-service 与日志表，Mapper 拿不到，只能由应用服务查完后回填。
-     * record 不可变，因此返回新实例而不是就地 set（见 .agents/rules/08-quality.md 第三节）。
-     */
-    public UserResponse withEnrichment(List<AssignedRoleResponse> assignedRoles,
-                                       @Nullable LocalDateTime lastLogin,
-                                       boolean isOnline,
-                                       boolean isBlacklisted,
-                                       @Nullable Long blacklistRecordId) {
-        return new UserResponse(id, accountId, username, phone, email, name, nickname, avatar,
-                createdAt, lastLogin, isOnline, isOnline ? "ONLINE" : "OFFLINE",
-                isBlacklisted, blacklistRecordId, assignedRoles);
-    }
-
-    /** 补齐 auth-service 的权威手机号（system 域不持久化副本）。 */
-    public UserResponse withPhone(@Nullable String accountPhone) {
-        return new UserResponse(id, accountId, username, accountPhone, email, name, nickname, avatar,
-                createdAt, lastLoginAt, online, loginStatus, blacklisted, blacklistId, roles);
+    /** 从应用层用户复合视图构造响应对象。 */
+    public static UserResponse of(UserView view) {
+        List<AssignedRoleResponse> roleResponses = view.roles() != null
+                ? view.roles().stream().map(AssignedRoleResponse::of).toList()
+                : null;
+        return new UserResponse(
+                view.id(),
+                view.accountId(),
+                view.username(),
+                view.phone(),
+                view.email(),
+                view.name(),
+                view.nickname(),
+                view.avatar(),
+                view.createdAt(),
+                view.lastLoginAt(),
+                view.online(),
+                view.loginStatus(),
+                view.blacklisted(),
+                view.blacklistId(),
+                roleResponses);
     }
 }

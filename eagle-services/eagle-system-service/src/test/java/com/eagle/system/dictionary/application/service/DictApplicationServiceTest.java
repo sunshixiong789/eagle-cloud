@@ -2,14 +2,13 @@ package com.eagle.system.dictionary.application.service;
 
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.NotFoundException;
+import com.eagle.system.dictionary.application.command.CreateDictCommand;
+import com.eagle.system.dictionary.application.command.CreateDictItemCommand;
+import com.eagle.system.dictionary.application.dto.DictView;
 import com.eagle.system.dictionary.domain.model.Dict;
-import com.eagle.system.dictionary.domain.model.entity.DictItemEntity;
-import com.eagle.system.dictionary.domain.model.enums.DictType;
 import com.eagle.system.dictionary.domain.model.enums.DictErrorCode;
+import com.eagle.system.dictionary.domain.model.enums.DictType;
 import com.eagle.system.dictionary.domain.repository.DictRepository;
-import com.eagle.system.dictionary.interfaces.dto.request.CreateDictItemRequest;
-import com.eagle.system.dictionary.interfaces.dto.request.CreateDictRequest;
-import com.eagle.system.dictionary.interfaces.dto.response.DictResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -97,11 +96,11 @@ class DictApplicationServiceTest {
         @Test
         @DisplayName("应创建")
         void shouldCreate() {
-            CreateDictRequest req = new CreateDictRequest("USER_STATUS", "用户状态", null, null);
+            CreateDictCommand cmd = new CreateDictCommand("USER_STATUS", "用户状态", null, null);
             Dict saved = sampleDict();
             when(dictRepository.save(any(Dict.class))).thenReturn(saved);
 
-            DictResponse response = service.createDict(req);
+            DictView response = service.createDict(cmd);
 
             assertEquals("USER_STATUS", response.dictType());
             verify(dictRepository).save(any(Dict.class));
@@ -150,9 +149,9 @@ class DictApplicationServiceTest {
             when(dictRepository.findById(DICT_ID)).thenReturn(Optional.of(dict));
             when(dictRepository.save(dict)).thenReturn(dict);
 
-            CreateDictItemRequest req = new CreateDictItemRequest("ACTIVE", "已激活", 0L, null, 1, null);
+            CreateDictItemCommand cmd = new CreateDictItemCommand("ACTIVE", "已激活", 0L, null, 1, null);
 
-            var itemResponse = service.createDictItem(DICT_ID, req);
+            var itemResponse = service.createDictItem(DICT_ID, cmd);
             assertEquals("ACTIVE", itemResponse.itemValue());
             assertEquals(1, dict.getDictItems().size());
             verify(dictRepository).save(dict);

@@ -1,5 +1,6 @@
 package com.eagle.system.dictionary.interfaces.dto.request;
 
+import com.eagle.system.dictionary.application.command.UpdateDictCommand;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -18,4 +19,8 @@ public record UpdateDictRequest(
         @Size(max = 500)
         String remarks
 ) {
+    /** 转换为应用层更新命令。 */
+    public UpdateDictCommand toCommand() {
+        return new UpdateDictCommand(dictName, description, remarks);
+    }
 }

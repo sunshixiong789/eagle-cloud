@@ -1,5 +1,6 @@
 package com.eagle.system.dictionary.interfaces.dto.response;
 
+import com.eagle.system.dictionary.application.dto.DictItemView;
 import com.eagle.system.dictionary.domain.model.entity.DictItemEntity;
 import org.jspecify.annotations.Nullable;
 
@@ -30,6 +31,25 @@ public record DictItemResponse(
         if (children != null) {
             children = List.copyOf(children);
         }
+    }
+
+    /** 从应用层字典项读模型构造响应对象。 */
+    public static DictItemResponse of(DictItemView view) {
+        List<DictItemResponse> mappedChildren = view.children() == null ? null
+                : view.children().stream().map(DictItemResponse::of).toList();
+        return new DictItemResponse(
+                view.id(),
+                view.dictId(),
+                view.itemValue(),
+                view.name(),
+                view.dictType(),
+                view.parentId(),
+                view.description(),
+                view.sortOrder(),
+                view.status(),
+                view.remarks(),
+                view.createTime(),
+                mappedChildren);
     }
 
     /** 从字典项实体构造不含子节点的响应对象。 */

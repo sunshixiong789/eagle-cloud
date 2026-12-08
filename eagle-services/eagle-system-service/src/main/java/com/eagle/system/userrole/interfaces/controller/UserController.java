@@ -58,7 +58,7 @@ public class UserController {
     @Operation(summary = "查询当前用户详情", description = "返回当前登录用户的档案信息")
     @GetMapping("/me")
     public UserResponse getCurrentUser(@AuthenticationPrincipal @Nullable EagleUser principal) {
-        return userApplicationService.getCurrentUserByAccountId(requireAccountId(principal));
+        return UserResponse.of(userApplicationService.getCurrentUserByAccountId(requireAccountId(principal)));
     }
 
     /**
@@ -68,7 +68,8 @@ public class UserController {
     @PutMapping("/me")
     public UserResponse updateCurrentUser(@AuthenticationPrincipal @Nullable EagleUser principal,
                                           @Valid @RequestBody UpdateProfileRequest request) {
-        return userApplicationService.updateCurrentUserByAccountId(requireAccountId(principal), request);
+        return UserResponse.of(
+                userApplicationService.updateCurrentUserByAccountId(requireAccountId(principal), request.toCommand()));
     }
 
     private Long requireAccountId(@Nullable EagleUser principal) {
@@ -87,7 +88,7 @@ public class UserController {
     @PreAuthorize("hasRole('admin')")
     public UserResponse updateUser(@Parameter(description = "用户ID") @PathVariable Long id,
                                    @Valid @RequestBody UpdateUserRequest request) {
-        return userApplicationService.updateUser(id, request);
+        return UserResponse.of(userApplicationService.updateUser(id, request.toCommand()));
     }
 
     /**
@@ -97,7 +98,7 @@ public class UserController {
     @GetMapping("/{id}")
     @PreAuthorize("hasRole('admin')")
     public UserResponse getUserById(@Parameter(description = "用户ID") @PathVariable Long id) {
-        return userApplicationService.getUserById(id);
+        return UserResponse.of(userApplicationService.getUserById(id));
     }
 
     /**
@@ -109,7 +110,7 @@ public class UserController {
     public Page<UserResponse> queryUsers(@ParameterObject
                                          @Parameter(description = "分页参数（page=页码从0开始, size=每页条数, sort=排序字段）")
                                          @PageableDefault Pageable pageable) {
-        return userApplicationService.queryUsers(pageable);
+        return userApplicationService.queryUsers(pageable).map(UserResponse::of);
     }
 
     /**
@@ -126,7 +127,7 @@ public class UserController {
                                          @ParameterObject
                                          @Parameter(description = "分页参数（page=页码从0开始, size=每页条数, sort=排序字段）")
                                          @PageableDefault Pageable pageable) {
-        return userApplicationService.queryUsers(request, pageable);
+        return userApplicationService.queryUsers(request.toQuery(), pageable).map(UserResponse::of);
     }
 
     /**
@@ -154,7 +155,9 @@ public class UserController {
     @GetMapping("/{id}/roles")
     @PreAuthorize("hasRole('admin')")
     public List<AssignedRoleResponse> getUserRoles(@Parameter(description = "用户ID") @PathVariable Long id) {
-        return userApplicationService.getUserRoles(id);
+        return userApplicationService.getUserRoles(id).stream()
+                .map(AssignedRoleResponse::of)
+                .toList();
     }
 
 }

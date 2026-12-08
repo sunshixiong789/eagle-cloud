@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.interfaces.dto.request;
 
+import com.eagle.system.userrole.application.command.RoleSearchQuery;
 import com.eagle.system.userrole.domain.model.enums.RoleStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -23,4 +24,8 @@ public record RoleQueryRequest(
         @Schema(description = "状态")
         RoleStatus status
 ) {
+    /** 转换为应用层角色查询参数。 */
+    public RoleSearchQuery toQuery() {
+        return new RoleSearchQuery(roleName, roleCode, status);
+    }
 }

@@ -1,10 +1,8 @@
 package com.eagle.system.operations.application.service;
 
+import com.eagle.system.operations.application.dto.DashboardStatsView;
 import com.eagle.system.operations.domain.port.LogStatisticsPort;
 import com.eagle.system.operations.domain.port.UserRoleStatisticsPort;
-import com.eagle.system.operations.interfaces.dto.response.DashboardStatsResponse;
-import com.eagle.system.operations.interfaces.dto.response.LogSummaryResponse;
-import com.eagle.system.operations.interfaces.dto.response.LoginTrendResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
@@ -31,10 +29,10 @@ public class DashboardApplicationService {
      *
      * @return 统计数据
      */
-    // Redis 中的旧看板快照含 base 包名，滚动升级期间按键区分响应类型。
+    // Redis 快照含应用层 DTO 类名，升级 key 至 v3 隔离旧缓存反序列化。
     // 不在外层开启只读事务：本方法聚合了远程在线会话与 auth 账号计数查询，各本地查询自行管理短事务。
-    @Cacheable(value = "DASHBOARD_STATS", key = "'v2'")
-    public DashboardStatsResponse getStats() {
+    @Cacheable(value = "DASHBOARD_STATS", key = "'v3'")
+    public DashboardStatsView getStats() {
         LocalDate today = LocalDate.now();
         LocalDateTime sevenDaysAgo = today.minusDays(7).atStartOfDay();
 
@@ -46,7 +44,7 @@ public class DashboardApplicationService {
                 : Math.round((todayLogins - yesterdayLogins) * 1000.0 / yesterdayLogins) / 10.0;
 
         var counts = userRoleStatistics.countSince(sevenDaysAgo);
-        return new DashboardStatsResponse(
+        return new DashboardStatsView(
                 counts.users(),
                 counts.newUsers(),
                 counts.roles(),
@@ -58,15 +56,11 @@ public class DashboardApplicationService {
                 monitorApplicationService.countOnlineUsers());
     }
 
-    public List<LoginTrendResponse> getLoginTrend(int days) {
-        return logStatistics.getLoginTrend(days).stream()
-                .map(point -> new LoginTrendResponse(point.date(), point.count()))
-                .toList();
+    public List<LogStatisticsPort.LoginTrendPoint> getLoginTrend(int days) {
+        return logStatistics.getLoginTrend(days);
     }
 
-    public List<LogSummaryResponse> getLogSummary() {
-        return logStatistics.getLogSummary().stream()
-                .map(item -> new LogSummaryResponse(item.logType(), item.count()))
-                .toList();
+    public List<LogStatisticsPort.LogTypeCount> getLogSummary() {
+        return logStatistics.getLogSummary();
     }
 }

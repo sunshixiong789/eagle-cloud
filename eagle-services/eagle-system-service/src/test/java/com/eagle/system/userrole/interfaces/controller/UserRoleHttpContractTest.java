@@ -1,6 +1,5 @@
 package com.eagle.system.userrole.interfaces.controller;
 
-import com.eagle.system.log.application.query.LogQueries;
 import com.eagle.system.userrole.application.service.AuthorizationQueryApplicationService;
 import com.eagle.system.userrole.application.service.RoleApplicationService;
 import com.eagle.system.userrole.application.service.UserApplicationService;
@@ -9,6 +8,7 @@ import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
 import com.eagle.system.userrole.domain.port.AccountQueryPort;
+import com.eagle.system.userrole.domain.port.LoginHistoryPort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
 import com.eagle.system.userrole.config.AdminProperties;
@@ -64,7 +64,7 @@ class UserRoleHttpContractTest {
     @MockitoBean UserRepository userRepository;
     @MockitoBean RoleRepository roleRepository;
     @MockitoBean AccountQueryPort accounts;
-    @MockitoBean LogQueries logs;
+    @MockitoBean LoginHistoryPort loginHistoryPort;
     private MockMvc mvc;
 
     @BeforeEach

@@ -2,13 +2,11 @@ package com.eagle.system.operations.application.service;
 
 import com.eagle.audit.annotation.AuditLog;
 import com.eagle.common.exception.codes.OperationErrorCode;
+import com.eagle.system.operations.application.dto.OnlineUserListView;
+import com.eagle.system.operations.application.dto.OnlineUserView;
 import com.eagle.system.operations.domain.port.OnlineSessionPort;
 import com.eagle.system.operations.domain.port.OnlineUserSnapshot;
 import com.eagle.system.operations.domain.port.ServiceDiscoveryProbePort;
-import com.eagle.system.operations.interfaces.dto.response.OnlineUserListResponse;
-import com.eagle.system.operations.interfaces.dto.response.OnlineUserResponse;
-import com.eagle.system.operations.interfaces.dto.response.ServiceInstanceInfo;
-import com.eagle.system.operations.interfaces.dto.response.ServiceStatusResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -43,9 +41,9 @@ public class MonitorApplicationService {
      * 此处按用户身份去重,只保留 loginTime 最新的一条;
      * tokenId 字段保留,管理员仍可针对该会话强制下线。
      */
-    public OnlineUserListResponse listOnlineUsers() {
+    public OnlineUserListView listOnlineUsers() {
         List<OnlineUserSnapshot> infos = onlineSessions.listOnlineUsers();
-        List<OnlineUserResponse> responses = infos.stream()
+        List<OnlineUserView> users = infos.stream()
                 .collect(Collectors.toMap(
                         this::onlineUserDedupKey,
                         Function.identity(),
@@ -53,7 +51,7 @@ public class MonitorApplicationService {
                         LinkedHashMap::new))
                 .values()
                 .stream()
-                .map(info -> new OnlineUserResponse(
+                .map(info -> new OnlineUserView(
                         info.tokenId(),
                         info.userId(),
                         info.username(),
@@ -63,7 +61,7 @@ public class MonitorApplicationService {
                         info.browser(),
                         info.os()))
                 .toList();
-        return new OnlineUserListResponse(responses.size(), responses);
+        return new OnlineUserListView(users.size(), users);
     }
 
     /**
@@ -117,27 +115,10 @@ public class MonitorApplicationService {
     /**
      * 查询所有已注册服务及其实例运行状态和指标。
      *
-     * @return 服务状态列表（含 CPU/内存指标）
+     * @return 服务状态快照列表（含 CPU/内存指标）
      */
-    public List<ServiceStatusResponse> listServices() {
-        return serviceDiscoveryProbe.listServices().stream()
-                .map(status -> new ServiceStatusResponse(
-                        status.serviceId(),
-                        status.displayName(),
-                        status.status(),
-                        status.healthStatus(),
-                        status.healthyCount(),
-                        status.instances().stream()
-                                .map(inst -> new ServiceInstanceInfo(
-                                        inst.instanceId(),
-                                        inst.host(),
-                                        inst.port(),
-                                        inst.metadata()))
-                                .toList(),
-                        status.cpuUsage(),
-                        status.memUsed(),
-                        status.memMax()))
-                .toList();
+    public List<ServiceDiscoveryProbePort.ServiceStatusSnapshot> listServices() {
+        return serviceDiscoveryProbe.listServices();
     }
 
     private @Nullable String getCurrentJti(@Nullable Authentication auth) {

@@ -37,7 +37,8 @@ public class UserMessageController {
     @GetMapping
     public Page<UserMessageResponse> list(Pageable pageable) {
         Long userId = requireUserId();
-        return messageQueryApplicationService.listMy(userId, pageable);
+        return messageQueryApplicationService.listMy(userId, pageable)
+                .map(UserMessageResponse::of);
     }
 
     @Operation(summary = "未读数")

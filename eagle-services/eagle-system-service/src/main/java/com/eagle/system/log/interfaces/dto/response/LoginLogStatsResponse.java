@@ -1,5 +1,6 @@
 package com.eagle.system.log.interfaces.dto.response;
 
+import com.eagle.system.log.application.dto.LoginLogStatsView;
 import org.springframework.data.domain.Page;
 
 /**
@@ -16,4 +17,13 @@ public record LoginLogStatsResponse(
         long todayUniqueUsers,
         Page<LoginLogItemResponse> page
 ) {
+    /** 从应用层登录日志统计视图构造响应。 */
+    public static LoginLogStatsResponse of(LoginLogStatsView view) {
+        return new LoginLogStatsResponse(
+                view.todayTotal(),
+                view.todayFail(),
+                view.todayUniqueUsers(),
+                view.page().map(LoginLogItemResponse::of)
+        );
+    }
 }

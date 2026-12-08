@@ -1,13 +1,13 @@
 package com.eagle.system.log.application.service;
 
+import com.eagle.system.log.application.command.LogSearchQuery;
+import com.eagle.system.log.application.command.LoginLogSearchQuery;
+import com.eagle.system.log.application.dto.LoginLogItemView;
+import com.eagle.system.log.application.dto.LoginLogStatsView;
+import com.eagle.system.log.domain.model.SysLog;
 import com.eagle.system.log.domain.model.enums.LogStatus;
 import com.eagle.system.log.domain.model.enums.LogType;
 import com.eagle.system.log.domain.repository.LogRepository;
-import com.eagle.system.log.interfaces.dto.request.LogQueryRequest;
-import com.eagle.system.log.interfaces.dto.request.LoginLogQueryRequest;
-import com.eagle.system.log.interfaces.dto.response.LogResponse;
-import com.eagle.system.log.interfaces.dto.response.LoginLogItemResponse;
-import com.eagle.system.log.interfaces.dto.response.LoginLogStatsResponse;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
@@ -31,18 +31,18 @@ public class LoginLogQueryApplicationService {
     private final LogRepository logRepository;
 
     @Transactional(readOnly = true)
-    public LoginLogStatsResponse queryLoginLogs(LoginLogQueryRequest request, Pageable pageable) {
+    public LoginLogStatsView queryLoginLogs(LoginLogSearchQuery query, Pageable pageable) {
         LocalDateTime todayStart = LocalDate.now().atStartOfDay();
         LocalDateTime tomorrowStart = todayStart.plusDays(1);
 
-        LogQueryRequest logRequest = new LogQueryRequest(
+        LogSearchQuery logQuery = new LogSearchQuery(
                 LogType.LOGIN.name(),
-                "FAIL".equals(request.status()) ? "FAILURE" : request.status(),
-                request.username(),
+                "FAIL".equals(query.status()) ? "FAILURE" : query.status(),
+                query.username(),
                 null,
-                request.ip(),
-                request.startTime(),
-                request.endTime());
+                query.ip(),
+                query.startTime(),
+                query.endTime());
 
         long todayTotal = logRepository.countByLogTypeAndPeriod(LogType.LOGIN, todayStart, tomorrowStart);
         long todayFail = logRepository.countByLogTypeAndStatusAndPeriod(
@@ -50,11 +50,11 @@ public class LoginLogQueryApplicationService {
         long todayUniqueUsers = logRepository.countDistinctUsernameByLogTypeAndPeriod(
                 LogType.LOGIN, todayStart, tomorrowStart);
 
-        return new LoginLogStatsResponse(
+        return new LoginLogStatsView(
                 todayTotal,
                 todayFail,
                 todayUniqueUsers,
-                logApplicationService.queryLogs(logRequest, withDefaultLoginLogSort(pageable))
+                logApplicationService.queryLogs(logQuery, withDefaultLoginLogSort(pageable))
                         .map(this::toLoginLogItem));
     }
 
@@ -65,17 +65,17 @@ public class LoginLogQueryApplicationService {
         return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), DEFAULT_LOGIN_LOG_SORT);
     }
 
-    private LoginLogItemResponse toLoginLogItem(LogResponse log) {
-        return new LoginLogItemResponse(
-                log.id(),
-                log.userId(),
-                log.username(),
-                log.remoteAddr(),
-                parseBrowser(log.userAgent()),
-                parseOs(log.userAgent()),
-                "FAILURE".equals(log.status()) ? "FAIL" : log.status(),
-                log.createTime() != null ? log.createTime().toString() : null,
-                log.exception());
+    private LoginLogItemView toLoginLogItem(SysLog log) {
+        return new LoginLogItemView(
+                log.getId(),
+                log.getUserId(),
+                log.getUsername(),
+                log.getRemoteAddr(),
+                parseBrowser(log.getUserAgent()),
+                parseOs(log.getUserAgent()),
+                log.getStatus() == LogStatus.FAILURE ? "FAIL" : log.getStatus().name(),
+                log.getCreateTime() != null ? log.getCreateTime().toString() : null,
+                log.getException());
     }
 
     private String parseBrowser(@Nullable String ua) {

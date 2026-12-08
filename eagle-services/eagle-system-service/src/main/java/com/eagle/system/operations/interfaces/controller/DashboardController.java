@@ -39,7 +39,7 @@ public class DashboardController {
     @Operation(summary = "获取统计卡片数据")
     @GetMapping("/stats")
     public DashboardStatsResponse getStats() {
-        return dashboardService.getStats();
+        return DashboardStatsResponse.of(dashboardService.getStats());
     }
 
     /**
@@ -52,7 +52,9 @@ public class DashboardController {
     @GetMapping("/login-trend")
     public List<LoginTrendResponse> getLoginTrend(
             @RequestParam(defaultValue = "30") @Min(1) @Max(90) int days) {
-        return dashboardService.getLoginTrend(days);
+        return dashboardService.getLoginTrend(days).stream()
+                .map(LoginTrendResponse::of)
+                .toList();
     }
 
     /**
@@ -63,6 +65,8 @@ public class DashboardController {
     @Operation(summary = "获取今日日志类型分布")
     @GetMapping("/log-summary")
     public List<LogSummaryResponse> getLogSummary() {
-        return dashboardService.getLogSummary();
+        return dashboardService.getLogSummary().stream()
+                .map(LogSummaryResponse::of)
+                .toList();
     }
 }

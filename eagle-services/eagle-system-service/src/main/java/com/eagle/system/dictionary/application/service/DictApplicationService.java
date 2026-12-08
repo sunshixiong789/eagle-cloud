@@ -1,17 +1,17 @@
 package com.eagle.system.dictionary.application.service;
 
 import com.eagle.audit.annotation.AuditLog;
+import com.eagle.system.dictionary.application.command.CreateDictCommand;
+import com.eagle.system.dictionary.application.command.CreateDictItemCommand;
+import com.eagle.system.dictionary.application.command.UpdateDictCommand;
+import com.eagle.system.dictionary.application.command.UpdateDictItemCommand;
+import com.eagle.system.dictionary.application.dto.DictItemView;
+import com.eagle.system.dictionary.application.dto.DictView;
 import com.eagle.system.dictionary.domain.model.Dict;
 import com.eagle.system.dictionary.domain.model.entity.DictItemEntity;
-import com.eagle.system.dictionary.domain.model.enums.DictType;
 import com.eagle.system.dictionary.domain.model.enums.DictErrorCode;
+import com.eagle.system.dictionary.domain.model.enums.DictType;
 import com.eagle.system.dictionary.domain.repository.DictRepository;
-import com.eagle.system.dictionary.interfaces.dto.request.CreateDictItemRequest;
-import com.eagle.system.dictionary.interfaces.dto.request.CreateDictRequest;
-import com.eagle.system.dictionary.interfaces.dto.request.UpdateDictItemRequest;
-import com.eagle.system.dictionary.interfaces.dto.request.UpdateDictRequest;
-import com.eagle.system.dictionary.interfaces.dto.response.DictItemResponse;
-import com.eagle.system.dictionary.interfaces.dto.response.DictResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -24,7 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Collectors;
 
 /**
  * 字典应用服务
@@ -46,17 +45,17 @@ public class DictApplicationService {
      * 创建字典
      */
     @Transactional(rollbackFor = Exception.class)
-    public DictResponse createDict(CreateDictRequest request) {
-        DictType dictType = DictType.valueOf(request.dictType());
+    public DictView createDict(CreateDictCommand command) {
+        DictType dictType = DictType.valueOf(command.dictType());
         Dict dict = Dict.create(
                 dictType,
-                request.dictName(),
-                request.description(),
-                request.remarks()
+                command.dictName(),
+                command.description(),
+                command.remarks()
         );
 
         Dict saved = dictRepository.save(dict);
-        return DictResponse.of(saved);
+        return DictView.of(saved);
     }
 
     /**
@@ -67,16 +66,16 @@ public class DictApplicationService {
             @CacheEvict(value = "DICT_TYPES", allEntries = true)
     })
     @Transactional(rollbackFor = Exception.class)
-    public DictResponse updateDict(Long id, UpdateDictRequest request) {
+    public DictView updateDict(Long id, UpdateDictCommand command) {
         Dict dict = findDictById(id);
         dict.updateInfo(
-                request.dictName(),
-                request.description(),
-                request.remarks()
+                command.dictName(),
+                command.description(),
+                command.remarks()
         );
 
         Dict saved = dictRepository.save(dict);
-        return DictResponse.of(saved);
+        return DictView.of(saved);
     }
 
     /**
@@ -99,9 +98,9 @@ public class DictApplicationService {
      * 查询单个字典
      */
     @Transactional(readOnly = true)
-    public DictResponse getDictById(Long id) {
+    public DictView getDictById(Long id) {
         Dict dict = findDictById(id);
-        return DictResponse.of(dict);
+        return DictView.of(dict);
     }
 
     /**
@@ -110,16 +109,16 @@ public class DictApplicationService {
      * 供其他服务调用，结果缓存。字典或字典项变更时缓存自动失效。
      *
      * @param dictType 字典类型枚举名
-     * @return 字典响应（含字典项树）
+     * @return 字典视图（含字典项树）
      */
     // Redis 快照包含 DTO 类名。新键隔离旧包名的缓存值，沿用原缓存区域以便滚动升级时统一失效。
-    @Cacheable(value = "DICT_TYPE", key = "'v2:' + #dictType")
+    @Cacheable(value = "DICT_TYPE", key = "'v3:' + #dictType")
     @Transactional(readOnly = true)
-    public DictResponse getDictByType(String dictType) {
+    public DictView getDictByType(String dictType) {
         DictType type = DictType.valueOf(dictType);
         Dict dict = dictRepository.findByDictType(type)
                 .orElseThrow(DictErrorCode.DICT_NOT_FOUND::toNotFoundException);
-        return DictResponse.of(dict)
+        return DictView.of(dict)
                 .withItems(buildDictItemTree(dict.getDictItems(), 0L));
     }
 
@@ -129,17 +128,17 @@ public class DictApplicationService {
      * 前端一次性加载多个字典，减少请求次数。
      *
      * @param dictTypes 字典类型列表，逗号分隔或集合
-     * @return 字典响应列表（含字典项树）
+     * @return 字典视图列表（含字典项树）
      */
-    @Cacheable(value = "DICT_TYPES", key = "'v2:' + #dictTypes.size() + ':' + #dictTypes.toString()")
+    @Cacheable(value = "DICT_TYPES", key = "'v3:' + #dictTypes.size() + ':' + #dictTypes.toString()")
     @Transactional(readOnly = true)
-    public List<DictResponse> getDictByTypes(List<String> dictTypes) {
+    public List<DictView> getDictByTypes(List<String> dictTypes) {
         List<DictType> types = dictTypes.stream()
                 .map(DictType::valueOf)
                 .toList();
         List<Dict> list = dictRepository.findByDictTypeIn(types);
         return list.stream()
-                .map(dict -> DictResponse.of(dict)
+                .map(dict -> DictView.of(dict)
                         .withItems(buildDictItemTree(dict.getDictItems(), 0L)))
                 .toList();
     }
@@ -148,8 +147,8 @@ public class DictApplicationService {
      * 分页查询字典列表
      */
     @Transactional(readOnly = true)
-    public Page<DictResponse> queryDict(Pageable pageable) {
-        return dictRepository.findAll(pageable).map(DictResponse::of);
+    public Page<DictView> queryDict(Pageable pageable) {
+        return dictRepository.findAll(pageable).map(DictView::of);
     }
 
     /**
@@ -186,28 +185,28 @@ public class DictApplicationService {
      * 添加字典项
      *
      * @param dictId  字典 ID
-     * @param request 创建字典项请求
-     * @return 字典项响应
+     * @param command 创建字典项命令
+     * @return 字典项视图
      */
     @Caching(evict = {
             @CacheEvict(value = "DICT_TYPE", allEntries = true),
             @CacheEvict(value = "DICT_TYPES", allEntries = true)
     })
     @Transactional(rollbackFor = Exception.class)
-    public DictItemResponse createDictItem(Long dictId, CreateDictItemRequest request) {
+    public DictItemView createDictItem(Long dictId, CreateDictItemCommand command) {
         Dict dict = findDictById(dictId);
 
         DictItemEntity item = dict.addItem(
-                request.itemValue(),
-                request.name(),
-                request.parentId(),
-                request.description(),
-                request.sortOrder(),
-                request.remarks()
+                command.itemValue(),
+                command.name(),
+                command.parentId(),
+                command.description(),
+                command.sortOrder(),
+                command.remarks()
         );
 
         dictRepository.save(dict);
-        return DictItemResponse.of(item);
+        return DictItemView.of(item);
     }
 
     /**
@@ -215,27 +214,27 @@ public class DictApplicationService {
      *
      * @param dictId  字典 ID
      * @param itemId  字典项 ID
-     * @param request 更新字典项请求
-     * @return 字典项响应
+     * @param command 更新字典项命令
+     * @return 字典项视图
      */
     @Caching(evict = {
             @CacheEvict(value = "DICT_TYPE", allEntries = true),
             @CacheEvict(value = "DICT_TYPES", allEntries = true)
     })
     @Transactional(rollbackFor = Exception.class)
-    public DictItemResponse updateDictItem(Long dictId, Long itemId, UpdateDictItemRequest request) {
+    public DictItemView updateDictItem(Long dictId, Long itemId, UpdateDictItemCommand command) {
         Dict dict = findDictById(dictId);
         DictItemEntity item = dict.updateItem(
                 itemId,
-                request.itemValue(),
-                request.name(),
-                request.description(),
-                request.sortOrder(),
-                request.remarks()
+                command.itemValue(),
+                command.name(),
+                command.description(),
+                command.sortOrder(),
+                command.remarks()
         );
 
         dictRepository.save(dict);
-        return DictItemResponse.of(item);
+        return DictItemView.of(item);
     }
 
     /**
@@ -261,13 +260,13 @@ public class DictApplicationService {
      *
      * @param dictId 字典 ID
      * @param itemId 字典项 ID
-     * @return 字典项响应
+     * @return 字典项视图
      */
     @Transactional(readOnly = true)
-    public DictItemResponse getDictItemById(Long dictId, Long itemId) {
+    public DictItemView getDictItemById(Long dictId, Long itemId) {
         Dict dict = findDictById(dictId);
         DictItemEntity item = dict.findItemById(itemId);
-        return DictItemResponse.of(item);
+        return DictItemView.of(item);
     }
 
     /**
@@ -277,7 +276,7 @@ public class DictApplicationService {
      * @return 字典项树形列表
      */
     @Transactional(readOnly = true)
-    public List<DictItemResponse> queryDictItems(Long dictId) {
+    public List<DictItemView> queryDictItems(Long dictId) {
         Dict dict = findDictById(dictId);
         return buildDictItemTree(dict.getDictItems(), 0L);
     }
@@ -323,14 +322,14 @@ public class DictApplicationService {
                 .orElseThrow(DictErrorCode.DICT_NOT_FOUND::toNotFoundException);
     }
 
-    private List<DictItemResponse> buildDictItemTree(List<DictItemEntity> allItems, Long parentId) {
+    private List<DictItemView> buildDictItemTree(List<DictItemEntity> allItems, Long parentId) {
         return allItems.stream()
                 .filter(item -> Objects.equals(item.getParentId(), parentId))
                 .sorted(Comparator.comparing(DictItemEntity::getSortOrder,
                         Comparator.nullsLast(Comparator.naturalOrder())))
                 // record 不可变：先递归生成子节点，再连同子节点一次性构造父节点
-                .map(item -> DictItemResponse.of(item,
+                .map(item -> DictItemView.of(item,
                         buildDictItemTree(allItems, item.getId())))
-                .collect(Collectors.toList());
+                .toList();
     }
 }

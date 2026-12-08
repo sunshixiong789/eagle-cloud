@@ -1,5 +1,6 @@
 package com.eagle.system.dictionary.interfaces.dto.request;
 
+import com.eagle.system.dictionary.application.command.CreateDictItemCommand;
 import jakarta.validation.constraints.NotBlank;
 
 /**
@@ -31,4 +32,8 @@ public record CreateDictItemRequest(
 
         String remarks
 ) {
+    /** 转换为应用层创建字典项命令。 */
+    public CreateDictItemCommand toCommand() {
+        return new CreateDictItemCommand(itemValue, name, parentId, description, sortOrder, remarks);
+    }
 }

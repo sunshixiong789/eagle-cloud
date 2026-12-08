@@ -1,5 +1,6 @@
 package com.eagle.system.log.interfaces.dto.response;
 
+import com.eagle.system.log.application.dto.LoginLogItemView;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,4 +24,18 @@ public record LoginLogItemResponse(
         @Nullable String loginTime,
         @Nullable String failReason
 ) {
+    /** 从应用层登录日志明细视图构造响应。 */
+    public static LoginLogItemResponse of(LoginLogItemView view) {
+        return new LoginLogItemResponse(
+                view.id(),
+                view.userId(),
+                view.username(),
+                view.ip(),
+                view.browser(),
+                view.os(),
+                view.status(),
+                view.loginTime(),
+                view.failReason()
+        );
+    }
 }

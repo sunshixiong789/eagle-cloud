@@ -8,8 +8,8 @@ interfaces -> application -> domain <- infrastructure
 
 | 层 | 职责 |
 |---|---|
-| `interfaces` | Controller、request/response DTO（`record`）、Bean Validation |
-| `application` | 用例编排、事务边界、DTO ↔ 领域映射 |
+| `interfaces` | Controller、request/response DTO（`record`）、Bean Validation、`Request -> Command/Query` 与 `Domain/View -> Response` 映射 |
+| `application` | 用例编排、事务边界、应用层 `command` / `dto`（严禁反向依赖 `interfaces`，由 `AbstractLayeredArchitectureTest` 自动拦截） |
 | `domain` | 聚合根、子实体、值对象、Repository 接口、领域服务接口、事件、Port |
 | `infrastructure` | JPA、远程调用、MQ、缓存、配置、安全、定时任务等适配器 |
 
@@ -18,7 +18,7 @@ interfaces -> application -> domain <- infrastructure
 ```text
 core/
 ├── interfaces/{controller,dto}/
-├── application/{command,service,mapper}/
+├── application/{command,dto,service}/
 ├── domain/{model,repository,service,event,port}/
 └── infrastructure/{adapter,cache,config,external,messaging,remote,security}/
 ```
@@ -105,19 +105,20 @@ public class Account extends BaseAggregateRoot<Account> {
 - 子实体增删改必须经聚合根业务方法
 - 跨聚合**只存 ID**，不建对象引用、不建物理外键（见 `04-data.md`）
 
-## DTO 映射
+## DTO 与命令/视图映射
 
-两种写法，按复杂度选：
+按输入输出职责与复杂度选择（**严禁** `application` 直接引用 `interfaces.dto`）：
 
-| 情况 | 写法 |
+| 场景 | 写法 |
 |---|---|
-| 单聚合、字段直取 | DTO `record` 内静态工厂 `static XxxResponse of(Domain d)` |
-| 跨聚合 / 多来源 / 需要查字典 | `application/mapper/` 下 `@Component` Mapper（现有 8 个） |
+| 请求入参（写命令 / 查询条件） | `interfaces/dto/request/*Request` 提供 `toCommand()` / `toQuery()` 转为 `application/command/` 下的 `record` |
+| 单聚合直返结果（无懒加载/缓存视图需求） | 应用服务直接返回领域实体，`Response` 内静态工厂 `static XxxResponse of(Domain d)` 转换 |
+| 跨聚合 / 复合投影 / Redis 缓存视图 | 应用服务返回 `application/dto/*View`（或端口 Snapshot），`Response` 提供 `static XxxResponse of(*View v)` |
+| 复杂多来源转换（若需要拆出辅助映射器） | `application/mapper/` 下 `@Component` Mapper（入参 `null` 返回 `null`） |
 
-- Mapper 方法名 `toResponse / toDto / toDomain`；入参 `null` 返回 `null`
-- **字段逐行显式映射**；枚举输出 String 用 `.name()`
-- 批量转换由调用方 `stream().map(mapper::toResponse).toList()`
-- Mapper **不访问** Repository / Service，不做跨聚合查询和业务判断
+- 字段逐行显式映射；枚举输出 String 用 `.name()`
+- 批量转换由调用方 `stream().map(XxxResponse::of).toList()` 或 `page.map(XxxResponse::of)`
+- 映射器 / DTO 静态工厂**不访问** Repository / Service，不做跨聚合查询和业务判断
 
 **禁止 MapStruct、ModelMapper、`BeanUtils.copyProperties`。**
 

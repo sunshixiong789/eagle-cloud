@@ -1,9 +1,8 @@
 package com.eagle.system.message.announcement.application.service;
 
+import com.eagle.system.message.announcement.application.command.PublishAnnouncementCommand;
 import com.eagle.system.message.announcement.domain.model.Announcement;
 import com.eagle.system.message.announcement.domain.repository.AnnouncementRepository;
-import com.eagle.system.message.announcement.interfaces.dto.AnnouncementAdminView;
-import com.eagle.system.message.announcement.interfaces.dto.PublishAnnouncementRequest;
 import com.eagle.system.message.announcement.domain.model.AnnouncementErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,12 +33,12 @@ public class AnnouncementAdminApplicationService {
     private final AnnouncementRepository announcementRepository;
 
     @Transactional
-    public Announcement publish(PublishAnnouncementRequest req) {
-        LocalDateTime publishTime = req.publishTime() == null ? LocalDateTime.now() : req.publishTime();
+    public Announcement publish(PublishAnnouncementCommand cmd) {
+        LocalDateTime publishTime = cmd.publishTime() == null ? LocalDateTime.now() : cmd.publishTime();
         Announcement a = Announcement.publish(
-                req.category(), req.title(), req.content(),
-                req.targetType(), req.targetFilter(),
-                publishTime, req.expireTime()
+                cmd.category(), cmd.title(), cmd.content(),
+                cmd.targetType(), cmd.targetFilter(),
+                publishTime, cmd.expireTime()
         );
         Announcement saved = announcementRepository.save(a);
         // 广播与缓存失效事件由 Announcement#onPostPersist (@PostPersist) 注册，Spring Data 在 save() 期间发布——
@@ -59,8 +58,7 @@ public class AnnouncementAdminApplicationService {
     }
 
     @Transactional(readOnly = true)
-    public Page<AnnouncementAdminView> listAll(Pageable pageable) {
-        return announcementRepository.findAllByOrderByPublishTimeDesc(pageable)
-                .map(AnnouncementAdminView::of);
+    public Page<Announcement> listAll(Pageable pageable) {
+        return announcementRepository.findAllByOrderByPublishTimeDesc(pageable);
     }
 }

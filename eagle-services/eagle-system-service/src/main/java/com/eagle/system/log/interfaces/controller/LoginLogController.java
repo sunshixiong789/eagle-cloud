@@ -37,6 +37,6 @@ public class LoginLogController {
                                                 @ParameterObject
                                                 @Parameter(description = "分页参数（page=页码从0开始, size=每页条数, sort=排序字段）")
                                                 @PageableDefault Pageable pageable) {
-        return loginLogQueryService.queryLoginLogs(request, pageable);
+        return LoginLogStatsResponse.of(loginLogQueryService.queryLoginLogs(request.toQuery(), pageable));
     }
 }

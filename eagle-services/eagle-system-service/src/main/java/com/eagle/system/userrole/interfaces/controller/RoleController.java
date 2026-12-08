@@ -46,14 +46,14 @@ public class RoleController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('admin')")
     public RoleResponse createRole(@Valid @RequestBody CreateRoleRequest request) {
-        return roleApplicationService.createRole(request);
+        return RoleResponse.of(roleApplicationService.createRole(request.toCommand()));
     }
 
     @Operation(summary = "更新角色", description = "更新指定角色信息")
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('admin')")
     public RoleResponse updateRole(@Parameter(description = "角色ID") @PathVariable Long id, @Valid @RequestBody UpdateRoleRequest request) {
-        return roleApplicationService.updateRole(id, request);
+        return RoleResponse.of(roleApplicationService.updateRole(id, request.toCommand()));
     }
 
     @Operation(summary = "删除角色", description = "删除指定角色")
@@ -67,7 +67,7 @@ public class RoleController {
     @Operation(summary = "查询角色详情", description = "根据 ID 获取角色详细信息")
     @GetMapping("/{id}")
     public RoleResponse getRoleById(@Parameter(description = "角色ID") @PathVariable Long id) {
-        return roleApplicationService.getRoleById(id);
+        return RoleResponse.of(roleApplicationService.getRoleById(id));
     }
 
     @Operation(summary = "查询角色列表", description = "分页查询所有角色")
@@ -75,7 +75,7 @@ public class RoleController {
     public Page<RoleResponse> listRoles(@ParameterObject
                                         @Parameter(description = "分页参数（page=页码从0开始, size=每页条数, sort=排序字段）")
                                         @PageableDefault Pageable pageable) {
-        return roleApplicationService.listRoles(pageable);
+        return roleApplicationService.listRoles(pageable).map(RoleResponse::of);
     }
 
     @Operation(summary = "条件查询角色", description = "按名称、标识、状态条件查询角色")
@@ -85,7 +85,7 @@ public class RoleController {
                                          @ParameterObject
                                          @Parameter(description = "分页参数（page=页码从0开始, size=每页条数, sort=排序字段）")
                                          @PageableDefault Pageable pageable) {
-        return roleApplicationService.queryRoles(request, pageable);
+        return roleApplicationService.queryRoles(request.toQuery(), pageable).map(RoleResponse::of);
     }
 
     @Operation(summary = "查询拥有该角色的用户列表", description = "分页查询拥有指定角色的用户")
@@ -95,7 +95,7 @@ public class RoleController {
                                              @ParameterObject
                                              @Parameter(description = "分页参数（page=页码从0开始, size=每页条数, sort=排序字段）")
                                              @PageableDefault Pageable pageable) {
-        return roleApplicationService.getUsersByRoleId(id, pageable);
+        return roleApplicationService.getUsersByRoleId(id, pageable).map(UserResponse::of);
     }
 
     @Operation(summary = "启用角色", description = "启用指定的角色")

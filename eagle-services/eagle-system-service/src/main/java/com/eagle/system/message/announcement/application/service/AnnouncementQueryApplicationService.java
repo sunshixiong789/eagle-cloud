@@ -1,10 +1,10 @@
 package com.eagle.system.message.announcement.application.service;
 
+import com.eagle.system.message.announcement.application.dto.AnnouncementSnapshot;
+import com.eagle.system.message.announcement.application.dto.UserAnnouncementItem;
+import com.eagle.system.message.announcement.application.port.AnnouncementCachePort;
 import com.eagle.system.message.announcement.domain.model.UserAnnouncementCursor;
 import com.eagle.system.message.announcement.domain.repository.UserAnnouncementCursorRepository;
-import com.eagle.system.message.announcement.application.port.AnnouncementCachePort;
-import com.eagle.system.message.announcement.application.dto.AnnouncementSnapshot;
-import com.eagle.system.message.announcement.interfaces.dto.AnnouncementView;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -36,12 +36,12 @@ public class AnnouncementQueryApplicationService {
 
     /** 当前用户应见公告（按 publish_time 降序），含已读标记。 */
     @Transactional(readOnly = true)
-    public List<AnnouncementView> listForUser(Long userId, Set<String> userRoles, Set<String> userTags) {
+    public List<UserAnnouncementItem> listForUser(Long userId, Set<String> userRoles, Set<String> userTags) {
         List<AnnouncementSnapshot> visible = filterVisible(userRoles, userTags);
         LocalDateTime cursor = resolveCursor(userId);
         return visible.stream()
                 .sorted((a, b) -> b.publishTime().compareTo(a.publishTime()))
-                .map(s -> AnnouncementView.of(s, !s.publishTime().isAfter(cursor)))
+                .map(s -> new UserAnnouncementItem(s, !s.publishTime().isAfter(cursor)))
                 .toList();
     }
 

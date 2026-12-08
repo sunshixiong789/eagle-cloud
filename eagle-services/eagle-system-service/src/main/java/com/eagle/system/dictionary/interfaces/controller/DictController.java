@@ -55,14 +55,15 @@ public class DictController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('admin')")
     public DictResponse createDict(@Valid @RequestBody CreateDictRequest request) {
-        return dictApplicationService.createDict(request);
+        return DictResponse.of(dictApplicationService.createDict(request.toCommand()));
     }
 
     @Operation(summary = "更新字典", description = "更新指定字典信息")
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('admin')")
-    public DictResponse updateDict(@Parameter(description = "字典ID") @PathVariable Long id, @Valid @RequestBody UpdateDictRequest request) {
-        return dictApplicationService.updateDict(id, request);
+    public DictResponse updateDict(@Parameter(description = "字典ID") @PathVariable Long id,
+                                   @Valid @RequestBody UpdateDictRequest request) {
+        return DictResponse.of(dictApplicationService.updateDict(id, request.toCommand()));
     }
 
     @Operation(summary = "删除字典", description = "删除指定字典")
@@ -76,7 +77,7 @@ public class DictController {
     @Operation(summary = "查询字典详情", description = "根据 ID 获取字典详细信息")
     @GetMapping("/{id}")
     public DictResponse getDictById(@Parameter(description = "字典ID") @PathVariable Long id) {
-        return dictApplicationService.getDictById(id);
+        return DictResponse.of(dictApplicationService.getDictById(id));
     }
 
     @Operation(summary = "查询字典列表", description = "分页查询所有字典")
@@ -84,19 +85,21 @@ public class DictController {
     public Page<DictResponse> queryDict(@ParameterObject
                                         @Parameter(description = "分页参数（page=页码从0开始, size=每页条数, sort=排序字段）")
                                         @PageableDefault Pageable pageable) {
-        return dictApplicationService.queryDict(pageable);
+        return dictApplicationService.queryDict(pageable).map(DictResponse::of);
     }
 
     @Operation(summary = "根据类型查询字典", description = "根据字典类型获取字典信息")
     @GetMapping("/type/{dictType}")
     public DictResponse getDictByType(@Parameter(description = "字典类型") @PathVariable String dictType) {
-        return dictApplicationService.getDictByType(dictType);
+        return DictResponse.of(dictApplicationService.getDictByType(dictType));
     }
 
     @Operation(summary = "批量查询字典", description = "根据多个字典类型批量查询")
     @GetMapping("/types")
     public List<DictResponse> getDictByTypes(@Parameter(description = "字典类型列表") @RequestParam List<String> dictTypes) {
-        return dictApplicationService.getDictByTypes(dictTypes);
+        return dictApplicationService.getDictByTypes(dictTypes).stream()
+                .map(DictResponse::of)
+                .toList();
     }
 
     @Operation(summary = "启用字典", description = "启用指定的字典")
@@ -123,7 +126,7 @@ public class DictController {
     @PreAuthorize("hasRole('admin')")
     public DictItemResponse createDictItem(@Parameter(description = "字典ID") @PathVariable Long dictId,
                                            @Valid @RequestBody CreateDictItemRequest request) {
-        return dictApplicationService.createDictItem(dictId, request);
+        return DictItemResponse.of(dictApplicationService.createDictItem(dictId, request.toCommand()));
     }
 
     @Operation(summary = "更新字典项", description = "更新指定字典项信息")
@@ -132,34 +135,39 @@ public class DictController {
     public DictItemResponse updateDictItem(@Parameter(description = "字典ID") @PathVariable Long dictId,
                                            @Parameter(description = "字典项ID") @PathVariable Long itemId,
                                            @Valid @RequestBody UpdateDictItemRequest request) {
-        return dictApplicationService.updateDictItem(dictId, itemId, request);
+        return DictItemResponse.of(dictApplicationService.updateDictItem(dictId, itemId, request.toCommand()));
     }
 
     @Operation(summary = "删除字典项", description = "删除指定的字典项")
     @DeleteMapping("/{dictId}/items/{itemId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('admin')")
-    public void deleteDictItem(@Parameter(description = "字典ID") @PathVariable Long dictId, @Parameter(description = "字典项ID") @PathVariable Long itemId) {
+    public void deleteDictItem(@Parameter(description = "字典ID") @PathVariable Long dictId,
+                               @Parameter(description = "字典项ID") @PathVariable Long itemId) {
         dictApplicationService.deleteDictItem(dictId, itemId);
     }
 
     @Operation(summary = "查询字典项详情", description = "根据 ID 获取字典项详细信息")
     @GetMapping("/{dictId}/items/{itemId}")
-    public DictItemResponse getDictItemById(@Parameter(description = "字典ID") @PathVariable Long dictId, @Parameter(description = "字典项ID") @PathVariable Long itemId) {
-        return dictApplicationService.getDictItemById(dictId, itemId);
+    public DictItemResponse getDictItemById(@Parameter(description = "字典ID") @PathVariable Long dictId,
+                                            @Parameter(description = "字典项ID") @PathVariable Long itemId) {
+        return DictItemResponse.of(dictApplicationService.getDictItemById(dictId, itemId));
     }
 
     @Operation(summary = "查询字典项列表", description = "获取指定字典下的所有字典项")
     @GetMapping("/{dictId}/items")
     public List<DictItemResponse> queryDictItems(@Parameter(description = "字典ID") @PathVariable Long dictId) {
-        return dictApplicationService.queryDictItems(dictId);
+        return dictApplicationService.queryDictItems(dictId).stream()
+                .map(DictItemResponse::of)
+                .toList();
     }
 
     @Operation(summary = "启用字典项", description = "启用指定的字典项")
     @PatchMapping("/{dictId}/items/{itemId}/activate")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('admin')")
-    public void activateDictItem(@Parameter(description = "字典ID") @PathVariable Long dictId, @Parameter(description = "字典项ID") @PathVariable Long itemId) {
+    public void activateDictItem(@Parameter(description = "字典ID") @PathVariable Long dictId,
+                                 @Parameter(description = "字典项ID") @PathVariable Long itemId) {
         dictApplicationService.activateDictItem(dictId, itemId);
     }
 
@@ -167,7 +175,8 @@ public class DictController {
     @PatchMapping("/{dictId}/items/{itemId}/deactivate")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('admin')")
-    public void deactivateDictItem(@Parameter(description = "字典ID") @PathVariable Long dictId, @Parameter(description = "字典项ID") @PathVariable Long itemId) {
+    public void deactivateDictItem(@Parameter(description = "字典ID") @PathVariable Long dictId,
+                                   @Parameter(description = "字典项ID") @PathVariable Long itemId) {
         dictApplicationService.deactivateDictItem(dictId, itemId);
     }
 }

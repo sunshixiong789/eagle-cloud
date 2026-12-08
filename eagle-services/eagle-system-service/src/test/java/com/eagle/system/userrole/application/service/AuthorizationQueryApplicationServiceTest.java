@@ -1,12 +1,12 @@
 package com.eagle.system.userrole.application.service;
 
+import com.eagle.system.userrole.application.dto.AuthorizationResult;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.enums.Gender;
 import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
-import com.eagle.system.userrole.interfaces.dto.response.AuthorizationView;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -70,7 +70,7 @@ class AuthorizationQueryApplicationServiceTest {
             when(userRepository.findByAccountId(ACCOUNT_ID))
                     .thenReturn(Optional.of(sampleUser(Set.of())));
 
-            AuthorizationView view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
+            AuthorizationResult view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
 
             assertEquals("Alice Real", view.name());
             assertTrue(view.roleCodes().isEmpty());
@@ -86,7 +86,7 @@ class AuthorizationQueryApplicationServiceTest {
             Role operator = Role.create("Operator", "operator", null, 2);
             when(roleRepository.findAllById(user.getRoleIds())).thenReturn(List.of(admin, operator));
 
-            AuthorizationView view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
+            AuthorizationResult view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
             assertEquals(Set.of("admin", "operator"), view.roleCodes());
         }
 
@@ -100,7 +100,7 @@ class AuthorizationQueryApplicationServiceTest {
             when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
             when(roleRepository.findAllById(user.getRoleIds())).thenReturn(List.of(active, disabled));
 
-            AuthorizationView view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
+            AuthorizationResult view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
 
             assertEquals(Set.of("operator"), view.roleCodes());
         }
@@ -111,7 +111,7 @@ class AuthorizationQueryApplicationServiceTest {
             User user = User.create(ACCOUNT_ID, "alice", "alice@example.com", null);
             when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
 
-            AuthorizationView view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
+            AuthorizationResult view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
             assertNull(view.name());
             assertTrue(view.roleCodes().isEmpty());
         }

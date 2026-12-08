@@ -39,7 +39,7 @@ public class MonitorController {
     @GetMapping("/online-users")
     @PreAuthorize("hasRole('admin')")
     public OnlineUserListResponse listOnlineUsers() {
-        return monitorService.listOnlineUsers();
+        return OnlineUserListResponse.of(monitorService.listOnlineUsers());
     }
 
     /**
@@ -64,6 +64,8 @@ public class MonitorController {
     @GetMapping("/services")
     @PreAuthorize("hasRole('admin')")
     public List<ServiceStatusResponse> listServices() {
-        return monitorService.listServices();
+        return monitorService.listServices().stream()
+                .map(ServiceStatusResponse::of)
+                .toList();
     }
 }

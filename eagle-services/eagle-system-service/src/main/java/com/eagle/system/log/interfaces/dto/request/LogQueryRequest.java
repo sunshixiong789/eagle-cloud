@@ -1,5 +1,6 @@
 package com.eagle.system.log.interfaces.dto.request;
 
+import com.eagle.system.log.application.command.LogSearchQuery;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
@@ -34,4 +35,8 @@ public record LogQueryRequest(
 
         @Nullable LocalDateTime endTime
 ) {
+    /** 转换为应用层日志检索条件。 */
+    public LogSearchQuery toQuery() {
+        return new LogSearchQuery(logType, status, username, requestUri, remoteAddr, startTime, endTime);
+    }
 }

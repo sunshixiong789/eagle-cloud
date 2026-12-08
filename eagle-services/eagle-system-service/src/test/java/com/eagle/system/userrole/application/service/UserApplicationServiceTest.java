@@ -2,25 +2,25 @@ package com.eagle.system.userrole.application.service;
 
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.NotFoundException;
+import com.eagle.system.userrole.application.command.UpdateProfileCommand;
+import com.eagle.system.userrole.application.command.UpdateUserCommand;
+import com.eagle.system.userrole.application.command.UserSearchQuery;
+import com.eagle.system.userrole.application.dto.AssignedRoleView;
+import com.eagle.system.userrole.application.dto.UserView;
 import com.eagle.system.userrole.application.support.UserPageLocalQuery;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.enums.Gender;
 import com.eagle.system.userrole.domain.model.enums.UserErrorCode;
 import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
-import com.eagle.system.log.application.query.LogQueries;
+import com.eagle.system.userrole.domain.port.LoginHistoryPort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
 import com.eagle.system.userrole.domain.service.RoleValidationService;
 import com.eagle.system.userrole.config.AdminProperties;
-import com.eagle.system.userrole.interfaces.dto.request.UpdateProfileRequest;
-import com.eagle.system.userrole.interfaces.dto.request.UpdateUserRequest;
-import com.eagle.system.userrole.interfaces.dto.request.UserQueryRequest;
-import com.eagle.system.userrole.interfaces.dto.response.AssignedRoleResponse;
 import com.eagle.system.userrole.domain.port.AccountQueryPort;
 import com.eagle.system.userrole.domain.port.AccountBlacklistSnapshot;
 import com.eagle.system.userrole.domain.port.AccountSnapshot;
-import com.eagle.system.userrole.interfaces.dto.response.UserResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -67,7 +67,7 @@ class UserApplicationServiceTest {
     @Mock
     RoleRepository roleRepository;
     @Mock
-    LogQueries logQueries;
+    LoginHistoryPort loginHistoryPort;
     @Mock
     AccountQueryPort accountsPort;
     @Mock
@@ -82,7 +82,7 @@ class UserApplicationServiceTest {
                 roleValidationService,
                 roleRepository,
                 localQuery,
-                logQueries,
+                loginHistoryPort,
                 accountsPort,
                 adminProperties);
     }
@@ -102,12 +102,12 @@ class UserApplicationServiceTest {
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
             when(userRepository.save(user)).thenReturn(user);
 
-            UpdateUserRequest req = new UpdateUserRequest(null, null, "NewNick", null, "new@example.com");
+            UpdateUserCommand req = new UpdateUserCommand(null, "NewNick", null, "new@example.com");
 
-            UserResponse response = service.updateUser(USER_ID, req);
+            User response = service.updateUser(USER_ID, req);
 
             assertEquals("NewNick", user.getProfile().getNickname());
-            assertEquals("NewNick", response.nickname());
+            assertEquals("NewNick", response.getProfile().getNickname());
             assertEquals("new@example.com", user.getEmail());
         }
 
@@ -116,7 +116,7 @@ class UserApplicationServiceTest {
         void shouldThrowWhenMissing() {
             when(userRepository.findById(USER_ID)).thenReturn(Optional.empty());
             AppException ex = assertThrows(NotFoundException.class,
-                    () -> service.updateUser(USER_ID, new UpdateUserRequest(null, null, null, null, null)));
+                    () -> service.updateUser(USER_ID, new UpdateUserCommand(null, null, null, null)));
             assertEquals(UserErrorCode.USER_NOT_FOUND, ex.getErrorCode());
         }
 
@@ -128,7 +128,7 @@ class UserApplicationServiceTest {
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
             when(userRepository.save(user)).thenReturn(user);
 
-            service.updateUser(USER_ID, new UpdateUserRequest(null, null, null, null, null));
+            service.updateUser(USER_ID, new UpdateUserCommand(null, null, null, null));
 
             assertEquals(originalNick, user.getProfile().getNickname());
         }
@@ -152,14 +152,14 @@ class UserApplicationServiceTest {
                     any(PageRequest.class)))
                     .thenReturn(new PageImpl<>(List.of(user)));
             when(roleRepository.findAllById(Set.of(1L))).thenReturn(List.of(admin));
-            when(logQueries.latestSuccessfulLogins(Set.of("alice"))).thenReturn(Map.of("alice", lastLoginAt));
+            when(loginHistoryPort.latestSuccessfulLogins(Set.of("alice"))).thenReturn(Map.of("alice", lastLoginAt));
             when(accountsPort.findOnlineAccountIds(Set.of(ACCOUNT_ID))).thenReturn(Set.of(ACCOUNT_ID));
             when(accountsPort.findBlacklists(Set.of(ACCOUNT_ID)))
                     .thenReturn(Map.of(ACCOUNT_ID, new AccountBlacklistSnapshot(300L, ACCOUNT_ID.toString())));
 
-            Page<UserResponse> page = service.queryUsers(PageRequest.of(0, 10));
+            Page<UserView> page = service.queryUsers(PageRequest.of(0, 10));
 
-            UserResponse response = page.getContent().getFirst();
+            UserView response = page.getContent().getFirst();
             assertEquals(ACCOUNT_ID, response.accountId());
             assertEquals(lastLoginAt, response.lastLoginAt());
             assertTrue(response.online());
@@ -178,12 +178,12 @@ class UserApplicationServiceTest {
                     any(PageRequest.class))).thenReturn(Page.empty());
 
             service.queryUsers(PageRequest.of(0, 10));
-            service.queryUsers(new UserQueryRequest(null, null, null, null, null), PageRequest.of(0, 10));
+            service.queryUsers(new UserSearchQuery(null, null, null), PageRequest.of(0, 10));
 
             verify(userRepository, org.mockito.Mockito.times(2))
                     .findAll(ArgumentMatchers.<Specification<User>>notNull(),
                             any(PageRequest.class));
-            verifyNoInteractions(accountsPort, logQueries, roleRepository);
+            verifyNoInteractions(accountsPort, loginHistoryPort, roleRepository);
         }
 
         @Test
@@ -193,7 +193,7 @@ class UserApplicationServiceTest {
             when(userRepository.findAll(ArgumentMatchers.<Specification<User>>notNull(),
                     any(PageRequest.class))).thenReturn(Page.empty());
 
-            service.queryUsers(new UserQueryRequest(null, null, null, null, null), PageRequest.of(0, 10));
+            service.queryUsers(new UserSearchQuery(null, null, null), PageRequest.of(0, 10));
 
             ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
             verify(userRepository).findAll(ArgumentMatchers.<Specification<User>>notNull(),
@@ -221,7 +221,7 @@ class UserApplicationServiceTest {
             when(adminProperties.getUsername()).thenReturn("admin");
             when(userRepository.findAll(ArgumentMatchers.<Specification<User>>notNull(),
                     any(PageRequest.class))).thenReturn(new PageImpl<>(List.of(first, second)));
-            when(logQueries.latestSuccessfulLogins(Set.of("alice", "bob")))
+            when(loginHistoryPort.latestSuccessfulLogins(Set.of("alice", "bob")))
                     .thenReturn(Map.of("alice", aliceLogin));
             when(accountsPort.findOnlineAccountIds(Set.of(ACCOUNT_ID, 201L)))
                     .thenReturn(Set.of(ACCOUNT_ID));
@@ -232,7 +232,7 @@ class UserApplicationServiceTest {
                     new AccountSnapshot(201L, "bob", "18800000008")));
             when(roleRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(r1, r2));
 
-            Page<UserResponse> page = service.queryUsers(PageRequest.of(0, 10));
+            Page<UserView> page = service.queryUsers(PageRequest.of(0, 10));
 
             assertEquals("17708080863", page.getContent().get(0).phone());
             assertTrue(page.getContent().get(0).online());
@@ -243,7 +243,7 @@ class UserApplicationServiceTest {
             verify(accountsPort).findAccounts(Set.of(ACCOUNT_ID, 201L));
             verify(accountsPort).findOnlineAccountIds(Set.of(ACCOUNT_ID, 201L));
             verify(accountsPort).findBlacklists(Set.of(ACCOUNT_ID, 201L));
-            verify(logQueries).latestSuccessfulLogins(Set.of("alice", "bob"));
+            verify(loginHistoryPort).latestSuccessfulLogins(Set.of("alice", "bob"));
             verify(roleRepository).findAllById(Set.of(1L, 2L));
         }
 
@@ -252,7 +252,7 @@ class UserApplicationServiceTest {
         void shouldNotWrapRemoteEnrichmentInTransaction() throws NoSuchMethodException {
             var pageMethod = UserApplicationService.class.getMethod("queryUsers", Pageable.class);
             var filterMethod = UserApplicationService.class.getMethod(
-                    "queryUsers", UserQueryRequest.class, Pageable.class);
+                    "queryUsers", UserSearchQuery.class, Pageable.class);
             assertTrue(!pageMethod.isAnnotationPresent(Transactional.class));
             assertTrue(!filterMethod.isAnnotationPresent(Transactional.class));
         }
@@ -300,10 +300,10 @@ class UserApplicationServiceTest {
             User user = sampleUser();
             when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
 
-            UserResponse res = service.getCurrentUserByAccountId(ACCOUNT_ID);
+            User res = service.getCurrentUserByAccountId(ACCOUNT_ID);
 
-            assertEquals(ACCOUNT_ID, res.accountId());
-            assertEquals("alice", res.username());
+            assertEquals(ACCOUNT_ID, res.getAccountId());
+            assertEquals("alice", res.getUsername());
         }
 
         @Test
@@ -326,12 +326,12 @@ class UserApplicationServiceTest {
             when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
             when(userRepository.save(user)).thenReturn(user);
 
-            UpdateProfileRequest req = new UpdateProfileRequest(null, "NewNick", null, "new@example.com");
+            UpdateProfileCommand req = new UpdateProfileCommand(null, "NewNick", null, "new@example.com");
 
-            UserResponse res = service.updateCurrentUserByAccountId(ACCOUNT_ID, req);
+            User res = service.updateCurrentUserByAccountId(ACCOUNT_ID, req);
 
             assertEquals("NewNick", user.getProfile().getNickname());
-            assertEquals("NewNick", res.nickname());
+            assertEquals("NewNick", res.getProfile().getNickname());
             assertEquals("new@example.com", user.getEmail());
         }
 
@@ -340,7 +340,7 @@ class UserApplicationServiceTest {
         void shouldThrowWhenMissing() {
             when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.empty());
             AppException ex = assertThrows(NotFoundException.class,
-                    () -> service.updateCurrentUserByAccountId(ACCOUNT_ID, new UpdateProfileRequest(null, null, null, null)));
+                    () -> service.updateCurrentUserByAccountId(ACCOUNT_ID, new UpdateProfileCommand(null, null, null, null)));
             assertEquals(UserErrorCode.USER_NOT_FOUND, ex.getErrorCode());
         }
     }
@@ -353,7 +353,7 @@ class UserApplicationServiceTest {
         void shouldReturnEmpty() {
             User user = sampleUser();
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
-            List<AssignedRoleResponse> roles = service.getUserRoles(USER_ID);
+            List<AssignedRoleView> roles = service.getUserRoles(USER_ID);
             assertTrue(roles.isEmpty());
         }
 
@@ -367,7 +367,7 @@ class UserApplicationServiceTest {
             Role r2 = Role.create("Op", "op", null, 2);
             when(roleRepository.findAllById(any())).thenReturn(List.of(r1, r2));
 
-            List<AssignedRoleResponse> roles = service.getUserRoles(USER_ID);
+            List<AssignedRoleView> roles = service.getUserRoles(USER_ID);
 
             assertEquals(2, roles.size());
             assertEquals("ENABLE", roles.get(0).status());

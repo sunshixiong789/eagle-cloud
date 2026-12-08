@@ -37,7 +37,7 @@
 
 `eagle-auth-service` 与 `eagle-system-service` 共用 `eagle-common-starter` `testFixtures` 中的 `AbstractLayeredArchitectureTest`，新增规则一次改动双服务生效。**所有规则均零容忍执行——任何违例直接让测试失败。**
 
-已纳入自动门禁的条目涵盖：分层依赖方向（`interfaces -> application -> domain <- infrastructure`）、domain 不依赖 Web 框架、禁止生产代码依赖 WebFlux / Reactor、聚合根无 public setter、`@Enumerated` 必须 `EnumType.STRING`、Mapper 不依赖 Repository、禁止 `BeanUtils`、应用服务命名、Controller 无 `try-catch`、禁止 `@Value("${...")` 注入配置、禁止冗余/无效 `@PreAuthorize("isAuthenticated()" / "permitAll()")`、禁止物理外键、实体 `@Index` 全局唯一、服务内 `ErrorCode` 唯一性、双语 i18n key 对齐。
+已纳入自动门禁的条目涵盖：分层依赖方向（`interfaces -> application -> domain <- infrastructure`，含 `application` 不得反向依赖 `interfaces` 或直接依赖 `infrastructure`）、domain 不依赖 Web 框架、禁止生产代码依赖 WebFlux / Reactor、聚合根无 public setter、`@Enumerated` 必须 `EnumType.STRING`、Mapper 不依赖 Repository、禁止 `BeanUtils`、应用服务命名、Controller 无 `try-catch`、禁止 `@Value("${...")` 注入配置、禁止冗余/无效 `@PreAuthorize("isAuthenticated()" / "permitAll()")`、禁止物理外键、实体 `@Index` 全局唯一、服务内 `ErrorCode` 唯一性、双语 i18n key 对齐。
 
 ## 包放置约定
 

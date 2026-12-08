@@ -3,14 +3,13 @@ package com.eagle.system.userrole.application.service;
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.NotFoundException;
+import com.eagle.system.userrole.application.command.CreateRoleCommand;
+import com.eagle.system.userrole.application.command.UpdateRoleCommand;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.enums.DataScope;
 import com.eagle.system.userrole.domain.model.enums.SystemErrorCode;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
-import com.eagle.system.userrole.interfaces.dto.request.CreateRoleRequest;
-import com.eagle.system.userrole.interfaces.dto.request.UpdateRoleRequest;
-import com.eagle.system.userrole.interfaces.dto.response.RoleResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -56,13 +55,13 @@ class RoleApplicationServiceTest {
         @Test
         @DisplayName("应创建")
         void shouldCreate() {
-            CreateRoleRequest req = new CreateRoleRequest("Manager", "manager", "desc", 10);
+            CreateRoleCommand req = new CreateRoleCommand("Manager", "manager", "desc", 10);
             Role saved = businessRole();
             when(roleRepository.save(any(Role.class))).thenReturn(saved);
 
-            RoleResponse response = service.createRole(req);
+            Role response = service.createRole(req);
 
-            assertEquals("manager", response.roleCode());
+            assertEquals("manager", response.getRoleCode());
             verify(roleRepository).save(any(Role.class));
         }
     }
@@ -77,10 +76,10 @@ class RoleApplicationServiceTest {
             when(roleRepository.findById(ID)).thenReturn(Optional.of(role));
             when(roleRepository.save(role)).thenReturn(role);
 
-            UpdateRoleRequest req = new UpdateRoleRequest("New Name", null, null);
-            RoleResponse response = service.updateRole(ID, req);
+            UpdateRoleCommand req = new UpdateRoleCommand("New Name", null, null);
+            Role response = service.updateRole(ID, req);
             assertEquals("New Name", role.getRoleName());
-            assertEquals("New Name", response.roleName());
+            assertEquals("New Name", response.getRoleName());
         }
 
         @Test
@@ -89,7 +88,7 @@ class RoleApplicationServiceTest {
             Role role = systemRole();
             when(roleRepository.findById(ID)).thenReturn(Optional.of(role));
             AppException ex = assertThrows(DomainException.class,
-                    () -> service.updateRole(ID, new UpdateRoleRequest(null, null, null)));
+                    () -> service.updateRole(ID, new UpdateRoleCommand(null, null, null)));
             assertEquals(SystemErrorCode.ROLE_SYSTEM_PROTECTED, ex.getErrorCode());
             verify(roleRepository, never()).save(any());
         }
@@ -99,7 +98,7 @@ class RoleApplicationServiceTest {
         void shouldThrowWhenMissing() {
             when(roleRepository.findById(ID)).thenReturn(Optional.empty());
             AppException ex = assertThrows(NotFoundException.class,
-                    () -> service.updateRole(ID, new UpdateRoleRequest(null, null, null)));
+                    () -> service.updateRole(ID, new UpdateRoleCommand(null, null, null)));
             assertEquals(SystemErrorCode.ROLE_NOT_FOUND, ex.getErrorCode());
         }
     }

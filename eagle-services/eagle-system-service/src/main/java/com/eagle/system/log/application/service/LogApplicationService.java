@@ -1,13 +1,12 @@
 package com.eagle.system.log.application.service;
 
 import com.eagle.common.exception.codes.DataErrorCode;
+import com.eagle.system.log.application.command.LogSearchQuery;
 import com.eagle.system.log.domain.model.SysLog;
 import com.eagle.system.log.domain.model.enums.LogErrorCode;
 import com.eagle.system.log.domain.repository.LogRepository;
 import com.eagle.system.log.domain.repository.LogSpecification;
 import com.eagle.system.log.domain.repository.LogSummary;
-import com.eagle.system.log.interfaces.dto.request.LogQueryRequest;
-import com.eagle.system.log.interfaces.dto.response.LogResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.apache.poi.ss.usermodel.Row;
@@ -51,10 +50,9 @@ public class LogApplicationService {
      * @throws com.eagle.common.exception.NotFoundException 日志不存在时抛出
      */
     @Transactional(readOnly = true)
-    public LogResponse getLogById(Long id) {
-        SysLog log = logRepository.findById(id)
+    public SysLog getLogById(Long id) {
+        return logRepository.findById(id)
                 .orElseThrow(LogErrorCode.LOG_NOT_FOUND::toNotFoundException);
-        return LogResponse.of(log);
     }
 
     /**
@@ -64,8 +62,8 @@ public class LogApplicationService {
      * @return 日志分页结果
      */
     @Transactional(readOnly = true)
-    public Page<LogResponse> queryLogs(Pageable pageable) {
-        return logRepository.findAll(pageable).map(LogResponse::of);
+    public Page<SysLog> queryLogs(Pageable pageable) {
+        return logRepository.findAll(pageable);
     }
 
     /**
@@ -73,44 +71,44 @@ public class LogApplicationService {
      * <p>
      * 支持按日志类型、状态、用户名、请求 URI、IP、创建时间范围进行组合查询
      *
-     * @param request  查询条件
+     * @param query    查询条件
      * @param pageable 分页参数
      * @return 日志分页结果
      */
     @Transactional(readOnly = true)
-    public Page<LogResponse> queryLogs(LogQueryRequest request, Pageable pageable) {
-        Specification<SysLog> spec = buildSpec(request);
-        return logRepository.findAll(spec, pageable).map(LogResponse::of);
+    public Page<SysLog> queryLogs(LogSearchQuery query, Pageable pageable) {
+        Specification<SysLog> spec = buildSpec(query);
+        return logRepository.findAll(spec, pageable);
     }
 
     /**
      * 条件分页查询日志摘要（CQRS 投影）
      * <p>
-     * 与 {@link #queryLogs(LogQueryRequest, Pageable)} 共用同一组过滤条件，但只返回列表
+     * 与 {@link #queryLogs(LogSearchQuery, Pageable)} 共用同一组过滤条件，但只返回列表
      * 展示所需字段（剔除 {@code params / result / exception} 等 TEXT 列），适合大批量列表场景。
      *
-     * @param request  查询条件
+     * @param query    查询条件
      * @param pageable 分页参数
      * @return 日志摘要分页结果
      */
     @Transactional(readOnly = true)
-    public Page<LogSummary> queryLogSummaries(LogQueryRequest request, Pageable pageable) {
-        Specification<SysLog> spec = buildSpec(request);
+    public Page<LogSummary> queryLogSummaries(LogSearchQuery query, Pageable pageable) {
+        Specification<SysLog> spec = buildSpec(query);
         return logRepository.findLogSummariesBy(spec, pageable);
     }
 
     /**
      * 导出日志（xlsx/csv，最多10000条）
      *
-     * @param request  查询条件
+     * @param query    查询条件
      * @param format   导出格式（xlsx 或 csv）
      * @param response HTTP 响应
      * @throws IOException IO 异常
      */
     @Transactional(readOnly = true)
-    public void exportLogs(LogQueryRequest request, String format, HttpServletResponse response)
+    public void exportLogs(LogSearchQuery query, String format, HttpServletResponse response)
             throws IOException {
-        Specification<SysLog> spec = buildSpec(request);
+        Specification<SysLog> spec = buildSpec(query);
         long totalCount = logRepository.count(spec);
 
         if (totalCount > 10_000) {
@@ -145,15 +143,15 @@ public class LogApplicationService {
      * @param request 查询条件
      * @return Specification
      */
-    private Specification<SysLog> buildSpec(LogQueryRequest request) {
+    private Specification<SysLog> buildSpec(LogSearchQuery query) {
         return Specification
-                .where(LogSpecification.logTypeEquals(request.logType()))
-                .and(LogSpecification.statusEquals(request.status()))
-                .and(LogSpecification.usernameLike(request.username()))
-                .and(LogSpecification.requestUriLike(request.requestUri()))
-                .and(LogSpecification.remoteAddrLike(request.remoteAddr()))
+                .where(LogSpecification.logTypeEquals(query.logType()))
+                .and(LogSpecification.statusEquals(query.status()))
+                .and(LogSpecification.usernameLike(query.username()))
+                .and(LogSpecification.requestUriLike(query.requestUri()))
+                .and(LogSpecification.remoteAddrLike(query.remoteAddr()))
                 .and(LogSpecification.createTimeBetween(
-                        request.startTime(), request.endTime()));
+                        query.startTime(), query.endTime()));
     }
 
     /**

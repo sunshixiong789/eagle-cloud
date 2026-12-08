@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.interfaces.dto.request;
 
+import com.eagle.system.userrole.application.command.UserSearchQuery;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -31,5 +32,10 @@ public record UserQueryRequest(
     public UserQueryRequest {
         page = page != null ? page : 1;
         size = size != null ? size : 10;
+    }
+
+    /** 转换为应用层用户查询参数。 */
+    public UserSearchQuery toQuery() {
+        return new UserSearchQuery(username, email, name);
     }
 }

@@ -1,5 +1,6 @@
 package com.eagle.system.operations.interfaces.dto.response;
 
+import com.eagle.system.operations.domain.port.ServiceDiscoveryProbePort;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -28,4 +29,24 @@ public record ServiceStatusResponse(
         @Nullable Long memUsed,
         @Nullable Long memMax
 ) {
+    /** 从服务探测快照构造响应。 */
+    public static ServiceStatusResponse of(ServiceDiscoveryProbePort.ServiceStatusSnapshot snapshot) {
+        return new ServiceStatusResponse(
+                snapshot.serviceId(),
+                snapshot.displayName(),
+                snapshot.status(),
+                snapshot.healthStatus(),
+                snapshot.healthyCount(),
+                snapshot.instances().stream()
+                        .map(inst -> new ServiceInstanceInfo(
+                                inst.instanceId(),
+                                inst.host(),
+                                inst.port(),
+                                inst.metadata()))
+                        .toList(),
+                snapshot.cpuUsage(),
+                snapshot.memUsed(),
+                snapshot.memMax()
+        );
+    }
 }
