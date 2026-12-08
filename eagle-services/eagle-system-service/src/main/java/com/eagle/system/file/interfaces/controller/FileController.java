@@ -12,7 +12,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -41,7 +40,6 @@ import java.nio.charset.StandardCharsets;
  * @author sunshixiong
  */
 @Tag(name = "文件管理", description = "上传 / 下载 / 删除业务文件")
-@Slf4j
 @RestController
 @RequestMapping("/api/files")
 @RequiredArgsConstructor
