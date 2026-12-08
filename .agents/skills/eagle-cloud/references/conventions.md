@@ -12,7 +12,9 @@
 
 ## 二、DDD 分层、Java 25 与数据建模
 
-- **四层依赖方向**：`interfaces -> application -> domain <- infrastructure`。跨模块仅通过 Port、领域事件或 `@NamedInterface` 暴露接口，禁穿透他模块内部包。
+- **四层依赖方向**：`interfaces -> application -> domain <- infrastructure`。
+- **同服务跨模块通信**：同步读走「上游 OHS（`@NamedInterface("query")` / `"dead-letter"`）+ 下游 ACL（`infrastructure/adapter/`）」，禁核心域或共享基础模块反向依赖边缘域，禁将上游 DTO 直接透传给下游 Controller；异步通知走领域事件（`@NamedInterface("event")`），禁业务域旁路自建第二套推送/广播通道。
+- **跨服务通信**：异步写走聚合根 `registerEvent()` + Outbox → RabbitMQ（`@OutboxHandler` 禁对特定消费方加点对点 HTTP 兜底）；同步读走 `/internal/**` + 各业务域自有 `infrastructure/remote/` ACL。
 - **Java 25 默认写法**：
   - `interfaces.dto` 下顶层 DTO 与值对象一律用 Java `record`（不用 Lombok）；
   - 封闭类型层级用 `sealed interface ... permits` + `switch` 模式匹配（不写 `default`）；
@@ -26,7 +28,8 @@
   - 枚举字段必须 `@Enumerated(EnumType.STRING)`；索引名含表名前缀且 schema 内全局唯一（`idx_{table}_{col}` / `uk_{table}_{col}`）；
   - 默认 `ddl-auto: validate`（禁 `update`），新增或修改 `@Entity` 必须同步新增 Flyway 迁移脚本（`src/main/resources/db/migration/`）。
 - **事务、时间与金额**：
-  - 写操作加 `@Transactional(rollbackFor = Exception.class)`，只读加 `@Transactional(readOnly = true)`，**禁止在 `@Transactional` 内调用远程服务**；
+  - 写操作加 `@Transactional(rollbackFor = Exception.class)`，只读加 `@Transactional(readOnly = true)`，**禁止在 `@Transactional` 内调用远程服务**（本地 DB 与 `@ElementCollection` 读取收进独立短只读事务后再做远程聚合）；
+  - 缓存失效放在 `@TransactionalEventListener(AFTER_COMMIT)` 执行，禁止事务提交前清缓存；纯 Redis/非 DB 监听器**禁止**加 `@Transactional`；
   - 过期/冻结/冷却等时间逻辑注入 `java.time.Clock`；金额统一 `BigDecimal`（禁 `new BigDecimal(double)`、除法指定 `RoundingMode`、判等用 `compareTo == 0`）。
 
 ## 三、REST API、异常、配置与安全

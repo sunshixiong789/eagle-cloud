@@ -44,7 +44,7 @@
 | 约定 | 落地位置 | 理由 |
 |---|---|---|
 | `@ConfigurationProperties` 配置契约与四层平级 | `auth: core/config` | 配置是应用输入而非基础设施实现，同一个 `AdminProperties` application 和 interfaces 都要读；Controller 读配置不属于分层违例 |
-| 集成事件契约（MQ 消息体）放 application 层 | `system: base/application/event` | 它是 application 用例方法的入参（`onAccountRegistered` 等），infrastructure 的 consumer 与 HTTP 降级端点都只是它的驱动适配器 |
+| 集成事件契约（MQ 消息体）放消费侧 application 层 | `system: {module}/application/event`（如 `userrole/application/event`、`log/application/event`） | 它是消费端 application 用例方法的入参，infrastructure 的 MQ consumer 与显式内部补偿端点都是它的驱动适配器 |
 | `ErrorCode` 枚举放 domain 层 | `system: */domain/model`、`auth: core/domain` | 领域规则的错误语义属于领域，避免领域聚合根反向依赖外层 |
 
 Controller 需要限流器 / 黑名单等基础设施能力时，收进应用服务（见 `SmsApplicationService`、`AccountApplicationService.register`），不要直接注入。
@@ -112,7 +112,9 @@ done
 
 ## 架构
 - [ ] 分层依赖符合 `interfaces → application → domain ← infrastructure`
-- [ ] 跨服务协作走 HTTP client + 集成事件，未 import 对方内部包
+- [ ] 同服务跨模块同步读走「上游 OHS（`@NamedInterface`）+ 下游 ACL（`infrastructure/adapter`）」，核心域与 `base` 无反向依赖，下游 Controller 未透传上游 DTO
+- [ ] 同服务跨模块异步通知走领域事件（`@NamedInterface("event")`），未旁路自建第二套推送/广播通道
+- [ ] 跨服务协作走各业务域自有 HTTP ACL 客户端 + Outbox 集成事件（无点对点 HTTP 兜底），未 import 对方内部包
 - [ ] 新模块声明 `@ApplicationModule`，对外包声明 `@NamedInterface`
 - [ ] DTO 映射用 record 静态工厂或 `@Component` Mapper（无 MapStruct / `BeanUtils`）
 - [ ] 事件由聚合根 `registerEvent()` 发出
@@ -130,11 +132,11 @@ done
 - [ ] 索引名含表名前缀、schema 内唯一
 - [ ] 枚举字段 `EnumType.STRING`
 - [ ] 表名前缀符合 `sys_`/`auth_`/`user_`
-- [ ] 写操作有事务；`@Transactional` 内无远程调用
+- [ ] 写操作有事务；`@Transactional` 内无远程调用，且不在事务提交前执行缓存失效
 - [ ] 默认 `ddl-auto: validate`；新增或修改 `@Entity` 结构已同步新增 Flyway 迁移脚本
 
 ## 并发 / 事件 / 消息
-- [ ] 领域事件处理器 `@Async + AFTER_COMMIT`（跨域额外 `REQUIRES_NEW`）；跨服务 Outbox 使用 `@Externalized` 与 `@OutboxHandler` 且失败重抛异常
+- [ ] 领域事件处理器按分级选择：`@TransactionalEventListener(AFTER_COMMIT)`（纯 Redis/非 DB 操作不加 `@Transactional`，同服务跨域写库加 `REQUIRES_NEW`）；跨服务 Outbox 使用 `@Externalized` + `@OutboxHandler` 且失败重抛（无点对点 HTTP 兜底）；弱实时异步发 MQ 在主线程先提取 `ThreadLocal` 再 `@Async("taskExecutor")`
 - [ ] 跨服务集成事件变更已执行 `updateEventContracts` 并跑通两侧 `IntegrationEventContractTest`
 - [ ] MQ 消费幂等（用 `eventId`）；DLQ 有处理和告警
 - [ ] 消费方自己声明 `XxxMessage`，未 import 生产方 `XxxIntegrationEvent`

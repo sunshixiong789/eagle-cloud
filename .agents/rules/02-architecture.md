@@ -44,12 +44,18 @@ core/
 - **system ↔ auth 是跨服务调用**，走各自业务域内部的 HTTP ACL 客户端（`infrastructure/remote/` + `infrastructure/adapter/`）与集成事件，**不是** `auth::port` 这类 Named Interface
 - `base`、`dictionary`、`file`、`message` 与 `auth.core` 已声明 `{}`，**新增任何跨模块 import 都会让架构测试失败** —— 需要协作就用「上游 OHS + 下游 ACL」或走领域事件，不要去放宽反向依赖
 
-## 跨域协作（两条合法路径）
+## 领域与模块间通信规范（统一决策矩阵）
 
-1. **同进程同步读（上游 OHS + 下游 ACL）** —— 稳定核心域或横切模块暴露极简只读接口（`@NamedInterface("query")` / `"dead-letter"`），调用方在自己的 `infrastructure/adapter/` 翻译成自己 `domain/port/` 的模型，严禁核心域反向依赖边缘域，也严禁将上游 DTO 直接透传给下游 Controller
-2. **领域事件** —— 定义在**发布方** `domain/event/`，`@NamedInterface("event")` 暴露，订阅方在 `allowedDependencies` 声明消费（如 `realtime` 订阅 `message::event`、`message::announcement-event`）
+不要一刀切“全走事件”或“全走 Port”，按**范围 × 协作性质（写/读）**只保留唯一标准路径：
 
-**禁止**直接依赖其他域的聚合根、Repository、领域服务实现或内部包，也**禁止**在 `@Transactional` 数据库事务内发起跨服务同步 HTTP 调用。
+| 场景 | 标准路径 | 核心约束 |
+|---|---|---|
+| **1. 同模块跨聚合** | 应用服务/领域服务编排 + `registerEvent()` | 聚合间只存 ID；本地缓存失效、通知等副作用在 `@TransactionalEventListener(AFTER_COMMIT)` 执行，纯 Redis/非 DB 监听器**禁标** `@Transactional` |
+| **2. 同服务跨模块同步读** | **上游 OHS + 下游 ACL** | 上游（核心域/横切模块）通过 `@NamedInterface("query")` / `"dead-letter"` 暴露最小只读契约；下游在自身 `domain/port/` 定义接口并在 `infrastructure/adapter/` 做防腐翻译。**禁核心域/`base` 反向依赖边缘域**，**禁将上游 DTO 透传为下游 Controller 响应** |
+| **3. 同服务跨模块异步通知** | **领域事件（`@NamedInterface("event")`）** | 发布方通过 `registerEvent()` 发出事件（提供语义便捷方法避免泄露内部 `domain.model` 枚举），订阅方在 `allowedDependencies` 声明消费（如 `realtime` 订阅 `message::event`、`message::announcement-event`），**禁业务域旁路自建第二套推送/广播通道** |
+| **4. 跨服务通信** | 写走 **Outbox → RabbitMQ**；读走 **`/internal/**` + 自有 ACL** | `@OutboxHandler` 失败必须重抛，**严禁对特定消费方做点对点 HTTP 兜底**；各业务域在自身 `infrastructure/remote/` 与 `infrastructure/adapter/` 维护 HTTP ACL，**严禁在 `@Transactional` 内发起跨服务 HTTP 调用** |
+
+**禁止**直接依赖其他域的聚合根、Repository、领域服务实现或内部包。
 
 ## Modulith 声明
 
@@ -154,27 +160,34 @@ private void onPostPersist() {
 
 事件载荷用 `record`，只含跨域消费所需的最小字段，**禁止持有完整聚合根**。同一聚合的事件层级可用 `sealed interface` 收口（见 `01-java25.md`）。
 
-## 事件处理器
+## 事件处理器与可靠性分级
 
-按投递可靠性要求选择监听器注解：
+按投递可靠性要求分三级选择监听器实现：
+
+1. **L1 跨服务可靠投递（Outbox → RabbitMQ）**：`@Externalized` 事件在业务事务内写入 Namastack `outbox_record`，`@OutboxHandler` 只负责投递到 MQ 并重抛异常由 Outbox 自动退避重试，**禁止吞异常或加点对点 HTTP 兜底**。
+2. **L2 同服务本地/跨域事务后副作用（`AFTER_COMMIT`）**：
+   - 本地缓存失效、本地轻量状态同步、Redis 清理等用 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)`；纯 Redis/非 DB 操作**禁止**额外加 `@Transactional`。
+   - 若同服务跨模块需要写库，再叠加 `@Async("taskExecutor")` + `@Transactional(propagation = Propagation.REQUIRES_NEW)` 避免级联回滚。
+3. **L3 弱实时/观测异步事件（`@Async("taskExecutor")`）**：如登录日志发送等非关键路径，必须在请求主线程提取 `ThreadLocal`（IP/User-Agent 等）构造不可变事件后，再异步发送，避免阻塞主链路。
 
 ```java
-// 跨服务可靠投递：@Externalized 事件在业务事务中进入 Namastack Outbox。
+// L1 跨服务可靠投递：@Externalized 事件在业务事务中进入 Namastack Outbox。
 @OutboxHandler(id = "auth.account.registered")
 public void onAccountRegistered(AccountRegisteredEvent event) {
-    // MQ 与兜底通道全部失败时必须重抛异常，让 Outbox 保留未完成记录以便自动重放
+    // AMQP 发布失败必须直接重抛异常，让 Outbox 保留未完成记录并按退避策略重放（严禁点对点 HTTP 兜底）
+    publisher.publish("eagle_auth_events", "account.registered", integration);
 }
 
-// ✅ 同服务轻量本地副作用：事务提交后异步
-@Async
+// ✅ L2 同服务轻量本地副作用（如缓存失效、通知）：事务提交后异步，纯非 DB 操作不加 @Transactional
+@Async("taskExecutor")
 @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 public void onOrderPaid(OrderPaidEvent event) { ... }
 
-// ✅ 同服务跨域写库：额外开独立事务，避免级联回滚
-@Async
+// ✅ L2 同服务跨域写库：额外开独立事务，避免级联回滚
+@Async("taskExecutor")
 @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 @Transactional(propagation = Propagation.REQUIRES_NEW)
-public void onAccountRegistered(AccountRegisteredEvent event) { ... }
+public void onOrderCreated(OrderCreatedEvent event) { ... }
 ```
 
 使用 `@OutboxHandler` 或 `@ApplicationModuleListener` 时，**禁止吞掉最终异常**，否则 Outbox 会把失败事件误标记为已完成。
@@ -248,6 +261,11 @@ Event Sourcing 仅用于需完整历史审计的少数聚合，**禁止**全业�
 
 ## 禁止清单
 
+- 核心域或共享基础设施模块（如 `base` / `userrole` / `log`）反向依赖边缘模块（如 `operations`）
+- 跨模块直接将上游查询 DTO 透传为下游 Controller 响应（缺 ACL 翻译）
+- 业务模块绕开实时推送领域事件旁路自建第二套 Redis Pub/Sub / 推送通道
+- 在 `@Transactional` 事务边界内发起跨服务同步 HTTP 调用，或在事务提交前执行缓存失效
+- `@OutboxHandler` 针对特定消费方写点对点 HTTP 兜底，或吞异常导致 Outbox 误标完成
 - 跨服务直接消费对方内部领域事件（必须转集成事件）
 - 事件处理器内再次触发同一事件（无限循环）
 - 事件处理器非幂等

@@ -26,7 +26,8 @@
 ## 后端硬约束
 
 - 分层依赖保持 `interfaces -> application -> domain <- infrastructure`。
-- 跨模块协作仅通过 Port、领域事件或 `@NamedInterface` 暴露接口，不直接穿透其他模块内部包。
+- 同服务跨模块协作仅两条合法路径：**同步读**走「上游 OHS（`@NamedInterface`）+ 下游 ACL（`infrastructure/adapter/`）」，**异步通知**走领域事件（`@NamedInterface("event")`）；禁止穿透其他模块内部包，禁止核心域与 `base` 反向依赖边缘模块，禁止直接透传上游 DTO 给下游 Controller，也禁止业务域旁路自建第二套推送/广播通道。
+- 跨服务协作：异步写走聚合根 `registerEvent()` + Outbox → RabbitMQ（禁止 `@OutboxHandler` 对特定消费方加点对点 HTTP 兜底）；同步读走 `/internal/**` + 各业务域自有 `infrastructure/remote/` ACL，禁止在 `@Transactional` 内发起远程调用。
 - 聚合根继承 `BaseAggregateRoot<T>`（无 public setter），子实体继承 `BaseEntity`（审计字段为 `createBy/updateBy/createTime/updateTime`，无默认软删除字段），领域事件基于 `BaseEvent`；聚合间只存 ID，**禁止物理外键**。
 - 对外 API 直接返回数据（无 `ApiResult` 包装），不暴露持久化实体；`interfaces.dto` 顶层 DTO 一律使用 Java `record`。
 - 错误码枚举实现 `ErrorCode`，通过工厂方法创建对应 `AppException`（资源不存在用 `toNotFoundException()`）；变更接口、事件、Schema 或配置键时须处理兼容性与仓库内调用方。

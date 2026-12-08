@@ -112,8 +112,9 @@ Page<OrderSummary> findOrderSummaries(Pageable pageable);
 
 - 写操作加 `@Transactional(rollbackFor = Exception.class)`；只读加 `@Transactional(readOnly = true)`
 - **禁止**在 `@Transactional` 内调用远程服务 —— 远程慢会长期持有 DB 连接，远程失败不该触发 DB 回滚
-  - 拆法：事务内 `registerEvent()`，由 AFTER_COMMIT 异步触发远程
-  - 跨服务一致性不使用分布式事务，统一走「本地事务 + `registerEvent` + Outbox 异步投递 + 消费方幂等」，认证服务由 Namastack 管理重试
+  - “本地 DB + 跨服务 HTTP 增强”读用例（如分页列表聚合远程状态）：将本地 JPA 分页与 `@ElementCollection` 延迟集合读取收进独立短只读事务组件（如 `application/support/*LocalQuery`），释放 DB 连接后再发起远程聚合查询
+  - 写后通知/缓存失效：事务内 `registerEvent()`，由 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` 在事务提交后执行，**禁止在 `@Transactional` 提交前清缓存**（防止并发读将旧值回填）；纯 Redis/非 DB 监听器**禁止**加 `@Transactional`
+  - 跨服务一致性不使用分布式事务，统一走「本地事务 + `registerEvent` + Outbox 异步投递 + 消费方幂等」，认证服务由 Namastack 管理重试（严禁在 Outbox 处理器加点对点 HTTP 兜底）
 - 事务方法不得被同类内部调用（Spring AOP 代理限制）
 
 ## 锁

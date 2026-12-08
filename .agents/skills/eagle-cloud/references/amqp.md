@@ -74,7 +74,8 @@ DLQ        {queue}.dlq                          主 queue 声明 x-dead-letter-e
 // 1) 领域事件发布：推荐使用 Spring Modulith Outbox 桥接（如 eagle-auth-service）
 //    聚合根通过 registerEvent(...) 发出 @Externalized 事件 → 同事务写入 outbox_record →
 //    @OutboxHandler 使用持久化的事件 ID 投递到 RabbitMQ，失败重抛，由 Namastack 退避重试，
-//    关键路径可结合 HTTP 降级兜底。
+//    严禁在 @OutboxHandler 中对特定消费方加点对点 HTTP 兜底（以免提前标为完成导致其他订阅方丢消息）。
+//    弱实时观测事件若需 @Async("taskExecutor") 发送，须在请求主线程先提取 ThreadLocal 上下文。
 @Component
 @RequiredArgsConstructor
 class AuthIntegrationEventPublisher {

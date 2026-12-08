@@ -32,6 +32,7 @@ implementation 'com.eagle:eagle-amqp-starter' // 若外发 RabbitMQ
 3. **`@OutboxHandler` 稳定 ID 与异常重抛**：
    - `@OutboxHandler(id = "order.paid")` 中的 `id` 会持久化到 `outbox_record.handler_id`，上线后禁止随意改名。
    - 投递失败**必须重抛异常**，禁止 `try-catch` 后吞掉异常（否则会被误标 `COMPLETED` 导致消息静默丢失）。
+   - **禁止点对点 HTTP 兜底**：`@OutboxHandler` 只负责把事件可靠送到 MQ，不得在 MQ 失败时改为直连某个下游的 HTTP 同步接口，以免提前标记 `COMPLETED` 破坏 Pub/Sub 多订阅语义。
 4. **消费端仍需幂等**：Outbox 为至少一次（At-Least-Once）投递语义，消费侧仍须基于 `BaseEvent.eventId` 幂等去重。
 
 ## 最小示例
