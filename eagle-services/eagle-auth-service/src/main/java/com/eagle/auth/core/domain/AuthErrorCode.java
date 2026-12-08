@@ -93,7 +93,17 @@ public enum AuthErrorCode implements ErrorCode {
     APPLE_ALREADY_BOUND(11060, "error.auth.apple_already_bound",
             "该账号已绑定其他 Apple ID"),
     WECHAT_ALREADY_BOUND(11061, "error.auth.wechat_already_bound",
-            "该账号已绑定其他微信");
+            "该账号已绑定其他微信"),
+
+    // ==================== 多租户切换（11070–11073）====================
+
+    TENANT_SWITCH_DISABLED(11070, "error.auth.tenant_switch_disabled", "多租户切换功能未启用"),
+    TENANT_SWITCH_SUBJECT_TOKEN_REQUIRED(11071, "error.auth.tenant_switch_subject_token_required",
+            "切换租户必须提供当前有效访问令牌"),
+    TENANT_SWITCH_TENANT_ID_REQUIRED(11072, "error.auth.tenant_switch_tenant_id_required",
+            "目标租户标识不能为空或格式非法"),
+    TENANT_SWITCH_ACCESS_DENIED(11073, "error.auth.tenant_switch_access_denied",
+            "无权切换至目标租户");
 
     private final ErrorCode.Meta meta;
 

@@ -7,6 +7,8 @@ import com.eagle.auth.core.infrastructure.security.CustomGrantClientAuthenticati
 import com.eagle.auth.core.infrastructure.security.CustomGrantPublicClientAuthenticationConverter;
 import com.eagle.auth.core.infrastructure.security.SmsCodeAuthenticationConverter;
 import com.eagle.auth.core.infrastructure.security.SmsCodeAuthenticationProvider;
+import com.eagle.auth.core.infrastructure.security.TenantSwitchAuthenticationConverter;
+import com.eagle.auth.core.infrastructure.security.TenantSwitchAuthenticationProvider;
 import com.eagle.auth.core.infrastructure.security.TokenTrackingHandler;
 import com.eagle.auth.core.infrastructure.security.WechatAppAuthenticationConverter;
 import com.eagle.auth.core.infrastructure.security.WechatAppAuthenticationProvider;
@@ -28,6 +30,8 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.oidc.authentication.OidcUserInfoAuthenticationContext;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.context.SecurityContextRepository;
@@ -58,6 +62,7 @@ public class OAuth2AuthorizationServerSecurityConfig {
             WechatMiniProgramAuthenticationProvider wechatProvider,
             SmsCodeAuthenticationProvider smsProvider,
             AppleAppAuthenticationProvider appleAppProvider,
+            TenantSwitchAuthenticationProvider tenantSwitchProvider,
             SecurityContextRepository securityContextRepository,
             TokenTrackingHandler tokenTrackingHandler,
             RegisteredClientRepository registeredClientRepository,
@@ -76,7 +81,7 @@ public class OAuth2AuthorizationServerSecurityConfig {
                                         new CustomGrantClientAuthenticationProvider(registeredClientRepository)))
                         .tokenEndpoint(tokenEndpoint ->
                                 registerCustomGrants(tokenEndpoint, wechatAppProvider, wechatProvider,
-                                        smsProvider, appleAppProvider, tokenTrackingHandler))
+                                        smsProvider, appleAppProvider, tenantSwitchProvider, tokenTrackingHandler))
                         .oidc(oidc -> oidc.userInfoEndpoint(userInfo -> userInfo
                                 .userInfoMapper(OAuth2AuthorizationServerSecurityConfig::mapUserInfoFromIdToken))))
                 .authorizeHttpRequests(authorize -> authorize
@@ -96,10 +101,26 @@ public class OAuth2AuthorizationServerSecurityConfig {
                 // AbstractOAuth2TokenAuthenticationToken 子类(默认 JwtAuthenticationToken),否则直接
                 // 抛 INVALID_TOKEN。/api/* 业务端点(@Order(2) chain)才需要 EagleAuthentication
                 // 让 @PreAuthorize SpEL 直接访问 authentication.principal.id。
-                .oauth2ResourceServer(rs -> rs.jwt(jwt -> jwt.decoder(token ->
-                        EagleJwtAuthenticationConverter.requireUserToken(jwtDecoder.decode(token)))));
+                // 注意：/oauth2/token 请求携带 Authorization: Bearer <token> 时可能是在调用 tenant_switch，
+                // 因此在此链的 ResourceServer 跳过 /oauth2/token 的 Bearer 提取，避免覆盖 OAuth2ClientAuthenticationToken。
+                .oauth2ResourceServer(rs -> rs
+                        .bearerTokenResolver(createBearerTokenResolver(authorizationServerSettings))
+                        .jwt(jwt -> jwt.decoder(token ->
+                                EagleJwtAuthenticationConverter.requireUserToken(jwtDecoder.decode(token)))));
 
         return http.build();
+    }
+
+    private static BearerTokenResolver createBearerTokenResolver(AuthorizationServerSettings settings) {
+        DefaultBearerTokenResolver delegate = new DefaultBearerTokenResolver();
+        String tokenEndpoint = settings.getTokenEndpoint();
+        return request -> {
+            String servletPath = request.getServletPath();
+            if (SecurityConstants.AUTH_TOKEN.equals(servletPath) || tokenEndpoint.equals(servletPath)) {
+                return null;
+            }
+            return delegate.resolve(request);
+        };
     }
 
     /**
@@ -138,6 +159,7 @@ public class OAuth2AuthorizationServerSecurityConfig {
                                       WechatMiniProgramAuthenticationProvider wechatProvider,
                                       SmsCodeAuthenticationProvider smsProvider,
                                       AppleAppAuthenticationProvider appleAppProvider,
+                                      TenantSwitchAuthenticationProvider tenantSwitchProvider,
                                       TokenTrackingHandler tokenTrackingHandler) {
         tokenEndpoint
                 .accessTokenRequestConverter(new WechatAppAuthenticationConverter())
@@ -148,6 +170,8 @@ public class OAuth2AuthorizationServerSecurityConfig {
                 .authenticationProvider(smsProvider)
                 .accessTokenRequestConverter(new AppleAppAuthenticationConverter())
                 .authenticationProvider(appleAppProvider)
+                .accessTokenRequestConverter(new TenantSwitchAuthenticationConverter())
+                .authenticationProvider(tenantSwitchProvider)
                 .accessTokenResponseHandler(tokenTrackingHandler);
     }
 }

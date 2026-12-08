@@ -48,7 +48,8 @@ public final class CustomGrantPublicClientAuthenticationConverter implements Aut
             // 公共客户端（无 secret）刷新 token：SAS 内置 4 个 client auth converter 都不识别
             // grant_type=refresh_token + 无 secret + 无 PKCE 的组合，因此 fallback 到 invalid_client。
             // 这里把 refresh_token 也放进自定义 public client 链路。
-            AuthorizationGrantType.REFRESH_TOKEN.getValue()
+            AuthorizationGrantType.REFRESH_TOKEN.getValue(),
+            TenantSwitchAuthenticationToken.TENANT_SWITCH.getValue()
     );
 
     /**
@@ -71,6 +72,9 @@ public final class CustomGrantPublicClientAuthenticationConverter implements Aut
         // revoke 请求不带 grant_type，无法走 grant_type 白名单：按 revocation 端点 + 无凭据识别后放行。
         boolean publicClientRevoke = grantType == null && isCredentiallessRevoke(request);
         if (!supportedGrant && !publicClientRevoke) {
+            return null;
+        }
+        if (supportedGrant && hasConfidentialClientCredentials(request)) {
             return null;
         }
 
@@ -113,5 +117,13 @@ public final class CustomGrantPublicClientAuthenticationConverter implements Aut
         return !StringUtils.hasText(request.getHeader(HttpHeaders.AUTHORIZATION))
                 && !StringUtils.hasText(request.getParameter(OAuth2ParameterNames.CLIENT_SECRET))
                 && !StringUtils.hasText(request.getParameter(OAuth2ParameterNames.CLIENT_ASSERTION));
+    }
+
+    private static boolean hasConfidentialClientCredentials(HttpServletRequest request) {
+        String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
+        boolean basicAuth = authHeader != null && authHeader.regionMatches(true, 0, "Basic ", 0, 6);
+        return basicAuth
+                || StringUtils.hasText(request.getParameter(OAuth2ParameterNames.CLIENT_SECRET))
+                || StringUtils.hasText(request.getParameter(OAuth2ParameterNames.CLIENT_ASSERTION));
     }
 }

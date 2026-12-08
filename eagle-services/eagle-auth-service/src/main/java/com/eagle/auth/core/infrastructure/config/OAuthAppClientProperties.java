@@ -43,7 +43,7 @@ public class OAuthAppClientProperties {
 
     private Set<String> authorizationGrantTypes = Set.of(
             "refresh_token", "wechat_app", "wechat_mini_program", "sms_code",
-            "apple_app");
+            "apple_app", "tenant_switch");
 
     private Set<String> redirectUris = Set.of();
 

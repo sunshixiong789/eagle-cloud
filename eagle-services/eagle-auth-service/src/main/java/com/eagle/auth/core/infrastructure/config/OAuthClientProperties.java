@@ -60,7 +60,7 @@ public class OAuthClientProperties {
      * 授权类型
      */
     private Set<String> authorizationGrantTypes = Set.of(
-            "authorization_code", "refresh_token", "wechat_mini_program", "sms_code");
+            "authorization_code", "refresh_token", "wechat_mini_program", "sms_code", "tenant_switch");
 
     /**
      * 重定向 URI
