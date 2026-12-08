@@ -42,14 +42,14 @@ public class OAuthClientController {
     @Operation(summary = "创建OAuth客户端", description = "创建新的 OAuth2 客户端")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public OAuthClientResponse createClient(@Valid @RequestBody CreateOAuthClientRequest request) {
         return OAuthClientResponse.of(oAuthClientApplicationService.createClient(request.toCommand()));
     }
 
     @Operation(summary = "更新OAuth客户端", description = "更新指定 OAuth2 客户端配置")
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public OAuthClientResponse updateClient(@Parameter(description = "客户端ID") @PathVariable Long id,
                                             @Valid @RequestBody UpdateOAuthClientRequest request) {
         return OAuthClientResponse.of(oAuthClientApplicationService.updateClient(id, request.toCommand()));
@@ -58,21 +58,21 @@ public class OAuthClientController {
     @Operation(summary = "删除OAuth客户端", description = "删除指定 OAuth2 客户端")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public void deleteClient(@Parameter(description = "客户端ID") @PathVariable Long id) {
         oAuthClientApplicationService.deleteClient(id);
     }
 
     @Operation(summary = "查询OAuth客户端详情", description = "根据 ID 获取 OAuth2 客户端详细信息")
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public OAuthClientResponse getClientById(@Parameter(description = "客户端ID") @PathVariable Long id) {
         return OAuthClientResponse.of(oAuthClientApplicationService.getClientById(id));
     }
 
     @Operation(summary = "查询OAuth客户端列表", description = "分页查询所有 OAuth2 客户端")
     @GetMapping
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public Page<OAuthClientResponse> queryClients(@ParameterObject
                                                   @Parameter(description = "分页参数（page=页码从0开始, size=每页条数, sort=排序字段）")
                                                   @PageableDefault Pageable pageable) {
@@ -82,7 +82,7 @@ public class OAuthClientController {
     @Operation(summary = "启用OAuth客户端", description = "启用指定的 OAuth2 客户端")
     @PatchMapping("/{id}/enable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public void enableClient(@Parameter(description = "客户端ID") @PathVariable Long id) {
         oAuthClientApplicationService.enableClient(id);
     }
@@ -90,7 +90,7 @@ public class OAuthClientController {
     @Operation(summary = "禁用OAuth客户端", description = "禁用指定的 OAuth2 客户端")
     @PatchMapping("/{id}/disable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public void disableClient(@Parameter(description = "客户端ID") @PathVariable Long id) {
         oAuthClientApplicationService.disableClient(id);
     }

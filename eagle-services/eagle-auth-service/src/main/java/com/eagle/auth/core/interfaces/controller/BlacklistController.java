@@ -45,7 +45,7 @@ public class BlacklistController {
 
     @Operation(summary = "查询黑名单（分页）")
     @GetMapping
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public Page<BlacklistResponse> query(
             @RequestParam(required = false) @Nullable BlacklistType type,
             @RequestParam(required = false) @Nullable String value,
@@ -59,7 +59,7 @@ public class BlacklistController {
     @Operation(summary = "新增黑名单条目")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public BlacklistResponse add(@Valid @RequestBody AddBlacklistRequest request,
                                  @AuthenticationPrincipal @Nullable EagleUser principal) {
         String operatorName = principal != null && principal.getName() != null ? principal.getName() : "admin";
@@ -74,7 +74,7 @@ public class BlacklistController {
     @Operation(summary = "删除黑名单条目")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public void remove(@Parameter(description = "黑名单ID") @PathVariable Long id) {
         blacklistApplicationService.removeFromBlacklist(id);
     }

@@ -3,7 +3,9 @@ package com.eagle.auth.core.infrastructure.config;
 import com.eagle.auth.core.infrastructure.security.BlacklistAwareJwtDecoder;
 import com.eagle.auth.core.infrastructure.security.LoginRateLimitFilter;
 import com.eagle.common.constant.SecurityConstants;
+import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.resource.server.config.EagleJwtAuthenticationConverter;
+import com.eagle.resource.server.config.TenantContextFilter;
 import com.eagle.resource.server.properties.ResourceServerProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -11,12 +13,22 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.context.SecurityContextRepository;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.Objects;
 
 /**
  * Business and web endpoint security for auth-service.
@@ -24,6 +36,9 @@ import org.springframework.security.web.context.SecurityContextRepository;
 @Configuration
 @RequiredArgsConstructor
 public class AuthWebSecurityConfig {
+
+    private static final String ROLE_SUPER_ADMIN = SecurityConstants.ROLE_START + "super_admin";
+    private static final String ROLE_ADMIN = SecurityConstants.ROLE_START + "admin";
 
     /**
      * 表单登录入口（含 Thymeleaf 登录页）。
@@ -33,10 +48,6 @@ public class AuthWebSecurityConfig {
     };
     /**
      * 注册 / 密码找回 / 短信发送 / 微信扫码回调 等业务入口公开路径。
-     *
-     * <p>auth-service 使用自定义 SecurityFilterChain，不走
-     * {@code eagle-resource-server-starter} 的自动 chain，因此 {@code eagle.resource-server.permit-paths}
-     * 在此处不生效；公开路径以该常量为单一来源，避免散落在多处字符串。
      */
     public static final String[] BUSINESS_PUBLIC_PATHS = {
             "/accounts/register",
@@ -68,6 +79,7 @@ public class AuthWebSecurityConfig {
             UserDetailsService userDetailsService,
             RememberMeProperties rememberMeProperties,
             ObjectProvider<ResourceServerProperties> resourceServerPropertiesProvider,
+            ObjectProvider<ObjectMapper> objectMapperProvider,
             Environment environment) throws Exception {
         boolean monolith = "monolith".equalsIgnoreCase(environment.getProperty("eagle.deployment.mode"));
         ResourceServerProperties resourceServerProperties = resourceServerPropertiesProvider.getIfAvailable();
@@ -76,6 +88,8 @@ public class AuthWebSecurityConfig {
                 : resourceServerProperties.getPermitPaths().stream()
                         .filter(path -> path != null && !path.isBlank())
                         .toArray(String[]::new);
+        TenantContextFilter tenantContextFilter = new TenantContextFilter(
+                objectMapperProvider.getIfAvailable(ObjectMapper::new));
 
         http
                 // JWT 无状态，必须禁用 CSRF
@@ -91,14 +105,11 @@ public class AuthWebSecurityConfig {
                     authorize.requestMatchers(FORM_LOGIN_PATHS).permitAll()
                             .requestMatchers(BUSINESS_PUBLIC_PATHS).permitAll()
                             .requestMatchers(INFRASTRUCTURE_PUBLIC_PATHS).permitAll()
-                            .requestMatchers("/actuator/**").hasRole("admin")
+                            .requestMatchers("/actuator/**").access(platformAdminAuthorizationManager())
                             .anyRequest().authenticated();
                 })
                 .addFilterBefore(loginRateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .formLogin(form -> form.loginPage("/login").permitAll())
-                // 登录页"记住我"勾选（input name="remember-me"，Spring 默认参数名）签发 hash-token Cookie：
-                // 会话过期 / 关闭浏览器后由 RememberMeAuthenticationFilter 凭该 Cookie 自动重建认证态。
-                // key 必须稳定且集群一致（详见 RememberMeProperties），否则 Cookie 互相无法校验 → 静默失效。
                 .rememberMe(remember -> remember
                         .key(rememberMeProperties.getKey())
                         .userDetailsService(userDetailsService)
@@ -106,7 +117,28 @@ public class AuthWebSecurityConfig {
                 .logout(logout -> logout.logoutSuccessUrl(SecurityConstants.TOKEN_LOGOUT).permitAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt
                         .decoder(jwtDecoder)
-                        .jwtAuthenticationConverter(jwtAuthenticationConverter)));
+                        .jwtAuthenticationConverter(jwtAuthenticationConverter)))
+                .addFilterAfter(tenantContextFilter, BearerTokenAuthenticationFilter.class);
         return http.build();
+    }
+
+    private static AuthorizationManager<RequestAuthorizationContext> platformAdminAuthorizationManager() {
+        return (authenticationSupplier, context) -> {
+            Authentication auth = authenticationSupplier.get();
+            if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
+                return new AuthorizationDecision(false);
+            }
+            boolean allowed = TenantRuntime.isEnabled()
+                    ? hasAuthority(auth, ROLE_SUPER_ADMIN)
+                    : hasAuthority(auth, ROLE_SUPER_ADMIN) || hasAuthority(auth, ROLE_ADMIN);
+            return new AuthorizationDecision(allowed);
+        };
+    }
+
+    private static boolean hasAuthority(Authentication auth, String authority) {
+        return auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .filter(Objects::nonNull)
+                .anyMatch(authority::equals);
     }
 }

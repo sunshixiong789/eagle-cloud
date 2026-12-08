@@ -1,5 +1,6 @@
 package com.eagle.system.operations.interfaces.controller;
 
+import com.eagle.resource.server.config.EagleAuthorizationExpressions;
 import com.eagle.system.operations.application.dto.DashboardStatsView;
 import com.eagle.system.operations.application.dto.OnlineUserListView;
 import com.eagle.system.operations.application.dto.OnlineUserView;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -41,7 +43,13 @@ class OperationsControllerTest {
     @TestConfiguration(proxyBeanMethods = false)
     @EnableMethodSecurity
     @Import({DashboardController.class, MonitorController.class})
-    static class Config {}
+    static class Config {
+
+        @Bean("eagleAuthz")
+        EagleAuthorizationExpressions eagleAuthz() {
+            return new EagleAuthorizationExpressions();
+        }
+    }
 
     @Autowired DashboardController dashboard;
     @Autowired MonitorController monitor;

@@ -85,7 +85,7 @@ public class UserController {
      */
     @Operation(summary = "更新用户档案", description = "更新用户基本信息")
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public UserResponse updateUser(@Parameter(description = "用户ID") @PathVariable Long id,
                                    @Valid @RequestBody UpdateUserRequest request) {
         return UserResponse.of(userApplicationService.updateUser(id, request.toCommand()));

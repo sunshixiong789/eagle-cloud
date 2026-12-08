@@ -109,7 +109,7 @@ public class AccountController {
     @Operation(summary = "冻结账号")
     @PatchMapping("/{accountId}/freeze")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public void freezeAccount(@Parameter(description = "账号ID") @PathVariable Long accountId,
                               @Valid @RequestBody FreezeAccountRequest request,
                               @AuthenticationPrincipal @Nullable EagleUser principal) {
@@ -124,7 +124,7 @@ public class AccountController {
     @Operation(summary = "解冻账号")
     @PatchMapping("/{accountId}/unfreeze")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public void unfreezeAccount(@Parameter(description = "账号ID") @PathVariable Long accountId,
                                 @AuthenticationPrincipal @Nullable EagleUser principal) {
         String operatorName = principal != null && principal.getName() != null ? principal.getName() : "admin";
@@ -136,7 +136,7 @@ public class AccountController {
     @Operation(summary = "删除账号")
     @DeleteMapping("/{accountId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('admin') or #accountId == authentication.principal.id")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin() or #accountId == authentication.principal.id")
     public void deleteAccount(@Parameter(description = "账号ID") @PathVariable Long accountId) {
         accountDeletionApplicationService.deleteAccount(accountId);
     }

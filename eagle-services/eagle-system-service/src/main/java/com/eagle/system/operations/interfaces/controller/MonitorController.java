@@ -62,7 +62,7 @@ public class MonitorController {
      */
     @Operation(summary = "获取注册中心服务列表")
     @GetMapping("/services")
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public List<ServiceStatusResponse> listServices() {
         return monitorService.listServices().stream()
                 .map(ServiceStatusResponse::of)

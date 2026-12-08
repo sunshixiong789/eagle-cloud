@@ -53,14 +53,14 @@ public class DictController {
     @Operation(summary = "创建字典", description = "创建新的字典")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public DictResponse createDict(@Valid @RequestBody CreateDictRequest request) {
         return DictResponse.of(dictApplicationService.createDict(request.toCommand()));
     }
 
     @Operation(summary = "更新字典", description = "更新指定字典信息")
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public DictResponse updateDict(@Parameter(description = "字典ID") @PathVariable Long id,
                                    @Valid @RequestBody UpdateDictRequest request) {
         return DictResponse.of(dictApplicationService.updateDict(id, request.toCommand()));
@@ -69,7 +69,7 @@ public class DictController {
     @Operation(summary = "删除字典", description = "删除指定字典")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public void deleteDict(@Parameter(description = "字典ID") @PathVariable Long id) {
         dictApplicationService.deleteDict(id);
     }
@@ -105,7 +105,7 @@ public class DictController {
     @Operation(summary = "启用字典", description = "启用指定的字典")
     @PatchMapping("/{id}/activate")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public void activateDict(@Parameter(description = "字典ID") @PathVariable Long id) {
         dictApplicationService.activateDict(id);
     }
@@ -113,7 +113,7 @@ public class DictController {
     @Operation(summary = "禁用字典", description = "禁用指定的字典")
     @PatchMapping("/{id}/deactivate")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public void deactivateDict(@Parameter(description = "字典ID") @PathVariable Long id) {
         dictApplicationService.deactivateDict(id);
     }
@@ -123,7 +123,7 @@ public class DictController {
     @Operation(summary = "创建字典项", description = "在指定字典下创建新的字典项")
     @PostMapping("/{dictId}/items")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public DictItemResponse createDictItem(@Parameter(description = "字典ID") @PathVariable Long dictId,
                                            @Valid @RequestBody CreateDictItemRequest request) {
         return DictItemResponse.of(dictApplicationService.createDictItem(dictId, request.toCommand()));
@@ -131,7 +131,7 @@ public class DictController {
 
     @Operation(summary = "更新字典项", description = "更新指定字典项信息")
     @PutMapping("/{dictId}/items/{itemId}")
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public DictItemResponse updateDictItem(@Parameter(description = "字典ID") @PathVariable Long dictId,
                                            @Parameter(description = "字典项ID") @PathVariable Long itemId,
                                            @Valid @RequestBody UpdateDictItemRequest request) {
@@ -141,7 +141,7 @@ public class DictController {
     @Operation(summary = "删除字典项", description = "删除指定的字典项")
     @DeleteMapping("/{dictId}/items/{itemId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public void deleteDictItem(@Parameter(description = "字典ID") @PathVariable Long dictId,
                                @Parameter(description = "字典项ID") @PathVariable Long itemId) {
         dictApplicationService.deleteDictItem(dictId, itemId);
@@ -165,7 +165,7 @@ public class DictController {
     @Operation(summary = "启用字典项", description = "启用指定的字典项")
     @PatchMapping("/{dictId}/items/{itemId}/activate")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public void activateDictItem(@Parameter(description = "字典ID") @PathVariable Long dictId,
                                  @Parameter(description = "字典项ID") @PathVariable Long itemId) {
         dictApplicationService.activateDictItem(dictId, itemId);
@@ -174,7 +174,7 @@ public class DictController {
     @Operation(summary = "禁用字典项", description = "禁用指定的字典项")
     @PatchMapping("/{dictId}/items/{itemId}/deactivate")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public void deactivateDictItem(@Parameter(description = "字典ID") @PathVariable Long dictId,
                                    @Parameter(description = "字典项ID") @PathVariable Long itemId) {
         dictApplicationService.deactivateDictItem(dictId, itemId);
