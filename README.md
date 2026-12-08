@@ -630,6 +630,7 @@ Codex、Antigravity 等支持 `AGENTS.md` 与 `.agents/skills/` 标准的 AI 编
 | [eagle-auth-service/README.md](eagle-services/eagle-auth-service/README.md) | 认证服务、OAuth2、第三方登录 |
 | [eagle-system-service/README.md](eagle-services/eagle-system-service/README.md) | 系统服务、RBAC、消息、文件 |
 | [eagle-gateway-service/README.md](eagle-services/eagle-gateway-service/README.md) | 网关路由、限流、OpenAPI 聚合 |
+| [eagle-monolith-service/README.md](eagle-services/eagle-monolith-service/README.md) | 单体聚合启动壳、多模块 Flyway、i18n 自动合并与接入清单 |
 | [consul-config.md](eagle-services/docs/consul-config.md) | Consul KV 布局与 ACL |
 | [内部 HTTP API 契约](docs/contracts/internal/README.md) | `/internal/**` 跨服务同步接口契约台账 |
 | [EagleStarter集中索引.md](docs/EagleStarter集中索引.md) | Starter 场景速查 |
