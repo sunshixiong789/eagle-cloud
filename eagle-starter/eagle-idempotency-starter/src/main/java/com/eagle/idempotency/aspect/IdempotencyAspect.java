@@ -4,6 +4,7 @@ import com.eagle.idempotency.annotation.IdempotencyMode;
 import com.eagle.idempotency.annotation.Idempotent;
 import com.eagle.idempotency.exception.IdempotencyErrorCode;
 import com.eagle.idempotency.properties.IdempotencyProperties;
+import com.eagle.idempotency.support.IdempotencyKeyBuilder;
 import com.eagle.idempotency.support.IdempotencyTokenResolver;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -76,7 +77,7 @@ public class IdempotencyAspect {
             throw IdempotencyErrorCode.IDEMPOTENCY_TOKEN_MISSING.toDomainException();
         }
 
-        String redisKey = properties.getKeyPrefix() + "token:" + token;
+        String redisKey = IdempotencyKeyBuilder.buildKey(properties.getKeyPrefix(), "token", token);
         RBucket<String> bucket = redissonClient.getBucket(redisKey);
 
         boolean consumed = bucket.delete();
@@ -97,7 +98,7 @@ public class IdempotencyAspect {
             throw IdempotencyErrorCode.IDEMPOTENCY_TOKEN_MISSING.toDomainException();
         }
 
-        String resultKey = properties.getKeyPrefix() + "result:" + token;
+        String resultKey = IdempotencyKeyBuilder.buildKey(properties.getKeyPrefix(), "result", token);
         String typeKey = resultKey + RESULT_TYPE_SUFFIX;
 
         RBucket<String> resultBucket = redissonClient.getBucket(resultKey);
@@ -147,7 +148,7 @@ public class IdempotencyAspect {
             throw IdempotencyErrorCode.IDEMPOTENCY_DUPLICATE_REQUEST.toDomainException();
         }
 
-        String redisKey = properties.getKeyPrefix() + "biz:" + businessKey;
+        String redisKey = IdempotencyKeyBuilder.buildKey(properties.getKeyPrefix(), "biz", businessKey);
         RBucket<String> bucket = redissonClient.getBucket(redisKey);
 
         boolean isFirst = bucket.setIfAbsent("1", Duration.ofSeconds(properties.getResultCacheSeconds()));

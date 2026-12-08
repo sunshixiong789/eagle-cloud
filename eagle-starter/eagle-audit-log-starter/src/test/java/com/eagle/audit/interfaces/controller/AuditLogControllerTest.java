@@ -32,7 +32,7 @@ class AuditLogControllerTest {
         AuditLogController controller = new AuditLogController(service);
 
         AuditLogResponse dto = new AuditLogResponse(
-                10L, "order-service", "1001", "alice", "订单", "创建",
+                10L, "order-service", "0", "1001", "alice", "订单", "创建",
                 "{}", "{}", "127.0.0.1", "UA", 15L, true, null, LocalDateTime.now());
         AuditLogQueryRequest req = new AuditLogQueryRequest();
         PageRequest pageable = PageRequest.of(0, 20);

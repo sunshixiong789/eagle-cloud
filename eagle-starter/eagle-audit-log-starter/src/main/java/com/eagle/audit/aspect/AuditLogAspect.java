@@ -5,6 +5,9 @@ import com.eagle.audit.context.AuditLogUserProvider;
 import com.eagle.audit.event.AuditLogEvent;
 import com.eagle.audit.model.AuditLogEntry;
 import com.eagle.audit.properties.AuditLogProperties;
+import com.eagle.common.tenant.TenantContextHolder;
+import com.eagle.common.tenant.TenantIdValidator;
+import com.eagle.common.tenant.TenantRuntime;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -49,6 +52,7 @@ public class AuditLogAspect {
     public Object around(ProceedingJoinPoint joinPoint, AuditLog auditLog) throws Throwable {
         long start = System.currentTimeMillis();
         var builder = AuditLogEntry.builder()
+                .tenantId(resolveTenantId())
                 .module(auditLog.module())
                 .action(auditLog.action())
                 .occurredAt(LocalDateTime.now());
@@ -123,6 +127,16 @@ public class AuditLogAspect {
             return value;
         }
         return value.substring(0, maxLength) + "...[truncated]";
+    }
+
+    private String resolveTenantId() {
+        if (TenantRuntime.isEnabled()) {
+            String tenantId = TenantContextHolder.getTenantId();
+            if (tenantId != null && TenantIdValidator.isValid(tenantId)) {
+                return tenantId;
+            }
+        }
+        return TenantRuntime.getDefaultTenantId();
     }
 
     private void publishQuietly(AuditLogEntry entry) {

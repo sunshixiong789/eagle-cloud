@@ -1,6 +1,7 @@
 CREATE TABLE IF NOT EXISTS eagle_audit_log (
     id            BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
     service_id    VARCHAR(64)  NOT NULL,
+    tenant_id     VARCHAR(64)  NOT NULL DEFAULT '0',
     operator_id   VARCHAR(64)  NULL,
     operator_name VARCHAR(128) NULL,
     module        VARCHAR(64)  NOT NULL,
@@ -15,5 +16,6 @@ CREATE TABLE IF NOT EXISTS eagle_audit_log (
     occurred_at   DATETIME(6)  NOT NULL,
     INDEX idx_audit_log_occurred_at (occurred_at),
     INDEX idx_audit_log_operator (operator_id, occurred_at),
-    INDEX idx_audit_log_module (module, occurred_at)
+    INDEX idx_audit_log_module (module, occurred_at),
+    INDEX idx_audit_log_tenant (tenant_id, occurred_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

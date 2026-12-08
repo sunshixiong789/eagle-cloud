@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 public record AuditLogResponse(
         @Schema(description = "记录 ID") @Nullable Long id,
         @Schema(description = "来源服务") String serviceId,
+        @Schema(description = "租户 ID") String tenantId,
         @Schema(description = "操作者 ID") @Nullable String operatorId,
         @Schema(description = "操作者名称") @Nullable String operatorName,
         @Schema(description = "所属模块") String module,
@@ -33,6 +34,7 @@ public record AuditLogResponse(
         return new AuditLogResponse(
                 record.getId(),
                 record.getServiceId(),
+                record.getTenantId(),
                 record.getOperatorId(),
                 record.getOperatorName(),
                 record.getModule(),

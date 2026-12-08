@@ -18,6 +18,11 @@ public final class AuditLogSpecification {
     private AuditLogSpecification() {
     }
 
+    public static Specification<AuditLogRecord> tenantIdEquals(@Nullable String tenantId) {
+        return (root, query, cb) -> (tenantId == null || tenantId.isBlank())
+                ? null : cb.equal(root.get("tenantId"), tenantId);
+    }
+
     public static Specification<AuditLogRecord> moduleEquals(@Nullable String module) {
         return (root, query, cb) -> (module == null || module.isBlank())
                 ? null : cb.equal(root.get("module"), module);

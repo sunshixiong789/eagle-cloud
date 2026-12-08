@@ -15,6 +15,9 @@ import java.time.LocalDateTime;
 @Schema(description = "审计日志查询条件")
 public class AuditLogQueryRequest {
 
+    @Schema(description = "租户 ID", example = "0")
+    private @Nullable String tenantId;
+
     @Schema(description = "所属模块", example = "用户管理")
     private @Nullable String module;
 

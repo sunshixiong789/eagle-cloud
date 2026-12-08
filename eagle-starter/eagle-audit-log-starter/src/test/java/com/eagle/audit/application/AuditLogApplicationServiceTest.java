@@ -40,7 +40,7 @@ class AuditLogApplicationServiceTest {
     private static final LocalDateTime START = LocalDateTime.of(2026, 1, 1, 9, 0);
     private static final LocalDateTime END = START.plusHours(1);
     private static final AuditLogResponse RESPONSE = new AuditLogResponse(
-            42L, "sample-service", "17", "alice", "settings", "更新配置",
+            42L, "sample-service", "0", "17", "alice", "settings", "更新配置",
             "{\"name\":\"sample\"}", null, "192.0.2.1", "sample-client", 19L, false, "校验失败", START);
 
     @Mock
@@ -138,6 +138,7 @@ class AuditLogApplicationServiceTest {
         var successfulRecord = AuditLogRecord.builder()
                 .id(42L)
                 .serviceId("sample-service")
+                .tenantId("0")
                 .module("settings")
                 .action("读取配置")
                 .responseData("{\"present\":true}")
@@ -166,6 +167,7 @@ class AuditLogApplicationServiceTest {
         return AuditLogRecord.builder()
                 .id(42L)
                 .serviceId("sample-service")
+                .tenantId("0")
                 .operatorId("17")
                 .operatorName("alice")
                 .module("settings")

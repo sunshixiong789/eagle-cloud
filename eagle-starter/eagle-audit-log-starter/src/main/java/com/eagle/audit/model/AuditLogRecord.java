@@ -1,5 +1,6 @@
 package com.eagle.audit.model;
 
+import com.eagle.common.tenant.TenantRuntime;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -30,7 +31,8 @@ import java.time.LocalDateTime;
 @Table(name = "eagle_audit_log", indexes = {
         @Index(name = "idx_audit_log_occurred_at", columnList = "occurred_at"),
         @Index(name = "idx_audit_log_operator", columnList = "operator_id, occurred_at"),
-        @Index(name = "idx_audit_log_module", columnList = "module, occurred_at")
+        @Index(name = "idx_audit_log_module", columnList = "module, occurred_at"),
+        @Index(name = "idx_audit_log_tenant", columnList = "tenant_id, occurred_at")
 })
 @Getter
 @NoArgsConstructor
@@ -45,6 +47,9 @@ public class AuditLogRecord {
 
     @Column(name = "service_id", length = 64, comment = "来源服务")
     private String serviceId;
+
+    @Column(name = "tenant_id", nullable = false, length = 64, comment = "租户 ID")
+    private String tenantId;
 
     @Column(name = "operator_id", length = 64, comment = "操作者 ID")
     private @Nullable String operatorId;
@@ -90,8 +95,12 @@ public class AuditLogRecord {
      * @return 待持久化的实体
      */
     public static AuditLogRecord from(AuditLogEntry entry, String serviceId) {
+        String resolvedTenantId = (entry.getTenantId() != null && !entry.getTenantId().isBlank())
+                ? entry.getTenantId()
+                : TenantRuntime.getDefaultTenantId();
         return AuditLogRecord.builder()
                 .serviceId(serviceId)
+                .tenantId(resolvedTenantId)
                 .operatorId(entry.getOperatorId())
                 .operatorName(entry.getOperatorName())
                 .module(entry.getModule())

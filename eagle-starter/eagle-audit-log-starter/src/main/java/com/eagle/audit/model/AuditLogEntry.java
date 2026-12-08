@@ -21,6 +21,11 @@ public class AuditLogEntry implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
+     * 租户 ID。
+     */
+    private @Nullable String tenantId;
+
+    /**
      * 操作者 ID。
      */
     private @Nullable String operatorId;

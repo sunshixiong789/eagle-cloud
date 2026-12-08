@@ -1,6 +1,7 @@
 package com.eagle.idempotency.controller;
 
 import com.eagle.idempotency.properties.IdempotencyProperties;
+import com.eagle.idempotency.support.IdempotencyKeyBuilder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RBucket;
@@ -40,7 +41,7 @@ public class IdempotencyTokenController {
     @GetMapping("/token")
     public String generateToken() {
         String token = UUID.randomUUID().toString().replace("-", "");
-        String redisKey = properties.getKeyPrefix() + "token:" + token;
+        String redisKey = IdempotencyKeyBuilder.buildKey(properties.getKeyPrefix(), "token", token);
 
         RBucket<String> bucket = redissonClient.getBucket(redisKey);
         bucket.set("1", Duration.ofSeconds(properties.getTokenExpireSeconds()));
