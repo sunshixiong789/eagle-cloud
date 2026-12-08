@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.application.service;
 
+import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.port.AccountLifecyclePort;
@@ -40,6 +41,8 @@ class AccountEventApplicationServiceTest {
     private RoleRepository roleRepository;
     @Mock
     private AdminProperties adminProperties;
+    @Mock
+    private TenantMembershipQuery tenantMembershipQuery;
     @InjectMocks
     private AccountEventApplicationService service;
 

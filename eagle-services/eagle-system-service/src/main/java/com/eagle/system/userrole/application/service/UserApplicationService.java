@@ -1,6 +1,10 @@
 package com.eagle.system.userrole.application.service;
 
 import com.eagle.audit.annotation.AuditLog;
+import com.eagle.common.tenant.TenantContextErrorCode;
+import com.eagle.common.tenant.TenantContextHolder;
+import com.eagle.common.tenant.TenantRuntime;
+import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.application.command.UpdateProfileCommand;
 import com.eagle.system.userrole.application.command.UpdateUserCommand;
 import com.eagle.system.userrole.application.command.UserSearchQuery;
@@ -71,6 +75,7 @@ public class UserApplicationService {
     private final LoginHistoryPort loginHistoryPort;
     private final AccountQueryPort accountsPort;
     private final AdminProperties adminProperties;
+    private final TenantMembershipQuery tenantMembershipQuery;
 
     /**
      * 更新用户档案信息
@@ -170,9 +175,18 @@ public class UserApplicationService {
     public void assignRoles(Long id, Set<Long> roleIds) {
         User user = findUserById(id);
         ensureNotAdminUser(user);
+        if (TenantRuntime.isEnabled()) {
+            String tenantId = TenantContextHolder.getTenantId();
+            if (tenantId == null || tenantId.isBlank()) {
+                throw TenantContextErrorCode.TENANT_CONTEXT_MISSING.toForbiddenException();
+            }
+            tenantMembershipQuery.assignMemberRoles(tenantId, user.getAccountId(), roleIds);
+            return;
+        }
         roleValidationService.validateRoles(roleIds);
         user.assignRoles(roleIds);
         userRepository.save(user);
+        tenantMembershipQuery.syncDefaultTenantMembership(user.getAccountId(), user.getRoleIds(), false);
     }
 
     /**

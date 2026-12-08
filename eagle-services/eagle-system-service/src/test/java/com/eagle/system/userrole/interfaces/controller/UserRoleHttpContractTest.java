@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.interfaces.controller;
 
+import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.application.service.AuthorizationQueryApplicationService;
 import com.eagle.system.userrole.application.service.RoleApplicationService;
 import com.eagle.system.userrole.application.service.UserApplicationService;
@@ -65,6 +66,7 @@ class UserRoleHttpContractTest {
     @MockitoBean RoleRepository roleRepository;
     @MockitoBean AccountQueryPort accounts;
     @MockitoBean LoginHistoryPort loginHistoryPort;
+    @MockitoBean TenantMembershipQuery tenantMembershipQuery;
     private MockMvc mvc;
 
     @BeforeEach

@@ -1,21 +1,25 @@
 package com.eagle.system.userrole.infrastructure.config;
 
 import com.eagle.common.exception.NotFoundException;
+import com.eagle.common.tenant.TenantContextHolder;
+import com.eagle.common.tenant.TenantRuntime;
+import com.eagle.system.tenant.query.TenantMembershipQuery;
+import com.eagle.system.userrole.application.event.AccountRegisteredMessage;
 import com.eagle.system.userrole.application.service.AccountEventApplicationService;
 import com.eagle.system.userrole.config.AdminProperties;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.enums.DataScope;
-import com.eagle.system.userrole.domain.repository.RoleRepository;
-import com.eagle.system.userrole.domain.repository.UserRepository;
-import com.eagle.system.userrole.application.event.AccountRegisteredMessage;
 import com.eagle.system.userrole.domain.port.AccountQueryPort;
 import com.eagle.system.userrole.domain.port.AccountSnapshot;
+import com.eagle.system.userrole.domain.repository.RoleRepository;
+import com.eagle.system.userrole.domain.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,18 +32,9 @@ import java.util.Set;
  * <p>
  * 职责:
  * <ol>
- *   <li>{@link #seedSystemRoles()} 幂等预置系统角色 {@code admin} / {@code user}。</li>
- *   <li>{@link #ensureAdminUser()} <strong>不依赖 MQ</strong> 主动拉取 admin Account 兜底创建/修复 admin User。</li>
+ *   <li>{@link #seedSystemRoles()} 在默认租户下幂等预置系统角色 {@code super_admin} / {@code admin} / {@code user}。</li>
+ *   <li>{@link #ensureAdminUser()} <strong>不依赖 MQ</strong> 主动拉取 admin Account 兜底创建/修复 admin User 及默认租户所有者成员。</li>
  * </ol>
- * <p>
- * <strong>为什么需要启动期 ensure</strong>:
- * auth-service {@code AdminInitializer} 创建 admin Account 时只 emit AccountRegisteredEvent
- * <em>一次</em>(对应本服务消费的 {@link AccountRegisteredMessage})。如果当时 MQ 链路任何一段不通
- * (producer 发不出 / broker 不存 / consumer 未启动 / handle 异常),system-service
- * 永远收不到事件 → admin User 永远不会被创建 → admin 登录后 hasRole('admin') 全 401。
- * <p>
- * 故启动期同步用 HTTP 兜底:从 auth-service 拉 admin Account 信息,本地创建对应 User 并赋
- * admin + user 角色。MQ 仍是常规同步通道,本兜底仅在 admin User 缺失时介入,业务正常时一次轻量 HTTP。
  *
  * @author sunshixiong
  */
@@ -58,12 +53,18 @@ public class RoleDataInitializer {
     private final AdminProperties adminProperties;
     private final AccountQueryPort accountsPort;
     private final AccountEventApplicationService accountEventService;
+    private final TenantMembershipQuery tenantMembershipQuery;
     private final PlatformTransactionManager transactionManager;
 
+    @Order(10)
     @EventListener(ApplicationReadyEvent.class)
     public void initialize() {
-        seedSystemRoles();
-        ensureAdminUser();
+        tenantMembershipQuery.ensureDefaultTenantExists();
+        String defaultTenantId = TenantRuntime.getDefaultTenantId();
+        TenantContextHolder.runAsTenant(defaultTenantId, () -> {
+            seedSystemRoles();
+            ensureAdminUser();
+        });
     }
 
     /** 幂等预置系统角色;单独事务,失败不影响下游 ensureAdminUser。 */
@@ -91,8 +92,7 @@ public class RoleDataInitializer {
     }
 
     /**
-     * 兜底确保 admin User 存在且持有 admin 角色。HTTP 失败 / Account 未注册时静默跳过,
-     * MQ 事件后续到达时仍能补救创建——本方法仅做"启动期主动拉取",不取代 MQ 链路。
+     * 兜底确保 admin User 与默认租户所有者成员存在且持有 super_admin / admin 角色。
      */
     private void ensureAdminUser() {
         String username = adminProperties.getUsername();
@@ -121,30 +121,27 @@ public class RoleDataInitializer {
     }
 
     /**
-     * admin User 已存在但缺 admin / super_admin 系统角色时补救
-     * (用户被旧版本逻辑创建过、或后续新增 super_admin 系统角色后老用户未自动持有)。
+     * admin User 已存在但缺 admin / super_admin 系统角色或默认租户成员关系时补救。
      */
     private void ensureAdminSystemRolesAssigned(Long accountId) {
-        TransactionTemplate tx = new TransactionTemplate(transactionManager);
-        tx.execute(status -> {
-            Set<Long> missing = new HashSet<>();
-            roleRepository.findByRoleCode(SUPER_ADMIN_ROLE_CODE).map(Role::getId).ifPresent(missing::add);
-            roleRepository.findByRoleCode(ADMIN_ROLE_CODE).map(Role::getId).ifPresent(missing::add);
-            if (missing.isEmpty()) {
-                return null;
-            }
+        Set<Long> effectiveRoleIds = new TransactionTemplate(transactionManager).execute(status -> {
+            Set<Long> required = new HashSet<>();
+            roleRepository.findByRoleCode(SUPER_ADMIN_ROLE_CODE).map(Role::getId).ifPresent(required::add);
+            roleRepository.findByRoleCode(ADMIN_ROLE_CODE).map(Role::getId).ifPresent(required::add);
             User user = userRepository.findByAccountId(accountId).orElse(null);
             if (user == null) {
-                return null;
+                return Set.of();
             }
             Set<Long> merged = new HashSet<>(user.getRoleIds());
-            if (!merged.addAll(missing)) {
-                return null;
+            if (!required.isEmpty() && merged.addAll(required)) {
+                user.assignRoles(merged);
+                userRepository.save(user);
+                log.info("补救为现有 admin User 分配 admin / super_admin 系统角色, accountId: {}", accountId);
             }
-            user.assignRoles(merged);
-            userRepository.save(user);
-            log.info("补救为现有 admin User 分配 admin / super_admin 系统角色, accountId: {}", accountId);
-            return null;
+            return Set.copyOf(merged);
         });
+        if (effectiveRoleIds != null) {
+            tenantMembershipQuery.syncDefaultTenantMembership(accountId, effectiveRoleIds, true);
+        }
     }
 }

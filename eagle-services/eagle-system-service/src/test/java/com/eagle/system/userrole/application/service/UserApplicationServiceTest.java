@@ -2,6 +2,7 @@ package com.eagle.system.userrole.application.service;
 
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.NotFoundException;
+import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.application.command.UpdateProfileCommand;
 import com.eagle.system.userrole.application.command.UpdateUserCommand;
 import com.eagle.system.userrole.application.command.UserSearchQuery;
@@ -72,6 +73,8 @@ class UserApplicationServiceTest {
     AccountQueryPort accountsPort;
     @Mock
     AdminProperties adminProperties;
+    @Mock
+    TenantMembershipQuery tenantMembershipQuery;
     UserApplicationService service;
 
     @BeforeEach
@@ -84,7 +87,8 @@ class UserApplicationServiceTest {
                 localQuery,
                 loginHistoryPort,
                 accountsPort,
-                adminProperties);
+                adminProperties,
+                tenantMembershipQuery);
     }
 
     private User sampleUser() {
