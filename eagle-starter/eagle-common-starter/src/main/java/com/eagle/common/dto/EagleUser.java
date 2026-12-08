@@ -53,24 +53,40 @@ public class EagleUser extends User {
      */
     private final @Nullable String avatar;
 
+    /**
+     * 所属租户 ID
+     */
+    private final @Nullable String tenantId;
+
     public EagleUser(@Nullable Long id, String username, String password, @Nullable String name,
                      @Nullable String phone, @Nullable String avatar, boolean enabled,
                      boolean accountNonExpired, boolean credentialsNonExpired, boolean accountNonLocked,
                      Collection<? extends GrantedAuthority> authorities) {
+        this(id, username, password, name, phone, avatar, enabled,
+                accountNonExpired, credentialsNonExpired, accountNonLocked, authorities, null);
+    }
+
+    public EagleUser(@Nullable Long id, String username, String password, @Nullable String name,
+                     @Nullable String phone, @Nullable String avatar, boolean enabled,
+                     boolean accountNonExpired, boolean credentialsNonExpired, boolean accountNonLocked,
+                     Collection<? extends GrantedAuthority> authorities, @Nullable String tenantId) {
         super(username, password, enabled, accountNonExpired, credentialsNonExpired, accountNonLocked, authorities);
         this.id = id;
         this.name = name;
         this.phone = phone;
         this.avatar = avatar;
+        this.tenantId = tenantId;
     }
 
     public EagleUser(@Nullable Long id, String username, String password, @Nullable String name,
                      @Nullable String phone, @Nullable String avatar,
                      Collection<? extends GrantedAuthority> authorities) {
-        super(username, password, true, true, true, true, authorities);
-        this.id = id;
-        this.name = name;
-        this.phone = phone;
-        this.avatar = avatar;
+        this(id, username, password, name, phone, avatar, authorities, null);
+    }
+
+    public EagleUser(@Nullable Long id, String username, String password, @Nullable String name,
+                     @Nullable String phone, @Nullable String avatar,
+                     Collection<? extends GrantedAuthority> authorities, @Nullable String tenantId) {
+        this(id, username, password, name, phone, avatar, true, true, true, true, authorities, tenantId);
     }
 }

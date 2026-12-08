@@ -51,6 +51,10 @@ public final class SecurityConstants {
      */
     public static final String DETAILS_AVATAR = "picture";
     /**
+     * JWT Claim：租户 ID
+     */
+    public static final String DETAILS_TENANT_ID = "tenant_id";
+    /**
      * 已退役的内部令牌请求头，供网关清理外部输入。
      */
     public static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";

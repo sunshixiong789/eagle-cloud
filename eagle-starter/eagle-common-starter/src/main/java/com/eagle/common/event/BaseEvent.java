@@ -1,8 +1,12 @@
 package com.eagle.common.event;
 
+import com.eagle.common.tenant.TenantContextHolder;
+import com.eagle.common.tenant.TenantRuntime;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.github.f4b6a3.uuid.UuidCreator;
 import lombok.Getter;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -35,9 +39,18 @@ public class BaseEvent {
      */
     private LocalDateTime occurredOn;
 
+    /**
+     * 租户 ID（仅多租户开启时自动采集，为 {@code null} 时序列化省略）
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private @Nullable String tenantId;
+
     protected BaseEvent() {
         this.eventId = UuidCreator.getTimeOrderedEpoch().toString();
         this.occurredOn = LocalDateTime.now();
+        if (TenantRuntime.isEnabled()) {
+            this.tenantId = TenantContextHolder.getTenantId();
+        }
     }
 
     /**
