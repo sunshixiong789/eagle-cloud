@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   com.eagle.system.file       — 文件管理(allowedDependencies = {})
  *   com.eagle.system.message    — 站内消息中心与公告(allowedDependencies = {})
  *   com.eagle.system.realtime   — 实时推送与 WebSocket 集群分发(allowedDependencies = {message::event, message::announcement-event})
+ *   com.eagle.system.tenant     — 租户主数据、租户成员资格与角色隔离上下文管理(allowedDependencies = {})
  * </pre>
  * <p>
  * auth 已拆分为独立的 eagle-auth-service,System 通过:
@@ -114,6 +115,33 @@ class ModulithArchitectureTest {
     }
 
     @Nested
+    @DisplayName("tenant 模块边界")
+    class TenantBoundary {
+
+        @Test
+        @DisplayName("tenant 模块应存在")
+        void shouldExist() {
+            MODULES.getModuleByName("tenant")
+                    .orElseThrow(() -> new AssertionError("tenant 模块未找到"));
+        }
+
+        @Test
+        @DisplayName("tenant 不应反向依赖其他业务模块或 base")
+        void shouldBeFullyIsolated() {
+            ApplicationModule tenant = MODULES.getModuleByName("tenant")
+                    .orElseThrow(() -> new AssertionError("tenant 模块未找到"));
+            assertModuleNotDependsOn(tenant, "userrole");
+            assertModuleNotDependsOn(tenant, "operations");
+            assertModuleNotDependsOn(tenant, "log");
+            assertModuleNotDependsOn(tenant, "message");
+            assertModuleNotDependsOn(tenant, "realtime");
+            assertModuleNotDependsOn(tenant, "file");
+            assertModuleNotDependsOn(tenant, "dictionary");
+            assertModuleNotDependsOn(tenant, "base");
+        }
+    }
+
+    @Nested
     @DisplayName("跨模块依赖契约")
     class CrossModuleContract {
 
@@ -131,6 +159,7 @@ class ModulithArchitectureTest {
             assertTrue(moduleNames.contains("log"), "实际模块: " + moduleNames);
             assertTrue(moduleNames.contains("file"), "实际模块: " + moduleNames);
             assertTrue(moduleNames.contains("message"), "实际模块: " + moduleNames);
+            assertTrue(moduleNames.contains("tenant"), "实际模块: " + moduleNames);
             assertTrue(!moduleNames.contains("auth"),
                     "auth 应已拆分到 eagle-auth-service,system-service 不应再包含 auth 模块;实际模块: " + moduleNames);
         }
