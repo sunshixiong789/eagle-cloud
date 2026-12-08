@@ -5,7 +5,6 @@
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
-  forward-headers-strategy: framework
   compression:
     enabled: true
     mime-types: application/json,application/xml,text/html,text/xml,text/plain,application/javascript,text/css
@@ -19,6 +18,10 @@ server:
     threads:
       max: ${TOMCAT_MAX_THREADS:200}
       min-spare: 20
+  request:
+    header:
+      forwarded:
+        strategy: framework
 
 spring:
   application:
