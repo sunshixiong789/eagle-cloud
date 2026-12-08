@@ -1,6 +1,6 @@
 # Eagle Cloud 多租户架构设计文档
 
-> **状态**：待审批（Design Doc）
+> **状态**：待最终审批（已通过独立构建者审阅并合入权限与边界确认）
 > **日期**：2026-12-08
 > **基线**：Spring Boot 4.2.0 / Spring Cloud 2026.0.0 / Spring Modulith 2.2.0 / Hibernate 7.4.x / Jackson 3 / Java 25（纯 Servlet + 虚拟线程）
 
@@ -550,24 +550,29 @@ public boolean isRoot(String tenantId) {
   - `log`: `SysLog`（`sys_log`）。
 - **全局保留不变的实体**：`User`（`sys_user`）、`Dict`（`sys_dict`）、`DictItemEntity`（`sys_dict_item`）、`DeadLetterRecord`（`sys_dead_letter`，仅补充可空 `tenantId` 字段便于运维检索）。
 
-#### 8.1.1 平台级管理 vs 租户级管理权限边界（待确认与设计方案）
+#### 8.1.1 平台级管理 vs 租户级管理权限边界（已确认）
 
 在现状代码中，全仓管理端点（含平台基础设施接口与租户业务接口）统一使用 `@PreAuthorize("hasRole('admin')")`（以及 `AuthWebSecurityConfig` 中的 `.requestMatchers("/actuator/**").hasRole("admin")`）。开启多租户后，每个租户均有自己的 `admin`，且 `super_admin` 切入普通租户时令牌携带的是 `super_admin` 角色：
 
 1. **角色继承关系（设计决定）**：在 `eagle-resource-server-starter` 与 `eagle-auth-service` 安全配置中引入 Spring Security `RoleHierarchy`：`ROLE_super_admin > ROLE_admin > ROLE_user`，使平台级 `super_admin` 天然具备各租户内所有 `admin` 权限，无需到处改写 `hasAnyRole('admin','super_admin')`。
-2. **建议的端点权限划分（需用户最终拍板确认）**：
-   - **仅限平台超管（`super_admin`，在 `enabled=false` 时通过兼容策略保障历史仅持 `admin` 的管理员不中断，或开启时收紧为 `hasRole('super_admin')`）**：
+2. **向后兼容的平台管理员 SpEL 判定 Bean（设计决定）**：在 `eagle-resource-server-starter`（`auth-service` 同样可用）注册轻量权限校验 Bean `eagleAuthz`（`@PreAuthorize("@eagleAuthz.isPlatformAdmin()")`）：
+   - 当 `TenantRuntime.isEnabled() == true`：要求当前认证主体持有 `ROLE_super_admin`；
+   - 当 `TenantRuntime.isEnabled() == false`：同时兼容 `ROLE_super_admin` 与历史 `ROLE_admin`（保证关闭态下单租户管理员零回归）。
+   - 对于 `AuthWebSecurityConfig` 中的 `/actuator/**`，使用自定义 `AuthorizationManager` 复刻同一双模式判定语义。
+3. **端点权限划分（已确认）**：
+   - **仅限平台超管（使用 `@eagleAuthz.isPlatformAdmin()`）**：
      - `OAuthClientController`（管理全局 `oauth2_client`）
      - `BlacklistController`（管理全局 `auth_blacklist`）
      - `AccountController`（冻结/解冻/解锁全局 `auth_account`）
-     - `DictController`（写操作，全局共享 `sys_dict` / `sys_dict_item`）
+     - `DictController` 写操作接口（全局共享 `sys_dict` / `sys_dict_item`）
      - `MonitorController.listServices()` 与 `/actuator/**`（服务注册与基础设施监控）
+     - `PUT /users/{id}`（后台修改全局共享用户档案）
      - `TenantAdminController`（平台租户 CRUD / 启停）
    - **按租户隔离放行给租户管理员（`admin` + 继承它的 `super_admin`）**：
      - `RoleController`、`AnnouncementAdminController`、`LogController`、`LoginLogController`、`FileApplicationService`、`/api/tenant/members/**`、`AuditLogController`（按当前租户过滤）。
-   - **`MonitorController` 在线会话（`/monitor/online-users`）**：给 `OnlineUserInfo` 增加 `@Nullable String tenantId`；`enabled=true` 时租户 `admin` 仅能查看并强退本租户在线会话，`super_admin` 可查看并管理全局会话。
+   - **`MonitorController` 在线会话（`/monitor/online-users`）**：给 `OnlineUserInfo`（`auth-service` 与 `system-service` 契约同步）增加 `@Nullable String tenantId`；`enabled=true` 时租户 `admin` 仅能查看并强退本租户在线会话，`super_admin` 可查看并管理全局会话。
 
-#### 8.1.2 全局 `sys_user` 在 `/users/**` 与 `/roles/{id}/users` 的行为收敛（需用户确认）
+#### 8.1.2 全局 `sys_user` 在 `/users/**` 与 `/roles/{id}/users` 的行为收敛（已确认）
 
 - **`GET /users`、`GET /users/query`、`GET /users/{id}`**：`enabled=true` 时仅查询当前租户的活跃 `TenantMember` 关联的 `sys_user`，且返回的角色列表取自 `sys_tenant_member_role`（而非全局 `sys_user_role`），防止任意租户管理员遍历全平台用户的手机号、邮箱、黑名单与在线状态等 PII 数据。
 - **`GET /roles/{id}/users`**：`enabled=true` 时改为查询在当前租户 `sys_tenant_member_role` 中持有该 `roleId` 的成员用户。
@@ -592,15 +597,15 @@ public boolean isRoot(String tenantId) {
 整个工程拆分为 4 个独立可验证、可本地提交的阶段：
 
 ### Phase 1：多租户内核与全链路上下文/中间件透传
-- **改动范围**：`eagle-common-starter`（`com.eagle.common.tenant`、`EagleUser`、`SecurityConstants`、`BaseEvent`、`EagleContextPropagatingTaskDecorator`、`TenantContextErrorCode` + i18n）、`eagle-data-jpa-starter`（3 个租户实体基类、`EagleTenantIdentifierResolver`、`JpaConfig`、`IdempotentSharedTableResourceProvider`）、`eagle-resource-server-starter`（`EagleJwtAuthenticationConverter`、`TenantContextFilter`）、`eagle-restclient-starter`、`eagle-amqp-starter`、`eagle-redis-starter`、`eagle-audit-log-starter`、`eagle-idempotency-starter`、`eagle-gateway-service`、`eagle-monolith-service`。
+- **改动范围**：`eagle-common-starter`（`com.eagle.common.tenant`、`EagleUser`、`SecurityConstants`、`BaseEvent`、`EagleContextPropagatingTaskDecorator`、`TenantContextErrorCode` + i18n）、`eagle-data-jpa-starter`（3 个租户实体基类、`EagleTenantIdentifierResolver`、`JpaConfig`、`IdempotentSharedTableResourceProvider`）、`eagle-resource-server-starter`（`EagleJwtAuthenticationConverter`、`TenantContextFilter`、`RoleHierarchy`、`@eagleAuthz.isPlatformAdmin()`）、`eagle-restclient-starter`（含 `InProcessClientHttpRequestFactory` 租户上下文隔离）、`eagle-amqp-starter`、`eagle-redis-starter`、`eagle-audit-log-starter`、`eagle-idempotency-starter`、`eagle-gateway-service`、`eagle-monolith-service`。
 - **验收标准**：所有现有 Starter 单测、Gateway/Monolith 测试、`checkstyleMain` 全绿；`enabled=false` 时全部行为与重构前完全一致；补充全链路跨线程/HTTP/AMQP/Redis/Audit/Idempotency 双模式单测。
 
 ### Phase 2：租户领域模型与认证/切换闭环
-- **改动范围**：`eagle-system-service` 新增 `tenant` 模块（Flyway 建 `sys_tenant`、`sys_tenant_member`、`sys_tenant_member_role` 表 + 聚合根/仓储/应用服务/REST API/`TenantDataInitializer`）、`userrole` 监听 `TenantCreatedEvent` 与改造 `AuthorizationInternalController` / `RoleDataInitializer`；`eagle-auth-service`（`OAuth2TokenConfig`、`EagleUserDetailsServiceImpl`、`tenant_switch` grant、客户端配置及 Flyway）。
-- **验收标准**：`system-service` 与 `auth-service` 的 `ModulithArchitectureTest`、`LayeredArchitectureTest`、`jacocoTestCoverageVerification`（`*.domain.model >= 60%` 分支覆盖）全绿；`IntegrationEventContractTest` 全绿；验证登录自动选租户、指定租户登录、无租户新用户登录、`refresh_token` 租户停用拦截、`tenant_switch` 换票。
+- **改动范围**：`eagle-system-service` 新增 `tenant` 模块（Flyway 建 `sys_tenant`、`sys_tenant_member`、`sys_tenant_member_role` 表 + 存量 `sys_user` / `sys_user_role` 幂等回填至默认租户 `"0"` + 聚合根/仓储/应用服务/REST API/`TenantDataInitializer`）、`userrole` 监听 `TenantCreatedEvent` 与改造 `AuthorizationInternalController` / `RoleDataInitializer` / `AccountEventApplicationService`（关闭态双写默认租户 `"0"`）；`eagle-auth-service`（`OAuth2TokenConfig`、`EagleUserDetailsServiceImpl`、`tenant_switch` grant、客户端配置及 Flyway、`LoginLogIntegrationEvent.tenantId` 与 `OnlineUserInfo.tenantId`、`/actuator/**` 与平台级控制器权限收敛）。
+- **验收标准**：`system-service` 与 `auth-service` 的 `ModulithArchitectureTest`、`LayeredArchitectureTest`、`jacocoTestCoverageVerification`（`*.domain.model >= 60%` 分支覆盖）全绿；执行 `updateEventContracts` 且 `IntegrationEventContractTest` 全绿；验证登录自动选租户、指定租户登录、无租户新用户登录、`refresh_token` 租户停用拦截、`tenant_switch` 换票。
 
 ### Phase 3：业务表列级隔离迁移与业务级中间件适配
-- **改动范围**：`eagle-auth-service` 与 `eagle-system-service` Flyway 脚本为 8 张租户表添加 `tenant_id`、迁移联合唯一约束与前导索引；7 个业务实体切换基类；`file` 模块 OSS `objectKey` 隔离；`realtime` WebSocket STOMP 主题与 `{tenantId}:{userId}` 会话路由隔离；`operations` / `log` / `message` 跨租户边界测试。
+- **改动范围**：`eagle-auth-service` 与 `eagle-system-service` Flyway 脚本为 7 张租户隔离表添加 `tenant_id`、迁移联合唯一约束与前导索引（`sys_dead_letter` 保持全局表仅补充可空 `tenant_id` 检索列）；6 个租户业务实体切换基类；`sys_log` 无租户登录失败事件归入 `"0"`；`UserController` / `RoleController.getUsersByRole` / `MonitorController` 按租户收敛；`file` 模块 OSS `objectKey` 隔离；`realtime` WebSocket STOMP 主题与 `{tenantId}:{userId}` 会话路由隔离；`operations` / `log` / `message` 跨租户边界测试。
 - **验收标准**：全服务离线单测、Flyway SQL 与 Hibernate 实体映射一致性校验、跨租户读写/WebSocket/文件访问隔离测试全绿。
 
 ### Phase 4：全仓联调、防腐蚀门禁与文档/脚手架同步
