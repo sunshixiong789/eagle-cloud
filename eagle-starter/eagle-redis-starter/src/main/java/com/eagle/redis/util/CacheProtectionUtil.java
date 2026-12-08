@@ -86,26 +86,27 @@ public class CacheProtectionUtil {
      */
     @SuppressWarnings("unchecked")
     public <T> @Nullable T getWithMutex(String key, Duration ttl, Supplier<@Nullable T> loader, Class<T> type) {
+        String qualifiedKey = TenantRedisKeyResolver.qualify(key);
         // 1. 先查缓存
-        Object cached = redisTemplate.opsForValue().get(key);
+        Object cached = redisTemplate.opsForValue().get(qualifiedKey);
         if (cached != null) {
             return NULL_PLACEHOLDER.equals(cached) ? null : (T) cached;
         }
 
         // 2. 缓存未命中，竞争 Mutex 锁
-        String mutexKey = MUTEX_KEY_PREFIX + key;
+        String mutexKey = MUTEX_KEY_PREFIX + qualifiedKey;
         RLock mutex = redissonClient.getLock(mutexKey);
         try {
             boolean acquired = mutex.tryLock(MUTEX_WAIT_SECONDS, MUTEX_LEASE_SECONDS, TimeUnit.SECONDS);
             if (!acquired) {
                 // 未抢到锁，短暂等待后重试读缓存（此时持锁线程应该已回写）
                 Thread.sleep(100);
-                Object retried = redisTemplate.opsForValue().get(key);
+                Object retried = redisTemplate.opsForValue().get(qualifiedKey);
                 return retried == null || NULL_PLACEHOLDER.equals(retried) ? null : (T) retried;
             }
 
             // 3. 获得锁后双重检查（防止已有其他线程回写）
-            Object doubleCheck = redisTemplate.opsForValue().get(key);
+            Object doubleCheck = redisTemplate.opsForValue().get(qualifiedKey);
             if (doubleCheck != null) {
                 return NULL_PLACEHOLDER.equals(doubleCheck) ? null : (T) doubleCheck;
             }
@@ -114,16 +115,16 @@ public class CacheProtectionUtil {
             T value = loader.get();
             if (value == null) {
                 // 缓存空占位符，防穿透
-                redisTemplate.opsForValue().set(key, NULL_PLACEHOLDER, NULL_VALUE_TTL);
-                log.debug("[CacheProtection] Cached null placeholder for key: {}", key);
+                redisTemplate.opsForValue().set(qualifiedKey, NULL_PLACEHOLDER, NULL_VALUE_TTL);
+                log.debug("[CacheProtection] Cached null placeholder for key: {}", qualifiedKey);
             } else {
-                redisTemplate.opsForValue().set(key, value, ttl);
+                redisTemplate.opsForValue().set(qualifiedKey, value, ttl);
             }
             return value;
 
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            log.warn("[CacheProtection] Interrupted while waiting for mutex lock, key: {}", key);
+            log.warn("[CacheProtection] Interrupted while waiting for mutex lock, key: {}", qualifiedKey);
             return null;
         } finally {
             if (mutex.isHeldByCurrentThread()) {
@@ -162,11 +163,12 @@ public class CacheProtectionUtil {
      * @param key 缓存 key
      */
     public void evict(String key) {
-        redisTemplate.delete(key);
-        String mutexKey = MUTEX_KEY_PREFIX + key;
+        String qualifiedKey = TenantRedisKeyResolver.qualify(key);
+        redisTemplate.delete(qualifiedKey);
+        String mutexKey = MUTEX_KEY_PREFIX + qualifiedKey;
         RLock mutex = redissonClient.getLock(mutexKey);
         if (mutex.isLocked()) {
-            log.warn("[CacheProtection] Evicting key with active mutex, key: {}", key);
+            log.warn("[CacheProtection] Evicting key with active mutex, key: {}", qualifiedKey);
         }
     }
 }

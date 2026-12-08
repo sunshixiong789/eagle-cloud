@@ -1,6 +1,7 @@
 package com.eagle.redis.config;
 
 import com.eagle.redis.properties.RedisProperties;
+import com.eagle.redis.util.TenantRedisKeyResolver;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DefaultTyping;
@@ -259,10 +260,6 @@ public class RedisCacheConfig {
             config = config.disableCachingNullValues();
         }
 
-        if (StringUtils.hasText(properties.getKeyPrefix())) {
-            config = config.prefixCacheNameWith(properties.getKeyPrefix());
-        }
-
-        return config;
+        return config.computePrefixWith(TenantRedisKeyResolver.cacheKeyPrefix(properties.getKeyPrefix()));
     }
 }

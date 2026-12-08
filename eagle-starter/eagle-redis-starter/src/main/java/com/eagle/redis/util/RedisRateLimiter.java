@@ -103,7 +103,7 @@ public class RedisRateLimiter {
      * @return {@code true} 允许通过，{@code false} 被限流
      */
     public boolean tryAcquire(String key, int capacity, double rate) {
-        String fullKey = RATE_LIMIT_PREFIX + key;
+        String fullKey = RATE_LIMIT_PREFIX + TenantRedisKeyResolver.qualify(key);
         long nowSeconds = System.currentTimeMillis() / 1000;
 
         Long result = stringRedisTemplate.execute(
@@ -126,7 +126,7 @@ public class RedisRateLimiter {
      * @return {@code true} 允许通过，{@code false} 被限流
      */
     public boolean tryAcquireWindow(String key, int maxCount, Duration window) {
-        String fullKey = RATE_LIMIT_PREFIX + "window:" + key;
+        String fullKey = RATE_LIMIT_PREFIX + "window:" + TenantRedisKeyResolver.qualify(key);
         long nowMs = System.currentTimeMillis();
         // UUID 作为 ZSet member，确保同毫秒的并发请求不会相互覆盖
         String member = UUID.randomUUID().toString();

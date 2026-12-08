@@ -2,6 +2,7 @@ package com.eagle.redis.lock;
 
 import com.eagle.common.exception.codes.LockErrorCode;
 import com.eagle.common.lock.DistributedLock;
+import com.eagle.redis.util.TenantRedisKeyResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
@@ -28,7 +29,7 @@ public class RedisDistributedLock implements DistributedLock {
 
     @Override
     public <T> T tryLock(String lockKey, long waitTime, long leaseTime, Supplier<T> supplier) {
-        String fullKey = LOCK_PREFIX + lockKey;
+        String fullKey = LOCK_PREFIX + TenantRedisKeyResolver.qualify(lockKey);
         RLock lock = redissonClient.getLock(fullKey);
         boolean acquired = false;
         try {
