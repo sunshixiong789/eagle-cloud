@@ -7,7 +7,7 @@
 | 分类 | 模块 | 职责说明 |
 |---|---|---|
 | BOM 与构建约定 | `eagle-bom`、`build-logic` | 统一版本对齐与 4 个约定插件：`eagle.java-conventions`、`eagle.service-conventions`、`eagle.starter-conventions`、`eagle.publishing-conventions` |
-| 业务与基础设施服务 | `eagle-system-service`、`eagle-auth-service`、`eagle-gateway-service` | 系统域单体模块化服务、认证授权核心服务、WebMVC 网关服务 |
+| 业务与基础设施服务 | `eagle-system-service`、`eagle-auth-service`、`eagle-gateway-service`、`eagle-monolith-service` | 系统域单体模块化服务、认证授权核心服务、WebMVC 网关服务、**无 Gateway/RabbitMQ/Consul 单体聚合启动壳** |
 | 端到端冒烟测试 | `eagle-smoke-test` | `JvmTestSuite`（`smokeTest`），消费三服务 `bootJar` 产物配合 Testcontainers 验证 PostgreSQL / RabbitMQ / Consul |
 | 现役 Starter（15 个） | `common`、`data-jpa`、`restclient`、`openapi`、`redis`、`resource-server`、`tracing`、`amqp`、`outbox`、`scheduler`、`resilience`、`encrypt`、`audit-log`、`idempotency`、`id-generator` | 均以 `eagle-{name}-starter` 命名，职责与用法见 [Starter 集中索引](../../docs/EagleStarter集中索引.md) |
 
@@ -34,9 +34,14 @@
   - **异步事件**：通过 Namastack Outbox（`@Externalized`、`@OutboxHandler`）从 `outbox_record` 投递到 RabbitMQ exchange `eagle_auth_events`（不设点对点 HTTP 兜底；已废弃的 `account.phone-changed` 默认关闭外发）。修改集成事件字段后，须执行 `./gradlew :eagle-services:eagle-auth-service:updateEventContracts` 同步 `docs/contracts/*.json`，并跑通两侧 `IntegrationEventContractTest`。
   - **内部 HTTP 端点**：通过 OAuth2 `client_credentials` + `InternalServiceSecurity` 保护 `/internal/**` 端点，供 `eagle-system-service` 各业务域（`userrole`、`operations`）通过各自 ACL 客户端调用；`auth` 自身通过 `EagleOAuth2RestServiceClientFactory` 调用 `system` 的 `/internal/authorization/{accountId}`。
 
-## 四、`eagle-gateway-service`（Gateway WebMVC）与 `eagle-smoke-test`
+## 四、`eagle-gateway-service`（Gateway WebMVC）、`eagle-monolith-service` 与 `eagle-smoke-test`
 
 - **Gateway WebMVC**：基于 Spring Cloud Gateway Server WebMVC（Servlet + Java 25 虚拟线程），`spring.application.name` 为 `gateway-server`。严禁 import 业务服务包或引入 WebFlux / Reactor 类型（`ArchitectureBoundaryTest` 静态拦截）；Filter 与异常处理器顺序严格从 `Ordered.HIGHEST_PRECEDENCE` 正向递增（详见 `.agents/rules/09-gateway.md`）。
+- **单体聚合服务（`eagle-monolith-service`）**：依赖 `eagle-auth-service` 与 `eagle-system-service` 的库 JAR（`jar` 产物排除独立 `application*.yml`、`banner.txt`、`favicon.ico`，不影响各自 `bootJar` 独立部署），通过双模式开关在不破坏微服务架构边界的前提下聚合成单进程启动：
+  - `eagle.deployment.mode=monolith`：停用双方 `/internal/**` 与各自独立 `SecurityFilterChain`、HTTP ACL 远程客户端与 `ConsulActuatorProbeAdapter`，改由 `MonolithSecurityConfig`、4 个进程内桥接适配器（`LocalAuthorizationAdapter` / `LocalAccountQueryAdapter` / `LocalOnlineSessionAdapter` / `LocalRuntimeProbeAdapter`）与 `MonolithOpenApiConfig` 接管。
+  - 去 Gateway：`MonolithCorsConfig`、`MonolithInternalPathBlockingFilter` 与 `MonolithPrefixStripFilter`（自动剥离 `/auth/**`、`/system/**`，含 `/auth/userinfo`、`/system/ws-stomp/**`）接管网关入口职责。
+  - 零 RabbitMQ / Consul：`eagle.amqp.transport=in-memory` 启用 `InMemoryDomainEventPublisher`（JSON 序列化 + AMQP Topic 路由匹配）并排除 `RabbitAutoConfiguration`；Consul Config/Discovery 全部关闭。
+  - 单库 `public` schema 多模块 Flyway 迁移：`auth` 与 `system` 的 SQL 脚本分别隔离于 `db/migration/auth/` 与 `db/migration/system/`（i18n 分别位于 `i18n/auth-messages` 与 `i18n/system-messages`），`MonolithFlywayConfiguration` 按 `auth -> system` 顺序使用独立历史表（`flyway_schema_history_auth` / `flyway_schema_history_system`）迁移并通过 `IdempotentSharedTableResourceProvider` 自动幂等处理公共表 `eagle_audit_log`。
 - **端到端冒烟测试**：`:eagle-services:eagle-smoke-test:smokeTest` 使用 Testcontainers 拉起 PostgreSQL、RabbitMQ、Consul 并加载三服务 `bootJar` 验证完整链路，不进入默认 `test` / `check`。
 
 ## 五、工程质量门禁与常用验证命令

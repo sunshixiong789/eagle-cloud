@@ -45,6 +45,24 @@ import java.time.Duration;
 public class AmqpProperties {
 
     /**
+     * 事件传输后端类型。
+     *
+     * <ul>
+     *   <li>{@link #RABBITMQ}：通过 RabbitMQ Broker 异步收发（微服务模式默认）。</li>
+     *   <li>{@link #IN_MEMORY}：进程内同步 JSON 路由分发至匹配 {@code AbstractAmqpListener}（单体模式零 RabbitMQ 依赖）。</li>
+     * </ul>
+     */
+    public enum Transport {
+        RABBITMQ,
+        IN_MEMORY
+    }
+
+    /**
+     * 传输模式：默认 {@code rabbitmq}；单体聚合不依赖 RabbitMQ 时配置为 {@code in-memory}。
+     */
+    private Transport transport = Transport.RABBITMQ;
+
+    /**
      * 未覆盖 {@code getConsumerGroup()} 时的默认分组。启动期若仍使用此值会直接失败。
      */
     public static final String DEFAULT_CONSUMER_GROUP = "eagle_default";

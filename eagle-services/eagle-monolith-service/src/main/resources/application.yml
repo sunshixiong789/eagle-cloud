@@ -1,0 +1,337 @@
+# ===========================================
+# Eagle Monolith · 基线配置（Auth + System 单体聚合，无 Gateway / RabbitMQ / Consul）
+# ===========================================
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: framework
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/xml,text/plain,application/javascript,text/css
+    min-response-size: 1024
+  servlet:
+    session:
+      tracking-modes: cookie
+  tomcat:
+    max-connections: ${TOMCAT_MAX_CONNECTIONS:20000}
+    accept-count: ${TOMCAT_ACCEPT_COUNT:200}
+    threads:
+      max: ${TOMCAT_MAX_THREADS:200}
+      min-spare: 20
+
+spring:
+  application:
+    name: eagle-monolith
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  threads:
+    virtual:
+      enabled: ${VIRTUAL_THREADS_ENABLED:true}
+
+  messages:
+    basename: i18n/auth-messages,i18n/system-messages
+
+  # 单体不使用 Consul 配置中心与服务发现。
+  cloud:
+    consul:
+      enabled: false
+      config:
+        enabled: false
+      discovery:
+        enabled: false
+        catalog-services-watch:
+          enabled: false
+      service-registry:
+        auto-registration:
+          enabled: false
+
+  # ---- 数据源：PostgreSQL（单库 public schema）----
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:eagle_monolith}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:}
+    hikari:
+      pool-name: EagleMonolithHikariPool
+      connection-timeout: 30000
+      maximum-pool-size: ${DB_POOL_MAX:20}
+      minimum-idle: ${DB_POOL_MIN:5}
+      idle-timeout: 300000
+      max-lifetime: 1200000
+      auto-commit: true
+      connection-test-query: SELECT 1
+
+  # 占位目录供 Boot 默认检查，实际按 auth -> system 顺序由 MonolithFlywayConfiguration 迁移。
+  flyway:
+    locations: classpath:db/migration/monolith
+
+  jpa:
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    show-sql: false
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          batch_size: 100
+          fetch_size: 100
+        order_inserts: true
+        order_updates: true
+        default_batch_fetch_size: 16
+
+  # ---- 缓存：默认 Redis ----
+  cache:
+    type: redis
+    redis:
+      time-to-live: 30m
+      key-prefix: "eagle:"
+      cache-null-values: true
+      use-key-prefix: true
+    caffeine:
+      spec: "maximumSize=2000,expireAfterWrite=600s"
+
+  # ---- Redis 连接 ----
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      connect-timeout: 3000ms
+      timeout: 3000ms
+      lettuce:
+        pool:
+          max-active: ${REDIS_POOL_MAX_ACTIVE:64}
+          max-idle: ${REDIS_POOL_MAX_IDLE:16}
+          min-idle: ${REDIS_POOL_MIN_IDLE:4}
+          max-wait: ${REDIS_POOL_MAX_WAIT:2000ms}
+        shutdown-timeout: 1000ms
+
+  modulith:
+    events:
+      externalization:
+        mode: outbox
+      jdbc:
+        schema-initialization:
+          enabled: false
+      republish-outstanding-events-on-restart: true
+
+namastack:
+  outbox:
+    jdbc:
+      schema-initialization:
+        enabled: false
+    retry:
+      policy: exponential
+      max-retries: 8
+
+# ===========================================
+# Eagle 单体聚合配置
+# ===========================================
+eagle:
+  deployment:
+    mode: monolith
+  monolith:
+    routing:
+      strip-prefix-enabled: true
+      strip-prefixes:
+        - /auth
+        - /system
+    cors:
+      allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:*}
+      allowed-methods: GET,POST,PUT,DELETE,PATCH,OPTIONS
+      allowed-headers: "*"
+      exposed-headers: Authorization,X-Request-Id,X-Trace-Id,Deprecation,Sunset,Link
+      allow-credentials: true
+      max-age: 3600
+  auth:
+    events:
+      phone-changed:
+        externalization-enabled: ${EAGLE_AUTH_EVENTS_PHONE_CHANGED_EXTERNALIZATION_ENABLED:false}
+  admin:
+    username: ${EAGLE_ADMIN_USERNAME:admin}
+    password: ${EAGLE_ADMIN_PASSWORD}
+    name: ${EAGLE_ADMIN_NAME:系统管理员}
+    email: ${EAGLE_ADMIN_EMAIL:admin@eagle.com}
+    phone: ${EAGLE_ADMIN_PHONE:}
+  audit-log:
+    permit-role: admin
+  resource-server:
+    permit-paths:
+      - /ws-stomp/**
+      - /actuator/health/**
+  jwt:
+    keystore-location: classpath:jwt-keystore.p12
+    keystore-password: ${EAGLE_JWT_KEYSTORE_PASSWORD}
+    key-alias: eagle-jwt
+  remember-me:
+    key: ${EAGLE_REMEMBER_ME_KEY}
+    validity: 14d
+  amqp:
+    transport: in-memory
+    consumer-group: monolith_consumer
+    exchange-prefix: ${RABBITMQ_EXCHANGE_PREFIX:dev_}
+  oauth:
+    issuer: ${EAGLE_OAUTH_ISSUER}
+    machine-clients:
+      # 单体模式下 /internal/** 已全量禁绝且内部通信走进程内直调，此处提供互异占位值满足校验即可。
+      auth-to-system-secret: ${EAGLE_AUTH_TO_SYSTEM_SECRET:monolith-disabled-auth-to-system}
+      system-to-auth-secret: ${EAGLE_SYSTEM_TO_AUTH_SECRET:monolith-disabled-system-to-auth}
+    default-client:
+      enabled: true
+      client-id: eagleWeb
+      client-name: Eagle Web 前端应用
+      client-authentication-methods: none
+      authorization-grant-types: authorization_code,refresh_token,wechat_mini_program,sms_code
+      redirect-uris: ${EAGLE_OAUTH_REDIRECT_URIS:http://localhost:8080/auth/oauth2/callback}
+      post-logout-redirect-uris: ${EAGLE_OAUTH_POST_LOGOUT_REDIRECT_URIS:http://localhost:8000/auth/oauth2/logout/callback}
+      scopes: openid,profile,email,address,phone
+      require-proof-key: true
+      require-authorization-consent: false
+      access-token-ttl-seconds: 3600
+      refresh-token-ttl-seconds: 2592000
+    app-client:
+      enabled: true
+      client-id: eagleApp
+      client-name: Eagle App 移动端
+      client-authentication-methods: none
+      authorization-grant-types: refresh_token,sms_code,wechat_app,wechat_mini_program,apple_app
+      redirect-uris: ""
+      scopes: openid,profile,email,address,phone
+      require-proof-key: false
+      require-authorization-consent: false
+      access-token-ttl-seconds: 3600
+      refresh-token-ttl-seconds: 2592000
+  wechat:
+    app:
+      app-id: ${WECHAT_APP_APP_ID:}
+      app-secret: ${WECHAT_APP_APP_SECRET:}
+    mini-program:
+      app-id: ${WECHAT_MINI_APP_ID:}
+      app-secret: ${WECHAT_MINI_APP_SECRET:}
+    web:
+      pc:
+        app-id: ${WECHAT_WEB_APP_ID:}
+        app-secret: ${WECHAT_WEB_APP_SECRET:}
+        redirect-uri: ${WECHAT_WEB_REDIRECT_URI:http://localhost:8080/login/wechat/pc/callback}
+      h5:
+        app-id: ${WECHAT_MP_APP_ID:}
+        app-secret: ${WECHAT_MP_APP_SECRET:}
+        redirect-uri: ${WECHAT_MP_REDIRECT_URI:http://localhost:8080/login/wechat/h5/callback}
+  apple-authentication:
+    enabled: ${APPLE_AUTH_ENABLED:false}
+    issuer: https://appleid.apple.com
+    jwk-set-uri: https://appleid.apple.com/auth/keys
+    token-uri: https://appleid.apple.com/auth/token
+    revoke-uri: https://appleid.apple.com/auth/revoke
+    client-id: ${APPLE_CLIENT_ID:}
+    team-id: ${APPLE_TEAM_ID:}
+    key-id: ${APPLE_KEY_ID:}
+    private-key: ${APPLE_PRIVATE_KEY:}
+    connect-timeout: 5s
+    read-timeout: 10s
+  async:
+    concurrency-limit: ${EAGLE_ASYNC_CONCURRENCY_LIMIT:128}
+  message:
+    sms:
+      endpoint: ${SMS_WEBHOOK_URL:}
+      bearer-token: ${SMS_WEBHOOK_TOKEN:}
+      connect-timeout: ${SMS_CONNECT_TIMEOUT:5s}
+      read-timeout: ${SMS_READ_TIMEOUT:10s}
+  storage:
+    type: ${EAGLE_STORAGE_TYPE:local}
+    local:
+      base-path: ${EAGLE_STORAGE_BASE_PATH:./data/eagle/storage}
+      url-prefix: ${EAGLE_STORAGE_URL_PREFIX:http://localhost:8080/api/files}
+  file:
+    bucket: ${EAGLE_FILE_BUCKET:eagle-dev-files}
+    max-size-mb: ${EAGLE_FILE_MAX_SIZE_MB:50}
+    allowed-extensions:
+      - jpg
+      - jpeg
+      - png
+      - gif
+      - webp
+      - pdf
+      - docx
+      - xlsx
+      - txt
+  websocket:
+    endpoint: /ws-stomp
+    app-prefix: /message
+    topic-prefix: /topic
+    user-prefix: /user
+  log:
+    cleanup:
+      enabled: true
+      retention-days: 90
+      cron: "0 0 2 * * ?"
+  redis:
+    cache-ttls:
+      DASHBOARD_STATS: 5m
+
+# ===========================================
+# Actuator
+# ===========================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+    metrics:
+      enabled: true
+  health:
+    db:
+      enabled: true
+    redis:
+      enabled: true
+  info:
+    env:
+      enabled: false
+
+# ===========================================
+# Springdoc / Swagger
+# ===========================================
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  show-oauth2-endpoints: true
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    oauth:
+      app-name: Eagle Monolith
+      client-id: eagleWeb
+      use-pkce-with-authorization-code-grant: true
+      scopes:
+        - "openid"
+        - "profile"
+    csrf:
+      enabled: true
+    doc-expansion: none
+    persist-authorization: true
+
+# ===========================================
+# 日志
+# ===========================================
+logging:
+  level:
+    root: INFO
+    com.eagle: INFO
+    org.hibernate.SQL: WARN
+    org.hibernate.orm.jdbc.bind: WARN
+    org.springframework.security: DEBUG
+    org.springframework.security.oauth2.server.authorization: TRACE

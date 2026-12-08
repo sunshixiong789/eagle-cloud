@@ -1,6 +1,7 @@
 package com.eagle.system.operations.domain.port;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -13,7 +14,7 @@ import java.time.LocalDateTime;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record OnlineUserSnapshot(
         String tokenId,
-        Long userId,
+        @Nullable Long userId,
         String username,
         String ip,
         LocalDateTime loginTime,

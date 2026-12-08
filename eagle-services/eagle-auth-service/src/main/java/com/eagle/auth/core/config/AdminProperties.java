@@ -6,7 +6,6 @@ import lombok.Getter;
 import lombok.Setter;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -23,7 +22,6 @@ import org.springframework.validation.annotation.Validated;
 @Getter
 @Setter
 @Validated
-@Component
 @ConfigurationProperties(prefix = "eagle.admin")
 public class AdminProperties {
 

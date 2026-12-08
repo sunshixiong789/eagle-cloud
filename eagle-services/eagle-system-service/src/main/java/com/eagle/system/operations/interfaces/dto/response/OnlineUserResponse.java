@@ -1,6 +1,7 @@
 package com.eagle.system.operations.interfaces.dto.response;
 
 import com.eagle.system.operations.application.dto.OnlineUserView;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -18,7 +19,7 @@ import java.time.LocalDateTime;
  */
 public record OnlineUserResponse(
         String tokenId,
-        Long userId,
+        @Nullable Long userId,
         String username,
         String ip,
         LocalDateTime loginTime,

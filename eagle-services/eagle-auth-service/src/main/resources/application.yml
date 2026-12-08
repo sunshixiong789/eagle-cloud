@@ -122,7 +122,11 @@ spring:
       auto-commit: true
       connection-test-query: SELECT 1
 
-  # Flyway 先迁移业务表和 OAuth2 表，Hibernate 随后校验映射。
+  # Flyway 先迁移表结构（按 auth 独立目录隔离，支持微服务与单体聚合双模式），Hibernate 随后校验映射。
+  flyway:
+    locations: classpath:db/migration/auth
+  messages:
+    basename: i18n/auth-messages
   jpa:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     show-sql: false

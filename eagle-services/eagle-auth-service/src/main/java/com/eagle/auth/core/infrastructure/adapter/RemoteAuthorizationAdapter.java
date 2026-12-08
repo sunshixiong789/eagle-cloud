@@ -41,6 +41,7 @@ import java.util.Set;
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(prefix = "eagle.deployment", name = "mode", havingValue = "microservice", matchIfMissing = true)
 @ConditionalOnProperty(prefix = "eagle.authorization.system", name = "enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class RemoteAuthorizationAdapter implements AuthorizationPort {

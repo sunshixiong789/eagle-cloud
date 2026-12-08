@@ -9,6 +9,10 @@ plugins {
 
 // Dockerfile 和冒烟测试从固定路径取包，避免依赖文件名中的版本号。
 def bootJar = tasks.named('bootJar')
+// 普通 jar 变体（供聚合单体依赖时使用）排除服务独立的配置与静态入口资源，避免与聚合壳冲突；bootJar 直接打包 sourceSets.main.output，不受此影响。
+tasks.named('jar', Jar) {
+    exclude 'application.yml', 'application-*.yml', 'banner.txt', 'static/favicon.ico'
+}
 tasks.register('stageBootJar', Sync) {
     group = 'distribution'
     description = 'Stages the executable JAR for the Docker build.'

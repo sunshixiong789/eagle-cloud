@@ -1,5 +1,7 @@
 package com.eagle.system.operations.application.dto;
 
+import org.jspecify.annotations.Nullable;
+
 import java.time.LocalDateTime;
 
 /**
@@ -7,7 +9,7 @@ import java.time.LocalDateTime;
  */
 public record OnlineUserView(
         String tokenId,
-        Long userId,
+        @Nullable Long userId,
         String username,
         String ip,
         LocalDateTime loginTime,

@@ -1,0 +1,31 @@
+# 本机单进程运行，仅连接本地 PostgreSQL 与 Redis，不依赖 Gateway / Consul / RabbitMQ。
+
+spring:
+  datasource:
+    url: jdbc:postgresql://${LOCAL_DB_HOST:${DB_HOST:localhost}}:${DB_PORT:5432}/${DB_NAME:eagle_monolith}
+  data:
+    redis:
+      host: ${LOCAL_REDIS_HOST:${REDIS_HOST:127.0.0.1}}
+
+eagle:
+  oauth:
+    issuer: ${EAGLE_OAUTH_ISSUER_LOCAL:http://localhost:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,loggers,env,beans,mappings,prometheus
+  endpoint:
+    health:
+      show-details: always
+      show-components: always
+  info:
+    env:
+      enabled: true
+
+logging:
+  level:
+    com.eagle: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.hibernate.orm.jdbc.bind: TRACE

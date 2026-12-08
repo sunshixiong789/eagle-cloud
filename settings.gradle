@@ -25,6 +25,7 @@ include 'eagle-bom'
 include 'eagle-services:eagle-gateway-service'
 include 'eagle-services:eagle-system-service'
 include 'eagle-services:eagle-auth-service'
+include 'eagle-services:eagle-monolith-service'
 include 'eagle-services:eagle-smoke-test'
 
 include 'eagle-starter:eagle-common-starter'

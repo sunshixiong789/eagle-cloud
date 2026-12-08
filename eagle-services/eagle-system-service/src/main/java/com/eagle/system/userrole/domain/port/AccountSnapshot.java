@@ -1,6 +1,7 @@
 package com.eagle.system.userrole.domain.port;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Account 快照(System 消费方 DTO,反序列化 auth-service /internal/accounts/by-username 响应)。
@@ -12,6 +13,6 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 public record AccountSnapshot(
         Long accountId,
         String username,
-        String phone
+        @Nullable String phone
 ) {
 }

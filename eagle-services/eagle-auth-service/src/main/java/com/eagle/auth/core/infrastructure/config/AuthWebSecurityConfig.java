@@ -5,6 +5,7 @@ import com.eagle.auth.core.infrastructure.security.LoginRateLimitFilter;
 import com.eagle.common.constant.SecurityConstants;
 import com.eagle.resource.server.config.EagleJwtAuthenticationConverter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -19,13 +20,14 @@ import org.springframework.security.web.context.SecurityContextRepository;
  * Business and web endpoint security for auth-service.
  */
 @Configuration
+@ConditionalOnProperty(prefix = "eagle.deployment", name = "mode", havingValue = "microservice", matchIfMissing = true)
 @RequiredArgsConstructor
 public class AuthWebSecurityConfig {
 
     /**
      * 表单登录入口（含 Thymeleaf 登录页）。
      */
-    private static final String[] FORM_LOGIN_PATHS = {
+    public static final String[] FORM_LOGIN_PATHS = {
             "/login", "/login/sms", SecurityConstants.AUTH_TOKEN
     };
     /**
@@ -35,7 +37,7 @@ public class AuthWebSecurityConfig {
      * {@code eagle-resource-server-starter} 的自动 chain，因此 {@code eagle.resource-server.permit-paths}
      * 在此处不生效；公开路径以该常量为单一来源，避免散落在多处字符串。
      */
-    private static final String[] BUSINESS_PUBLIC_PATHS = {
+    public static final String[] BUSINESS_PUBLIC_PATHS = {
             "/accounts/register",
             "/accounts/password/reset",
             "/sms/code",
@@ -47,7 +49,7 @@ public class AuthWebSecurityConfig {
     /**
      * 静态资源 / Swagger / Actuator health 等基础设施公开路径。
      */
-    private static final String[] INFRASTRUCTURE_PUBLIC_PATHS = {
+    public static final String[] INFRASTRUCTURE_PUBLIC_PATHS = {
             "/css/**", "/js/**", "/images/**", "/static/**", "/favicon.ico",
             "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
             "/swagger-resources/**", "/webjars/**",

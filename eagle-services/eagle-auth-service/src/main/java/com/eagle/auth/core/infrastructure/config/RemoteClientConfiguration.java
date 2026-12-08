@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Configuration;
  * 通过 Consul 发现 {@code system} 服务，RestClient Starter 提供负载均衡和服务身份令牌。
  */
 @Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(prefix = "eagle.deployment", name = "mode", havingValue = "microservice", matchIfMissing = true)
 @ConditionalOnProperty(prefix = "eagle.authorization.system", name = "enabled", havingValue = "true")
 class RemoteClientConfiguration {
 

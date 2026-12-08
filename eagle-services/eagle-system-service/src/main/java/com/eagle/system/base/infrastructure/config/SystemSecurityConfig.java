@@ -3,6 +3,7 @@ package com.eagle.system.base.infrastructure.config;
 import com.eagle.resource.server.config.EagleJwtAuthenticationConverter;
 import com.eagle.resource.server.config.InternalServiceSecurity;
 import com.eagle.resource.server.config.ResourceServerSecurityConfig;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,6 +16,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import java.util.Objects;
 
 @Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(prefix = "eagle.deployment", name = "mode", havingValue = "microservice", matchIfMissing = true)
 public class SystemSecurityConfig {
 
     @Bean

@@ -4,6 +4,7 @@ import com.eagle.system.operations.domain.port.ServiceDiscoveryProbePort;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -23,6 +24,7 @@ import java.util.concurrent.Executors;
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(prefix = "eagle.deployment", name = "mode", havingValue = "microservice", matchIfMissing = true)
 class ConsulActuatorProbeAdapter implements ServiceDiscoveryProbePort {
 
     private final DiscoveryClient discoveryClient;
