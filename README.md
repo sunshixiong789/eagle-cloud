@@ -15,7 +15,7 @@
 无论你是想直接体验三服务联调，还是基于这个底座新建业务微服务，推荐按以下顺序操作：
 
 1. **先把基础平台跑起来**：见下方 [快速开始](#快速开始)（推荐用 `docker-compose.yml` 一键拉起中间件 + Gateway / Auth / System，或只起中间件后本机 `bootRun`）。
-2. **用脚手架新建你的业务微服务**：不要手动复制代码，直接执行 [`scaffoldService`](#新建业务微服务脚手架-scaffoldservice)，一条命令生成符合 DDD 四层、ArchUnit/Modulith 门禁、隔离管理端口与 OTLP 追踪的标准服务骨架。
+2. **基于底座开新项目或新模块**：完整操作见 [docs/新建项目与模块指南.md](docs/新建项目与模块指南.md) —— 整仓换标导出独立新项目用 [`exportProjectTemplate`](#作为独立项目模板导出整仓换标-exportprojecttemplate)，新增业务微服务用 [`scaffoldService`](#新建业务微服务脚手架-scaffoldservice)，已有服务内加有界上下文按 [新增业务模块](#新增业务模块) 操作。
 3. **按需拼装可复用 Starter**：查阅 [`docs/EagleStarter集中索引.md`](docs/EagleStarter集中索引.md) 挑选 Starter（幂等、分布式 ID、分布式锁、限流熔断、Outbox、加密、审计等），开发规范与 AI 协作规则统一以 [`AGENTS.md`](AGENTS.md) 为入口。
 4. **验收、压测、监控与上线**：
    - 运行 `./gradlew build jacocoTestCoverageVerification` 与 `:eagle-services:eagle-smoke-test:smokeTest` 做完整单测 + 容器端到端验收；
@@ -69,12 +69,13 @@
 
 ```
 eagle-cloud/
-├── build-logic/                        # Gradle 插件 conventions 与新服务脚手架（scaffoldService）
+├── build-logic/                        # Gradle 插件 conventions、新服务脚手架（scaffoldService）与整仓模板导出（exportProjectTemplate）
 ├── deploy/
 │   └── helm/                           # Kubernetes 通用服务 Helm Chart 与三服务 values
 ├── eagle-bom/                          # 依赖版本对齐
 ├── docs/
 │   ├── contracts/                      # 跨服务集成事件与 /internal/** HTTP 契约
+│   ├── 新建项目与模块指南.md              # 导出新项目、新建微服务与新增 Modulith 模块实操指南
 │   ├── EagleStarter集中索引.md
 │   └── Gradle发布与使用指南.md
 ├── perf/
@@ -129,25 +130,26 @@ Starter 场景速查与推荐组合见 [`docs/EagleStarter集中索引.md`](docs
 
 | 模块 | 所属服务 | allowedDependencies |
 |---|---|---|
-| `com.eagle.system.base` | eagle-system-service | `userrole::port`、`log::dead-letter`、`operations::port` |
-| `com.eagle.system.userrole` | eagle-system-service | `log::query`、`operations::port` |
-| `com.eagle.system.operations` | eagle-system-service | `log::query` |
-| `com.eagle.system.log`、`com.eagle.system.dictionary` | eagle-system-service | `{}`（完全隔离） |
-| `com.eagle.system.file` | eagle-system-service | 未声明 |
-| `com.eagle.system.message` | eagle-system-service | `{}`（完全隔离） |
-| `com.eagle.system.realtime` | eagle-system-service | `message::realtime-push` |
+| `com.eagle.system.base` | eagle-system-service | `{}`（完全隔离，对外暴露 `dead-letter`） |
+| `com.eagle.system.userrole` | eagle-system-service | `base::dead-letter`、`log::query`（对外暴露 `query`） |
+| `com.eagle.system.operations` | eagle-system-service | `log::query`、`userrole::query` |
+| `com.eagle.system.log` | eagle-system-service | `base::dead-letter`（对外暴露 `query`） |
+| `com.eagle.system.dictionary` | eagle-system-service | `{}`（完全隔离） |
+| `com.eagle.system.file` | eagle-system-service | `{}`（完全隔离） |
+| `com.eagle.system.message` | eagle-system-service | `{}`（对外发布 `event`、`announcement-event`） |
+| `com.eagle.system.realtime` | eagle-system-service | `message::event`、`message::announcement-event` |
 | `com.eagle.auth.core` | **eagle-auth-service** | `{}`（完全隔离） |
 
-**auth 已从模块化单体拆为独立服务。** system ↔ auth 走 HTTP client（`infrastructure/remote/`）+ AMQP 集成事件，不再是 Named Interface。事件字段契约在 `docs/contracts/`，由双方各自声明消息类，靠 JSON 字段名兼容。
+**auth 已从模块化单体拆为独立服务。** system ↔ auth 走 HTTP client（`infrastructure/remote/` + `infrastructure/adapter/`）+ AMQP 集成事件，不再是 Named Interface。事件字段契约在 `docs/contracts/`，由双方各自声明消息类，靠 JSON 字段名兼容。
 
-模块内协作通过 **领域事件** 异步解耦，跨域依赖通过 **六边形 Port** 隔离。边界由 `ModulithArchitectureTest`（模块间）+ `LayeredArchitectureTest`（模块内 DDD 分层）双重静态验证。
+模块内协作通过 **领域事件** 异步解耦，跨模块同步读通过 **上游 OHS（`@NamedInterface`）+ 下游 ACL（`domain/port/` + `infrastructure/adapter/`）** 隔离。边界由 `ModulithArchitectureTest`（模块间）+ `LayeredArchitectureTest`（模块内 DDD 四层）双重静态验证。
 
 ### DDD 分层
 
 ```
 {module}/
-├── interfaces/             # REST Controller + record DTO
-├── application/            # 用例编排、事务边界、纯 Java Mapper
+├── interfaces/             # REST Controller + record DTO（Request.toCommand/toQuery、Response.of）
+├── application/            # 用例编排、事务边界、应用层 command / dto（严禁反向依赖 interfaces）
 ├── domain/                 # 聚合根、实体、仓储接口、领域事件、Port
 └── infrastructure/         # JPA、远程调用、MQ、缓存、安全、配置
 ```
@@ -347,6 +349,10 @@ Auth 和 System 启动时从各自的 `db/migration` 目录执行 Flyway 迁移�
 ./gradlew scaffoldService -Pname=order -Pport=8083 -PmgmtPort=18083 -PerrorCodeBase=50000 -Pfeatures=jpa,redis,amqp
 ./gradlew verifyServiceTemplate
 
+# 导出独立换标新项目 & 校验整仓项目模板
+./gradlew exportProjectTemplate --brand=nova --target=../nova-cloud --init-git
+./gradlew verifyProjectTemplate
+
 # 网关压测基线（需本机或容器运行 k6）
 k6 run perf/k6/gateway-baseline.js
 
@@ -394,12 +400,12 @@ k6 run perf/k6/gateway-baseline.js
 
 ## 新建业务微服务（脚手架 `scaffoldService`）
 
-底座通过 `build-logic` 提供可发布的 Gradle 构建插件与标准微服务生成器（`scaffoldService`），确保新服务一出生即满足全套工程与安全基线。
+底座通过 `build-logic` 提供可发布的 Gradle 构建插件与标准微服务生成器（`scaffoldService`），确保新服务一出生即满足全套工程与安全基线（完整参数与接入步骤见 [docs/新建项目与模块指南.md](docs/新建项目与模块指南.md)）。
 
 ### 同仓新增微服务
 
 ```bash
-# 生成到 eagle-services/eagle-order-service，并自动注册到 settings.gradle
+# 生成到 eagle-services/eagle-order-service，再按输出接入清单加入根 settings.gradle
 ./gradlew scaffoldService \
   -Pname=order \
   -Pport=8083 \
@@ -581,12 +587,15 @@ eagle:
 
 ### 新增业务模块
 
-1. 在对应服务包下创建模块目录，遵循四层分层
-2. 在模块根目录创建 `package-info.java`，声明 `@ApplicationModule` 和 `allowedDependencies`
-3. 需要对外暴露的子包加 `@NamedInterface`
-4. 跑对应服务的 `*ModulithArchitectureTest` 和 `*LayeredArchitectureTest`
+在已有服务（如 `eagle-system-service`）中新增有界上下文时，完整骨架与检查清单见 [docs/新建项目与模块指南.md](docs/新建项目与模块指南.md#三在现有服务内创建新业务模块spring-modulith-模块)，核心步骤：
 
-跨服务协作只允许：调用方 `domain/port/` + 对方 HTTP/AMQP 适配器，或各自声明集成事件类。
+1. 在对应服务包下创建模块目录，遵循单向分层 `interfaces -> application -> domain <- infrastructure`（每个生产子包加 `@NullMarked` `package-info.java`，`application` 严禁依赖 `interfaces.dto`）。
+2. 在模块根包创建 `package-info.java`，声明 `@ApplicationModule(displayName = "...", allowedDependencies = {})`。
+3. 仅在需要对外暴露只读查询或领域事件的子包加 `@NamedInterface`；下游统一通过 `domain/port/` + `infrastructure/adapter/` 防腐接入。
+4. 生产 `interface` 及方法写中文 Javadoc、`interfaces.dto` 顶层用 `record`，同步补齐 Flyway 脚本与双语 i18n 文案。
+5. 运行对应服务的 `checkstyleMain`、`*ModulithArchitectureTest`、`*LayeredArchitectureTest` 与 `jacocoTestCoverageVerification`。
+
+跨服务协作只允许：异步写走 `registerEvent()` + Outbox → RabbitMQ，同步读走 `/internal/**` + 各域自有 `infrastructure/remote/` ACL。
 
 ### 新增错误码
 
@@ -613,6 +622,8 @@ Codex、Antigravity 等支持 `AGENTS.md` 与 `.agents/skills/` 标准的 AI 编
 
 | 文档 | 内容 |
 |---|---|
+| [新建项目与模块指南](docs/新建项目与模块指南.md) | 整仓导出新项目、脚手架建新服务与服务内新增 Modulith 模块实操指南 |
+| [服务模块地图与工程门禁](eagle-services/docs/service-modules.md) | 服务模块划分、`eagle-monolith-service` 与静态质量门禁 |
 | [eagle-auth-service/README.md](eagle-services/eagle-auth-service/README.md) | 认证服务、OAuth2、第三方登录 |
 | [eagle-system-service/README.md](eagle-services/eagle-system-service/README.md) | 系统服务、RBAC、消息、文件 |
 | [eagle-gateway-service/README.md](eagle-services/eagle-gateway-service/README.md) | 网关路由、限流、OpenAPI 聚合 |
