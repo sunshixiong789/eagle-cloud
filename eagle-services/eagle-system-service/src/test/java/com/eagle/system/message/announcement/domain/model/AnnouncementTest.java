@@ -1,11 +1,16 @@
 package com.eagle.system.message.announcement.domain.model;
 
 import com.eagle.common.exception.DomainException;
+import com.eagle.system.message.announcement.domain.event.AnnouncementRevokedEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.DomainEvents;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.lang.reflect.Method;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
@@ -128,12 +133,30 @@ class AnnouncementTest {
     }
 
     @Test
-    @DisplayName("revoke 幂等：重复调用 revoked 仍为 true")
-    void revokeIsIdempotent() {
+    @DisplayName("revoke 幂等：首次撤回注册 AnnouncementRevokedEvent，重复调用不再重复注册")
+    void revokeIsIdempotent() throws Exception {
         Announcement a = publishAll(NOW, null);
+        ReflectionTestUtils.setField(a, "id", 10L);
         a.revoke();
         a.revoke();
         assertThat(a.isRevoked()).isTrue();
+        Method domainEvents = findDomainEventsMethod(a.getClass());
+        Collection<?> events = (Collection<?>) domainEvents.invoke(a);
+        assertThat(events).hasSize(1);
+        assertThat(events.iterator().next()).isInstanceOfSatisfying(AnnouncementRevokedEvent.class,
+                event -> assertThat(event.getAnnouncementId()).isEqualTo(10L));
+    }
+
+    private static Method findDomainEventsMethod(Class<?> type) {
+        for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+            for (Method method : current.getDeclaredMethods()) {
+                if (method.isAnnotationPresent(DomainEvents.class)) {
+                    method.setAccessible(true);
+                    return method;
+                }
+            }
+        }
+        throw new IllegalStateException("@DomainEvents method not found on " + type.getName());
     }
 
     private Announcement publishAll(LocalDateTime publishTime, LocalDateTime expireTime) {

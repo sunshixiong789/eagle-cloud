@@ -1,7 +1,6 @@
 package com.eagle.auth.core.infrastructure.config;
 
 import com.eagle.auth.core.infrastructure.remote.SystemAuthorizationClient;
-import com.eagle.auth.core.infrastructure.remote.SystemUserSyncClient;
 import com.eagle.http.client.support.EagleOAuth2RestServiceClientFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -22,10 +21,5 @@ class RemoteClientConfiguration {
     @Bean
     SystemAuthorizationClient systemAuthorizationClient(EagleOAuth2RestServiceClientFactory factory) {
         return factory.createLoadBalancedClient(SystemAuthorizationClient.class, SYSTEM_SERVICE_ID, REGISTRATION_ID);
-    }
-
-    @Bean
-    SystemUserSyncClient systemUserSyncClient(EagleOAuth2RestServiceClientFactory factory) {
-        return factory.createLoadBalancedClient(SystemUserSyncClient.class, SYSTEM_SERVICE_ID, REGISTRATION_ID);
     }
 }

@@ -4,6 +4,7 @@ import com.eagle.system.log.application.query.LogQueries;
 import com.eagle.system.userrole.application.service.AuthorizationQueryApplicationService;
 import com.eagle.system.userrole.application.service.RoleApplicationService;
 import com.eagle.system.userrole.application.service.UserApplicationService;
+import com.eagle.system.userrole.application.support.UserPageLocalQuery;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
@@ -53,8 +54,8 @@ class UserRoleHttpContractTest {
     @TestConfiguration(proxyBeanMethods = false)
     @EnableMethodSecurity
     @Import({UserController.class, RoleController.class, AuthorizationInternalController.class,
-            UserApplicationService.class, RoleApplicationService.class, AuthorizationQueryApplicationService.class,
-            RoleValidationServiceImpl.class, AdminProperties.class})
+            UserApplicationService.class, UserPageLocalQuery.class, RoleApplicationService.class,
+            AuthorizationQueryApplicationService.class, RoleValidationServiceImpl.class, AdminProperties.class})
     static class Config {}
 
     @Autowired UserController users;

@@ -1,34 +1,31 @@
 package com.eagle.system.realtime.infrastructure.websocket;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 
 class WebSocketSessionManagerTest {
 
     @Test
-    void sendsAnnouncementsFromRedisOnlyToLocalSessions() {
+    void routesBroadcastAndTargetedMessagesThroughClusterDispatcher() {
         WebSocketMessageDispatcher dispatcher = mock(WebSocketMessageDispatcher.class);
-        SimpMessagingTemplate template = mock(SimpMessagingTemplate.class);
         WebSocketMetrics metrics = mock(WebSocketMetrics.class);
-        WebSocketSessionManager manager = new WebSocketSessionManager(dispatcher, template, metrics);
+        WebSocketSessionManager manager = new WebSocketSessionManager(dispatcher, metrics);
 
-        manager.broadcastLocally("/topic/announcements", "announcement");
+        manager.broadcast("/topic/announcements", "announcement");
+        manager.sendToUser("user-1", "/queue/messages", "notice");
 
-        verify(template).convertAndSend("/topic/announcements", "announcement");
-        verify(metrics).onMessageSent();
-        verifyNoInteractions(dispatcher);
+        verify(dispatcher).dispatchBroadcast("/topic/announcements", "announcement");
+        verify(dispatcher).dispatchToUser("user-1", "/queue/messages", "notice");
+        verify(metrics, org.mockito.Mockito.times(2)).onMessageSent();
     }
 
     @Test
     void routesChatBroadcastAndPrivateMessagesToExpectedDestinations() {
         WebSocketMessageDispatcher dispatcher = mock(WebSocketMessageDispatcher.class);
-        SimpMessagingTemplate template = mock(SimpMessagingTemplate.class);
         WebSocketMetrics metrics = mock(WebSocketMetrics.class);
-        WebSocketSessionManager manager = new WebSocketSessionManager(dispatcher, template, metrics);
+        WebSocketSessionManager manager = new WebSocketSessionManager(dispatcher, metrics);
 
         manager.broadcastPublic("hello");
         manager.sendPrivate("user-1", "secret");

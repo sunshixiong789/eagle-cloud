@@ -3,7 +3,6 @@ package com.eagle.auth.contract;
 import com.eagle.auth.core.domain.port.AccountBlacklistInfo;
 import com.eagle.auth.core.domain.port.OnlineUserInfo;
 import com.eagle.auth.core.infrastructure.remote.SystemAuthorizationClient;
-import com.eagle.auth.core.infrastructure.remote.SystemUserSyncClient;
 import com.eagle.auth.core.infrastructure.remote.dto.AuthorizationInfoDto;
 import com.eagle.auth.core.interfaces.controller.internal.AccountBlacklistInternalController;
 import com.eagle.auth.core.interfaces.controller.internal.AccountInternalController;
@@ -110,8 +109,6 @@ class InternalApiContractTest {
                 .containsExactly("/internal/account-blacklist");
         assertThat(SystemAuthorizationClient.class.getAnnotation(HttpExchange.class).value())
                 .isEqualTo("/internal/authorization");
-        assertThat(SystemUserSyncClient.class.getAnnotation(HttpExchange.class).value())
-                .isEqualTo("/internal/users");
     }
 
     private void assertMatchesContract(Object payload, String fileName) throws IOException {

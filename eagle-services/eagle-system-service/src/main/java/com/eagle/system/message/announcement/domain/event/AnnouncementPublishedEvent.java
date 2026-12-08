@@ -8,12 +8,11 @@ import lombok.Getter;
 /**
  * 公告发布领域事件。
  *
- * <p>由 {@code AnnouncementAdminApplicationService.publish} 注册到聚合根，事务提交后由
- * {@code AnnouncementBroadcastPublisher} 监听并通过 Redis pub/sub 触发跨实例 WebSocket 广播。
+ * <p>由 {@code Announcement#onPostPersist} 注册到聚合根，事务提交后由缓存失效监听器
+ * 与实时推送模块订阅处理。
  *
- * <p>携带 {@link #targetType}：实时广播投递策略在基础设施层据此决定——仅 {@link TargetType#ALL}
- * 全员公告走 WebSocket 实时推送；ROLE/TAG 定向公告不上 WS（避免向无关在线用户泄漏），
- * 由客户端经 REST/未读轮询拉取。
+ * <p>通过 {@link #isBroadcastToAll()} 与 {@link #getCategoryName()} 向跨模块订阅方暴露最小语义，
+ * 避免外部模块依赖本模块内部枚举。
  *
  * @author sunshixiong
  */
@@ -33,5 +32,32 @@ public class AnnouncementPublishedEvent extends BaseEvent {
         this.targetType = targetType;
         this.title = title;
         this.content = content;
+    }
+
+    /**
+     * 判断该公告是否面向全员实时广播（ROLE/TAG 定向公告不走公共 WebSocket 广播，避免越权泄漏）。
+     *
+     * @return 为全员公告时返回 {@code true}
+     */
+    public boolean isBroadcastToAll() {
+        return targetType == TargetType.ALL;
+    }
+
+    /**
+     * 获取公告分类编码字符串，避免跨模块订阅方依赖 {@link AnnouncementCategory} 内部枚举。
+     *
+     * @return 公告分类名称
+     */
+    public String getCategoryName() {
+        return category.name();
+    }
+
+    /**
+     * 获取受众类型名称字符串，避免跨模块订阅方依赖 {@link TargetType} 内部枚举。
+     *
+     * @return 受众类型名称
+     */
+    public String getTargetTypeName() {
+        return targetType.name();
     }
 }

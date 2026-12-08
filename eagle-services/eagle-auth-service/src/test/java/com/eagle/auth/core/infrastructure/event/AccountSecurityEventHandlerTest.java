@@ -1,17 +1,21 @@
 package com.eagle.auth.core.infrastructure.event;
 
+import com.eagle.auth.core.domain.event.AccountDeletedEvent;
 import com.eagle.auth.core.domain.event.AccountFrozenEvent;
 import com.eagle.auth.core.domain.model.enums.FreezeReason;
 import com.eagle.auth.core.domain.port.OnlineUserPort;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.lang.reflect.Method;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -26,7 +30,7 @@ class AccountSecurityEventHandlerTest {
     AccountSecurityEventHandler handler;
 
     @Test
-    @DisplayName("应强制登出所有 JTI")
+    @DisplayName("冻结账号时应强制登出所有 JTI")
     void shouldForceLogoutAllJtis() {
         when(onlineUserPort.listJtisByAccount(100L))
                 .thenReturn(List.of("jti-1", "jti-2", "jti-3"));
@@ -38,5 +42,28 @@ class AccountSecurityEventHandlerTest {
         verify(onlineUserPort).forceLogout("jti-2");
         verify(onlineUserPort).forceLogout("jti-3");
         verify(onlineUserPort, times(3)).forceLogout(anyString());
+    }
+
+    @Test
+    @DisplayName("删除账号时应强制登出所有 JTI")
+    void shouldForceLogoutAllJtisOnDeleted() {
+        when(onlineUserPort.listJtisByAccount(200L))
+                .thenReturn(List.of("jti-a", "jti-b"));
+
+        handler.onAccountDeleted(new AccountDeletedEvent(200L));
+
+        verify(onlineUserPort).forceLogout("jti-a");
+        verify(onlineUserPort).forceLogout("jti-b");
+        verify(onlineUserPort, times(2)).forceLogout(anyString());
+    }
+
+    @Test
+    @DisplayName("安全事件处理器仅操作 Redis，不应开启多余的数据库事务")
+    void shouldNotDeclareDatabaseTransactions() throws NoSuchMethodException {
+        Method onFrozen = AccountSecurityEventHandler.class.getMethod("onAccountFrozen", AccountFrozenEvent.class);
+        Method onDeleted = AccountSecurityEventHandler.class.getMethod("onAccountDeleted", AccountDeletedEvent.class);
+
+        assertThat(onFrozen.isAnnotationPresent(Transactional.class)).isFalse();
+        assertThat(onDeleted.isAnnotationPresent(Transactional.class)).isFalse();
     }
 }

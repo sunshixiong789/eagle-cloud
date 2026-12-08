@@ -3,7 +3,6 @@ package com.eagle.auth.core.infrastructure.security;
 import com.eagle.auth.core.infrastructure.event.AuthLoginLogPublisher;
 import com.eagle.auth.core.infrastructure.event.LoginLogIntegrationEvent;
 import com.eagle.common.dto.EagleUser;
-import com.eagle.amqp.publisher.DomainEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -32,7 +31,7 @@ import org.springframework.stereotype.Component;
 public class AuthenticationEventListener {
 
     private final LoginAttemptService loginAttemptService;
-    private final DomainEventPublisher publisher;
+    private final AuthLoginLogPublisher loginLogPublisher;
 
     /**
      * 用户名/密码错误时递增失败计数（限缩到 BadCredentials，仅针对真实的登录尝试）。
@@ -80,19 +79,15 @@ public class AuthenticationEventListener {
 
     private void publishLoginLog(@Nullable Authentication authentication, @Nullable String ip,
                                  boolean success, @Nullable String failReason) {
-        try {
-            LoginLogIntegrationEvent event = new LoginLogIntegrationEvent(
-                    resolveAccountId(authentication),
-                    authentication != null ? authentication.getName() : null,
-                    ip,
-                    ClientIpHolder.getUserAgent(),
-                    success,
-                    failReason);
-            publisher.publish(AuthLoginLogPublisher.TOPIC, AuthLoginLogPublisher.TAG, event);
-        } catch (RuntimeException ex) {
-            log.warn("publish login log failed, username={}",
-                    authentication != null ? authentication.getName() : null, ex);
-        }
+        // 必须在请求主线程读取 ClientIpHolder（ThreadLocal），再异步交由 AuthLoginLogPublisher 发送。
+        LoginLogIntegrationEvent event = new LoginLogIntegrationEvent(
+                resolveAccountId(authentication),
+                authentication != null ? authentication.getName() : null,
+                ip,
+                ClientIpHolder.getUserAgent(),
+                success,
+                failReason);
+        loginLogPublisher.publish(event);
     }
 
     private @Nullable Long resolveAccountId(@Nullable Authentication authentication) {

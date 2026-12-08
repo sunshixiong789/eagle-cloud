@@ -2,6 +2,7 @@ package com.eagle.system.userrole.application.service;
 
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.NotFoundException;
+import com.eagle.system.userrole.application.support.UserPageLocalQuery;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.enums.Gender;
@@ -20,15 +21,16 @@ import com.eagle.system.userrole.domain.port.AccountQueryPort;
 import com.eagle.system.userrole.domain.port.AccountBlacklistSnapshot;
 import com.eagle.system.userrole.domain.port.AccountSnapshot;
 import com.eagle.system.userrole.interfaces.dto.response.UserResponse;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.annotation.Transactional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -70,8 +72,20 @@ class UserApplicationServiceTest {
     AccountQueryPort accountsPort;
     @Mock
     AdminProperties adminProperties;
-    @InjectMocks
     UserApplicationService service;
+
+    @BeforeEach
+    void setUp() {
+        var localQuery = new UserPageLocalQuery(userRepository, roleRepository);
+        service = new UserApplicationService(
+                userRepository,
+                roleValidationService,
+                roleRepository,
+                localQuery,
+                logQueries,
+                accountsPort,
+                adminProperties);
+    }
 
     private User sampleUser() {
         UserProfile profile = new UserProfile("https://a.png", "Alice", "Alice Real", Gender.FEMALE, "bio");
@@ -231,6 +245,16 @@ class UserApplicationServiceTest {
             verify(accountsPort).findBlacklists(Set.of(ACCOUNT_ID, 201L));
             verify(logQueries).latestSuccessfulLogins(Set.of("alice", "bob"));
             verify(roleRepository).findAllById(Set.of(1L, 2L));
+        }
+
+        @Test
+        @DisplayName("分页查询方法不应包裹数据库事务，避免跨服务 HTTP 占用连接池")
+        void shouldNotWrapRemoteEnrichmentInTransaction() throws NoSuchMethodException {
+            var pageMethod = UserApplicationService.class.getMethod("queryUsers", Pageable.class);
+            var filterMethod = UserApplicationService.class.getMethod(
+                    "queryUsers", UserQueryRequest.class, Pageable.class);
+            assertTrue(!pageMethod.isAnnotationPresent(Transactional.class));
+            assertTrue(!filterMethod.isAnnotationPresent(Transactional.class));
         }
     }
 

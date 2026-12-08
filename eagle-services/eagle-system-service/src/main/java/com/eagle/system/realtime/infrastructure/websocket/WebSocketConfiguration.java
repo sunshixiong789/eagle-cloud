@@ -73,7 +73,7 @@ class WebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 
     @Bean
     WebSocketSessionManager webSocketSessionManager(WebSocketMessageDispatcher dispatcher,
-            SimpMessagingTemplate template, WebSocketMetrics metrics) {
-        return new WebSocketSessionManager(dispatcher, template, metrics);
+            WebSocketMetrics metrics) {
+        return new WebSocketSessionManager(dispatcher, metrics);
     }
 }

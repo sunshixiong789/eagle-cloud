@@ -5,6 +5,7 @@ import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.codes.OperationErrorCode;
 import com.eagle.system.operations.domain.port.OnlineSessionPort;
 import com.eagle.system.operations.domain.port.OnlineUserSnapshot;
+import com.eagle.system.operations.domain.port.ServiceDiscoveryProbePort;
 import com.eagle.system.operations.interfaces.dto.response.OnlineUserListResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,7 +15,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -22,11 +22,11 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,7 +37,7 @@ class MonitorApplicationServiceTest {
     @Mock
     OnlineSessionPort onlineSessions;
     @Mock
-    DiscoveryClient discoveryClient;
+    ServiceDiscoveryProbePort serviceDiscoveryProbe;
     @InjectMocks
     MonitorApplicationService service;
 
@@ -47,20 +47,34 @@ class MonitorApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("服务已注册但没有实例时，状态为 DOWN 且无探测指标")
-    void shouldReportDownWhenServiceHasNoInstances() {
-        when(discoveryClient.getServices()).thenReturn(List.of("auth"));
-        when(discoveryClient.getInstances("auth")).thenReturn(List.of());
+    @DisplayName("应将服务探测快照映射为 ServiceStatusResponse")
+    void shouldMapServiceStatusSnapshots() {
+        when(serviceDiscoveryProbe.listServices()).thenReturn(List.of(
+                new ServiceDiscoveryProbePort.ServiceStatusSnapshot(
+                        "auth",
+                        "认证服务",
+                        "UP",
+                        "UP",
+                        1,
+                        List.of(new ServiceDiscoveryProbePort.ServiceInstanceSnapshot(
+                                "auth-1", "127.0.0.1", 8081, Map.of("spring-doc-name", "认证服务"))),
+                        0.25,
+                        1024L,
+                        2048L)));
 
         var statuses = service.listServices();
 
         assertEquals(1, statuses.size());
         var status = statuses.getFirst();
         assertEquals("auth", status.serviceId());
-        assertEquals("DOWN", status.status());
-        assertEquals(0, status.healthyCount());
-        assertNull(status.healthStatus());
-        assertNull(status.cpuUsage());
+        assertEquals("认证服务", status.displayName());
+        assertEquals("UP", status.status());
+        assertEquals("UP", status.healthStatus());
+        assertEquals(1, status.healthyCount());
+        assertEquals(0.25, status.cpuUsage());
+        assertEquals(1024L, status.memUsed());
+        assertEquals(2048L, status.memMax());
+        assertEquals("auth-1", status.instances().getFirst().instanceId());
     }
 
     @Nested

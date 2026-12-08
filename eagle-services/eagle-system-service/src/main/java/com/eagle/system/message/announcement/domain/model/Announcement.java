@@ -1,6 +1,7 @@
 package com.eagle.system.message.announcement.domain.model;
 
 import com.eagle.datajpa.base.BaseAggregateRoot;
+import com.eagle.system.message.announcement.domain.event.AnnouncementRevokedEvent;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -90,6 +91,7 @@ public class Announcement extends BaseAggregateRoot<Announcement> {
             return;
         }
         this.revoked = true;
+        registerEvent(new AnnouncementRevokedEvent(getId()));
     }
 
     /**

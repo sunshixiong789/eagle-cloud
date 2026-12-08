@@ -1,10 +1,10 @@
 package com.eagle.system.operations.interfaces.controller;
 
-import com.eagle.system.log.application.query.LogSummaryItem;
-import com.eagle.system.log.application.query.LoginTrendItem;
 import com.eagle.system.operations.application.service.DashboardApplicationService;
 import com.eagle.system.operations.application.service.MonitorApplicationService;
 import com.eagle.system.operations.interfaces.dto.response.DashboardStatsResponse;
+import com.eagle.system.operations.interfaces.dto.response.LogSummaryResponse;
+import com.eagle.system.operations.interfaces.dto.response.LoginTrendResponse;
 import com.eagle.system.operations.interfaces.dto.response.OnlineUserListResponse;
 import com.eagle.system.operations.interfaces.dto.response.OnlineUserResponse;
 import com.eagle.system.operations.interfaces.dto.response.ServiceStatusResponse;
@@ -65,8 +65,8 @@ class OperationsControllerTest {
     void shouldServeDashboardRoutesToUser() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("alice", null, "ROLE_user"));
         when(dashboardService.getStats()).thenReturn(new DashboardStatsResponse(12, 3, 4, 2, 10, 100, 11, 1, 5));
-        when(dashboardService.getLoginTrend(30)).thenReturn(List.of(new LoginTrendItem("2026-12-02", 10)));
-        when(dashboardService.getLogSummary()).thenReturn(List.of(new LogSummaryItem("LOGIN", 10)));
+        when(dashboardService.getLoginTrend(30)).thenReturn(List.of(new LoginTrendResponse("2026-12-02", 10)));
+        when(dashboardService.getLogSummary()).thenReturn(List.of(new LogSummaryResponse("LOGIN", 10)));
 
         mvc.perform(get("/dashboard/stats")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.userCount").value(12)).andExpect(jsonPath("$.onlineUserCount").value(5));

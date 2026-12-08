@@ -2,7 +2,6 @@ package com.eagle.system.message.announcement.application.service;
 
 import com.eagle.system.message.announcement.domain.model.Announcement;
 import com.eagle.system.message.announcement.domain.repository.AnnouncementRepository;
-import com.eagle.system.message.announcement.application.port.AnnouncementCachePort;
 import com.eagle.system.message.announcement.interfaces.dto.AnnouncementAdminView;
 import com.eagle.system.message.announcement.interfaces.dto.PublishAnnouncementRequest;
 import com.eagle.system.message.announcement.domain.model.AnnouncementErrorCode;
@@ -18,12 +17,11 @@ import java.time.LocalDateTime;
 /**
  * 公告后台管理服务（发布/撤回/列表）。
  *
- * <p>发布与撤回均：
+ * <p>发布与撤回均在数据库事务提交后由事件监听器完成后续动作：
  * <ol>
  *   <li>持久化到 DB（事务中）</li>
- *   <li>主动失效 Redis 缓存（事务后）</li>
- *   <li>注册 {@code AnnouncementPublishedEvent}，由
- *       {@code AnnouncementBroadcastPublisher} AFTER_COMMIT 触发跨实例 WebSocket 广播</li>
+ *   <li>事务提交后由 {@code AnnouncementCacheEvictionListener} 主动失效 Redis 缓存</li>
+ *   <li>发布时注册 {@code AnnouncementPublishedEvent}，事务提交后触发跨实例 WebSocket 广播</li>
  * </ol>
  *
  * @author sunshixiong
@@ -34,7 +32,6 @@ import java.time.LocalDateTime;
 public class AnnouncementAdminApplicationService {
 
     private final AnnouncementRepository announcementRepository;
-    private final AnnouncementCachePort announcementCache;
 
     @Transactional
     public Announcement publish(PublishAnnouncementRequest req) {
@@ -45,9 +42,8 @@ public class AnnouncementAdminApplicationService {
                 publishTime, req.expireTime()
         );
         Announcement saved = announcementRepository.save(a);
-        // 广播事件由 Announcement#onPostPersist (@PostPersist) 注册，Spring Data 在 save() 期间发布——
+        // 广播与缓存失效事件由 Announcement#onPostPersist (@PostPersist) 注册，Spring Data 在 save() 期间发布——
         // 不能在此 save 之后手动 registerEvent，那样发生在事件抽取之后会永不发布。
-        announcementCache.invalidateActiveCache();
         log.info("announcement published: id={}, category={}, target={}, publishTime={}",
                 saved.getId(), saved.getCategory(), saved.getTargetType(), publishTime);
         return saved;
@@ -59,7 +55,6 @@ public class AnnouncementAdminApplicationService {
                 .orElseThrow(() -> AnnouncementErrorCode.ANNOUNCEMENT_NOT_FOUND.toNotFoundException());
         a.revoke();
         announcementRepository.save(a);
-        announcementCache.invalidateActiveCache();
         log.info("announcement revoked: id={}", announcementId);
     }
 

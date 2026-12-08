@@ -17,24 +17,25 @@ import static org.junit.jupiter.api.Assertions.fail;
  * <p>
  * 当前模块划分(以各 package-info.java 的 @ApplicationModule 声明为准):
  * <pre>
- *   com.eagle.system.base    — 共享基础设施与聊天入口
- *   com.eagle.system.userrole — 用户资料、角色分配和授权查询
- *   com.eagle.system.operations — 看板、服务状态与在线用户管理
- *   com.eagle.system.log     — 系统日志、登录日志和操作审计记录
- *   com.eagle.system.dictionary — 字典与字典项管理,allowedDependencies = {}
- *   com.eagle.system.file    — 文件管理,未声明 allowedDependencies
- *   com.eagle.system.message — 站内消息中心,allowedDependencies = {} (完全隔离)
+ *   com.eagle.system.base       — 系统基础与死信存储(allowedDependencies = {})
+ *   com.eagle.system.userrole   — 用户资料、角色分配、授权查询与只读统计(allowedDependencies = {base::dead-letter, log::query})
+ *   com.eagle.system.operations — 看板、服务状态与在线用户管理(allowedDependencies = {log::query, userrole::query})
+ *   com.eagle.system.log        — 系统日志、登录日志和审计查询(allowedDependencies = base::dead-letter)
+ *   com.eagle.system.dictionary — 字典与字典项管理(allowedDependencies = {})
+ *   com.eagle.system.file       — 文件管理(allowedDependencies = {})
+ *   com.eagle.system.message    — 站内消息中心与公告(allowedDependencies = {})
+ *   com.eagle.system.realtime   — 实时推送与 WebSocket 集群分发(allowedDependencies = {message::event, message::announcement-event})
  * </pre>
  * <p>
  * auth 已拆分为独立的 eagle-auth-service,System 通过:
  * <ul>
- *   <li>RestClient 同步调用 auth-service 的 /internal/** 端点(在线用户、黑名单)</li>
- *   <li>RocketMQ topic {@code eagle_auth_events} 异步消费集成事件(注册、删除)</li>
+ *   <li>RestClient 同步调用 auth-service 的 /internal/** 端点(各域自持 ACL 客户端)</li>
+ *   <li>RabbitMQ topic {@code eagle_auth_events} 异步消费集成事件(注册、删除、登录日志)</li>
  * </ul>
  * 实现解耦,system-service 内部不再有 auth 包。
  *
  * <p><strong>运行</strong>
- * <pre>gradle test --tests "com.eagle.system.ModulithArchitectureTest"</pre>
+ * <pre>./gradlew :eagle-services:eagle-system-service:test --tests "com.eagle.system.ModulithArchitectureTest"</pre>
  */
 @DisplayName("Spring Modulith 模块边界验证")
 class ModulithArchitectureTest {
@@ -70,18 +71,22 @@ class ModulithArchitectureTest {
     class BaseBoundary {
 
         @Test
-        @DisplayName("message 模块应存在")
+        @DisplayName("base 模块应存在")
         void shouldExist() {
             MODULES.getModuleByName("base")
                     .orElseThrow(() -> new AssertionError("base 模块未找到"));
         }
 
         @Test
-        @DisplayName("base 不应反向依赖 config")
-        void shouldNotDependOnConfig() {
+        @DisplayName("base 不应反向依赖任何业务模块")
+        void shouldNotDependOnBusinessModules() {
             ApplicationModule base = MODULES.getModuleByName("base")
                     .orElseThrow(() -> new AssertionError("base 模块未找到"));
-            assertModuleNotDependsOn(base, "config");
+            assertModuleNotDependsOn(base, "userrole");
+            assertModuleNotDependsOn(base, "operations");
+            assertModuleNotDependsOn(base, "log");
+            assertModuleNotDependsOn(base, "message");
+            assertModuleNotDependsOn(base, "realtime");
         }
     }
 
@@ -128,6 +133,14 @@ class ModulithArchitectureTest {
             assertTrue(moduleNames.contains("message"), "实际模块: " + moduleNames);
             assertTrue(!moduleNames.contains("auth"),
                     "auth 应已拆分到 eagle-auth-service,system-service 不应再包含 auth 模块;实际模块: " + moduleNames);
+        }
+
+        @Test
+        @DisplayName("userrole 不应反向依赖边缘模块 operations")
+        void userroleShouldNotDependOnOperations() {
+            ApplicationModule userrole = MODULES.getModuleByName("userrole")
+                    .orElseThrow(() -> new AssertionError("userrole 模块未找到"));
+            assertModuleNotDependsOn(userrole, "operations");
         }
     }
 }

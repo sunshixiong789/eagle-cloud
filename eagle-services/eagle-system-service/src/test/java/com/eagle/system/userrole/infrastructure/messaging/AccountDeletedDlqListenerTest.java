@@ -4,7 +4,7 @@ import com.eagle.common.alert.AlertEvent;
 import com.eagle.common.alert.AlertService;
 import com.eagle.common.alert.AlertSeverity;
 import com.eagle.amqp.properties.AmqpProperties;
-import com.eagle.system.userrole.domain.port.AccountDeadLetterPort;
+import com.eagle.system.base.domain.port.DeadLetterStore;
 import com.eagle.system.userrole.application.event.AccountDeletedMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,7 +31,7 @@ class AccountDeletedDlqListenerTest {
     @Mock
     private AlertService alertService;
     @Mock
-    private AccountDeadLetterPort deadLetters;
+    private DeadLetterStore deadLetters;
 
     private AccountDeletedDlqListener listener;
 

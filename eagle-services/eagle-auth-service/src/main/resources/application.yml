@@ -209,7 +209,7 @@ eagle:
   auth:
     events:
       phone-changed:
-        externalization-enabled: ${EAGLE_AUTH_EVENTS_PHONE_CHANGED_EXTERNALIZATION_ENABLED:true}
+        externalization-enabled: ${EAGLE_AUTH_EVENTS_PHONE_CHANGED_EXTERNALIZATION_ENABLED:false}
   # ----- 初始管理员 -----
   # 与 System 集成时，两侧通过 EAGLE_ADMIN_USERNAME 配置同一个初始管理员。
   # 【安全】password 故意无默认值,缺失即 fail-fast;生产必须通过环境变量注入强密码。

@@ -1,7 +1,6 @@
 package com.eagle.system.realtime.infrastructure.websocket;
 
 import com.eagle.resource.server.config.EagleJwtAuthenticationConverter;
-import com.eagle.system.message.domain.port.RealtimePushPort;
 import com.eagle.system.realtime.domain.port.ChatPushPort;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -39,7 +38,7 @@ class WebSocketConfigurationTest {
                     .contains("/topic", "/queue");
             assertThat(context.getBean(WebSocketMessageDispatcher.class))
                     .isInstanceOf(LocalWebSocketMessageDispatcher.class);
-            assertThat(context.getBean(ChatPushPort.class)).isSameAs(context.getBean(RealtimePushPort.class));
+            assertThat(context.getBean(ChatPushPort.class)).isInstanceOf(WebSocketSessionManager.class);
         });
     }
 

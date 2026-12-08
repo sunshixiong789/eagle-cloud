@@ -1,12 +1,13 @@
 package com.eagle.system.contract;
 
-import com.eagle.system.base.infrastructure.remote.AuthAccountBlacklistClient;
-import com.eagle.system.base.infrastructure.remote.AuthAccountClient;
-import com.eagle.system.base.infrastructure.remote.AuthOnlineUserClient;
-import com.eagle.system.base.infrastructure.remote.dto.AccountBatchRequest;
 import com.eagle.system.operations.domain.port.OnlineUserSnapshot;
+import com.eagle.system.operations.infrastructure.remote.AuthOnlineUserClient;
 import com.eagle.system.userrole.domain.port.AccountBlacklistSnapshot;
 import com.eagle.system.userrole.domain.port.AccountSnapshot;
+import com.eagle.system.userrole.infrastructure.remote.AccountBatchRequest;
+import com.eagle.system.userrole.infrastructure.remote.AuthAccountBlacklistClient;
+import com.eagle.system.userrole.infrastructure.remote.AuthAccountClient;
+import com.eagle.system.userrole.infrastructure.remote.AuthUserOnlineClient;
 import com.eagle.system.userrole.interfaces.controller.internal.AuthorizationInternalController;
 import com.eagle.system.userrole.interfaces.controller.internal.UserInternalController;
 import com.eagle.system.userrole.interfaces.dto.response.AuthorizationView;
@@ -93,6 +94,8 @@ class InternalApiContractTest {
         assertThat(AuthAccountClient.class.getAnnotation(HttpExchange.class).value())
                 .isEqualTo("/internal/accounts");
         assertThat(AuthOnlineUserClient.class.getAnnotation(HttpExchange.class).value())
+                .isEqualTo("/internal/online-users");
+        assertThat(AuthUserOnlineClient.class.getAnnotation(HttpExchange.class).value())
                 .isEqualTo("/internal/online-users");
         assertThat(AuthAccountBlacklistClient.class.getAnnotation(HttpExchange.class).value())
                 .isEqualTo("/internal/account-blacklist");

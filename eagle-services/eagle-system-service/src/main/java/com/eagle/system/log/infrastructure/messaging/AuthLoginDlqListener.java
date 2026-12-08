@@ -6,8 +6,8 @@ import com.eagle.common.alert.AlertEvent;
 import com.eagle.common.alert.AlertService;
 import com.eagle.common.alert.AlertSeverity;
 import com.eagle.common.util.LogMask;
+import com.eagle.system.base.domain.port.DeadLetterStore;
 import com.eagle.system.log.application.event.AuthLoginMessage;
-import com.eagle.system.log.domain.port.LoginDeadLetterPort;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -34,16 +34,16 @@ public class AuthLoginDlqListener extends AbstractDlqListener<AuthLoginMessage> 
     private static final String ALERT_CATEGORY = "mq-dlq";
 
     private final AlertService alertService;
-    private final LoginDeadLetterPort deadLetterPort;
+    private final DeadLetterStore deadLetterStore;
     private final ObjectMapper objectMapper;
 
     public AuthLoginDlqListener(AmqpProperties props,
                                 AlertService alertService,
-                                LoginDeadLetterPort deadLetterPort,
+                                DeadLetterStore deadLetterStore,
                                 ObjectMapper objectMapper) {
         super(props);
         this.alertService = alertService;
-        this.deadLetterPort = deadLetterPort;
+        this.deadLetterStore = deadLetterStore;
         this.objectMapper = objectMapper;
     }
 
@@ -102,7 +102,7 @@ public class AuthLoginDlqListener extends AbstractDlqListener<AuthLoginMessage> 
     private void persistDeadLetter(AuthLoginMessage event, int totalAttempts) {
         try {
             String payload = objectMapper.writeValueAsString(event);
-            deadLetterPort.save(
+            deadLetterStore.save(
                     event.getEventId(),
                     AuthLoginConsumer.TOPIC,
                     AuthLoginConsumer.TAG,

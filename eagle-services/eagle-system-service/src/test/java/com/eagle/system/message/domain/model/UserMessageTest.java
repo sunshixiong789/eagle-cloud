@@ -1,6 +1,7 @@
 package com.eagle.system.message.domain.model;
 
 import com.eagle.common.exception.DomainException;
+import com.eagle.system.message.domain.event.UserMessageCreatedEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.AbstractAggregateRoot;

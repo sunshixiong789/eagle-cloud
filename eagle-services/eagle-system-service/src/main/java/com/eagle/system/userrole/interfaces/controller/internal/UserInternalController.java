@@ -15,14 +15,11 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * User 内部 API(仅供 auth-service 通过服务发现调用)。
+ * User 内部同步端点（受 OAuth2 {@code users.sync} scope 保护的显式内部用户同步/运维补偿接口）。
  *
- * <p>核心用途:在 AMQP 发布失败时,作为 {@code AuthIntegrationEventPublisher}
- * 的同步 HTTP 降级通道,保证账号注册 / 删除不因 broker 抖动而永久丢失。
- *
- * <p>与 MQ 消费共用账号生命周期状态，避免已删除的账号被迟到的注册事件重建。
- *
- * <p>由本服务校验调用方机器令牌及接口所需的 OAuth2 scope。
+ * <p>常规账号生命周期同步由 RabbitMQ {@code eagle_auth_events} 异步事件驱动；
+ * 本端点仅保留用于显式内部补偿与端到端同步校验，与 MQ 消费共用账号生命周期状态，
+ * 避免已删除的账号被迟到的注册事件重建。
  *
  * @author sunshixiong
  */
@@ -35,28 +32,27 @@ public class UserInternalController {
     private final AccountEventApplicationService accountEventService;
 
     /**
-     * 从 Account 注册事件同步创建 User(MQ 降级通道)。
+     * 从 Account 注册负载显式同步创建 User。
      *
-     * <p>body 字段对齐 {@link AccountRegisteredMessage} —— 调用方(auth)用相同 JSON 形态
-     * 即可,无需独立 DTO。
+     * <p>body 字段对齐 {@link AccountRegisteredMessage}，与 MQ 消息体保持同构。
      *
-     * @param message 与 RabbitMQ / AMQP 集成事件消息体同构的账号注册事件
+     * @param message 与账号注册事件消息体同构的负载
      */
     @PostMapping("/from-account")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void syncFromAccount(@RequestBody AccountRegisteredMessage message) {
-        log.info("HTTP fallback sync user, accountId={}, username={}",
+        log.info("internal sync user, accountId={}, username={}",
                 message.getAccountId(), message.getUsername());
         accountEventService.onAccountRegistered(message);
     }
 
     /**
-     * 从 Account 删除事件同步删除 User（MQ 降级通道）。
+     * 按 accountId 显式同步删除 User。
      */
     @DeleteMapping("/from-account/{accountId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteByAccountId(@PathVariable Long accountId) {
-        log.info("HTTP fallback delete user, accountId={}", accountId);
+        log.info("internal delete user, accountId={}", accountId);
         AccountDeletedMessage message = new AccountDeletedMessage();
         message.setAccountId(accountId);
         accountEventService.onAccountDeleted(message);

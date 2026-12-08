@@ -29,27 +29,27 @@ core/
 
 | 模块 | 所属服务 | allowedDependencies |
 |---|---|---|
-| `com.eagle.system.base` | eagle-system-service | `userrole::port`、`log::dead-letter`、`operations::port` |
-| `com.eagle.system.userrole` | eagle-system-service | `log::query`、`operations::port` |
-| `com.eagle.system.operations` | eagle-system-service | `log::query` |
-| `com.eagle.system.log` | eagle-system-service | `{}`（完全隔离） |
+| `com.eagle.system.base` | eagle-system-service | `{}`（完全隔离，对外提供 `dead-letter` 端口） |
+| `com.eagle.system.userrole` | eagle-system-service | `base::dead-letter`、`log::query`（对外提供 `query` 只读统计） |
+| `com.eagle.system.operations` | eagle-system-service | `log::query`、`userrole::query` |
+| `com.eagle.system.log` | eagle-system-service | `base::dead-letter`（对外提供 `query`） |
 | `com.eagle.system.dictionary` | eagle-system-service | `{}`（完全隔离） |
-| `com.eagle.system.file` | eagle-system-service | 已声明 `@ApplicationModule`（未显式限定 `{}`，仅允许公开包） |
-| `com.eagle.system.message` | eagle-system-service | `{}`（完全隔离） |
-| `com.eagle.system.realtime` | eagle-system-service | `message::realtime-push` |
+| `com.eagle.system.file` | eagle-system-service | `{}`（完全隔离） |
+| `com.eagle.system.message` | eagle-system-service | `{}`（完全隔离，对外发布 `event`、`announcement-event`） |
+| `com.eagle.system.realtime` | eagle-system-service | `message::event`、`message::announcement-event` |
 | `com.eagle.auth.core` | **eagle-auth-service** | `{}`（完全隔离） |
 
 由此推出两条：
 
-- **system ↔ auth 是跨服务调用**，走 HTTP client（`infrastructure/remote/`）+ 集成事件，**不是** `auth::port` 这类 Named Interface
-- `log`、`dictionary`、`message` 与 `auth.core` 已声明 `{}`，**新增任何跨模块 import 都会让架构测试失败** —— 需要协作就加 Port 或走事件，不要去放宽 `allowedDependencies`
+- **system ↔ auth 是跨服务调用**，走各自业务域内部的 HTTP ACL 客户端（`infrastructure/remote/` + `infrastructure/adapter/`）与集成事件，**不是** `auth::port` 这类 Named Interface
+- `base`、`dictionary`、`file`、`message` 与 `auth.core` 已声明 `{}`，**新增任何跨模块 import 都会让架构测试失败** —— 需要协作就用「上游 OHS + 下游 ACL」或走领域事件，不要去放宽反向依赖
 
-## 跨域协作（只有两条合法路径）
+## 跨域协作（两条合法路径）
 
-1. **Port + Adapter** —— 出站端口定义在**调用方** `domain/port/`，由对方 `infrastructure/adapter/` 实现
-2. **领域事件** —— 定义在**发布方** `domain/event/`，`@NamedInterface("event")` 暴露，订阅方在 `allowedDependencies` 声明
+1. **同进程同步读（上游 OHS + 下游 ACL）** —— 稳定核心域或横切模块暴露极简只读接口（`@NamedInterface("query")` / `"dead-letter"`），调用方在自己的 `infrastructure/adapter/` 翻译成自己 `domain/port/` 的模型，严禁核心域反向依赖边缘域，也严禁将上游 DTO 直接透传给下游 Controller
+2. **领域事件** —— 定义在**发布方** `domain/event/`，`@NamedInterface("event")` 暴露，订阅方在 `allowedDependencies` 声明消费（如 `realtime` 订阅 `message::event`、`message::announcement-event`）
 
-**禁止**直接依赖其他域的聚合根、Repository、领域服务实现或内部包。
+**禁止**直接依赖其他域的聚合根、Repository、领域服务实现或内部包，也**禁止**在 `@Transactional` 数据库事务内发起跨服务同步 HTTP 调用。
 
 ## Modulith 声明
 

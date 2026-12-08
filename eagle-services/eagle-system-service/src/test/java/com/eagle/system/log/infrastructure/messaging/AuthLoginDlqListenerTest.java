@@ -4,8 +4,8 @@ import com.eagle.amqp.properties.AmqpProperties;
 import com.eagle.common.alert.AlertEvent;
 import com.eagle.common.alert.AlertService;
 import com.eagle.common.alert.AlertSeverity;
+import com.eagle.system.base.domain.port.DeadLetterStore;
 import com.eagle.system.log.application.event.AuthLoginMessage;
-import com.eagle.system.log.domain.port.LoginDeadLetterPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,14 +30,14 @@ class AuthLoginDlqListenerTest {
     @Mock
     private AlertService alertService;
     @Mock
-    private LoginDeadLetterPort deadLetterPort;
+    private DeadLetterStore deadLetterStore;
 
     private AuthLoginDlqListener listener;
 
     @BeforeEach
     void setUp() {
         listener = new AuthLoginDlqListener(
-                new AmqpProperties(), alertService, deadLetterPort, new ObjectMapper());
+                new AmqpProperties(), alertService, deadLetterStore, new ObjectMapper());
     }
 
     @Test
@@ -49,7 +49,7 @@ class AuthLoginDlqListenerTest {
 
         listener.handleDeadLetter(event, 8);
 
-        verify(deadLetterPort).save(eq(event.getEventId()), eq(AuthLoginConsumer.TOPIC),
+        verify(deadLetterStore).save(eq(event.getEventId()), eq(AuthLoginConsumer.TOPIC),
                 eq(AuthLoginConsumer.TAG), eq(AuthLoginConsumer.CONSUMER_GROUP), eq(8), any(), any());
 
         ArgumentCaptor<AlertEvent> captor = ArgumentCaptor.forClass(AlertEvent.class);
@@ -67,7 +67,7 @@ class AuthLoginDlqListenerTest {
         event.setAccountId(100L);
         event.setUsername("alice");
         doThrow(new RuntimeException("db down"))
-                .when(deadLetterPort).save(any(), any(), any(), any(), anyInt(), any(), any());
+                .when(deadLetterStore).save(any(), any(), any(), any(), anyInt(), any(), any());
 
         assertThatThrownBy(() -> listener.handleDeadLetter(event, 8))
                 .isInstanceOf(RuntimeException.class)

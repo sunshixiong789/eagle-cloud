@@ -2,8 +2,8 @@ package com.eagle.system.operations.interfaces.controller;
 
 import com.eagle.system.operations.application.service.DashboardApplicationService;
 import com.eagle.system.operations.interfaces.dto.response.DashboardStatsResponse;
-import com.eagle.system.log.application.query.LogSummaryItem;
-import com.eagle.system.log.application.query.LoginTrendItem;
+import com.eagle.system.operations.interfaces.dto.response.LogSummaryResponse;
+import com.eagle.system.operations.interfaces.dto.response.LoginTrendResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
@@ -50,7 +50,7 @@ public class DashboardController {
      */
     @Operation(summary = "获取登录趋势（近N天）")
     @GetMapping("/login-trend")
-    public List<LoginTrendItem> getLoginTrend(
+    public List<LoginTrendResponse> getLoginTrend(
             @RequestParam(defaultValue = "30") @Min(1) @Max(90) int days) {
         return dashboardService.getLoginTrend(days);
     }
@@ -62,7 +62,7 @@ public class DashboardController {
      */
     @Operation(summary = "获取今日日志类型分布")
     @GetMapping("/log-summary")
-    public List<LogSummaryItem> getLogSummary() {
+    public List<LogSummaryResponse> getLogSummary() {
         return dashboardService.getLogSummary();
     }
 }

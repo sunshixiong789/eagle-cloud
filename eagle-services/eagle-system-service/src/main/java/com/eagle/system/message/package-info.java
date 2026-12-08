@@ -17,7 +17,7 @@
  * <ul>
  *   <li>{@code allowedDependencies = {}} — 不依赖任何业务模块</li>
  *   <li>不订阅任何业务集成事件，仅订阅唯一通用 topic {@code user_message_send}</li>
- *   <li>业务消息仍通过集成事件进入，仅向实时推送适配器开放出站 Port</li>
+ *   <li>仅向外发布领域事件（{@code message::event}、{@code message::announcement-event}），由实时推送模块异步订阅，不反向耦合推送通道</li>
  *   <li>{@code user_message} 表不与任何其他表 JOIN，仅含 {@code user_id} 字段</li>
  * </ul>
  *

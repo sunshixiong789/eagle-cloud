@@ -3,7 +3,6 @@ package com.eagle.auth.core.infrastructure.security;
 import com.eagle.auth.core.infrastructure.event.AuthLoginLogPublisher;
 import com.eagle.auth.core.infrastructure.event.LoginLogIntegrationEvent;
 import com.eagle.common.dto.EagleUser;
-import com.eagle.amqp.publisher.DomainEventPublisher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -28,7 +27,6 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import java.util.Collections;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -38,7 +36,7 @@ class AuthenticationEventListenerTest {
     @Mock
     private LoginAttemptService loginAttemptService;
     @Mock
-    private DomainEventPublisher publisher;
+    private AuthLoginLogPublisher loginLogPublisher;
     @InjectMocks
     private AuthenticationEventListener listener;
 
@@ -65,7 +63,7 @@ class AuthenticationEventListenerTest {
             verify(loginAttemptService).registerSuccess("203.0.113.10");
             ArgumentCaptor<LoginLogIntegrationEvent> captor =
                     ArgumentCaptor.forClass(LoginLogIntegrationEvent.class);
-            verify(publisher).publish(eq(AuthLoginLogPublisher.TOPIC), eq(AuthLoginLogPublisher.TAG), captor.capture());
+            verify(loginLogPublisher).publish(captor.capture());
             LoginLogIntegrationEvent event = captor.getValue();
             assertThat(event.getAccountId()).isEqualTo(1L);
             assertThat(event.getUsername()).isEqualTo("alice");
@@ -84,7 +82,7 @@ class AuthenticationEventListenerTest {
 
             listener.onAuthSuccess(new AuthenticationSuccessEvent(new JwtAuthenticationToken(jwt)));
 
-            verifyNoInteractions(publisher, loginAttemptService);
+            verifyNoInteractions(loginLogPublisher, loginAttemptService);
         }
 
         @Test
@@ -101,7 +99,7 @@ class AuthenticationEventListenerTest {
 
             listener.onAuthSuccess(new AuthenticationSuccessEvent(clientAuth));
 
-            verifyNoInteractions(publisher, loginAttemptService);
+            verifyNoInteractions(loginLogPublisher, loginAttemptService);
         }
 
         @Test
@@ -113,7 +111,7 @@ class AuthenticationEventListenerTest {
 
             listener.onAuthSuccess(new AuthenticationSuccessEvent(auth));
 
-            verifyNoInteractions(publisher, loginAttemptService);
+            verifyNoInteractions(loginLogPublisher, loginAttemptService);
         }
     }
 
@@ -134,7 +132,7 @@ class AuthenticationEventListenerTest {
             verify(loginAttemptService).registerFailure("203.0.113.20");
             ArgumentCaptor<LoginLogIntegrationEvent> captor =
                     ArgumentCaptor.forClass(LoginLogIntegrationEvent.class);
-            verify(publisher).publish(eq(AuthLoginLogPublisher.TOPIC), eq(AuthLoginLogPublisher.TAG), captor.capture());
+            verify(loginLogPublisher).publish(captor.capture());
             LoginLogIntegrationEvent event = captor.getValue();
             assertThat(event.getUsername()).isEqualTo("bob");
             assertThat(event.getIp()).isEqualTo("203.0.113.20");

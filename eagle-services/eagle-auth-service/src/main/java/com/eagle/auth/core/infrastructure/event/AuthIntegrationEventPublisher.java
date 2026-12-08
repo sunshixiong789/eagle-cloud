@@ -8,7 +8,6 @@ import com.eagle.auth.core.domain.event.AccountRegisteredEvent;
 import com.eagle.auth.core.infrastructure.event.integration.AccountDeletedIntegrationEvent;
 import com.eagle.auth.core.infrastructure.event.integration.AccountPhoneChangedIntegrationEvent;
 import com.eagle.auth.core.infrastructure.event.integration.AccountRegisteredIntegrationEvent;
-import com.eagle.auth.core.infrastructure.remote.SystemUserSyncClient;
 import com.eagle.common.event.BaseEvent;
 import io.namastack.outbox.annotation.OutboxHandler;
 import lombok.RequiredArgsConstructor;
@@ -16,9 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-import java.util.Optional;
-
-/** 将持久化的账号事件投递到 RabbitMQ。注册和删除可由 HTTP 同步完成交付。 */
+/** 将持久化的账号集成事件可靠投递到 RabbitMQ，失败由 Outbox 按退避策略自动重试。 */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -27,7 +24,6 @@ public class AuthIntegrationEventPublisher {
     public static final String TOPIC = "eagle_auth_events";
 
     private final DomainEventPublisher publisher;
-    private final Optional<SystemUserSyncClient> systemUserSyncClient;
 
     @OutboxHandler(id = "auth.account.registered")
     public void onAccountRegistered(AccountRegisteredEvent event) {
@@ -39,22 +35,9 @@ public class AuthIntegrationEventPublisher {
             publisher.publish(TOPIC, "account.registered", integration);
             log.debug("published account.registered, accountId={}", event.accountId());
         } catch (RuntimeException mqEx) {
-            if (systemUserSyncClient.isEmpty()) {
-                log.error("AMQP publish failed for account.registered, accountId={}", event.accountId(), mqEx);
-                throw mqEx;
-            }
-            // 下游按账号 ID 幂等，可承接 broker 确认超时后的 HTTP 补投。
-            log.warn("AMQP publish failed, falling back to HTTP sync, accountId={}",
+            log.error("AMQP publish failed for account.registered, accountId={} — retaining in outbox for retry",
                     event.accountId(), mqEx);
-            try {
-                systemUserSyncClient.get().syncFromAccount(integration);
-                log.info("HTTP fallback sync succeeded, accountId={}", event.accountId());
-            } catch (RuntimeException httpEx) {
-                // 两条通道都失败 — 重新抛出异常使 Outbox 按退避策略重试。
-                log.error("Both MQ and HTTP sync failed for accountId={} — retaining in outbox for retry",
-                        event.accountId(), httpEx);
-                throw httpEx;
-            }
+            throw mqEx;
         }
     }
 
@@ -66,20 +49,9 @@ public class AuthIntegrationEventPublisher {
             publisher.publish(TOPIC, "account.deleted", integration);
             log.debug("published account.deleted, accountId={}", event.accountId());
         } catch (RuntimeException mqEx) {
-            if (systemUserSyncClient.isEmpty()) {
-                log.error("AMQP publish failed for account.deleted, accountId={}", event.accountId(), mqEx);
-                throw mqEx;
-            }
-            log.warn("AMQP publish failed, falling back to HTTP delete, accountId={}",
+            log.error("AMQP publish failed for account.deleted, accountId={} — retaining in outbox for retry",
                     event.accountId(), mqEx);
-            try {
-                systemUserSyncClient.get().deleteByAccountId(event.accountId());
-                log.info("HTTP fallback delete succeeded, accountId={}", event.accountId());
-            } catch (RuntimeException httpEx) {
-                log.error("Both MQ and HTTP delete failed for accountId={} — retaining in outbox for retry",
-                        event.accountId(), httpEx);
-                throw httpEx;
-            }
+            throw mqEx;
         }
     }
 

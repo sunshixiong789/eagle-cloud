@@ -17,22 +17,22 @@
 
 | 模块包 (`com.eagle.system.*`) | `allowedDependencies` | 对外 `@NamedInterface` / 核心接口 | 核心职责 |
 |---|---|---|---|
-| `userrole` | `log::query`、`operations::port` | `port`（`AccountQueryPort`、`AccountDeadLetterPort`） | 用户档案、角色与分配规则、授权快照 |
-| `log` | `{}` | `query`（`LogQueries`）、`dead-letter`（`LoginDeadLetterPort`） | 系统操作日志、登录日志、统计趋势与审计查询 |
-| `operations` | `log::query` | `port`（`OnlineSessionPort`、`UserRoleStatisticsPort`） | 运营看板、在线会话监控与强退、服务状态 |
-| `message` | `{}` | `realtime-push`（`RealtimePushPort`） | 通用站内消息中心（消费 `user_message_send`）与公告读位游标 |
-| `realtime` | `message::realtime-push` | —（实现 `RealtimePushPort` 与 `ChatPushPort`） | STOMP WebSocket 长连接、聊天入口与 Redis 集群广播 |
-| `file` | 默认（无跨模块业务依赖） | —（内部 `FileStoragePort`） | 文件元数据管理、本地 / MinIO 对象存储上传下载与软删除 |
+| `userrole` | `base::dead-letter`、`log::query` | `query`（`UserRoleStatisticsQuery`） | 用户档案、角色与分配规则、授权快照、认证账号查询 ACL |
+| `log` | `base::dead-letter` | `query`（`LogQueries`） | 系统操作日志、登录日志、统计趋势与审计查询 |
+| `operations` | `log::query`、`userrole::query` | — | 运营看板、在线会话监控与强退 ACL、Consul/Actuator 服务状态探测 ACL |
+| `message` | `{}` | `event`（`UserMessageCreatedEvent`）、`announcement-event`（`AnnouncementPublishedEvent`） | 通用站内消息中心（消费 `user_message_send`）与公告、事务后缓存失效 |
+| `realtime` | `message::event`、`message::announcement-event` | —（`MessageRealtimePushListener` 订阅事件；`ChatPushPort`） | STOMP WebSocket 长连接、聊天入口与 Redis 集群广播 |
+| `file` | `{}` | —（内部 `FileStoragePort`） | 文件元数据管理、本地 / MinIO 对象存储上传下载与软删除 |
 | `dictionary` | `{}` | — | 数据字典与字典项管理 |
-| `base` | `userrole::port`、`log::dead-letter`、`operations::port` | — | 服务级安全配置、共享 Auth HTTP 客户端（`AuthClientFacade` 直接实现 `OnlineSessionPort`）、出站 Port 适配器（`AccountQueryAdapter`、`DeadLetterAdapter`） |
+| `base` | `{}` | `dead-letter`（`DeadLetterStore`） | 服务级安全配置、共享死信持久化存储 |
 
 ## 三、`eagle-auth-service` 模块与跨服务契约
 
 - **单一有界上下文**：业务代码全部位于 `com.eagle.auth.core`（`allowedDependencies = {}`），应用根包 `com.eagle.auth` 仅放 `EagleAuthApplication` 与 `@Modulithic` 声明，避免 `ApplicationModules.verify()` 将 DDD 四层误判为模块循环依赖。
 - **平级配置包**：`com.eagle.auth.core.config` 与四层平级存放 `@ConfigurationProperties` 绑定类，避免 `interfaces` / `application` 读取配置时触发跨层依赖告警。
 - **跨服务集成方式**：
-  - **异步事件**：通过 Spring Modulith / Namastack（`@Externalized`、`@OutboxHandler`）从 `outbox_record` 投递到 RabbitMQ exchange `eagle_auth_events`。修改集成事件字段后，须执行 `./gradlew :eagle-services:eagle-auth-service:updateEventContracts` 同步 `docs/contracts/*.json`，并跑通两侧 `IntegrationEventContractTest`。
-  - **内部 HTTP 端点**：通过 OAuth2 `client_credentials` + `InternalServiceSecurity` 保护 `/internal/**` 端点，供 `eagle-system-service` 调用；`auth` 自身通过 `EagleOAuth2RestServiceClientFactory` 调用 `system` 的 `/internal/authorization/{accountId}`。
+  - **异步事件**：通过 Namastack Outbox（`@Externalized`、`@OutboxHandler`）从 `outbox_record` 投递到 RabbitMQ exchange `eagle_auth_events`（不设点对点 HTTP 兜底；已废弃的 `account.phone-changed` 默认关闭外发）。修改集成事件字段后，须执行 `./gradlew :eagle-services:eagle-auth-service:updateEventContracts` 同步 `docs/contracts/*.json`，并跑通两侧 `IntegrationEventContractTest`。
+  - **内部 HTTP 端点**：通过 OAuth2 `client_credentials` + `InternalServiceSecurity` 保护 `/internal/**` 端点，供 `eagle-system-service` 各业务域（`userrole`、`operations`）通过各自 ACL 客户端调用；`auth` 自身通过 `EagleOAuth2RestServiceClientFactory` 调用 `system` 的 `/internal/authorization/{accountId}`。
 
 ## 四、`eagle-gateway-service`（Gateway WebMVC）与 `eagle-smoke-test`
 

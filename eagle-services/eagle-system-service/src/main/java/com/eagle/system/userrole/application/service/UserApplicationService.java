@@ -1,6 +1,7 @@
 package com.eagle.system.userrole.application.service;
 
 import com.eagle.audit.annotation.AuditLog;
+import com.eagle.system.userrole.application.support.UserPageLocalQuery;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.enums.RoleStatus;
@@ -25,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -33,7 +35,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +67,7 @@ public class UserApplicationService {
     private final UserRepository userRepository;
     private final RoleValidationService roleValidationService;
     private final RoleRepository roleRepository;
+    private final UserPageLocalQuery userPageLocalQuery;
     private final LogQueries logQueries;
     private final AccountQueryPort accountsPort;
     private final AdminProperties adminProperties;
@@ -130,23 +133,25 @@ public class UserApplicationService {
 
     /**
      * 分页查询用户列表
+     *
+     * <p>本地数据库查询与跨服务 HTTP 聚合拆开执行，避免远程慢响应占用数据库连接。</p>
      */
-    @Transactional(readOnly = true)
     public Page<UserResponse> queryUsers(Pageable pageable) {
-        return enrichUserPage(userRepository.findAll(visibleUserSpec(), withDefaultUserSort(pageable)));
+        return enrichUserPage(userPageLocalQuery.loadPage(visibleUserSpec(), withDefaultUserSort(pageable)));
     }
 
     /**
      * 条件分页查询用户列表
+     *
+     * <p>本地数据库查询与跨服务 HTTP 聚合拆开执行，避免远程慢响应占用数据库连接。</p>
      */
-    @Transactional(readOnly = true)
     public Page<UserResponse> queryUsers(UserQueryRequest request, Pageable pageable) {
         Specification<User> spec = Specification
                 .where(UserSpecification.usernameLike(request.username()))
                 .and(UserSpecification.emailLike(request.email()))
                 .and(UserSpecification.nameLike(request.name()))
                 .and(visibleUserSpec());
-        return enrichUserPage(userRepository.findAll(spec, withDefaultUserSort(pageable)));
+        return enrichUserPage(userPageLocalQuery.loadPage(spec, withDefaultUserSort(pageable)));
     }
 
     /**
@@ -182,14 +187,14 @@ public class UserApplicationService {
         return getAssignedRoles(user);
     }
 
-    private Page<UserResponse> enrichUserPage(Page<User> page) {
+    private Page<UserResponse> enrichUserPage(UserPageLocalQuery.LocalUserPage localPage) {
+        Page<User> page = localPage.page();
         if (page.isEmpty()) {
             return page.map(UserResponse::of);
         }
         List<User> users = page.getContent();
         Set<Long> accountIds = new LinkedHashSet<>();
         Set<String> usernames = new LinkedHashSet<>();
-        Set<Long> allRoleIds = new LinkedHashSet<>();
         for (User user : users) {
             if (user.getAccountId() != null) {
                 accountIds.add(user.getAccountId());
@@ -197,7 +202,6 @@ public class UserApplicationService {
             if (user.getUsername() != null) {
                 usernames.add(user.getUsername());
             }
-            allRoleIds.addAll(user.getRoleIds());
         }
 
         Map<Long, AccountSnapshot> accountsById = accountIds.isEmpty()
@@ -213,11 +217,14 @@ public class UserApplicationService {
         Map<String, LocalDateTime> latestLoginsByUsername = usernames.isEmpty()
                 ? Map.of()
                 : logQueries.latestSuccessfulLogins(usernames);
-        Map<Long, Role> rolesById = loadRolesById(allRoleIds);
+        Map<Long, Role> rolesById = localPage.rolesById();
+        List<Set<Long>> roleIdsByIndex = localPage.roleIdsByIndex();
 
-        return page.map(user -> {
+        List<UserResponse> enriched = new ArrayList<>(users.size());
+        for (int i = 0; i < users.size(); i++) {
+            User user = users.get(i);
             Long accountId = user.getAccountId();
-            List<AssignedRoleResponse> assignedRoles = user.getRoleIds().stream()
+            List<AssignedRoleResponse> assignedRoles = roleIdsByIndex.get(i).stream()
                     .map(rolesById::get)
                     .filter(Objects::nonNull)
                     .map(this::toAssignedRole)
@@ -230,21 +237,9 @@ public class UserApplicationService {
                     blacklist != null,
                     blacklist != null ? blacklist.id() : null);
             AccountSnapshot account = accountId != null ? accountsById.get(accountId) : null;
-            return account != null ? response.withPhone(account.phone()) : response;
-        });
-    }
-
-    private Map<Long, Role> loadRolesById(Set<Long> roleIds) {
-        if (roleIds.isEmpty()) {
-            return Map.of();
+            enriched.add(account != null ? response.withPhone(account.phone()) : response);
         }
-        Map<Long, Role> result = new LinkedHashMap<>();
-        for (Role role : roleRepository.findAllById(roleIds)) {
-            if (role.getId() != null) {
-                result.putIfAbsent(role.getId(), role);
-            }
-        }
-        return result;
+        return new PageImpl<>(enriched, page.getPageable(), page.getTotalElements());
     }
 
     private List<AssignedRoleResponse> getAssignedRoles(User user) {

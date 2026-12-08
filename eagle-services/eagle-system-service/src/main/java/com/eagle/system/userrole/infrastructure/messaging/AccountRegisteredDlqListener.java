@@ -5,7 +5,7 @@ import com.eagle.common.alert.AlertService;
 import com.eagle.common.alert.AlertSeverity;
 import com.eagle.amqp.listener.AbstractDlqListener;
 import com.eagle.amqp.properties.AmqpProperties;
-import com.eagle.system.userrole.domain.port.AccountDeadLetterPort;
+import com.eagle.system.base.domain.port.DeadLetterStore;
 import com.eagle.system.userrole.application.event.AccountRegisteredMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -32,12 +32,12 @@ public class AccountRegisteredDlqListener extends AbstractDlqListener<AccountReg
     private static final String ALERT_CATEGORY = "mq-dlq";
 
     private final AlertService alertService;
-    private final AccountDeadLetterPort deadLetters;
+    private final DeadLetterStore deadLetters;
     private final ObjectMapper objectMapper;
 
     public AccountRegisteredDlqListener(AmqpProperties props,
                                         AlertService alertService,
-                                        AccountDeadLetterPort deadLetters,
+                                        DeadLetterStore deadLetters,
                                         ObjectMapper objectMapper) {
         super(props);
         this.alertService = alertService;

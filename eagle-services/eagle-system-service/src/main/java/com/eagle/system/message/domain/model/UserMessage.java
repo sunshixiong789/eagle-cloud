@@ -1,6 +1,7 @@
 package com.eagle.system.message.domain.model;
 
 import com.eagle.datajpa.base.BaseAggregateRoot;
+import com.eagle.system.message.domain.event.UserMessageCreatedEvent;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

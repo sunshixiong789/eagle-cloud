@@ -11,7 +11,7 @@ import java.util.Collection;
  * STOMP user destination 路由键包装器。
  *
  * <p>Spring STOMP {@code convertAndSendToUser(user, ...)} 通过 {@link #getName()} 匹配在线会话。
- * 业务推送方按 userId 寻址(如 {@code WebSocketRealtimePushListener.sendToUser(userId, ...)}),
+ * 业务推送方按 userId 寻址(如 {@code MessageRealtimePushListener} 通过 {@code sendToUser(userId, ...)}),
  * 故 WebSocket 会话 Principal 的 {@code getName()} 必须返回 userId 字符串。
  * 直接使用 {@code EagleAuthentication} 会让 {@code getName()} 返回 {@code username},
  * 与现有 sendToUser 调用错位、消息投递不到目标用户。
