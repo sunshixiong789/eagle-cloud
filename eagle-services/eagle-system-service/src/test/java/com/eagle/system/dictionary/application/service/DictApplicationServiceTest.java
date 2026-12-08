@@ -147,14 +147,21 @@ class DictApplicationServiceTest {
         void shouldAddItem() {
             Dict dict = sampleDict();
             when(dictRepository.findById(DICT_ID)).thenReturn(Optional.of(dict));
-            when(dictRepository.save(dict)).thenReturn(dict);
+            when(dictRepository.saveAndFlush(dict)).thenAnswer(invocation -> {
+                var persisted = dict.getDictItems().getLast();
+                ReflectionTestUtils.setField(persisted, "id", 101L);
+                ReflectionTestUtils.setField(persisted, "createTime", java.time.LocalDateTime.now());
+                return dict;
+            });
 
             CreateDictItemCommand cmd = new CreateDictItemCommand("ACTIVE", "已激活", 0L, null, 1, null);
 
             var itemResponse = service.createDictItem(DICT_ID, cmd);
+            assertEquals(101L, itemResponse.id());
+            assertThat(itemResponse.createTime()).isNotNull();
             assertEquals("ACTIVE", itemResponse.itemValue());
             assertEquals(1, dict.getDictItems().size());
-            verify(dictRepository).save(dict);
+            verify(dictRepository).saveAndFlush(dict);
         }
     }
 }

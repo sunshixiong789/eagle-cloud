@@ -10,9 +10,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.context.MessageSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.util.StringUtils;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -147,6 +150,39 @@ public class GlobalExceptionHandler {
                                           HttpServletRequest request, Locale locale) {
         String message = resolveMessage(e.getMessage(), locale);
         log.warn("非法状态：{}", message, e);
+        return ErrorResult.of(HttpStatus.BAD_REQUEST, message, request.getRequestURI());
+    }
+
+    /**
+     * 处理路径/查询参数类型不匹配异常 - 400
+     * <p>
+     * {@link TypeMismatchException} 及其子类 {@link MethodArgumentTypeMismatchException}
+     * 在 Spring MVC 中未实现 {@link ErrorResponse}，需显式映射为 400 以避免落入 500 兜底分支并泄露异常细节。
+     */
+    @ExceptionHandler(TypeMismatchException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    @ResponseBody
+    public ErrorResult handleTypeMismatch(TypeMismatchException e,
+                                          HttpServletRequest request, Locale locale) {
+        @Nullable String paramName = e instanceof MethodArgumentTypeMismatchException mismatch
+                ? mismatch.getName()
+                : e.getPropertyName();
+        String base = resolveMessage("error.common.invalid_parameter", locale);
+        String message = StringUtils.hasText(paramName) ? paramName + ": " + base : base;
+        log.warn("参数类型不匹配 [{} {}]: param={}", request.getMethod(), request.getRequestURI(), paramName);
+        return ErrorResult.of(HttpStatus.BAD_REQUEST, message, request.getRequestURI());
+    }
+
+    /**
+     * 处理请求体不可读 / JSON 反序列化失败异常 - 400
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    @ResponseBody
+    public ErrorResult handleMessageNotReadable(HttpMessageNotReadableException e,
+                                                HttpServletRequest request, Locale locale) {
+        String message = resolveMessage("error.common.invalid_parameter", locale);
+        log.warn("请求体不可读 [{} {}]: {}", request.getMethod(), request.getRequestURI(), e.getMessage());
         return ErrorResult.of(HttpStatus.BAD_REQUEST, message, request.getRequestURI());
     }
 

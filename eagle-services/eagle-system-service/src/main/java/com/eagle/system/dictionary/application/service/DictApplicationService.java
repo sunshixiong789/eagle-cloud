@@ -205,8 +205,9 @@ public class DictApplicationService {
                 command.remarks()
         );
 
-        dictRepository.save(dict);
-        return DictItemView.of(item);
+        dictRepository.saveAndFlush(dict);
+        DictItemEntity persisted = dict.getDictItems().isEmpty() ? item : dict.getDictItems().getLast();
+        return DictItemView.of(persisted);
     }
 
     /**
@@ -233,8 +234,9 @@ public class DictApplicationService {
                 command.remarks()
         );
 
-        dictRepository.save(dict);
-        return DictItemView.of(item);
+        dictRepository.saveAndFlush(dict);
+        DictItemEntity persisted = dict.getDictItems().isEmpty() ? item : dict.getDictItems().getLast();
+        return DictItemView.of(persisted);
     }
 
     /**

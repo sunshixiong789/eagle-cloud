@@ -11,13 +11,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.context.support.StaticMessageSource;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationDeniedException;
@@ -29,6 +32,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -79,6 +83,7 @@ class GlobalExceptionHandlerTest {
         messages.addMessage("error.test.forbidden", Locale.ENGLISH, "Withdrawal {0} cannot be processed");
         messages.addMessage("error.server.internal_error", Locale.ENGLISH, "Internal error");
         messages.addMessage("error.common.forbidden", Locale.ENGLISH, "Access denied");
+        messages.addMessage("error.common.invalid_parameter", Locale.ENGLISH, "Invalid request parameter");
         messages.addMessage("validation.amount.required", Locale.ENGLISH, "Amount is required");
     }
 
@@ -186,6 +191,43 @@ class GlobalExceptionHandlerTest {
             assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
             assertThat(response.getBody()).isNotNull();
             assertThat(response.getBody().getMessage()).isEqualTo("Service Unavailable");
+        }
+
+        @Test
+        @DisplayName("路径或查询参数类型不匹配返回 400 并包含参数名")
+        void shouldReturn400WhenPathVariableTypeMismatch() throws Exception {
+            var exception = new MethodArgumentTypeMismatchException(
+                    "None", Long.class, "itemId", sampleParameter(),
+                    new NumberFormatException("For input string: \"None\""));
+
+            ErrorResult body = handler.handleTypeMismatch(exception, request, Locale.ENGLISH);
+
+            assertThat(body.getStatus()).isEqualTo(400);
+            assertThat(body.getMessage()).isEqualTo("itemId: Invalid request parameter");
+        }
+
+        @Test
+        @DisplayName("无参数名的类型不匹配返回通用 400 本地化提示")
+        void shouldReturn400WhenGenericTypeMismatchWithoutName() {
+            var exception = new TypeMismatchException("bad", Long.class);
+
+            ErrorResult body = handler.handleTypeMismatch(exception, request, Locale.ENGLISH);
+
+            assertThat(body.getStatus()).isEqualTo(400);
+            assertThat(body.getMessage()).isEqualTo("Invalid request parameter");
+        }
+
+        @Test
+        @DisplayName("请求体不可读返回 400 且不泄露内部解析细节")
+        void shouldReturn400WhenMessageNotReadable() {
+            var exception = new HttpMessageNotReadableException(
+                    "JSON parse error: Unexpected character",
+                    new MockHttpInputMessage("not-json".getBytes()));
+
+            ErrorResult body = handler.handleMessageNotReadable(exception, request, Locale.ENGLISH);
+
+            assertThat(body.getStatus()).isEqualTo(400);
+            assertThat(body.getMessage()).isEqualTo("Invalid request parameter");
         }
 
         @Test
