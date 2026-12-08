@@ -31,6 +31,7 @@ dependencies {
     compileOnly 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
 
     testImplementation 'org.springframework.security:spring-security-core'
+    testImplementation 'org.springframework.security:spring-security-config'
     testImplementation 'org.springframework.security:spring-security-oauth2-jose'
     testImplementation 'org.springframework.security:spring-security-oauth2-resource-server'
     testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa'

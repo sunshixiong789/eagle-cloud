@@ -6,6 +6,7 @@ import com.eagle.audit.handler.AuditLogHandler;
 import com.eagle.audit.handler.LoggingAuditLogHandler;
 import com.eagle.audit.listener.AuditLogEventListener;
 import com.eagle.audit.properties.AuditLogProperties;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -33,6 +34,19 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnClass(name = "org.aspectj.lang.annotation.Aspect")
 @EnableConfigurationProperties(AuditLogProperties.class)
 public class EagleAuditLogAutoConfiguration {
+
+    @Bean
+    public static BeanFactoryPostProcessor auditLogPropertiesAliasPostProcessor() {
+        return beanFactory -> {
+            if (beanFactory.containsLocalBean("auditLogProperties")) {
+                return;
+            }
+            String[] names = beanFactory.getBeanNamesForType(AuditLogProperties.class, false, false);
+            if (names.length > 0) {
+                beanFactory.registerAlias(names[0], "auditLogProperties");
+            }
+        };
+    }
 
     @Bean
     @ConditionalOnMissingBean

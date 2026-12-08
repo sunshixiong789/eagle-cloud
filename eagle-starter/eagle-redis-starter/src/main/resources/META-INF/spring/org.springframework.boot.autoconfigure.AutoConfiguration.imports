@@ -1,2 +1,3 @@
 com.eagle.redis.config.RedisAutoConfiguration
 com.eagle.redis.config.RedisCacheConfig
+com.eagle.redis.config.RedissonBlankCredentialAutoConfiguration
