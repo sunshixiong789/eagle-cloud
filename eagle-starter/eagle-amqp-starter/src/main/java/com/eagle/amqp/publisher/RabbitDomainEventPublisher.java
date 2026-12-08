@@ -2,6 +2,7 @@ package com.eagle.amqp.publisher;
 
 import com.eagle.amqp.exception.AmqpErrorCode;
 import com.eagle.amqp.properties.AmqpProperties;
+import com.eagle.amqp.support.AmqpTenantContextSupport;
 import com.eagle.amqp.support.ExchangeNaming;
 import com.eagle.common.event.BaseEvent;
 import lombok.extern.slf4j.Slf4j;
@@ -92,11 +93,7 @@ public class RabbitDomainEventPublisher implements DomainEventPublisher {
 
         try {
             byte[] body = objectMapper.writeValueAsBytes(event);
-            MessageProperties messageProperties = new MessageProperties();
-            messageProperties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
-            messageProperties.setContentEncoding("UTF-8");
-            messageProperties.setMessageId(event.getEventId());
-            messageProperties.setCorrelationId(event.getEventId());
+            MessageProperties messageProperties = AmqpTenantContextSupport.createJsonMessageProperties(event);
             messageProperties.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
             Message message = MessageBuilder.withBody(body).andProperties(messageProperties).build();
 

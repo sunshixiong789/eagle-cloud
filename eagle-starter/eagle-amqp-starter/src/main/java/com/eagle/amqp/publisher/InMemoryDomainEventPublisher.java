@@ -5,6 +5,7 @@ import com.eagle.amqp.listener.AbstractAmqpListener;
 import com.eagle.amqp.listener.AbstractDlqListener;
 import com.eagle.amqp.properties.AmqpProperties;
 import com.eagle.amqp.support.AmqpMessageDispatcher;
+import com.eagle.amqp.support.AmqpTenantContextSupport;
 import com.eagle.amqp.support.AmqpTopicMatcher;
 import com.eagle.amqp.support.ExchangeNaming;
 import com.eagle.common.event.BaseEvent;
@@ -61,11 +62,7 @@ public class InMemoryDomainEventPublisher implements DomainEventPublisher {
             throw AmqpErrorCode.PUBLISH_FAILED.toServiceException(e);
         }
 
-        MessageProperties messageProperties = new MessageProperties();
-        messageProperties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
-        messageProperties.setContentEncoding("UTF-8");
-        messageProperties.setMessageId(event.getEventId());
-        messageProperties.setCorrelationId(event.getEventId());
+        MessageProperties messageProperties = AmqpTenantContextSupport.createJsonMessageProperties(event);
         Message message = MessageBuilder.withBody(body).andProperties(messageProperties).build();
 
         List<AbstractAmqpListener<?>> targets = listeners.stream()

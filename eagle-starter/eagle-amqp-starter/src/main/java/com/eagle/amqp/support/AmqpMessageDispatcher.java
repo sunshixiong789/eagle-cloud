@@ -3,6 +3,9 @@ package com.eagle.amqp.support;
 import com.eagle.amqp.listener.AbstractAmqpListener;
 import com.eagle.amqp.listener.AbstractDlqListener;
 import com.eagle.common.event.BaseEvent;
+import com.eagle.common.tenant.TenantContext;
+import com.eagle.common.tenant.TenantContextHolder;
+import com.eagle.common.tenant.TenantRuntime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
@@ -55,9 +58,36 @@ public class AmqpMessageDispatcher {
     public <T extends BaseEvent> void dispatch(AbstractAmqpListener<T> listener, Message message) {
         String rawBody = new String(message.getBody(), StandardCharsets.UTF_8);
 
-        T event;
+        if (!TenantRuntime.isEnabled()) {
+            T event = deserialize(listener, message, rawBody);
+            dispatchEvent(listener, event, message);
+            return;
+        }
+
+        TenantContext previous = TenantContextHolder.capture();
         try {
-            event = objectMapper.readValue(rawBody, listener.resolveEventClass());
+            // 先清空外层线程租户再反序列化，防止 BaseEvent() 构造器在缺省 tenantId 时误采集外层租户
+            TenantContextHolder.clear();
+            T event = deserialize(listener, message, rawBody);
+            String tenantId;
+            try {
+                tenantId = AmqpTenantContextSupport.resolveTenantId(event, message);
+            } catch (RuntimeException e) {
+                log.warn("[AMQP] invalid tenant id rejected: eventId={}", event.getEventId(), e);
+                throw new AmqpRejectAndDontRequeueException("invalid tenant id", e);
+            }
+            if (tenantId != null) {
+                TenantContextHolder.setTenantId(tenantId);
+            }
+            dispatchEvent(listener, event, message);
+        } finally {
+            TenantContextHolder.restore(previous);
+        }
+    }
+
+    private <T extends BaseEvent> T deserialize(AbstractAmqpListener<T> listener, Message message, String rawBody) {
+        try {
+            return objectMapper.readValue(rawBody, listener.resolveEventClass());
         } catch (Exception e) {
             listener.notifyDeserializationFailed(message, rawBody, e);
             if (listener instanceof AbstractDlqListener<?>) {
@@ -66,7 +96,9 @@ public class AmqpMessageDispatcher {
             }
             throw new AmqpRejectAndDontRequeueException("message deserialization failed", e);
         }
+    }
 
+    private <T extends BaseEvent> void dispatchEvent(AbstractAmqpListener<T> listener, T event, Message message) {
         if (listener instanceof AbstractDlqListener<T> dlqListener) {
             try {
                 dlqListener.dispatchDeadLetter(event, message);
