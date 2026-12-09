@@ -75,4 +75,19 @@ class AuthLoginDlqListenerTest {
 
         verify(alertService).send(any(AlertEvent.class));
     }
+
+    @Test
+    @DisplayName("事件携带 tenantId 时写入死信来源租户字段")
+    void shouldForwardTenantIdToDeadLetterStoreWhenPresent() {
+        AuthLoginMessage event = new AuthLoginMessage();
+        event.setAccountId(100L);
+        event.setUsername("alice");
+        event.setTenantId("t_acme");
+
+        listener.handleDeadLetter(event, 4);
+
+        verify(deadLetterStore).save(eq(event.getEventId()), eq(AuthLoginConsumer.TOPIC),
+                eq(AuthLoginConsumer.TAG), eq(AuthLoginConsumer.CONSUMER_GROUP), eq(4), any(), any(),
+                eq("t_acme"));
+    }
 }

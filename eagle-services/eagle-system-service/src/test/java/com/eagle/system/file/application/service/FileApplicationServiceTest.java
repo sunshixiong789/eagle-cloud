@@ -1,7 +1,11 @@
 package com.eagle.system.file.application.service;
 
 import com.eagle.common.exception.DomainException;
+import com.eagle.common.exception.ForbiddenException;
 import com.eagle.common.exception.NotFoundException;
+import com.eagle.common.tenant.TenantContextHolder;
+import com.eagle.common.tenant.TenantProperties;
+import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.resource.server.util.SecurityUtils;
 import com.eagle.system.file.domain.model.FileMetadata;
 import com.eagle.system.file.domain.model.enums.FileErrorCode;
@@ -68,6 +72,8 @@ class FileApplicationServiceTest {
     @AfterEach
     void tearDown() {
         securityMock.close();
+        TenantContextHolder.clear();
+        TenantRuntime.reset();
     }
 
     @Test
@@ -111,6 +117,31 @@ class FileApplicationServiceTest {
             assertEquals(BUCKET, saved.getBucket());
             assertEquals("report.pdf", saved.getOriginalName());
             assertEquals(USER_ID.toString(), saved.getUploadedBy());
+        }
+
+        @Test
+        @DisplayName("多租户开启时对象 Key 自动带 tenantId 前缀，缺失租户上下文则拒绝上传")
+        void shouldPrefixObjectKeyWithTenantIdAndFailClosedWhenUnbound() {
+            TenantProperties props = new TenantProperties();
+            props.setEnabled(true);
+            TenantRuntime.configureForTest(props);
+
+            MultipartFile file = new MockMultipartFile("file", "report.pdf",
+                    "application/pdf", "hello".getBytes());
+
+            // 未绑定租户时拒绝上传，且不触发底层 OSS 写入
+            assertThrows(ForbiddenException.class, () -> service.upload(file));
+            verify(storageService, never()).upload(anyString(), anyString(), any(), anyLong(), anyString());
+
+            when(storageService.upload(eq(BUCKET), anyString(), any(), anyLong(), anyString()))
+                    .thenReturn(FAKE_URL);
+            when(fileRepository.save(any(FileMetadata.class)))
+                    .thenAnswer(invocation -> invocation.getArgument(0));
+
+            FileMetadata saved = TenantContextHolder.runAsTenant("t_acme", () -> service.upload(file));
+            assertNotNull(saved);
+            org.assertj.core.api.Assertions.assertThat(saved.getObjectKey())
+                    .startsWith("t_acme/" + USER_ID + "/");
         }
 
         @Test

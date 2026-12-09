@@ -1,5 +1,8 @@
 package com.eagle.system.file.application.service;
 
+import com.eagle.common.tenant.TenantContextErrorCode;
+import com.eagle.common.tenant.TenantContextHolder;
+import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.resource.server.util.SecurityUtils;
 import com.eagle.system.file.domain.model.FileMetadata;
 import com.eagle.system.file.domain.model.enums.FileErrorCode;
@@ -155,9 +158,17 @@ public class FileApplicationService {
         String ext = extensionOf(originalName != null ? originalName : "");
         String date = LocalDate.now().format(DATE_PATH);
         String uuid = UUID.randomUUID().toString().replace("-", "");
-        return ext.isEmpty()
+        String baseKey = ext.isEmpty()
                 ? String.format("%s/%s/%s", uploadedBy, date, uuid)
                 : String.format("%s/%s/%s.%s", uploadedBy, date, uuid, ext);
+        if (!TenantRuntime.isEnabled()) {
+            return baseKey;
+        }
+        String tenantId = TenantContextHolder.getTenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            throw TenantContextErrorCode.TENANT_CONTEXT_MISSING.toForbiddenException();
+        }
+        return tenantId + "/" + baseKey;
     }
 
     private String resolveContentType(MultipartFile file) {

@@ -102,14 +102,27 @@ public class AuthLoginDlqListener extends AbstractDlqListener<AuthLoginMessage> 
     private void persistDeadLetter(AuthLoginMessage event, int totalAttempts) {
         try {
             String payload = objectMapper.writeValueAsString(event);
-            deadLetterStore.save(
-                    event.getEventId(),
-                    AuthLoginConsumer.TOPIC,
-                    AuthLoginConsumer.TAG,
-                    AuthLoginConsumer.CONSUMER_GROUP,
-                    totalAttempts,
-                    payload,
-                    "登录日志写入失败 - 详见 MDC traceId 关联的业务异常");
+            String eventTenantId = event.getTenantId();
+            if (eventTenantId != null && !eventTenantId.isBlank()) {
+                deadLetterStore.save(
+                        event.getEventId(),
+                        AuthLoginConsumer.TOPIC,
+                        AuthLoginConsumer.TAG,
+                        AuthLoginConsumer.CONSUMER_GROUP,
+                        totalAttempts,
+                        payload,
+                        "登录日志写入失败 - 详见 MDC traceId 关联的业务异常",
+                        eventTenantId);
+            } else {
+                deadLetterStore.save(
+                        event.getEventId(),
+                        AuthLoginConsumer.TOPIC,
+                        AuthLoginConsumer.TAG,
+                        AuthLoginConsumer.CONSUMER_GROUP,
+                        totalAttempts,
+                        payload,
+                        "登录日志写入失败 - 详见 MDC traceId 关联的业务异常");
+            }
         } catch (RuntimeException ex) {
             log.error("persist dead letter failed, eventId={}", event.getEventId(), ex);
             throw ex;
