@@ -1,5 +1,6 @@
 package com.eagle.system.message.announcement.infrastructure.cache;
 
+import com.eagle.redis.util.TenantRedisKeyResolver;
 import com.eagle.system.message.announcement.application.dto.AnnouncementSnapshot;
 import com.eagle.system.message.announcement.application.port.AnnouncementCachePort;
 import com.eagle.system.message.announcement.domain.model.Announcement;
@@ -61,7 +62,8 @@ public class AnnouncementCache implements AnnouncementCachePort {
      */
     @Override
     public List<AnnouncementSnapshot> loadActive() {
-        RBucket<String> bucket = redissonClient.getBucket(ACTIVE_KEY);
+        String key = activeKey();
+        RBucket<String> bucket = redissonClient.getBucket(key);
         String cached = bucket.get();
         if (cached != null) {
             return objectMapper.readValue(cached, SNAPSHOT_LIST_TYPE);
@@ -69,14 +71,14 @@ public class AnnouncementCache implements AnnouncementCachePort {
         List<Announcement> active = announcementRepository.findAllActive(LocalDateTime.now());
         List<AnnouncementSnapshot> snapshots = active.stream().map(AnnouncementSnapshot::of).toList();
         bucket.set(objectMapper.writeValueAsString(snapshots), Duration.ofSeconds(ACTIVE_CACHE_TTL_SECONDS));
-        log.debug("announcement active cache rebuilt: size={}", snapshots.size());
+        log.debug("announcement active cache rebuilt: key={}, size={}", key, snapshots.size());
         return snapshots;
     }
 
     @Override
     public void invalidateActiveCache() {
-        redissonClient.getBucket(ACTIVE_KEY).delete();
-        log.debug("announcement active cache invalidated");
+        redissonClient.getBucket(activeKey()).delete();
+        log.debug("announcement active cache invalidated: key={}", activeKey());
     }
 
     @Override
@@ -94,7 +96,11 @@ public class AnnouncementCache implements AnnouncementCachePort {
                 .set(epochMs, Duration.ofDays(CURSOR_CACHE_TTL_DAYS));
     }
 
+    private String activeKey() {
+        return TenantRedisKeyResolver.qualify(ACTIVE_KEY);
+    }
+
     private String cursorKey(Long userId) {
-        return CURSOR_KEY_PREFIX + userId;
+        return TenantRedisKeyResolver.qualify(CURSOR_KEY_PREFIX + userId);
     }
 }
