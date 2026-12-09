@@ -1,6 +1,6 @@
 package com.eagle.system.file.domain.model;
 
-import com.eagle.datajpa.base.AuditableEntity;
+import com.eagle.datajpa.base.TenantAuditableEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
@@ -29,9 +29,9 @@ import org.jspecify.annotations.Nullable;
                 @UniqueConstraint(name = "uk_file_bucket_key", columnNames = {"bucket", "object_key"})
         },
         indexes = {
-                @Index(name = "idx_file_uploaded_by", columnList = "uploaded_by")
+                @Index(name = "idx_file_tenant_uploaded_by", columnList = "tenant_id, uploaded_by")
         })
-public class FileMetadata extends AuditableEntity {
+public class FileMetadata extends TenantAuditableEntity {
 
     @Column(name = "bucket", nullable = false, updatable = false, length = 64, comment = "存储桶")
     private String bucket;

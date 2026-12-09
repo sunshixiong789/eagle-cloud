@@ -1,6 +1,6 @@
 package com.eagle.system.message.announcement.domain.model;
 
-import com.eagle.datajpa.base.BaseAggregateRoot;
+import com.eagle.datajpa.base.TenantBaseAggregateRoot;
 import com.eagle.system.message.announcement.domain.event.AnnouncementRevokedEvent;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -30,10 +30,10 @@ import java.util.Set;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "announcement", comment = "全员/分组公告表", indexes = {
-        @Index(name = "idx_announcement_publish_expire", columnList = "publish_time,expire_time"),
-        @Index(name = "idx_announcement_revoked", columnList = "revoked")
+        @Index(name = "idx_announcement_tenant_publish_expire", columnList = "tenant_id, publish_time, expire_time"),
+        @Index(name = "idx_announcement_tenant_revoked", columnList = "tenant_id, revoked")
 })
-public class Announcement extends BaseAggregateRoot<Announcement> {
+public class Announcement extends TenantBaseAggregateRoot<Announcement> {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "category", nullable = false, length = 20, comment = "分类")

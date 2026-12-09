@@ -1,7 +1,7 @@
 package com.eagle.system.log.domain.model;
 
 
-import com.eagle.datajpa.base.BaseEntity;
+import com.eagle.datajpa.base.TenantBaseEntity;
 import com.eagle.system.log.domain.model.enums.LogStatus;
 import com.eagle.system.log.domain.model.enums.LogType;
 import jakarta.persistence.Column;
@@ -10,6 +10,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -25,14 +26,17 @@ import org.jspecify.annotations.Nullable;
 
 @Getter
 @Entity
-@Table(name = "sys_log", comment = "系统日志表", indexes = {
-        @Index(name = "idx_log_type", columnList = "log_type"),
-        @Index(name = "idx_create_time", columnList = "create_time"),
-        @Index(name = "idx_user_id", columnList = "user_id"),
-        @Index(name = "uk_sys_log_event_id", columnList = "event_id", unique = true)
-})
+@Table(name = "sys_log", comment = "系统日志表",
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_sys_log_event_id", columnNames = "event_id")
+        },
+        indexes = {
+                @Index(name = "idx_sys_log_tenant_type", columnList = "tenant_id, log_type"),
+                @Index(name = "idx_sys_log_tenant_create_time", columnList = "tenant_id, create_time"),
+                @Index(name = "idx_sys_log_tenant_user", columnList = "tenant_id, user_id")
+        })
 @NoArgsConstructor
-public class SysLog extends BaseEntity {
+public class SysLog extends TenantBaseEntity {
 
     @NotNull(message = "日志类型不能为空")
     @Column(nullable = false, length = 20, comment = "日志类型")

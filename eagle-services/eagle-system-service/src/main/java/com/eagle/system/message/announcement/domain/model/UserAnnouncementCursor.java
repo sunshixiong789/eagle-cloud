@@ -1,10 +1,10 @@
 package com.eagle.system.message.announcement.domain.model;
 
-import com.eagle.datajpa.base.AuditableEntity;
+import com.eagle.datajpa.base.TenantAuditableEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -14,22 +14,18 @@ import java.time.LocalDateTime;
 /**
  * 用户公告读位游标。
  *
- * <p>每用户一行——记录当前用户已读到的最大公告 {@code publishTime}。
- * 公告 {@code publishTime} > 本游标即视为未读。
- *
- * <p>对比"关系表 {@code (announcement_id, user_id, read_at)}"模型：
- * 1 千万用户 × 100 条公告 = 10 亿行，本方案永远 1 亿行（每用户 1 行），
- * 写入 {@code O(1)}，未读判断 {@code O(N)} 内存比较（N = 当前有效公告数，通常 &lt; 100）。
+ * <p>每租户每用户一行——记录当前用户在该租户下已读到的最大公告 {@code publishTime}。
  *
  * @author sunshixiong
  */
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@Table(name = "user_announcement_cursor", comment = "用户公告读位游标", indexes = {
-        @Index(name = "uk_user_announcement_cursor_user", columnList = "user_id", unique = true)
-})
-public class UserAnnouncementCursor extends AuditableEntity {
+@Table(name = "user_announcement_cursor", comment = "用户公告读位游标",
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_user_announcement_cursor_tenant_user", columnNames = {"tenant_id", "user_id"})
+        })
+public class UserAnnouncementCursor extends TenantAuditableEntity {
 
     @Column(name = "user_id", nullable = false, comment = "用户 ID")
     private Long userId;

@@ -1,6 +1,6 @@
 package com.eagle.system.message.domain.model;
 
-import com.eagle.datajpa.base.BaseAggregateRoot;
+import com.eagle.datajpa.base.TenantBaseAggregateRoot;
 import com.eagle.system.message.domain.event.UserMessageCreatedEvent;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -9,6 +9,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
 import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -20,19 +21,22 @@ import org.jspecify.annotations.Nullable;
  * <p>表 {@code user_message} 是平台级共享表，仅含 {@code user_id} 引用，
  * 不与任何业务表 JOIN——保证未来拆出独立 message-service 时整表迁移即可。
  *
- * <p>{@code biz_key} 唯一约束承担幂等去重职责，避免 RocketMQ 重投递造成重复落库。
+ * <p>{@code (tenant_id, biz_key)} 唯一约束承担租户内幂等去重职责，避免 RocketMQ 重投递造成重复落库。
  *
  * @author sunshixiong
  */
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@Table(name = "user_message", comment = "站内消息表", indexes = {
-        @Index(name = "idx_user_message_user_id", columnList = "user_id"),
-        @Index(name = "idx_user_message_user_unread", columnList = "user_id,is_read"),
-        @Index(name = "uk_user_message_biz_key", columnList = "biz_key", unique = true)
-})
-public class UserMessage extends BaseAggregateRoot<UserMessage> {
+@Table(name = "user_message", comment = "站内消息表",
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_user_message_tenant_biz_key", columnNames = {"tenant_id", "biz_key"})
+        },
+        indexes = {
+                @Index(name = "idx_user_message_tenant_user_id", columnList = "tenant_id, user_id"),
+                @Index(name = "idx_user_message_tenant_user_unread", columnList = "tenant_id, user_id, is_read")
+        })
+public class UserMessage extends TenantBaseAggregateRoot<UserMessage> {
 
     @Column(name = "user_id", nullable = false, comment = "接收用户 ID")
     private Long userId;

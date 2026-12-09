@@ -27,9 +27,15 @@ import java.time.LocalDateTime;
 @Table(name = "sys_dead_letter", indexes = {
         @Index(name = "idx_dlr_topic_status", columnList = "topic, status"),
         @Index(name = "idx_dlr_event_id", columnList = "event_id"),
-        @Index(name = "idx_dlr_create_time", columnList = "create_time")
+        @Index(name = "idx_dlr_create_time", columnList = "create_time"),
+        @Index(name = "idx_dlr_tenant_id", columnList = "tenant_id")
 })
 public class DeadLetterRecord extends AuditableEntity {
+
+    /** 来源租户 ID（运维检索用，全局事件或无法解析时允许为空）。 */
+    @Nullable
+    @Column(name = "tenant_id", length = 64, comment = "来源租户 ID")
+    private String tenantId;
 
     /** 集成事件 eventId(UUID v7,来自 BaseEvent),允许为 null 防御反序列化失败场景。 */
     @Column(name = "event_id", length = 64, comment = "集成事件 eventId(UUID v7)")
@@ -74,7 +80,8 @@ public class DeadLetterRecord extends AuditableEntity {
     private String resolvedNote;
 
     private DeadLetterRecord(String eventId, String topic, String tag, String consumerGroup,
-                             int totalAttempts, String payload, String errorMessage) {
+                             int totalAttempts, String payload, String errorMessage,
+                             @Nullable String tenantId) {
         this.eventId = eventId;
         this.topic = topic;
         this.tag = tag;
@@ -82,6 +89,7 @@ public class DeadLetterRecord extends AuditableEntity {
         this.totalAttempts = totalAttempts;
         this.payload = payload;
         this.errorMessage = errorMessage;
+        this.tenantId = tenantId;
         this.status = "PENDING";
     }
 
@@ -91,8 +99,18 @@ public class DeadLetterRecord extends AuditableEntity {
     public static DeadLetterRecord capture(String eventId, String topic, String tag,
                                            String consumerGroup, int totalAttempts,
                                            String payload, String errorMessage) {
+        return capture(eventId, topic, tag, consumerGroup, totalAttempts, payload, errorMessage, null);
+    }
+
+    /**
+     * 带可选来源租户标识的死信捕获工厂方法。
+     */
+    public static DeadLetterRecord capture(String eventId, String topic, String tag,
+                                           String consumerGroup, int totalAttempts,
+                                           String payload, String errorMessage,
+                                           @Nullable String tenantId) {
         return new DeadLetterRecord(eventId, topic, tag, consumerGroup,
-                totalAttempts, payload, errorMessage);
+                totalAttempts, payload, errorMessage, tenantId);
     }
 
     /**
