@@ -37,7 +37,7 @@ class FlywayUpgradeSmokeTest {
     }
 
     @Test
-    @DisplayName("Auth 从版本 2 升级后保留账号和会话，只移除已下线的授权类型")
+    @DisplayName("Auth 从版本 2 升级后保留账号和会话，移除已下线授权类型并为交互式客户端补充 tenant_switch")
     void shouldUpgradeAuthWithHistoricalClientsAndSession(@TempDir Path migrations) throws IOException, SQLException {
         extractMigrations("auth", migrations);
         String schema = "auth_upgrade";
@@ -59,7 +59,7 @@ class FlywayUpgradeSmokeTest {
             assertThat(query(connection, """
                     SELECT client_id || ':' || enabled || ':' || authorization_grant_types
                     FROM oauth2_client ORDER BY client_id
-                    """)).containsExactly("legacy-only:false:", "mixed:true:authorization_code,refresh_token",
+                    """)).containsExactly("legacy-only:false:", "mixed:true:authorization_code,refresh_token,tenant_switch",
                     "unaffected:false:client_credentials");
             assertThat(query(connection, "SELECT username FROM auth_account WHERE id = 7001 AND NOT bootstrap_admin"))
                     .containsExactly("historical-user");
@@ -73,7 +73,7 @@ class FlywayUpgradeSmokeTest {
                     """)).containsExactly("7101:historical-user:authorization_code:fixture-access:fixture-refresh");
             assertThat(query(connection, """
                     SELECT version FROM flyway_schema_history WHERE success AND version NOT IN ('1', '2')
-                    """)).contains("202612010000", "202612010001", "202612020000", "202612030001");
+                    """)).contains("202612010000", "202612010001", "202612020000", "202612030001", "202612090001");
             assertThat(query(connection, "SELECT to_regclass('event_publication')::text"))
                     .containsExactly("event_publication");
             assertThat(query(connection, "SELECT to_regclass('outbox_record')::text"))
