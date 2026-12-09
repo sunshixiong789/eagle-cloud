@@ -189,7 +189,7 @@ eagle:
       client-id: eagleWeb
       client-name: Eagle Web 前端应用
       client-authentication-methods: none
-      authorization-grant-types: authorization_code,refresh_token,wechat_mini_program,sms_code
+      authorization-grant-types: authorization_code,refresh_token,wechat_mini_program,sms_code,tenant_switch
       redirect-uris: ${EAGLE_OAUTH_REDIRECT_URIS:http://localhost:8080/auth/oauth2/callback}
       post-logout-redirect-uris: ${EAGLE_OAUTH_POST_LOGOUT_REDIRECT_URIS:http://localhost:8000/auth/oauth2/logout/callback}
       scopes: openid,profile,email,address,phone
@@ -202,7 +202,7 @@ eagle:
       client-id: eagleApp
       client-name: Eagle App 移动端
       client-authentication-methods: none
-      authorization-grant-types: refresh_token,sms_code,wechat_app,wechat_mini_program,apple_app
+      authorization-grant-types: refresh_token,sms_code,wechat_app,wechat_mini_program,apple_app,tenant_switch
       redirect-uris: ""
       scopes: openid,profile,email,address,phone
       require-proof-key: false

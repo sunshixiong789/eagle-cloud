@@ -109,6 +109,17 @@ final class ProductionServices implements AutoCloseable {
             .withEnv("REDIS_HOST", "redis")
             .withEnv("REDIS_PASSWORD", middlewarePassword);
 
+    ProductionServices() {
+        this(false);
+    }
+
+    ProductionServices(boolean multiTenancyEnabled) {
+        String tenantEnabled = Boolean.toString(multiTenancyEnabled);
+        system.withEnv("EAGLE_TENANT_ENABLED", tenantEnabled);
+        auth.withEnv("EAGLE_TENANT_ENABLED", tenantEnabled);
+        gateway.withEnv("EAGLE_TENANT_ENABLED", tenantEnabled);
+    }
+
     void start(Path workDir) throws IOException, InterruptedException {
         Path keyStore = generateKeyStore(workDir);
         auth.withCopyFileToContainer(MountableFile.forHostPath(keyStore, 0644), "/jwt.p12");

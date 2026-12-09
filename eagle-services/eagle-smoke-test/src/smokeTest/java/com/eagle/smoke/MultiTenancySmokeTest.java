@@ -1,0 +1,366 @@
+package com.eagle.smoke;
+
+import org.junit.jupiter.api.AutoClose;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.IOException;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.WebSocket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+@DisplayName("开启多租户开关后的真实容器端到端冒烟测试")
+class MultiTenancySmokeTest {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final String REDIRECT_URI = "http://localhost:8080/auth/oauth2/callback";
+
+    @AutoClose
+    private static final ProductionServices SERVICES = new ProductionServices(true);
+
+    @AutoClose
+    private static final HttpClient HTTP = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .build();
+
+    @BeforeAll
+    static void startServices(@TempDir Path workDir) throws IOException, InterruptedException {
+        SERVICES.start(workDir);
+    }
+
+    @Test
+    @DisplayName("多租户全链路：租户创建、成员授权、tenant_switch、PostgreSQL @TenantId 隔离、共享字典、防伪造与 WebSocket 订阅隔离")
+    void shouldEnforceEndToEndMultiTenancyAcrossContainers()
+            throws Exception {
+        URI gateway = SERVICES.gateway();
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
+                send(HTTP, request(gateway, "/system/api/tenants"), 401));
+        awaitAdminAuthorization();
+
+        // 1. 平台超管登录，JWT 自动携带 defaultTenantId="0" 与 ROLE_super_admin
+        String adminToken = loginPkce(gateway, ProductionServices.ADMIN_USERNAME, SERVICES.adminPassword());
+        JsonNode adminClaims = jwtPayload(adminToken);
+        assertThat(adminClaims.path("tenant_id").asString()).isEqualTo("0");
+        assertThat(adminClaims.path("roles").valueStream().map(JsonNode::asString))
+                .contains("super_admin", "admin");
+
+        // 2. 创建两个独立租户 t-alpha 与 t-beta，以及平台全局共享字典
+        String tenantAlpha = "t-alpha";
+        String tenantBeta = "t-beta";
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenants", adminToken),
+                Map.of("tenantId", tenantAlpha, "name", "Alpha租户")), 201);
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenants", adminToken),
+                Map.of("tenantId", tenantBeta, "name", "Beta租户")), 201);
+        send(HTTP, postJson(authorized(gateway, "/system/dicts", adminToken),
+                Map.of("dictType", "NOTICE_TYPE", "dictName", "全局烟测字典",
+                        "description", "跨租户共享字典", "remarks", "smoke")), 201);
+
+        // 验证系统自动为 t-beta 预置隔离角色，且在真实 PostgreSQL 中带有对应 tenant_id 列
+        Long alphaAdminRoleId = findTenantRoleId(gateway, adminToken, tenantAlpha, "admin");
+        Long betaUserRoleId = findTenantRoleId(gateway, adminToken, tenantBeta, "user");
+        send(HTTP, postJson(authorized(gateway, "/system/roles", adminToken)
+                        .header("X-Tenant-Id", tenantBeta),
+                Map.of("roleName", "Beta编辑", "roleCode", "beta_editor",
+                        "roleDesc", "仅Beta可见角色", "sortOrder", 10)), 201);
+
+        // 3. 自助注册全局账号 alice，等待 Outbox->MQ 在 system-service 落库后加入双租户
+        String aliceUsername = "alice-mt";
+        String alicePassword = "Password#12345";
+        var registerResp = send(HTTP, postJson(request(gateway, "/accounts/register"),
+                Map.of("username", aliceUsername,
+                        "password", alicePassword,
+                        "phone", "13911112222",
+                        "email", "alice-mt@example.com",
+                        "nickname", "Alice")), 201);
+        long aliceAccountId = json(registerResp).path("accountId").asLong();
+        assertThat(aliceAccountId).isPositive();
+
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            try (var conn = SERVICES.systemDatabase();
+                 var ps = conn.prepareStatement("SELECT id FROM sys_user WHERE account_id = ?")) {
+                ps.setLong(1, aliceAccountId);
+                try (var rs = ps.executeQuery()) {
+                    assertThat(rs.next()).isTrue();
+                }
+            }
+        });
+
+        // 分别将 alice 加入 t-alpha（admin）与 t-beta（user）
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenant/members", adminToken)
+                        .header("X-Tenant-Id", tenantAlpha),
+                Map.of("accountId", aliceAccountId, "roleIds", List.of(alphaAdminRoleId), "owner", true)), 201);
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenant/members", adminToken)
+                        .header("X-Tenant-Id", tenantBeta),
+                Map.of("accountId", aliceAccountId, "roleIds", List.of(betaUserRoleId), "owner", false)), 201);
+
+        // 4. alice PKCE 登录并通过 tenant_switch 切换到 t-alpha / t-beta
+        String aliceInitialToken = loginPkce(gateway, aliceUsername, alicePassword);
+        var myTenants = json(send(HTTP, authorized(gateway, "/system/api/tenants/mine", aliceInitialToken), 200));
+        assertThat(myTenants.valueStream().map(node -> node.path("tenantId").asString()))
+                .contains(tenantAlpha, tenantBeta);
+
+        String aliceAlphaToken = switchTenant(gateway, aliceInitialToken, tenantAlpha);
+        JsonNode alphaClaims = jwtPayload(aliceAlphaToken);
+        assertThat(alphaClaims.path("tenant_id").asString()).isEqualTo(tenantAlpha);
+        assertThat(alphaClaims.path("roles").valueStream().map(JsonNode::asString)).contains("admin");
+
+        // 4.1 真实 PostgreSQL @TenantId 隔离：t-alpha 看不到 t-beta 的专属角色 beta_editor，但能读取全局共享字典
+        var alphaRoles = json(send(HTTP, authorized(gateway, "/system/roles?size=50", aliceAlphaToken), 200));
+        assertThat(alphaRoles.path("content").valueStream().map(n -> n.path("roleCode").asString()))
+                .contains("admin", "user")
+                .doesNotContain("beta_editor", "super_admin");
+        var globalDict = json(send(HTTP, authorized(gateway, "/system/dicts/type/NOTICE_TYPE", aliceAlphaToken), 200));
+        assertThat(globalDict.path("dictType").asString()).isEqualTo("NOTICE_TYPE");
+
+        // 4.2 安全边界与防伪造：租户 ROLE_admin 不可调平台接口（403），伪造 X-Tenant-Id 必须被拦截（403）
+        send(HTTP, postJson(authorized(gateway, "/system/dicts", aliceAlphaToken),
+                Map.of("dictType", "OPERATION_TYPE", "dictName", "非法写入", "description", "", "remarks", "")), 403);
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenants", aliceAlphaToken),
+                Map.of("tenantId", "t-rogue", "name", "越权租户")), 403);
+        send(HTTP, authorized(gateway, "/system/roles", aliceAlphaToken).header("X-Tenant-Id", tenantBeta), 403);
+
+        // 4.3 切换至 t-beta：角色变为仅 user，且可见 t-beta 下的 beta_editor 与同一份共享字典
+        String aliceBetaToken = switchTenant(gateway, aliceAlphaToken, tenantBeta);
+        JsonNode betaClaims = jwtPayload(aliceBetaToken);
+        assertThat(betaClaims.path("tenant_id").asString()).isEqualTo(tenantBeta);
+        assertThat(betaClaims.path("roles").valueStream().map(JsonNode::asString))
+                .containsExactly("user");
+        var betaRoles = json(send(HTTP, authorized(gateway, "/system/roles?size=50", aliceBetaToken), 200));
+        assertThat(betaRoles.path("content").valueStream().map(n -> n.path("roleCode").asString()))
+                .contains("user", "beta_editor");
+        send(HTTP, authorized(gateway, "/system/dicts/type/NOTICE_TYPE", aliceBetaToken), 200);
+
+        // 4.4 数据库物理列校验：sys_role 在真实 PostgreSQL 中按 tenant_id 隔离写入
+        try (var conn = SERVICES.systemDatabase();
+             var ps = conn.prepareStatement("SELECT tenant_id FROM sys_role WHERE role_code = 'beta_editor'")) {
+            try (var rs = ps.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                assertThat(rs.getString("tenant_id")).isEqualTo(tenantBeta);
+                assertThat(rs.next()).isFalse();
+            }
+        }
+
+        // 5. STOMP WebSocket 真实通道验证：t-alpha 令牌允许连接，但跨租户订阅 /topic/tenants/t-beta/... 被 STOMP ERROR 拒绝
+        verifyStompTenantSubscriptionIsolation(gateway, aliceAlphaToken, tenantAlpha, tenantBeta);
+
+        // 6. 停用 t-beta 后禁止继续向 t-beta 执行 tenant_switch
+        send(HTTP, authorized(gateway, "/system/api/tenants/" + tenantBeta + "/suspend", adminToken)
+                .POST(HttpRequest.BodyPublishers.noBody()), 204);
+        var suspendedSwitch = postForm(request(gateway, "/oauth2/token"), Map.of(
+                "grant_type", "tenant_switch",
+                "client_id", "eagleWeb",
+                "subject_token", aliceAlphaToken,
+                "tenant_id", tenantBeta));
+        HttpResponse<String> deniedResp = HTTP.send(suspendedSwitch.build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(deniedResp.statusCode()).isBetween(400, 499);
+    }
+
+    private static Long findTenantRoleId(URI gateway, String adminToken, String tenantId, String roleCode)
+            throws IOException, InterruptedException {
+        var rolesResp = json(send(HTTP, authorized(gateway, "/system/roles/query?roleCode=" + roleCode, adminToken)
+                .header("X-Tenant-Id", tenantId), 200));
+        return rolesResp.path("content").valueStream()
+                .filter(node -> roleCode.equals(node.path("roleCode").asString()))
+                .map(node -> node.path("id").asLong())
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("未找到租户 " + tenantId + " 的角色 " + roleCode));
+    }
+
+    private static void verifyStompTenantSubscriptionIsolation(
+            URI gateway, String alphaToken, String allowedTenant, String forbiddenTenant) throws Exception {
+        URI wsUri = URI.create("ws://" + gateway.getAuthority() + "/system/ws-stomp");
+        List<String> frames = new CopyOnWriteArrayList<>();
+        WebSocket.Listener listener = new WebSocket.Listener() {
+            private final StringBuilder buffer = new StringBuilder();
+
+            @Override
+            public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+                buffer.append(data);
+                if (last) {
+                    frames.add(buffer.toString());
+                    buffer.setLength(0);
+                }
+                return WebSocket.Listener.super.onText(webSocket, data, last);
+            }
+        };
+
+        WebSocket ws = HTTP.newWebSocketBuilder()
+                .header("Origin", ProductionServices.CORS_ORIGIN)
+                .buildAsync(wsUri, listener)
+                .get(10, TimeUnit.SECONDS);
+
+        ws.sendText("CONNECT\naccept-version:1.2\nheart-beat:0,0\nAuthorization:Bearer " + alphaToken + "\n\n\u0000", true)
+                .get(5, TimeUnit.SECONDS);
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(frames.stream().anyMatch(f -> f.startsWith("CONNECTED"))).isTrue());
+
+        ws.sendText("SUBSCRIBE\nid:sub-ok\ndestination:/topic/tenants/" + allowedTenant + "/announcements\n\n\u0000", true)
+                .get(5, TimeUnit.SECONDS);
+        ws.sendText("SUBSCRIBE\nid:sub-bad\ndestination:/topic/tenants/" + forbiddenTenant + "/announcements\n\n\u0000", true)
+                .get(5, TimeUnit.SECONDS);
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(frames.stream().anyMatch(f -> f.startsWith("ERROR"))).isTrue());
+    }
+
+    private static String switchTenant(URI gateway, String subjectToken, String targetTenantId)
+            throws IOException, InterruptedException {
+        var req = postForm(request(gateway, "/oauth2/token"), Map.of(
+                "grant_type", "tenant_switch",
+                "client_id", "eagleWeb",
+                "subject_token", subjectToken,
+                "tenant_id", targetTenantId));
+        return accessToken(send(HTTP, req, 200));
+    }
+
+    private static void awaitAdminAuthorization() throws IOException, InterruptedException {
+        String toAuth = serviceToken("system-to-auth", "accounts.read", SERVICES.systemToAuthSecret());
+        var admin = json(send(HTTP, authorized(SERVICES.auth(), "/internal/accounts/by-username/" + ProductionServices.ADMIN_USERNAME, toAuth), 200));
+        long adminId = admin.path("accountId").asLong();
+        assertThat(adminId).isPositive();
+        String toSystem = serviceToken("auth-to-system", "authorization.read", SERVICES.authToSystemSecret());
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            var authorization = json(send(HTTP, authorized(SERVICES.system(), "/internal/authorization/" + adminId, toSystem), 200));
+            assertThat(authorization.path("roleCodes").valueStream().map(JsonNode::asString))
+                    .contains("super_admin", "admin");
+        });
+    }
+
+    private static String serviceToken(String clientId, String scope, String secret)
+            throws IOException, InterruptedException {
+        String basic = Base64.getEncoder().encodeToString((clientId + ":" + secret).getBytes(StandardCharsets.UTF_8));
+        var token = postForm(request(SERVICES.auth(), "/oauth2/token").header("Authorization", "Basic " + basic),
+                Map.of("grant_type", "client_credentials", "scope", scope));
+        return accessToken(send(HTTP, token, 200));
+    }
+
+    private static String loginPkce(URI gateway, String username, String password)
+            throws IOException, InterruptedException, NoSuchAlgorithmException {
+        byte[] random = new byte[48];
+        new SecureRandom().nextBytes(random);
+        var base64url = Base64.getUrlEncoder().withoutPadding();
+        String verifier = base64url.encodeToString(random);
+        String challenge = base64url.encodeToString(MessageDigest.getInstance("SHA-256")
+                .digest(verifier.getBytes(StandardCharsets.UTF_8)));
+        String state = UUID.randomUUID().toString();
+        String authorize = "/oauth2/authorize?" + encodeForm(Map.of(
+                "response_type", "code", "client_id", "eagleWeb", "redirect_uri", REDIRECT_URI,
+                "scope", "openid profile", "code_challenge", challenge, "code_challenge_method", "S256",
+                "state", state));
+
+        try (var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
+                .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build()) {
+            URI loginRedirect = redirect(client, request(gateway, authorize).header("Accept", "text/html"));
+            assertThat(loginRedirect).isEqualTo(gateway.resolve("/login"));
+            send(client, request(gateway, "/login"), 200);
+            var login = postForm(request(gateway, "/login"),
+                    Map.of("username", username, "password", password));
+            URI resumed = redirect(client, login);
+            String code = authorizationCode(redirect(client, request(gateway, resumed.toString())), state);
+            var exchange = postForm(request(gateway, "/oauth2/token"), Map.of(
+                    "grant_type", "authorization_code", "code", code, "code_verifier", verifier,
+                    "client_id", "eagleWeb", "redirect_uri", REDIRECT_URI));
+            return accessToken(send(client, exchange, 200));
+        }
+    }
+
+    private static String authorizationCode(URI callback, String state) {
+        assertThat(callback.getScheme() + "://" + callback.getRawAuthority() + callback.getRawPath())
+                .isEqualTo(REDIRECT_URI);
+        String query = callback.getRawQuery();
+        if (query == null) {
+            throw new AssertionError("重定向缺少查询参数");
+        }
+        var parameters = Arrays.asList(query.split("&"));
+        assertThat(parameters).contains("state=" + state);
+        return parameters.stream()
+                .filter(parameter -> parameter.startsWith("code="))
+                .map(parameter -> URLDecoder.decode(parameter.substring("code=".length()), StandardCharsets.UTF_8))
+                .findFirst().orElseThrow(() -> new AssertionError("登录未返回授权码"));
+    }
+
+    private static JsonNode jwtPayload(String jwt) {
+        String[] segments = jwt.split("[.]", 3);
+        assertThat(segments.length).isEqualTo(3);
+        return JSON.readTree(Base64.getUrlDecoder().decode(segments[1]));
+    }
+
+    private static URI redirect(HttpClient client, HttpRequest.Builder builder) throws IOException, InterruptedException {
+        var request = builder.build();
+        var response = client.send(request, HttpResponse.BodyHandlers.discarding());
+        assertThat(response.statusCode()).as("%s %s 重定向", request.method(), request.uri().getPath()).isIn(302, 303);
+        return request.uri().resolve(response.headers().firstValue("Location").orElseThrow());
+    }
+
+    private static HttpRequest.Builder request(URI service, String path) {
+        return HttpRequest.newBuilder(service.resolve(path)).timeout(Duration.ofSeconds(10));
+    }
+
+    private static HttpRequest.Builder authorized(URI service, String path, String token) {
+        return request(service, path).header("Authorization", "Bearer " + token);
+    }
+
+    private static HttpRequest.Builder postForm(HttpRequest.Builder request, Map<String, String> form) {
+        return request.header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(encodeForm(form)));
+    }
+
+    private static String encodeForm(Map<String, String> form) {
+        return form.entrySet().stream()
+                .map(entry -> URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8) + "="
+                        + URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8))
+                .collect(Collectors.joining("&"));
+    }
+
+    private static HttpRequest.Builder postJson(HttpRequest.Builder request, Map<String, ?> body) {
+        return request.header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
+    }
+
+    private static HttpResponse<String> send(HttpClient client, HttpRequest.Builder builder, int expectedStatus)
+            throws IOException, InterruptedException {
+        HttpRequest request = builder.build();
+        var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as("%s %s body=%s", request.method(), request.uri().getPath(), response.body())
+                .isEqualTo(expectedStatus);
+        return response;
+    }
+
+    private static JsonNode json(HttpResponse<String> response) {
+        return JSON.readTree(response.body());
+    }
+
+    private static String accessToken(HttpResponse<String> response) {
+        String token = json(response).path("access_token").asString();
+        assertThat(token.isBlank()).as("OAuth2 响应包含 access_token").isFalse();
+        return token;
+    }
+}

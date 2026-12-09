@@ -35,10 +35,13 @@ class ProfileConfigurationTest {
     void shouldOnlyConfigureActiveAppGrants() {
         assertThat(new OAuthAppClientProperties().getAuthorizationGrantTypes())
                 .doesNotContain("taobao_app");
-        withProfile("local", env -> assertThat(
-                env.getRequiredProperty("eagle.oauth.app-client.authorization-grant-types").split(","))
-                .containsExactlyInAnyOrder(
-                        "refresh_token", "sms_code", "wechat_app", "wechat_mini_program", "apple_app"));
+        withProfile("local", env -> {
+            assertThat(env.getRequiredProperty("eagle.oauth.app-client.authorization-grant-types").split(","))
+                    .containsExactlyInAnyOrder(
+                            "refresh_token", "sms_code", "wechat_app", "wechat_mini_program", "apple_app", "tenant_switch");
+            assertThat(env.getRequiredProperty("eagle.oauth.default-client.authorization-grant-types").split(","))
+                    .contains("tenant_switch");
+        });
     }
 
     /**

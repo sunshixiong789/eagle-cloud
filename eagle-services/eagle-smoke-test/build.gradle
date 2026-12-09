@@ -98,7 +98,7 @@ tasks.named('smokeTest', Test) {
         events 'passed', 'skipped', 'failed'
         showStandardStreams = true
     }
-    timeout = Duration.ofMinutes(10)
+    timeout = Duration.ofMinutes(20)
 }
 
 tasks.named('compileSmokeTestJava', JavaCompile) {

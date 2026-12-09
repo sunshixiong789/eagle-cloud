@@ -11,6 +11,7 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2ClientAuthenticationToken;
+import org.springframework.security.oauth2.server.authorization.client.InMemoryRegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -124,5 +125,32 @@ class TenantSwitchAuthenticationConverterTest {
         confidentialReq.addHeader(HttpHeaders.AUTHORIZATION, "Basic Y2xpZW50OnNlY3JldA==");
 
         assertThat(publicClientConverter.convert(confidentialReq)).isNull();
+    }
+
+    @Test
+    @DisplayName("CustomGrantClientAuthenticationProvider 放行 public 客户端 tenant_switch 请求（免 PKCE）")
+    void shouldAuthenticatePublicClientWithCustomGrantProviderOnTenantSwitch() {
+        RegisteredClient client = RegisteredClient.withId("c1")
+                .clientId("eagleWeb")
+                .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
+                .authorizationGrantType(TenantSwitchAuthenticationToken.TENANT_SWITCH)
+                .build();
+        var provider = new CustomGrantClientAuthenticationProvider(new InMemoryRegisteredClientRepository(client));
+
+        MockHttpServletRequest publicReq = new MockHttpServletRequest("POST", "/oauth2/token");
+        publicReq.setParameter(OAuth2ParameterNames.GRANT_TYPE, "tenant_switch");
+        publicReq.setParameter(OAuth2ParameterNames.CLIENT_ID, "eagleWeb");
+        publicReq.setParameter("tenant_id", "t_acme");
+        publicReq.setParameter("subject_token", "old-jwt");
+
+        OAuth2ClientAuthenticationToken unauthenticated =
+                (OAuth2ClientAuthenticationToken) publicClientConverter.convert(publicReq);
+        assertThat(unauthenticated).isNotNull();
+
+        OAuth2ClientAuthenticationToken authenticated =
+                (OAuth2ClientAuthenticationToken) provider.authenticate(unauthenticated);
+        assertThat(authenticated).isNotNull();
+        assertThat(authenticated.isAuthenticated()).isTrue();
+        assertThat(authenticated.getRegisteredClient()).isSameAs(client);
     }
 }
