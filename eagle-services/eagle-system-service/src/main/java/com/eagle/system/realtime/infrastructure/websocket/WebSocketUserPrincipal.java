@@ -25,11 +25,21 @@ public final class WebSocketUserPrincipal implements Authentication {
     private static final long serialVersionUID = 1L;
 
     private final String name;
+    private final @Nullable String tenantId;
     private final Authentication delegate;
 
     public WebSocketUserPrincipal(String name, Authentication delegate) {
+        this(name, null, delegate);
+    }
+
+    public WebSocketUserPrincipal(String name, @Nullable String tenantId, Authentication delegate) {
         this.name = name;
+        this.tenantId = tenantId;
         this.delegate = delegate;
+    }
+
+    public @Nullable String getTenantId() {
+        return tenantId;
     }
 
     @Override

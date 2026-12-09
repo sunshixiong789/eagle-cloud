@@ -1,15 +1,19 @@
 package com.eagle.system.realtime.infrastructure.websocket;
 
 import com.eagle.common.constant.SecurityConstants;
+import com.eagle.common.tenant.TenantContextHolder;
+import com.eagle.common.tenant.TenantIdValidator;
+import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.resource.server.config.EagleJwtAuthenticationConverter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.MessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
-import org.springframework.messaging.support.ChannelInterceptor;
+import org.springframework.messaging.support.ExecutorChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
@@ -20,6 +24,8 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.JwtValidationException;
 import org.springframework.stereotype.Component;
+
+import java.util.Map;
 
 /**
  * STOMP CONNECT 帧的 JWT 鉴权拦截器。
@@ -40,9 +46,13 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-class JwtWebSocketChannelInterceptor implements ChannelInterceptor {
+class JwtWebSocketChannelInterceptor implements ExecutorChannelInterceptor {
+
+    static final String SESSION_TENANT_ID_ATTR = "EAGLE_WS_TENANT_ID";
 
     private static final String BEARER_PREFIX = "Bearer ";
+    private static final ThreadLocal<@Nullable String> PREVIOUS_TENANT_ID = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> TENANT_CONTEXT_BOUND = new ThreadLocal<>();
 
     private final JwtDecoder jwtDecoder;
     private final EagleJwtAuthenticationConverter converter;
@@ -59,12 +69,44 @@ class JwtWebSocketChannelInterceptor implements ChannelInterceptor {
         if (command == StompCommand.CONNECT || command == StompCommand.STOMP) {
             authenticate(accessor, accessor.getFirstNativeHeader("Authorization"));
         } else if (command == StompCommand.SEND || command == StompCommand.SUBSCRIBE) {
-            validateDestination(command, accessor.getDestination());
+            validateDestination(command, accessor);
         }
         return message;
     }
 
-    private void validateDestination(StompCommand command, @Nullable String destination) {
+    @Override
+    public @Nullable Message<?> beforeHandle(Message<?> message, MessageChannel channel, MessageHandler handler) {
+        if (!TenantRuntime.isEnabled()) {
+            return message;
+        }
+        StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
+        String tenantId = resolveSessionTenantId(accessor);
+        if (TenantIdValidator.isValid(tenantId)) {
+            PREVIOUS_TENANT_ID.set(TenantContextHolder.getTenantId());
+            TENANT_CONTEXT_BOUND.set(Boolean.TRUE);
+            TenantContextHolder.setTenantId(tenantId);
+        }
+        return message;
+    }
+
+    @Override
+    public void afterMessageHandled(Message<?> message, MessageChannel channel,
+                                    MessageHandler handler, @Nullable Exception ex) {
+        if (!Boolean.TRUE.equals(TENANT_CONTEXT_BOUND.get())) {
+            return;
+        }
+        String previous = PREVIOUS_TENANT_ID.get();
+        PREVIOUS_TENANT_ID.remove();
+        TENANT_CONTEXT_BOUND.remove();
+        if (TenantIdValidator.isValid(previous)) {
+            TenantContextHolder.setTenantId(previous);
+        } else {
+            TenantContextHolder.clear();
+        }
+    }
+
+    private void validateDestination(StompCommand command, StompHeaderAccessor accessor) {
+        String destination = accessor.getDestination();
         if (destination == null) {
             return;
         }
@@ -73,6 +115,20 @@ class JwtWebSocketChannelInterceptor implements ChannelInterceptor {
         if (destination.startsWith(WebSocketConfiguration.QUEUE_PREFIX)
                 || (command == StompCommand.SEND && destination.startsWith(userDestinationPrefix))) {
             throw new AccessDeniedException("STOMP 客户端不能直接访问私信投递地址");
+        }
+        if (command == StompCommand.SUBSCRIBE && TenantRuntime.isEnabled()) {
+            String rawTopicPrefix = properties.getTopicPrefix();
+            String normalizedTopicPrefix = rawTopicPrefix.endsWith("/") ? rawTopicPrefix : rawTopicPrefix + "/";
+            if (destination.equals(rawTopicPrefix) || destination.startsWith(normalizedTopicPrefix)) {
+                String sessionTenantId = resolveSessionTenantId(accessor);
+                if (!TenantIdValidator.isValid(sessionTenantId)) {
+                    throw new AccessDeniedException("STOMP 会话缺少有效的租户上下文");
+                }
+                String expectedPrefix = normalizedTopicPrefix + "tenants/" + sessionTenantId + "/";
+                if (!destination.startsWith(expectedPrefix)) {
+                    throw new AccessDeniedException("不允许订阅跨租户或未隔离的主题: " + destination);
+                }
+            }
         }
     }
 
@@ -109,10 +165,43 @@ class JwtWebSocketChannelInterceptor implements ChannelInterceptor {
         }
 
         AbstractAuthenticationToken auth = converter.convert(jwt);
+        if (TenantRuntime.isEnabled()) {
+            String tenantId = jwt.getClaimAsString(SecurityConstants.DETAILS_TENANT_ID);
+            if (!TenantIdValidator.isValid(tenantId)) {
+                log.warn("[WebSocket] STOMP CONNECT JWT 缺少或包含非法 {} claim, sessionId={}",
+                        SecurityConstants.DETAILS_TENANT_ID, accessor.getSessionId());
+                throw new BadCredentialsException(
+                        "JWT 缺少或包含非法 " + SecurityConstants.DETAILS_TENANT_ID + " claim");
+            }
+            Map<String, Object> sessionAttrs = accessor.getSessionAttributes();
+            if (sessionAttrs != null) {
+                sessionAttrs.put(SESSION_TENANT_ID_ATTR, tenantId);
+            }
+            String scopedPrincipalName = tenantId + ":" + userId;
+            accessor.setUser(new WebSocketUserPrincipal(scopedPrincipalName, tenantId, auth));
+            log.debug("[WebSocket] STOMP CONNECT 认证通过, sessionId={}, userId={}, tenantId={}",
+                    accessor.getSessionId(), userId, tenantId);
+            return;
+        }
         accessor.setUser(new WebSocketUserPrincipal(userId.toString(), auth));
 
         log.debug("[WebSocket] STOMP CONNECT 认证通过, sessionId={}, userId={}",
                 accessor.getSessionId(), userId);
+    }
+
+    private @Nullable String resolveSessionTenantId(@Nullable StompHeaderAccessor accessor) {
+        if (accessor == null) {
+            return null;
+        }
+        if (accessor.getUser() instanceof WebSocketUserPrincipal principal
+                && TenantIdValidator.isValid(principal.getTenantId())) {
+            return principal.getTenantId();
+        }
+        Map<String, Object> attrs = accessor.getSessionAttributes();
+        if (attrs != null && attrs.get(SESSION_TENANT_ID_ATTR) instanceof String attrTenantId) {
+            return attrTenantId;
+        }
+        return null;
     }
 
     private boolean isExpiredJwt(JwtException ex) {

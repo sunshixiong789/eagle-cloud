@@ -1,5 +1,7 @@
 package com.eagle.system.realtime.infrastructure.websocket;
 
+import com.eagle.common.tenant.TenantIdValidator;
+import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.system.message.announcement.domain.event.AnnouncementPublishedEvent;
 import com.eagle.system.message.domain.event.UserMessageCreatedEvent;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +57,16 @@ public class MessageRealtimePushListener {
                     "title", event.getTitle(),
                     "content", event.getContent()
             );
+            if (TenantRuntime.isEnabled()) {
+                String tenantId = event.getTenantId();
+                if (!TenantIdValidator.isValid(tenantId)) {
+                    log.warn("[WebSocket] 忽略缺少有效租户 ID 的站内消息实时推送: messageId={}, tenantId={}",
+                            event.getMessageId(), tenantId);
+                    return;
+                }
+                sessionManager.sendToUser(tenantId + ":" + event.getUserId(), USER_MESSAGE_DESTINATION, payload);
+                return;
+            }
             sessionManager.sendToUser(String.valueOf(event.getUserId()), USER_MESSAGE_DESTINATION, payload);
             log.debug("user-message pushed via WebSocket: id={}, userId={}",
                     event.getMessageId(), event.getUserId());
@@ -81,6 +93,16 @@ public class MessageRealtimePushListener {
                     event.getTitle(),
                     event.getContent()
             );
+            if (TenantRuntime.isEnabled()) {
+                String tenantId = event.getTenantId();
+                if (!TenantIdValidator.isValid(tenantId)) {
+                    log.warn("[WebSocket] 忽略缺少有效租户 ID 的全员公告广播: announcementId={}, tenantId={}",
+                            event.getAnnouncementId(), tenantId);
+                    return;
+                }
+                sessionManager.broadcast("/topic/tenants/" + tenantId + "/announcements", payload);
+                return;
+            }
             sessionManager.broadcast(ANNOUNCEMENT_DESTINATION, payload);
             log.info("announcement broadcast dispatched: id={}", event.getAnnouncementId());
         } catch (RuntimeException ex) {
