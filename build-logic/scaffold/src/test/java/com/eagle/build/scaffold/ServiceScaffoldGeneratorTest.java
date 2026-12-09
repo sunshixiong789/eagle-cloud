@@ -51,6 +51,7 @@ class ServiceScaffoldGeneratorTest {
         assertTrue(buildGradle.contains("project(':eagle-starter:eagle-amqp-starter')"));
         String appYml = Files.readString(targetDir.resolve("src/main/resources/application.yml"));
         assertFalse(appYml.contains("extra-allowed-type-prefixes:"));
+        assertTrue(appYml.contains("EAGLE_TENANT_ENABLED:false"));
 
         assertTrue(appYml.contains("basename: messages,i18n/order-messages"));
         assertTrue(appYml.contains("classpath:db/migration/order"));

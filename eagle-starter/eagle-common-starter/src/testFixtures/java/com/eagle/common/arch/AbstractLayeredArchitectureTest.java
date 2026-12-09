@@ -50,6 +50,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
  */
 public abstract class AbstractLayeredArchitectureTest {
 
+    private static final String ENTITY = "jakarta.persistence.Entity";
     private static final String ENUMERATED = "jakarta.persistence.Enumerated";
     private static final String TABLE = "jakarta.persistence.Table";
     private static final String JOIN_COLUMN = "jakarta.persistence.JoinColumn";
@@ -57,9 +58,14 @@ public abstract class AbstractLayeredArchitectureTest {
     private static final String MAP_KEY_JOIN_COLUMN = "jakarta.persistence.MapKeyJoinColumn";
     private static final String COLLECTION_TABLE = "jakarta.persistence.CollectionTable";
     private static final String JOIN_TABLE = "jakarta.persistence.JoinTable";
+    private static final String TENANT_ID = "org.hibernate.annotations.TenantId";
     private static final String AGGREGATE_ROOT = "com.eagle.datajpa.base.BaseAggregateRoot";
     private static final String ASSIGNED_ID_AGGREGATE_ROOT = "com.eagle.datajpa.base.AssignedIdAggregateRoot";
     private static final String AUDITABLE_ENTITY = "com.eagle.datajpa.base.AuditableEntity";
+    private static final String TENANT_AGGREGATE_ROOT = "com.eagle.datajpa.base.TenantBaseAggregateRoot";
+    private static final String TENANT_AUDITABLE_ENTITY = "com.eagle.datajpa.base.TenantAuditableEntity";
+    private static final String TENANT_BASE_ENTITY = "com.eagle.datajpa.base.TenantBaseEntity";
+    private static final String DATA_JPA_BASE_PACKAGE = "com.eagle.datajpa.base";
     private static final String SPRING_VALUE = "org.springframework.beans.factory.annotation.Value";
     private static final String PRE_AUTHORIZE = "org.springframework.security.access.prepost.PreAuthorize";
 
@@ -228,6 +234,58 @@ public abstract class AbstractLayeredArchitectureTest {
                 Assertions.fail("发现重名 JPA @Index（跨 DB 会导致启动失败）:\n  - "
                         + String.join("\n  - ", duplicates));
             }
+        }
+
+        @Test
+        @DisplayName("实体不得暴露 public setTenantId 方法")
+        void entitiesShouldNotExposePublicTenantIdSetter() {
+            check(classes().that().areAnnotatedWith(ENTITY)
+                    .should(new ArchCondition<JavaClass>("不含 public setTenantId 方法") {
+                        @Override
+                        public void check(JavaClass item, ConditionEvents events) {
+                            item.getMethods().stream()
+                                    .filter(m -> "setTenantId".equals(m.getName())
+                                            && m.getModifiers().contains(JavaModifier.PUBLIC))
+                                    .forEach(m -> events.add(SimpleConditionEvent
+                                            .violated(m, m.getFullName() + " 暴露了 public setTenantId")));
+                        }
+                    })
+                    .because("租户归属由 Hibernate @TenantId 与 TenantEntityGuard @PrePersist 守卫自动管理，禁止业务层直接修改")
+                    .allowEmptyShould(true));
+        }
+
+        @Test
+        @DisplayName("租户基类子类不得重复声明 tenantId 字段，且业务实体应继承租户基类而非手写 @TenantId")
+        void tenantEntitiesShouldUseTenantBaseSuperclassesSafely() {
+            check(classes().that().areAssignableTo(TENANT_AGGREGATE_ROOT)
+                    .or().areAssignableTo(TENANT_AUDITABLE_ENTITY)
+                    .or().areAssignableTo(TENANT_BASE_ENTITY)
+                    .should(new ArchCondition<JavaClass>("不在子类遮蔽父类 tenantId 字段") {
+                        @Override
+                        public void check(JavaClass item, ConditionEvents events) {
+                            if (DATA_JPA_BASE_PACKAGE.equals(item.getPackageName())) {
+                                return;
+                            }
+                            item.getFields().stream()
+                                    .filter(f -> "tenantId".equals(f.getName()))
+                                    .forEach(f -> events.add(SimpleConditionEvent
+                                            .violated(f, f.getFullName() + " 遮蔽了父类 Tenant* 基类的 tenantId 字段")));
+                        }
+                    })
+                    .because("tenantId 字段与 @PrePersist fail-closed 守卫统一由 Tenant* 基类提供")
+                    .allowEmptyShould(true));
+
+            check(fields().that().areAnnotatedWith(TENANT_ID)
+                    .and().areDeclaredInClassesThat().resideOutsideOfPackage(DATA_JPA_BASE_PACKAGE + "..")
+                    .should(new ArchCondition<JavaField>("继承 Tenant* 基类而不是手写 @TenantId") {
+                        @Override
+                        public void check(JavaField item, ConditionEvents events) {
+                            events.add(SimpleConditionEvent.violated(item,
+                                    item.getFullName() + " 手写了 @TenantId，请改为继承 TenantBaseAggregateRoot / TenantAuditableEntity / TenantBaseEntity"));
+                        }
+                    })
+                    .because("统一使用 TenantBaseAggregateRoot / TenantAuditableEntity / TenantBaseEntity 以启用 TenantEntityGuard 写保护")
+                    .allowEmptyShould(true));
         }
     }
 

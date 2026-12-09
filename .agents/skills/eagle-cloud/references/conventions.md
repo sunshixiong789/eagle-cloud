@@ -20,7 +20,7 @@
   - 封闭类型层级用 `sealed interface ... permits` + `switch` 模式匹配（不写 `default`）；
   - 分批切片用 `Stream.gather(Gatherers.windowFixed(500))`，首尾元素用 `getFirst()` / `getLast()`。
 - **实体与表设计**：
-  - 聚合根继承 `BaseAggregateRoot<T>`（`com.eagle.datajpa.base.*`，`@Getter @NoArgsConstructor(access = AccessLevel.PROTECTED)`，**无 public setter**，通过静态工厂创建与业务方法修改状态，领域事件用 `registerEvent()` 发出）；
+  - 聚合根继承 `BaseAggregateRoot<T>`（`com.eagle.datajpa.base.*`，`@Getter @NoArgsConstructor(access = AccessLevel.PROTECTED)`，**无 public setter**，通过静态工厂创建与业务方法修改状态，领域事件用 `registerEvent()` 发出）；多租户隔离表分别继承对应的 `TenantBaseAggregateRoot<T>`、`TenantAuditableEntity`、`TenantBaseEntity`（由基类统一提供 `@TenantId` 与 `TenantEntityGuard` fail-closed `@PrePersist` 保护，**禁止**手写 `@TenantId` 或暴露 `public setTenantId`）；
   - 子实体继承 `BaseEntity`（允许 `@Getter @Setter @NoArgsConstructor`）；
   - **JPA 实体禁止 `@Data` 和 `@Builder`**；
   - 审计字段名是 `createBy / updateBy / createTime / updateTime`（`Long` + `LocalDateTime`，**不是** `createdBy / createdAt`），基类**不含 `deleted`** 字段；
@@ -60,7 +60,7 @@
 | 5 | AMQP 消费者基类 | 继承 `AbstractAmqpListener<T>`，**手写构造器 `super(amqpProperties)`、禁 `@RequiredArgsConstructor`**，覆盖唯一 `getConsumerGroup()`，不用 `@RabbitListener` |
 | 6 | AMQP 通配符与幂等 | 通配用 `#`（`ExchangeNaming.MATCH_ALL_ROUTING_KEY`）而非 `*`；幂等键用 `BaseEvent.eventId` 而非 MQ `MsgId` |
 | 7 | Outbox 外发红线 | `eventId` 必须在业务事务构造事件时固化；`@OutboxHandler` 失败必须重抛异常，禁止吞异常 |
-| 8 | Starter 装配规则 | 无 `eagle.xxx.enabled` 总开关，引入即生效；Starter 内工具类须 `@Bean` 显式注册 |
+| 8 | Starter 装配规则 | 业务功能 Starter 不设 `eagle.xxx.enabled` 总开关，引入即生效（仅 `eagle.tenant.enabled` 作为跨底座多租户切换开关，默认 `false`）；Starter 内工具类须 `@Bean` 显式注册 |
 | 9 | 日志脱敏与指标 | 日志用 `LogMask.phone/email/idCard/token`；业务指标用 `BusinessMetrics`，tag 禁高基数（如 `userId` / `orderId`） |
 | 10 | 生产必改默认值 | `eagle.tracing.sampling-probability` 默认 `1.0`（生产应降为 `0.1` 等）；`open-in-view` 保持 `false` |
 

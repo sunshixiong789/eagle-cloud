@@ -36,9 +36,10 @@ testImplementation testFixtures('com.eagle:eagle-common-starter')
 
 | 类 | 说明 |
 |---|---|
-| `BaseAggregateRoot<T>` | （位于 `eagle-data-jpa-starter`，`com.eagle.datajpa.base.*`）聚合根：`Long id` + 审计字段 + `@Version Long version` + `registerEvent()`（Spring Data `AbstractAggregateRoot`），禁止暴露 public setter 和 `@Builder` |
+| `BaseAggregateRoot<T>` | （位于 `eagle-data-jpa-starter`，`com.eagle.datajpa.base.*`）聚合根：`Long id` + 审计字段 + `@Version Long version` + `registerEvent()`（Spring Data `AbstractAggregateRoot`），禁止暴露 public setter 和 `@Builder`；多租户表使用 `TenantBaseAggregateRoot<T>` / `TenantAuditableEntity` / `TenantBaseEntity` |
 | `BaseEntity` | （位于 `eagle-data-jpa-starter`，`com.eagle.datajpa.base.*`）子实体：同上但**无事件能力**，`@Getter @Setter`（由聚合根级联管理） |
-| `BaseEvent` | 领域事件基类：`String eventId`（time-ordered UUID）+ `LocalDateTime occurredOn` + `getEventType()` |
+| `BaseEvent` | 领域事件基类：`String eventId`（time-ordered UUID）+ `LocalDateTime occurredOn` + `@Nullable String tenantId`（自动捕获 `TenantContextHolder`） + `getEventType()` |
+| `TenantContextHolder` / `TenantRuntime` | `com.eagle.common.tenant`：线程租户上下文持有器与全局运行开关（`eagle.tenant.enabled`，默认 `false`；支持 `@Async` / `ContextSnapshot` 传播与 `runAsTenant` / `runIgnoringTenant`） |
 
 **审计字段名**（注意——不是 `createdAt/updatedAt`）：`createBy`、`updateBy`、`createTime`、`updateTime`（`Long` + `LocalDateTime`）。
 

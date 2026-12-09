@@ -496,6 +496,11 @@ public final class ServiceScaffoldGenerator {
                   resource-server:
                     permit-paths:
                       - /actuator/health/**
+                  # 多租户总开关（默认关闭；开启后将基于 JWT tenant_id 与 Hibernate @TenantId 隔离数据）：
+                  # tenant:
+                  #   enabled: ${EAGLE_TENANT_ENABLED:false}
+                  #   default-tenant-id: ${EAGLE_TENANT_DEFAULT_ID:0}
+                  #   header-name: ${EAGLE_TENANT_HEADER_NAME:X-Tenant-Id}
                   async:
                     concurrency-limit: ${EAGLE_ASYNC_CONCURRENCY_LIMIT:128}
                 """);
@@ -668,6 +673,8 @@ public final class ServiceScaffoldGenerator {
         return """
                 -- Eagle %s Service initial schema baseline
                 -- 后续实体结构变更请按 V{YYYYMMDDHHMM}__{description}.sql 新增迁移脚本。
+                -- 若新增表需按租户隔离（继承 TenantBaseAggregateRoot / TenantAuditableEntity / TenantBaseEntity），
+                -- 请添加 `tenant_id varchar(64) not null default '0'` 列并以 tenant_id 作为联合唯一/高频查询索引前导列。
                 """.formatted(spec.pascalName());
     }
 
@@ -919,6 +926,7 @@ public final class ServiceScaffoldGenerator {
 
                 - **先求证再编码**：禁止凭 Boot 3 / Jackson 2 记忆编造 API；运行模型为纯 Servlet + Java 25 虚拟线程（禁用 WebFlux / Reactor），注册配置用 Consul，MQ 用 RabbitMQ。
                 - **DDD 分层与 Modulith**：保持 `interfaces -> application -> domain <- infrastructure`，跨模块通过 Port / 领域事件 / `@NamedInterface` 协作。
+                - **多租户隔离规范**：底座通过 `eagle.tenant.enabled`（默认 `false`）统一控制开关；需要租户隔离的持久化实体须继承 `TenantBaseAggregateRoot` / `TenantAuditableEntity` / `TenantBaseEntity`（平台全局表继续用 `BaseAggregateRoot` / `AuditableEntity`），并在 `TenantContextHolder` 与异步 `@Async` 传播语义下运行。
                 - **接口、DTO 与异常**：`interfaces.dto` 顶层使用 `record`；直接返回业务数据（无 `ApiResult`）；错误码实现 `ErrorCode` 并使用对应 `AppException`（资源不存在用 `toNotFoundException()`）。
                 - **工程门禁**：生产包声明 `@NullMarked`（NullAway）；JPA 实体禁 `@Data`/`@Builder`；**所有生产 Java `interface` 及其公开/包级方法必须编写中文 Javadoc**（`checkstyleMain` 强制校验）；默认测试离线可运行，领域模型分支覆盖率 ≥ 60%%。
                 - **双模式安全链**：若新增自定义 `SecurityFilterChain`，须标注 `@ConditionalOnProperty(prefix = "eagle.deployment", name = "mode", havingValue = "microservice", matchIfMissing = true)` 避免单体聚合冲突；公开路径统一配置在 `eagle.resource-server.permit-paths`。

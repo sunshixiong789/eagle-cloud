@@ -20,6 +20,12 @@ String token = request.getHeader("Authorization").substring(7);
 
 业务服务**禁止**自行实现 Token 解析；auth 与 system 的内部 HTTP 接口使用专用机器客户端，按目标受众和操作 scope 授权。代表当前用户调用时才透传用户凭据。
 
+## 多租户身份边界（`eagle.tenant.enabled`）
+
+- 默认关闭（`eagle.tenant.enabled=false`）保持单租户兼容；开启后由 `auth-service` 在签发 JWT / `refresh_token` / `grant_type=tenant_switch` 时写入 `tenant_id` 声明与对应租户裁剪后的 `roles`。
+- 资源服务器通过 `TenantContextFilter` 从 JWT 与请求头解析租户上下文：**普通用户携带与 JWT 不一致的 `X-Tenant-Id` 请求头直接返回 403（`17002`）**；仅当配置允许且主体具备 `ROLE_super_admin` 时方可通过请求头覆盖租户上下文。
+- 平台级管理端点（如租户管理、字典写操作、全平台审计/死信）统一使用 `@eagleAuthz.isPlatformAdmin()`：多租户关闭时放行 `ROLE_super_admin` 与 `ROLE_admin`，开启后收敛为仅放行 `ROLE_super_admin`。
+
 接口权限声明见 `03-api-error.md`。
 
 ## 自定义 `SecurityFilterChain` 的强制动作

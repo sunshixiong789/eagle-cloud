@@ -11,13 +11,14 @@
 | 端到端冒烟测试 | `eagle-smoke-test` | `JvmTestSuite`（`smokeTest`），消费三服务 `bootJar` 产物配合 Testcontainers 验证 PostgreSQL / RabbitMQ / Consul |
 | 现役 Starter（15 个） | `common`、`data-jpa`、`restclient`、`openapi`、`redis`、`resource-server`、`tracing`、`amqp`、`outbox`、`scheduler`、`resilience`、`encrypt`、`audit-log`、`idempotency`、`id-generator` | 均以 `eagle-{name}-starter` 命名，职责与用法见 [Starter 集中索引](../../docs/EagleStarter集中索引.md) |
 
-## 二、`eagle-system-service` Spring Modulith 8 模块地图
+## 二、`eagle-system-service` Spring Modulith 9 模块地图
 
 各业务模块内部统一遵循 DDD 四层：`interfaces -> application -> domain <- infrastructure`。模块间仅允许通过显式声明的 `allowedDependencies` 与 `@NamedInterface` 协作：
 
 | 模块包 (`com.eagle.system.*`) | `allowedDependencies` | 对外 `@NamedInterface` / 核心接口 | 核心职责 |
 |---|---|---|---|
-| `userrole` | `base::dead-letter`、`log::query` | `query`（`UserRoleStatisticsQuery`） | 用户档案、角色与分配规则、授权快照、认证账号查询 ACL |
+| `userrole` | `base::dead-letter`、`log::query`、`tenant::query`、`tenant::event`、`tenant::port` | `query`（`UserRoleStatisticsQuery`、`TenantRoleValidationAdapter` 等） | 用户档案、角色与分配规则、授权快照、认证账号查询 ACL |
+| `tenant` | `{}` | `query`（`TenantMembershipQuery`）、`event`（`TenantProvisionedEvent`）、`port`（`TenantRoleValidationPort`） | 多租户主数据管理、成员关系、租户角色关联、默认租户引导与授权裁剪 |
 | `log` | `base::dead-letter` | `query`（`LogQueries`） | 系统操作日志、登录日志、统计趋势与审计查询 |
 | `operations` | `log::query`、`userrole::query` | — | 运营看板、在线会话监控与强退 ACL、Consul/Actuator 服务状态探测 ACL |
 | `message` | `{}` | `event`（`UserMessageCreatedEvent`）、`announcement-event`（`AnnouncementPublishedEvent`） | 通用站内消息中心（消费 `user_message_send`）与公告、事务后缓存失效 |
@@ -36,7 +37,7 @@
 
 ## 四、`eagle-gateway-service`（Gateway WebMVC）、`eagle-monolith-service` 与 `eagle-smoke-test`
 
-- **Gateway WebMVC**：基于 Spring Cloud Gateway Server WebMVC（Servlet + Java 25 虚拟线程），`spring.application.name` 为 `gateway-server`。严禁 import 业务服务包或引入 WebFlux / Reactor 类型（`ArchitectureBoundaryTest` 静态拦截）；Filter 与异常处理器顺序严格从 `Ordered.HIGHEST_PRECEDENCE` 正向递增（详见 `.agents/rules/09-gateway.md`）。
+- **Gateway WebMVC**：基于 Spring Cloud Gateway Server WebMVC（Servlet + Java 25 虚拟线程），`spring.application.name` 为 `gateway-server`。严禁 import 业务服务包或引入 WebFlux / Reactor 类型（`ArchitectureBoundaryTest` 静态拦截）；Filter 与异常处理器顺序严格从 `Ordered.HIGHEST_PRECEDENCE` 正向递增（包含 `GatewayTenantHeaderFilter` 防租户头伪造及 `GatewayRateLimitFilter` 多租户令牌桶分桶，详见 `.agents/rules/09-gateway.md`）。
 - **单体聚合服务（[`eagle-monolith-service`](../eagle-monolith-service/README.md)）**：依赖 `eagle-auth-service` 与 `eagle-system-service` 的普通 `jar`（`eagle.service-conventions` 自动排除独立 `application*.yml`、`banner.txt`、`static/favicon.ico`，不影响各自 `bootJar` 独立部署），通过 `eagle.deployment.mode=monolith` 聚合成单进程启动，详见 [`eagle-monolith-service/README.md`](../eagle-monolith-service/README.md)：
   - 入口与安全接管：`MonolithWebAutoConfiguration`（CORS、`MonolithInternalPathBlockingFilter`、`MonolithPrefixStripFilter` 自动剥离 `/auth`、`/system` 前缀）接管网关入口职责；`AuthWebSecurityConfig` 统一接管安全链（停用 `AuthInternalSecurityConfig` 与 `SystemSecurityConfig`）。
   - 进程内调用与事件：`eagle.http-client.in-process-all=true` 通过 `InProcessClientHttpRequestFactory` 直调本进程 `DispatcherServlet` 并跳过 OAuth2 取票；`eagle.amqp.transport=in-memory` 启用 `InMemoryDomainEventPublisher` 并排除 `RabbitAutoConfiguration`；Consul Config/Discovery 全部关闭（由 `LocalRuntimeProbeAdapter` 接管探测），`eagle.xxl-job.mode=local` 由本地调度器接管 `@XxlJob`。
@@ -49,7 +50,7 @@
 |---|---|---|
 | **NullAway** | `compileJava` | 生产包声明 `@NullMarked`（JSpecify），显式标注 `@Nullable`，空值契约编译期报错 |
 | **Checkstyle** | `checkstyleMain`（含 `check`） | 校验 4 条规则：`entityLombok`（JPA 实体禁 `@Data`/`@Builder`）、`recordDto`（`interfaces.dto` 顶层类型必须为 `record`）、`interfaceJavadoc` / `interfaceMethodJavadoc`（所有生产 Java `interface` 及其公开/包级方法必须编写中文 Javadoc） |
-| **ArchUnit / Modulith** | `test` | `AbstractLayeredArchitectureTest`（四层依赖、禁 `@Value`、禁冗余/无效 `@PreAuthorize`、禁物理外键、全局唯一 `@Index` 等）、`ModulithArchitectureTest`、`ArchitectureBoundaryTest` |
+| **ArchUnit / Modulith** | `test` | `AbstractLayeredArchitectureTest`（四层依赖、禁 `@Value`、禁冗余/无效 `@PreAuthorize`、禁物理外键、全局唯一 `@Index`、多租户实体禁止暴露 `public setTenantId` / 不得重复遮蔽 `tenantId` 或手写 `@TenantId`）、`ModulithArchitectureTest`、`ArchitectureBoundaryTest` |
 | **JaCoCo** | `jacocoTestCoverageVerification` | 各模块指令覆盖率基线 + `*.domain.model` 包 **≥ 60% 分支覆盖率** |
 
 常用命令：

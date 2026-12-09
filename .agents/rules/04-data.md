@@ -13,6 +13,7 @@ LocalDateTime createTime;  LocalDateTime updateTime;
 - 字段名是 `createBy` / `createTime`，**不是** `createdBy` / `createdAt`
 - **基类不含 `deleted`** —— 需要软删除的表自行声明该字段
 - 聚合根继承 `BaseAggregateRoot<T>`（多了领域事件能力），子实体继承 `BaseEntity`
+- 多租户隔离表须继承 `TenantBaseAggregateRoot<T>`、`TenantAuditableEntity` 或 `TenantBaseEntity`（由父类统一持有 Hibernate 7 `@TenantId` 字段及 `TenantEntityGuard` `@PrePersist` fail-closed 写保护），**禁止**在业务实体手写 `@TenantId` 或暴露 `public setTenantId(...)`；`tenant_id` 列须以 `tenant_id` 作为联合唯一索引/高频查询索引前导列；`sys_dict` / `sys_dict_item` 保持平台全局共享
 - 值对象用 `@Embeddable` + 聚合根侧 `@Embedded`；JPA 实体**不能是 `record`**（Hibernate 需可变对象）
 
 ## 表命名

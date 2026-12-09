@@ -23,9 +23,10 @@ Servlet `Ordered.HIGHEST_PRECEDENCE` 为 `Integer.MIN_VALUE`，**严禁**对它�
 | `RequestIdMdcFilter`（common-starter） | `Ordered.HIGHEST_PRECEDENCE` | 解析或生成 `X-Request-Id` 写入 MDC 与响应头 |
 | `CorsFilter`（`GatewayCorsConfig`） | `Ordered.HIGHEST_PRECEDENCE + 1` | 单点处理全路径 CORS；`prod`/`staging` 禁止 `*`/全网通配 + `allowCredentials=true` |
 | `RequestEnrichmentFilter` | `Ordered.HIGHEST_PRECEDENCE + 5` | 基于 `trusted-proxies` 解析真实客户端 IP，注入 `X-Request-Id` / `X-Real-IP` 及默认安全响应头 |
+| `GatewayTenantHeaderFilter` | `Ordered.HIGHEST_PRECEDENCE + 7` | 继承 `TenantHeaderValidationFilter`：校验外部请求头 `X-Tenant-Id` 格式并配合下游防护租户头伪造 |
 | `GatewayIpBlacklistFilter` | `Ordered.HIGHEST_PRECEDENCE + 8` | 静态配置 + Redis Set 动态黑名单 IP 拦截（Caffeine 短 TTL 缓存，返回 403） |
 | `InternalPathBlockingFilter` | `Ordered.HIGHEST_PRECEDENCE + 10` | 拦截含 `/internal/`（含多级编码/矩阵参数）及下游 `/actuator/` 的外部访问返回 403；放行请求剥离 `X-Internal-Token` |
-| `GatewayRateLimitFilter` | `Ordered.HIGHEST_PRECEDENCE + 15` | Redis 原子令牌桶边缘限流（支持 `IP` / `USER` / `API_KEY` / `GLOBAL` 维度与 Redis Hash 动态阈值覆盖） |
+| `GatewayRateLimitFilter` | `Ordered.HIGHEST_PRECEDENCE + 15` | Redis 原子令牌桶边缘限流（支持 `IP` / `USER` / `API_KEY` / `GLOBAL` 维度与 Redis Hash 动态阈值覆盖；多租户开启时按 JWT `tenant_id` 分桶隔离） |
 | `PressureTestFilter`（common-starter） | `Ordered.HIGHEST_PRECEDENCE + 20` | 透传全链路压测标记 |
 | `RequestLoggingFilter` | `Ordered.HIGHEST_PRECEDENCE + 30` | 回写 `X-Trace-Id` 响应头并记录请求耗时与状态码（探活路径降为 DEBUG） |
 | `GatewayExceptionHandler` | `@Order(Ordered.HIGHEST_PRECEDENCE)` | 排在 `GlobalExceptionHandler` 之前，将无实例/熔断/超时/断连映射为 504 / 503 / 502 |
