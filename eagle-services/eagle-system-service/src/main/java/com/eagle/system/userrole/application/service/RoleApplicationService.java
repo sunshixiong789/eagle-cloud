@@ -1,6 +1,10 @@
 package com.eagle.system.userrole.application.service;
 
 import com.eagle.audit.annotation.AuditLog;
+import com.eagle.common.tenant.TenantContextErrorCode;
+import com.eagle.common.tenant.TenantContextHolder;
+import com.eagle.common.tenant.TenantRuntime;
+import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.application.command.CreateRoleCommand;
 import com.eagle.system.userrole.application.command.RoleSearchQuery;
 import com.eagle.system.userrole.application.command.UpdateRoleCommand;
@@ -17,6 +21,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Set;
+
 
 /**
  * 角色应用服务，负责角色的增删改查、启用/禁用及按角色查询用户等用例编排。
@@ -27,6 +33,7 @@ public class RoleApplicationService {
 
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
+    private final TenantMembershipQuery tenantMembershipQuery;
 
     @Transactional(rollbackFor = Exception.class)
     public Role createRole(CreateRoleCommand command) {
@@ -98,7 +105,18 @@ public class RoleApplicationService {
     public Page<User> getUsersByRoleId(Long roleId, Pageable pageable) {
         roleRepository.findById(roleId)
                 .orElseThrow(SystemErrorCode.ROLE_NOT_FOUND::toNotFoundException);
-        return userRepository.findByRoleId(roleId, pageable);
+        if (!TenantRuntime.isEnabled()) {
+            return userRepository.findByRoleId(roleId, pageable);
+        }
+        String tenantId = TenantContextHolder.getTenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            throw TenantContextErrorCode.TENANT_CONTEXT_MISSING.toForbiddenException();
+        }
+        Set<Long> accountIds = tenantMembershipQuery.findMemberAccountIdsByRoleId(tenantId, roleId);
+        if (accountIds.isEmpty()) {
+            return Page.empty(pageable);
+        }
+        return userRepository.findByAccountIdIn(accountIds, pageable);
     }
 
     @Transactional(rollbackFor = Exception.class)

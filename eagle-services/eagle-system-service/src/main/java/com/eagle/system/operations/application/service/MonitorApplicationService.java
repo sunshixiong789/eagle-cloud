@@ -1,7 +1,10 @@
 package com.eagle.system.operations.application.service;
 
 import com.eagle.audit.annotation.AuditLog;
+import com.eagle.common.constant.SecurityConstants;
 import com.eagle.common.exception.codes.OperationErrorCode;
+import com.eagle.common.tenant.TenantContextHolder;
+import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.system.operations.application.dto.OnlineUserListView;
 import com.eagle.system.operations.application.dto.OnlineUserView;
 import com.eagle.system.operations.domain.port.OnlineSessionPort;
@@ -42,7 +45,7 @@ public class MonitorApplicationService {
      * tokenId 字段保留,管理员仍可针对该会话强制下线。
      */
     public OnlineUserListView listOnlineUsers() {
-        List<OnlineUserSnapshot> infos = onlineSessions.listOnlineUsers();
+        List<OnlineUserSnapshot> infos = scopedOnlineSessions();
         List<OnlineUserView> users = infos.stream()
                 .collect(Collectors.toMap(
                         this::onlineUserDedupKey,
@@ -71,7 +74,7 @@ public class MonitorApplicationService {
      * 此处自然得到 0，调用方无需额外处理。
      */
     public long countOnlineUsers() {
-        return onlineSessions.listOnlineUsers().stream()
+        return scopedOnlineSessions().stream()
                 .map(this::onlineUserDedupKey)
                 .distinct()
                 .count();
@@ -105,6 +108,18 @@ public class MonitorApplicationService {
         if (currentJti != null && currentJti.equals(tokenId)) {
             throw OperationErrorCode.OPERATION_NOT_ALLOWED.toDomainException();
         }
+        if (TenantRuntime.isEnabled() && !isPlatformSuperAdmin(auth)) {
+            String currentTenantId = TenantContextHolder.getTenantId();
+            if (currentTenantId == null || currentTenantId.isBlank()) {
+                throw OperationErrorCode.OPERATION_NOT_ALLOWED.toDomainException();
+            }
+            boolean sameTenantSession = onlineSessions.listOnlineUsers().stream()
+                    .anyMatch(session -> tokenId.equals(session.tokenId())
+                            && currentTenantId.equals(session.tenantId()));
+            if (!sameTenantSession) {
+                throw OperationErrorCode.OPERATION_NOT_ALLOWED.toDomainException();
+            }
+        }
         onlineSessions.forceLogout(tokenId);
     }
 
@@ -119,6 +134,33 @@ public class MonitorApplicationService {
      */
     public List<ServiceDiscoveryProbePort.ServiceStatusSnapshot> listServices() {
         return serviceDiscoveryProbe.listServices();
+    }
+
+    private List<OnlineUserSnapshot> scopedOnlineSessions() {
+        List<OnlineUserSnapshot> infos = onlineSessions.listOnlineUsers();
+        if (!TenantRuntime.isEnabled()) {
+            return infos;
+        }
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (isPlatformSuperAdmin(auth)) {
+            return infos;
+        }
+        String currentTenantId = TenantContextHolder.getTenantId();
+        if (currentTenantId == null || currentTenantId.isBlank()) {
+            return List.of();
+        }
+        return infos.stream()
+                .filter(info -> currentTenantId.equals(info.tenantId()))
+                .toList();
+    }
+
+    private boolean isPlatformSuperAdmin(@Nullable Authentication auth) {
+        if (auth == null) {
+            return false;
+        }
+        String superAdminRole = SecurityConstants.ROLE_START + "super_admin";
+        return auth.getAuthorities().stream()
+                .anyMatch(authority -> superAdminRole.equals(authority.getAuthority()));
     }
 
     private @Nullable String getCurrentJti(@Nullable Authentication auth) {

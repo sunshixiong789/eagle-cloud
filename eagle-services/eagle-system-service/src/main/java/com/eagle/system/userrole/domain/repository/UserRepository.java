@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.Optional;
 
 /**
@@ -118,4 +119,50 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
      */
     @Query("SELECT DISTINCT u FROM User u JOIN u.roleIds rid WHERE rid = :roleId")
     Page<User> findByRoleId(@Param("roleId") Long roleId, Pageable pageable);
+
+    /**
+     * 按认证账号 ID 集合分页查询用户（用于多租户按角色或成员筛选用户）。
+     *
+     * @param accountIds 认证账号 ID 集合
+     * @param pageable   分页参数
+     * @return 用户分页结果
+     */
+    Page<User> findByAccountIdIn(Collection<Long> accountIds, Pageable pageable);
+
+    /**
+     * 按认证账号 ID 集合分页查询用户摘要投影。
+     *
+     * @param accountIds 认证账号 ID 集合
+     * @param pageable   分页参数
+     * @return 用户摘要分页结果
+     */
+    @Query("SELECT u.id AS id, u.username AS username, " +
+            "u.email AS email, " +
+            "u.profile.name AS fullName, u.createTime AS createTime FROM User u WHERE u.accountId IN :accountIds")
+    Page<UserSummary> findUserSummariesByAccountIdIn(@Param("accountIds") Collection<Long> accountIds,
+                                                     Pageable pageable);
+
+    /**
+     * 统计指定账号集合中排除初始化管理员后的用户数。
+     *
+     * @param accountIds 认证账号 ID 集合
+     * @param username   初始化管理员用户名
+     * @return 用户数量
+     */
+    @Query("SELECT COUNT(u) FROM User u WHERE u.accountId IN :accountIds AND LOWER(u.username) <> LOWER(:username)")
+    Long countByAccountIdInAndUsernameNot(@Param("accountIds") Collection<Long> accountIds,
+                                          @Param("username") String username);
+
+    /**
+     * 统计指定账号集合中指定时间之后创建且排除初始化管理员的用户数。
+     *
+     * @param accountIds 认证账号 ID 集合
+     * @param since      起始时间
+     * @param username   初始化管理员用户名
+     * @return 用户数量
+     */
+    @Query("SELECT COUNT(u) FROM User u WHERE u.accountId IN :accountIds AND u.createTime >= :since AND LOWER(u.username) <> LOWER(:username)")
+    Long countByAccountIdInAndCreateTimeSinceAndUsernameNot(@Param("accountIds") Collection<Long> accountIds,
+                                                            @Param("since") LocalDateTime since,
+                                                            @Param("username") String username);
 }

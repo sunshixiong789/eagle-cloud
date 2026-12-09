@@ -84,6 +84,9 @@ public class UserApplicationService {
     @Transactional(rollbackFor = Exception.class)
     public User updateUser(Long id, UpdateUserCommand command) {
         User user = findUserById(id);
+        if (TenantRuntime.isEnabled()) {
+            ensureActiveTenantMember(user);
+        }
         applyProfileFields(user, command.name(), command.nickname(),
                 command.avatar(), command.email());
         return userRepository.save(user);
@@ -133,7 +136,11 @@ public class UserApplicationService {
      */
     @Transactional(readOnly = true)
     public User getUserById(Long id) {
-        return findUserById(id);
+        User user = findUserById(id);
+        if (TenantRuntime.isEnabled()) {
+            ensureActiveTenantMember(user);
+        }
+        return user;
     }
 
     /**
@@ -142,7 +149,7 @@ public class UserApplicationService {
      * <p>本地数据库查询与跨服务 HTTP 聚合拆开执行，避免远程慢响应占用数据库连接。</p>
      */
     public Page<UserView> queryUsers(Pageable pageable) {
-        return enrichUserPage(userPageLocalQuery.loadPage(visibleUserSpec(), withDefaultUserSort(pageable)));
+        return queryUsersWithSpec(visibleUserSpec(), pageable);
     }
 
     /**
@@ -156,7 +163,24 @@ public class UserApplicationService {
                 .and(UserSpecification.emailLike(query.email()))
                 .and(UserSpecification.nameLike(query.name()))
                 .and(visibleUserSpec());
-        return enrichUserPage(userPageLocalQuery.loadPage(spec, withDefaultUserSort(pageable)));
+        return queryUsersWithSpec(spec, pageable);
+    }
+
+    private Page<UserView> queryUsersWithSpec(Specification<User> spec, Pageable pageable) {
+        Pageable sortedPageable = withDefaultUserSort(pageable);
+        if (!TenantRuntime.isEnabled()) {
+            return enrichUserPage(userPageLocalQuery.loadPage(spec, sortedPageable));
+        }
+        String tenantId = requireActiveTenantId();
+        Set<Long> memberAccountIds = tenantMembershipQuery.findMemberAccountIds(tenantId);
+        if (memberAccountIds.isEmpty()) {
+            return Page.empty(sortedPageable);
+        }
+        Specification<User> tenantSpec = spec.and(UserSpecification.accountIdIn(memberAccountIds));
+        return enrichUserPage(userPageLocalQuery.loadTenantPage(
+                tenantSpec,
+                sortedPageable,
+                pageAccountIds -> tenantMembershipQuery.findMemberRoleIdsByAccountIds(tenantId, pageAccountIds)));
     }
 
     /**
@@ -164,7 +188,15 @@ public class UserApplicationService {
      */
     @Transactional(readOnly = true)
     public Page<UserSummary> queryUserSummaries(Pageable pageable) {
-        return userRepository.findUserSummaries(pageable);
+        if (!TenantRuntime.isEnabled()) {
+            return userRepository.findUserSummaries(pageable);
+        }
+        String tenantId = requireActiveTenantId();
+        Set<Long> memberAccountIds = tenantMembershipQuery.findMemberAccountIds(tenantId);
+        if (memberAccountIds.isEmpty()) {
+            return Page.empty(pageable);
+        }
+        return userRepository.findUserSummariesByAccountIdIn(memberAccountIds, pageable);
     }
 
     /**
@@ -176,10 +208,7 @@ public class UserApplicationService {
         User user = findUserById(id);
         ensureNotAdminUser(user);
         if (TenantRuntime.isEnabled()) {
-            String tenantId = TenantContextHolder.getTenantId();
-            if (tenantId == null || tenantId.isBlank()) {
-                throw TenantContextErrorCode.TENANT_CONTEXT_MISSING.toForbiddenException();
-            }
+            String tenantId = requireActiveTenantId();
             tenantMembershipQuery.assignMemberRoles(tenantId, user.getAccountId(), roleIds);
             return;
         }
@@ -198,6 +227,15 @@ public class UserApplicationService {
     @Transactional(readOnly = true)
     public List<AssignedRoleView> getUserRoles(Long userId) {
         User user = findUserById(userId);
+        if (TenantRuntime.isEnabled()) {
+            Set<Long> roleIds = resolveMemberRoleIds(requireActiveTenantId(), user);
+            if (roleIds.isEmpty()) {
+                return List.of();
+            }
+            return roleRepository.findAllById(roleIds).stream()
+                    .map(this::toAssignedRole)
+                    .toList();
+        }
         return getAssignedRoles(user);
     }
 
@@ -295,6 +333,31 @@ public class UserApplicationService {
             return pageable;
         }
         return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), DEFAULT_USER_SORT);
+    }
+
+    private String requireActiveTenantId() {
+        String tenantId = TenantContextHolder.getTenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            throw TenantContextErrorCode.TENANT_CONTEXT_MISSING.toForbiddenException();
+        }
+        return tenantId;
+    }
+
+    private void ensureActiveTenantMember(User user) {
+        resolveMemberRoleIds(requireActiveTenantId(), user);
+    }
+
+    private Set<Long> resolveMemberRoleIds(String tenantId, User user) {
+        Long accountId = user.getAccountId();
+        if (accountId == null) {
+            throw UserErrorCode.USER_NOT_FOUND.toNotFoundException();
+        }
+        Map<Long, Set<Long>> roleIdsByAccount = tenantMembershipQuery.findMemberRoleIdsByAccountIds(
+                tenantId, List.of(accountId));
+        if (!roleIdsByAccount.containsKey(accountId)) {
+            throw UserErrorCode.USER_NOT_FOUND.toNotFoundException();
+        }
+        return roleIdsByAccount.getOrDefault(accountId, Set.of());
     }
 
     private void ensureNotAdminUser(User user) {

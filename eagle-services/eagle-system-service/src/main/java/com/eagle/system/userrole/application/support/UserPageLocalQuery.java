@@ -12,11 +12,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * 用户分页的本地只读数据库查询器。
@@ -63,6 +65,42 @@ public class UserPageLocalQuery {
         for (User user : users) {
             // 在只读事务内触发 @BatchSize 初始化，并复制为不可变集合避免脱离 Session 后访问延迟集合。
             Set<Long> userRoleIds = Set.copyOf(user.getRoleIds());
+            roleIdsByIndex.add(userRoleIds);
+            allRoleIds.addAll(userRoleIds);
+        }
+        return new LocalUserPage(page, roleIdsByIndex, loadRolesById(allRoleIds));
+    }
+
+    /**
+     * 在短只读事务内加载当前租户成员分页及租户角色分配数据。
+     *
+     * @param spec             查询条件（已包含当前租户成员筛选）
+     * @param pageable         分页与排序参数
+     * @param memberRoleLoader 批量按账号 ID 加载当前租户角色 ID 集合的函数
+     * @return 脱离持久态依赖后的本地分页快照
+     */
+    @Transactional(readOnly = true)
+    public LocalUserPage loadTenantPage(Specification<User> spec,
+                                        Pageable pageable,
+                                        Function<Collection<Long>, Map<Long, Set<Long>>> memberRoleLoader) {
+        Page<User> page = userRepository.findAll(spec, pageable);
+        if (page.isEmpty()) {
+            return new LocalUserPage(page, List.of(), Map.of());
+        }
+        List<User> users = page.getContent();
+        Set<Long> accountIds = new LinkedHashSet<>(users.size());
+        for (User user : users) {
+            if (user.getAccountId() != null) {
+                accountIds.add(user.getAccountId());
+            }
+        }
+        Map<Long, Set<Long>> roleIdsByAccount = accountIds.isEmpty() ? Map.of() : memberRoleLoader.apply(accountIds);
+        List<Set<Long>> roleIdsByIndex = new ArrayList<>(users.size());
+        Set<Long> allRoleIds = new LinkedHashSet<>();
+        for (User user : users) {
+            Set<Long> userRoleIds = user.getAccountId() != null
+                    ? Set.copyOf(roleIdsByAccount.getOrDefault(user.getAccountId(), Set.of()))
+                    : Set.of();
             roleIdsByIndex.add(userRoleIds);
             allRoleIds.addAll(userRoleIds);
         }

@@ -1,0 +1,158 @@
+package com.eagle.system.operations.application.service;
+
+import com.eagle.common.exception.DomainException;
+import com.eagle.common.exception.codes.OperationErrorCode;
+import com.eagle.common.tenant.TenantContextHolder;
+import com.eagle.common.tenant.TenantProperties;
+import com.eagle.common.tenant.TenantRuntime;
+import com.eagle.system.operations.application.dto.OnlineUserListView;
+import com.eagle.system.operations.domain.port.OnlineSessionPort;
+import com.eagle.system.operations.domain.port.OnlineUserSnapshot;
+import com.eagle.system.operations.domain.port.ServiceDiscoveryProbePort;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+@DisplayName("多租户在线用户监控与强退隔离")
+class MonitorTenantScopingTest {
+
+    @Mock
+    private OnlineSessionPort onlineSessions;
+    @Mock
+    private ServiceDiscoveryProbePort serviceDiscoveryProbe;
+    @InjectMocks
+    private MonitorApplicationService service;
+
+    @BeforeEach
+    void setUp() {
+        TenantProperties props = new TenantProperties();
+        props.setEnabled(true);
+        TenantRuntime.configureForTest(props);
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+        TenantContextHolder.clear();
+        TenantRuntime.reset();
+    }
+
+    @Test
+    @DisplayName("普通租户管理员仅可查看并统计当前租户在线会话")
+    void shouldFilterOnlineUsersByCurrentTenantForNonSuperAdmin() {
+        setAuth("admin-a", "jti-self", "ROLE_admin");
+        TenantContextHolder.setTenantId("t-alpha");
+
+        LocalDateTime now = LocalDateTime.of(2026, 12, 9, 10, 0);
+        when(onlineSessions.listOnlineUsers()).thenReturn(List.of(
+                snapshot("tok-a1", 101L, "alice", now, "t-alpha"),
+                snapshot("tok-b1", 201L, "bob", now, "t-beta"),
+                snapshot("tok-null", 301L, "legacy", now, null)
+        ));
+
+        OnlineUserListView list = service.listOnlineUsers();
+        long count = service.countOnlineUsers();
+
+        assertThat(list.totalCount()).isEqualTo(1);
+        assertThat(list.users()).extracting("tokenId").containsExactly("tok-a1");
+        assertThat(count).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("非超级管理员未绑定租户上下文时在线用户视图与计数 fail-closed 返回空")
+    void shouldReturnEmptyWhenUnboundNonSuperAdmin() {
+        setAuth("admin-a", "jti-self", "ROLE_admin");
+        when(onlineSessions.listOnlineUsers()).thenReturn(List.of(
+                snapshot("tok-a1", 101L, "alice", LocalDateTime.now(), "t-alpha")
+        ));
+
+        OnlineUserListView list = service.listOnlineUsers();
+        long count = service.countOnlineUsers();
+
+        assertThat(list.totalCount()).isZero();
+        assertThat(list.users()).isEmpty();
+        assertThat(count).isZero();
+    }
+
+    @Test
+    @DisplayName("普通租户管理员强退其他租户或未知归属会话时被拒绝")
+    void shouldRejectCrossTenantForceLogoutForNonSuperAdmin() {
+        setAuth("admin-a", "jti-self", "ROLE_admin");
+        TenantContextHolder.setTenantId("t-alpha");
+
+        when(onlineSessions.listOnlineUsers()).thenReturn(List.of(
+                snapshot("tok-a1", 101L, "alice", LocalDateTime.now(), "t-alpha"),
+                snapshot("tok-b1", 201L, "bob", LocalDateTime.now(), "t-beta")
+        ));
+
+        assertThatThrownBy(() -> service.forceLogout("tok-b1"))
+                .isInstanceOf(DomainException.class)
+                .hasFieldOrPropertyWithValue("errorCode", OperationErrorCode.OPERATION_NOT_ALLOWED);
+        verify(onlineSessions, never()).forceLogout("tok-b1");
+
+        assertThatThrownBy(() -> service.forceLogout("tok-unknown"))
+                .isInstanceOf(DomainException.class)
+                .hasFieldOrPropertyWithValue("errorCode", OperationErrorCode.OPERATION_NOT_ALLOWED);
+        verify(onlineSessions, never()).forceLogout("tok-unknown");
+
+        service.forceLogout("tok-a1");
+        verify(onlineSessions).forceLogout("tok-a1");
+    }
+
+    @Test
+    @DisplayName("平台超级管理员可跨租户查看在线用户并强退任意租户会话")
+    void shouldAllowPlatformSuperAdminAcrossTenants() {
+        setAuth("root", "jti-root", "ROLE_super_admin");
+        TenantContextHolder.setTenantId("0");
+
+        LocalDateTime now = LocalDateTime.of(2026, 12, 9, 10, 0);
+        when(onlineSessions.listOnlineUsers()).thenReturn(List.of(
+                snapshot("tok-a1", 101L, "alice", now, "t-alpha"),
+                snapshot("tok-b1", 201L, "bob", now, "t-beta")
+        ));
+
+        OnlineUserListView list = service.listOnlineUsers();
+        assertThat(list.totalCount()).isEqualTo(2);
+
+        service.forceLogout("tok-b1");
+        verify(onlineSessions).forceLogout("tok-b1");
+    }
+
+    private void setAuth(String username, String jti, String authority) {
+        Jwt jwt = Jwt.withTokenValue("token")
+                .header("alg", "none")
+                .claim("jti", jti)
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(60))
+                .build();
+        TestingAuthenticationToken auth = new TestingAuthenticationToken(username, jwt, authority);
+        auth.setAuthenticated(true);
+        SecurityContextHolder.getContext().setAuthentication(auth);
+    }
+
+    private OnlineUserSnapshot snapshot(String tokenId, Long userId, String username,
+                                        LocalDateTime loginTime, String tenantId) {
+        return new OnlineUserSnapshot(
+                tokenId, userId, username, "127.0.0.1",
+                loginTime, loginTime, "Chrome", "macOS", 3600L, tenantId);
+    }
+}

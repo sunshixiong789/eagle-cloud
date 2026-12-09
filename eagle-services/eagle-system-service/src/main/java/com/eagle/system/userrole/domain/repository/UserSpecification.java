@@ -4,6 +4,8 @@ import com.eagle.system.userrole.domain.model.User;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.util.Collection;
+
 /**
  * 用户查询规格（Specification Pattern）
  * <p>
@@ -78,5 +80,21 @@ public class UserSpecification {
     public static Specification<User> usernameNotEqual(@Nullable String username) {
         return (root, query, cb) -> username == null || username.isBlank()
                 ? null : cb.notEqual(cb.lower(root.get("username")), username.toLowerCase());
+    }
+
+    /**
+     * 按认证账号 ID 集合过滤用户；集合为空时构造永假条件以实现 fail-closed。
+     *
+     * @param accountIds 认证账号 ID 集合（null 时返回 null，该条件会被忽略）
+     * @return JPA Specification
+     */
+    public static Specification<User> accountIdIn(@Nullable Collection<Long> accountIds) {
+        if (accountIds == null) {
+            return (root, query, cb) -> null;
+        }
+        if (accountIds.isEmpty()) {
+            return (root, query, cb) -> cb.disjunction();
+        }
+        return (root, query, cb) -> root.get("accountId").in(accountIds);
     }
 }
