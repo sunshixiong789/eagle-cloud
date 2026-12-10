@@ -104,7 +104,7 @@ public class TenantApplicationService {
      */
     @Transactional(rollbackFor = Exception.class)
     public TenantView updateTenant(String tenantId, UpdateTenantCommand command) {
-        Tenant tenant = findByTenantId(tenantId);
+        Tenant tenant = findByTenantIdForUpdate(tenantId);
         if (command.domain() != null) {
             String normalizedDomain = normalizeBlank(command.domain());
             if (normalizedDomain != null
@@ -130,7 +130,7 @@ public class TenantApplicationService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void suspendTenant(String tenantId) {
-        Tenant tenant = findByTenantId(tenantId);
+        Tenant tenant = findByTenantIdForUpdate(tenantId);
         tenant.suspend();
         tenantRepository.save(tenant);
     }
@@ -142,7 +142,7 @@ public class TenantApplicationService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void activateTenant(String tenantId) {
-        Tenant tenant = findByTenantId(tenantId);
+        Tenant tenant = findByTenantIdForUpdate(tenantId);
         tenant.activate();
         tenantRepository.save(tenant);
     }
@@ -190,6 +190,12 @@ public class TenantApplicationService {
     private Tenant findByTenantId(String tenantId) {
         String validTenantId = TenantIdValidator.validate(tenantId);
         return tenantRepository.findByTenantId(validTenantId)
+                .orElseThrow(TenantErrorCode.TENANT_NOT_FOUND::toNotFoundException);
+    }
+
+    private Tenant findByTenantIdForUpdate(String tenantId) {
+        String validTenantId = TenantIdValidator.validate(tenantId);
+        return tenantRepository.findByTenantIdForUpdate(validTenantId)
                 .orElseThrow(TenantErrorCode.TENANT_NOT_FOUND::toNotFoundException);
     }
 

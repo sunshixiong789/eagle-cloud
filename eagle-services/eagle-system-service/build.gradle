@@ -55,6 +55,7 @@ dependencies {
     compileOnly 'org.springframework.modulith:spring-modulith-core'
     testImplementation 'org.springframework.modulith:spring-modulith-starter-test'
     testImplementation testFixtures(project(':eagle-starter:eagle-common-starter'))
+    testImplementation 'com.h2database:h2'
 }
 
 // 消费方测试从类路径读取由 Auth 维护的事件与内部 HTTP API 契约样例。

@@ -2,8 +2,12 @@ package com.eagle.system.tenant.domain.repository;
 
 import com.eagle.system.tenant.domain.model.Tenant;
 import com.eagle.system.tenant.domain.model.enums.TenantStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -23,6 +27,19 @@ public interface TenantRepository extends JpaRepository<Tenant, Long>, JpaSpecif
      * @return 租户聚合根（如存在）
      */
     Optional<Tenant> findByTenantId(String tenantId);
+
+    /**
+     * 按租户业务编码查询租户并施加悲观写锁（{@code SELECT ... FOR UPDATE}）。
+     *
+     * <p>作为租户级不变性（成员配额、最后一名活跃 Owner 保护及租户可用性变更）的串行化锚点，
+     * 防止并发事务修改不同成员行产生写偏斜（write skew）。
+     *
+     * @param tenantId 租户编码
+     * @return 已加行级写锁的租户聚合根（如存在）
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT t FROM Tenant t WHERE t.tenantId = :tenantId")
+    Optional<Tenant> findByTenantIdForUpdate(@Param("tenantId") String tenantId);
 
     /**
      * 判断指定租户编码是否已存在。

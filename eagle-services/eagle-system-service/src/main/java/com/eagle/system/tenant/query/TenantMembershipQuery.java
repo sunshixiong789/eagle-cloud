@@ -50,6 +50,10 @@ public interface TenantMembershipQuery {
     /**
      * 清理指定账号在全部租户下的成员关系（账号注销时调用）。
      *
+     * <p>实现须按租户编码升序加锁关联租户记录，防止与并发 Owner 降级/移除产生写偏斜或死锁。
+     * 当被注销账号为某租户的唯一活跃 Owner 时，不自动提权普通成员，而是允许租户进入无 Owner
+     * 待接管状态并输出告警日志，由平台超级管理员后续显式指定新所有者。
+     *
      * @param accountId 认证账号 ID
      */
     void removeAllMembershipsForAccount(Long accountId);

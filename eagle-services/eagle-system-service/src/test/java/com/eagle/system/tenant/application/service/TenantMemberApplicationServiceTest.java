@@ -55,7 +55,7 @@ class TenantMemberApplicationServiceTest {
     @DisplayName("addMember：达到 maxMembers 配额时应抛出 TENANT_MEMBER_LIMIT_EXCEEDED")
     void shouldRejectAddMemberWhenQuotaExceeded() {
         Tenant tenant = Tenant.create("t_acme", "Acme", null, null, null, null, 2, null);
-        when(tenantRepository.findByTenantId("t_acme")).thenReturn(Optional.of(tenant));
+        when(tenantRepository.findByTenantIdForUpdate("t_acme")).thenReturn(Optional.of(tenant));
         when(tenantMemberRepository.existsByTenantIdAndAccountId("t_acme", 99L)).thenReturn(false);
         when(tenantMemberRepository.countByTenantIdAndStatus("t_acme", TenantMemberStatus.ACTIVE)).thenReturn(2L);
 
@@ -71,7 +71,7 @@ class TenantMemberApplicationServiceTest {
     @DisplayName("addMember：重复成员抛出 TENANT_MEMBER_ALREADY_EXISTS；合法角色通过端口校验")
     void shouldValidateDuplicateMemberAndRoleScopeOnAdd() {
         Tenant tenant = Tenant.create("t_acme", "Acme", null, null, null, null, 10, null);
-        when(tenantRepository.findByTenantId("t_acme")).thenReturn(Optional.of(tenant));
+        when(tenantRepository.findByTenantIdForUpdate("t_acme")).thenReturn(Optional.of(tenant));
         when(tenantMemberRepository.existsByTenantIdAndAccountId("t_acme", 50L)).thenReturn(true);
 
         assertThatThrownBy(() -> service.addMember("t_acme", new AddTenantMemberCommand(50L, Set.of(), false)))
@@ -102,7 +102,7 @@ class TenantMemberApplicationServiceTest {
         Tenant tenant = Tenant.create("t_acme", "Acme", null, null, null, null, null, null);
         TenantMember soleOwner = TenantMember.create("t_acme", 10L, true, Set.of(1L));
 
-        when(tenantRepository.findByTenantId("t_acme")).thenReturn(Optional.of(tenant));
+        when(tenantRepository.findByTenantIdForUpdate("t_acme")).thenReturn(Optional.of(tenant));
         when(tenantMemberRepository.findByTenantIdAndAccountIdWithRoles("t_acme", 10L))
                 .thenReturn(Optional.of(soleOwner));
         when(tenantMemberRepository.findByTenantIdAndAccountId("t_acme", 10L))

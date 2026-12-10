@@ -66,7 +66,8 @@ public class TenantMemberApplicationService {
     @Transactional(rollbackFor = Exception.class)
     public TenantMemberView addMember(String tenantId, AddTenantMemberCommand command) {
         String validTenantId = TenantIdValidator.validate(tenantId);
-        Tenant tenant = findTenantOrThrow(validTenantId);
+        // 先锁定租户行，串行化同一租户下的配额统计、状态校验与成员新增，避免并发超卖
+        Tenant tenant = findTenantForUpdateOrThrow(validTenantId);
         tenant.assertAvailable(LocalDateTime.now());
 
         if (tenantMemberRepository.existsByTenantIdAndAccountId(validTenantId, command.accountId())) {
@@ -100,7 +101,8 @@ public class TenantMemberApplicationService {
     public TenantMemberView updateMemberRoles(
             String tenantId, Long accountId, UpdateTenantMemberRolesCommand command) {
         String validTenantId = TenantIdValidator.validate(tenantId);
-        findTenantOrThrow(validTenantId);
+        // 先锁定租户行再读取成员与 Owner 计数，防止并发降级/移除不同 Owner 产生写偏斜
+        findTenantForUpdateOrThrow(validTenantId);
 
         TenantMember member = tenantMemberRepository.findByTenantIdAndAccountIdWithRoles(validTenantId, accountId)
                 .orElseThrow(TenantErrorCode.TENANT_MEMBER_NOT_FOUND::toNotFoundException);
@@ -130,7 +132,7 @@ public class TenantMemberApplicationService {
     @Transactional(rollbackFor = Exception.class)
     public void removeMember(String tenantId, Long accountId) {
         String validTenantId = TenantIdValidator.validate(tenantId);
-        findTenantOrThrow(validTenantId);
+        findTenantForUpdateOrThrow(validTenantId);
 
         TenantMember member = tenantMemberRepository.findByTenantIdAndAccountId(validTenantId, accountId)
                 .orElseThrow(TenantErrorCode.TENANT_MEMBER_NOT_FOUND::toNotFoundException);
@@ -143,6 +145,11 @@ public class TenantMemberApplicationService {
 
     private Tenant findTenantOrThrow(String validTenantId) {
         return tenantRepository.findByTenantId(validTenantId)
+                .orElseThrow(TenantErrorCode.TENANT_NOT_FOUND::toNotFoundException);
+    }
+
+    private Tenant findTenantForUpdateOrThrow(String validTenantId) {
+        return tenantRepository.findByTenantIdForUpdate(validTenantId)
                 .orElseThrow(TenantErrorCode.TENANT_NOT_FOUND::toNotFoundException);
     }
 

@@ -33,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -327,6 +328,51 @@ class TenantMembershipQueryImplTest {
             verify(roleValidationPort).validateRolesForTenant("t_acme", Set.of(5L));
             assertThat(member.getRoleIds()).containsExactly(5L);
             verify(tenantMemberRepository).save(member);
+        }
+
+        @Test
+        @DisplayName("removeAllMembershipsForAccount 应按租户编码升序加锁并清理成员，唯一 Owner 注销时允许待接管")
+        void shouldLockTenantsInOrderAndAllowOrphanedTenantOnSoleOwnerAccountDeletion() {
+            Tenant tA = Tenant.create("t_alpha", "Alpha", null, null, null, null, null, null);
+            Tenant tB = Tenant.create("t_beta", "Beta", null, null, null, null, null, null);
+            TenantMember ownerInA = TenantMember.create("t_alpha", 77L, true, Set.of(1L));
+            TenantMember memberInB = TenantMember.create("t_beta", 77L, false, Set.of(2L));
+
+            // 故意返回乱序，验证服务层按字典序升序锁租户以防死锁
+            when(tenantMemberRepository.findDistinctTenantIdsByAccountId(77L))
+                    .thenReturn(List.of("t_beta", "t_alpha", "t_beta"));
+            when(tenantRepository.findByTenantIdForUpdate("t_alpha")).thenReturn(Optional.of(tA));
+            when(tenantRepository.findByTenantIdForUpdate("t_beta")).thenReturn(Optional.of(tB));
+            when(tenantMemberRepository.findByTenantIdAndAccountId("t_alpha", 77L)).thenReturn(Optional.of(ownerInA));
+            when(tenantMemberRepository.findByTenantIdAndAccountId("t_beta", 77L)).thenReturn(Optional.of(memberInB));
+            when(tenantMemberRepository.countByTenantIdAndOwnerTrueAndStatus("t_alpha", TenantMemberStatus.ACTIVE))
+                    .thenReturn(0L);
+
+            query.removeAllMembershipsForAccount(77L);
+
+            var order = inOrder(tenantRepository, tenantMemberRepository);
+            order.verify(tenantRepository).findByTenantIdForUpdate("t_alpha");
+            order.verify(tenantMemberRepository).findByTenantIdAndAccountId("t_alpha", 77L);
+            order.verify(tenantMemberRepository).delete(ownerInA);
+            order.verify(tenantMemberRepository).flush();
+            order.verify(tenantMemberRepository).countByTenantIdAndOwnerTrueAndStatus("t_alpha", TenantMemberStatus.ACTIVE);
+            order.verify(tenantRepository).findByTenantIdForUpdate("t_beta");
+            order.verify(tenantMemberRepository).findByTenantIdAndAccountId("t_beta", 77L);
+            order.verify(tenantMemberRepository).delete(memberInB);
+            order.verify(tenantMemberRepository).flush();
+            verify(tenantMemberRepository, never())
+                    .countByTenantIdAndOwnerTrueAndStatus("t_beta", TenantMemberStatus.ACTIVE);
+        }
+
+        @Test
+        @DisplayName("removeAllMembershipsForAccount：无任何成员关系时直接返回不加锁")
+        void shouldReturnEarlyWhenAccountHasNoMemberships() {
+            when(tenantMemberRepository.findDistinctTenantIdsByAccountId(88L)).thenReturn(List.of());
+
+            query.removeAllMembershipsForAccount(88L);
+
+            verify(tenantRepository, never()).findByTenantIdForUpdate(any());
+            verify(tenantMemberRepository, never()).delete(any(TenantMember.class));
         }
     }
 }

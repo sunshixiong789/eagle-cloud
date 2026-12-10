@@ -101,6 +101,15 @@ public interface TenantMemberRepository extends JpaRepository<TenantMember, Long
     Page<TenantMember> findByTenantId(String tenantId, Pageable pageable);
 
     /**
+     * 按租户编码升序查询指定账号关联的全部租户编码（不加载实体，避免提前污染一级缓存）。
+     *
+     * @param accountId 认证账号 ID
+     * @return 按字典序升序排列的去重租户编码列表
+     */
+    @Query("SELECT DISTINCT m.tenantId FROM TenantMember m WHERE m.accountId = :accountId ORDER BY m.tenantId ASC")
+    List<String> findDistinctTenantIdsByAccountId(@Param("accountId") Long accountId);
+
+    /**
      * 删除指定账号在全部租户下的成员关系（账号注销时使用）。
      *
      * @param accountId 认证账号 ID

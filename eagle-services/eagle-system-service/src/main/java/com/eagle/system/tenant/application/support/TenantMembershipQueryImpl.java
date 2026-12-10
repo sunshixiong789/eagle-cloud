@@ -12,6 +12,7 @@ import com.eagle.system.tenant.domain.repository.TenantMemberRepository;
 import com.eagle.system.tenant.domain.repository.TenantRepository;
 import com.eagle.system.tenant.query.TenantAuthorizationSnapshot;
 import com.eagle.system.tenant.query.TenantMembershipQuery;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -36,6 +37,7 @@ import java.util.stream.Collectors;
  * <p>位于 {@code application.support} 以便承担跨模块 OHS 查询与轻量状态维护，
  * 并通过独立的 {@code REQUIRES_NEW} 事务安全刷新 {@code lastActiveAt}，避免污染外层只读事务。
  */
+@Slf4j
 @Service
 public class TenantMembershipQueryImpl implements TenantMembershipQuery {
 
@@ -102,7 +104,35 @@ public class TenantMembershipQueryImpl implements TenantMembershipQuery {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void removeAllMembershipsForAccount(Long accountId) {
-        tenantMemberRepository.deleteByAccountId(accountId);
+        // 先标量查询关联租户并按字典序升序锁定，避免多租户并发互锁死锁，也避免提前将旧成员实体装入一级缓存
+        List<String> tenantIds = tenantMemberRepository.findDistinctTenantIdsByAccountId(accountId);
+        if (tenantIds.isEmpty()) {
+            return;
+        }
+        List<String> sortedTenantIds = tenantIds.stream()
+                .distinct()
+                .sorted()
+                .toList();
+        for (String tenantId : sortedTenantIds) {
+            boolean tenantExists = tenantRepository.findByTenantIdForUpdate(tenantId).isPresent();
+            TenantMember member = tenantMemberRepository.findByTenantIdAndAccountId(tenantId, accountId)
+                    .orElse(null);
+            if (member == null) {
+                continue;
+            }
+            boolean wasActiveOwner = member.isOwner() && member.isActive();
+            tenantMemberRepository.delete(member);
+            tenantMemberRepository.flush();
+            if (tenantExists && wasActiveOwner) {
+                long remainingActiveOwners = tenantMemberRepository.countByTenantIdAndOwnerTrueAndStatus(
+                        tenantId, TenantMemberStatus.ACTIVE);
+                if (remainingActiveOwners == 0) {
+                    // 账号注销为终态事件：不自动提权普通成员，允许租户进入无 Owner 待接管状态并告警通知平台管理员
+                    log.warn("账号注销移除了租户唯一活跃所有者，租户已进入无 Owner 待接管状态，请平台管理员及时指定新所有者: "
+                            + "tenantId={}, deletedAccountId={}", tenantId, accountId);
+                }
+            }
+        }
     }
 
     @Override

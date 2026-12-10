@@ -108,7 +108,7 @@ class TenantApplicationServiceTest {
     @DisplayName("updateTenant / suspendTenant / activateTenant：正确维护生命周期与域名冲突")
     void shouldUpdateSuspendAndActivateTenant() {
         Tenant tenant = Tenant.create("t_acme", "Acme", "old.example.com", null, null, null, 20, null);
-        when(tenantRepository.findByTenantId("t_acme")).thenReturn(Optional.of(tenant));
+        when(tenantRepository.findByTenantIdForUpdate("t_acme")).thenReturn(Optional.of(tenant));
         when(tenantRepository.existsByDomainAndTenantIdNot("taken.example.com", "t_acme")).thenReturn(true);
 
         assertThatThrownBy(() -> service.updateTenant("t_acme",
