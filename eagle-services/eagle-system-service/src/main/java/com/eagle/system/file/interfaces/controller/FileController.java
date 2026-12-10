@@ -65,7 +65,7 @@ public class FileController {
         var body = FileMetadataResponse.of(receipt.metadata());
         if (receipt.pending()) {
             return ResponseEntity.accepted()
-                    .header(HttpHeaders.LOCATION, body.url() + "/info")
+                    .header(HttpHeaders.LOCATION, "files/" + body.id() + "/info")
                     .header(HttpHeaders.RETRY_AFTER, "300")
                     .body(body);
         }

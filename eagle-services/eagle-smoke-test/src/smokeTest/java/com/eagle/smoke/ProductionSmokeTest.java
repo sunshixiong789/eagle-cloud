@@ -321,6 +321,57 @@ class ProductionSmokeTest {
     }
 
     @Test
+    @DisplayName("文件发布回滚后可经网关轮询，恢复任务发布原内容并移除暂存")
+    void shouldRecoverFileThroughGatewayWhenPublicationRollsBack() throws Exception {
+        URI gateway = SERVICES.gateway();
+        String uploadPath = "/system/api/files";
+        awaitAdminAuthorization();
+        String token = userToken(gateway);
+        String content = "recover this exact file";
+        String boundary = "eagle-file-acceptance";
+        var multipart = "--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"file\"; filename=\"acceptance-replay.txt\"\r\n"
+                + "Content-Type: text/plain\r\n\r\n" + content + "\r\n--" + boundary + "--\r\n";
+
+        long id;
+        String statusPath;
+        try (var connection = SERVICES.systemDatabase(); var sql = connection.createStatement()) {
+            sql.execute("ALTER TABLE sys_file ADD CONSTRAINT smoke_block_file_publish "
+                    + "CHECK (original_name <> 'acceptance-replay.txt' OR deleted)");
+            try {
+                var response = send(HTTP, authorized(gateway, uploadPath, token)
+                        .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                        .POST(HttpRequest.BodyPublishers.ofString(multipart)), 202);
+                id = json(response).path("id").asLong();
+                URI status = response.uri().resolve(response.headers().firstValue("Location").orElseThrow());
+                assertThat(status).isEqualTo(gateway.resolve(uploadPath + "/" + id + "/info"));
+                statusPath = status.getPath();
+                send(HTTP, authorized(gateway, statusPath, token), 202);
+                send(HTTP, authorized(gateway, uploadPath + "/" + id, token), 404);
+            } finally {
+                sql.execute("ALTER TABLE sys_file DROP CONSTRAINT smoke_block_file_publish");
+            }
+            try (var due = connection.prepareStatement(
+                    "UPDATE sys_pending_file_upload SET retry_at = CURRENT_TIMESTAMP WHERE file_id = ?")) {
+                due.setLong(1, id);
+                assertThat(due.executeUpdate()).isOne();
+            }
+        }
+        await().atMost(Duration.ofSeconds(90)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() ->
+                assertThat(json(send(HTTP, authorized(gateway, statusPath, token), 200)).path("id").asLong())
+                        .isEqualTo(id));
+        assertThat(send(HTTP, authorized(gateway, uploadPath + "/" + id, token), 200).body()).isEqualTo(content);
+        try (var connection = SERVICES.systemDatabase();
+             var done = connection.prepareStatement("SELECT count(*) FROM sys_pending_file_upload WHERE file_id = ?")) {
+            done.setLong(1, id);
+            try (var rows = done.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getLong(1)).isZero();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("经网关完成 PKCE 登录和会话撤销，旧令牌不能继续访问系统接口")
     void shouldRejectRevokedSessionThroughGateway() throws IOException, InterruptedException, NoSuchAlgorithmException {
         URI gateway = SERVICES.gateway();

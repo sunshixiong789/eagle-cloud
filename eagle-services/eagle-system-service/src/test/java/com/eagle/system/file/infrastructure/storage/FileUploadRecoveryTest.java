@@ -10,6 +10,7 @@ import com.eagle.system.file.application.support.FileUploadTransactions;
 import com.eagle.system.file.config.FileStorageProperties;
 import com.eagle.system.file.domain.model.FileMetadata;
 import com.eagle.system.file.domain.model.PendingFileUpload;
+import com.eagle.system.file.domain.model.enums.FileErrorCode;
 import com.eagle.system.file.domain.port.FileStoragePort;
 import com.eagle.system.file.domain.repository.FileMetadataRepository;
 import com.eagle.system.file.domain.repository.PendingFileUploadRepository;
@@ -40,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -97,6 +99,7 @@ class FileUploadRecoveryTest {
         });
 
         when(storage.upload(eq("bucket"), eq(key), any(), eq((long) bytes.length), eq("application/pdf")))
+                .thenThrow(FileErrorCode.FILE_UPLOAD_FAILED.toServiceException())
                 .thenAnswer(call -> {
                     assertThat(TenantContextHolder.getTenantId()).isEqualTo("acme");
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
@@ -104,11 +107,19 @@ class FileUploadRecoveryTest {
                     return "stored";
                 });
         recovery.retryPendingUploads();
+        TenantContextHolder.runAsTenant("acme", () -> {
+            assertThat(files.findByIdAndDeletedFalse(id)).isEmpty();
+            assertThat(uploads.claim(id)).isEmpty();
+            transaction.executeWithoutResult(tx -> pending.findByFileId(id).orElseThrow()
+                    .deferRetryUntil(LocalDateTime.now().minusMinutes(1)));
+        });
         recovery.retryPendingUploads();
-        verify(storage).upload(eq("bucket"), eq(key), any(), eq((long) bytes.length), eq("application/pdf"));
+        recovery.retryPendingUploads();
+        verify(storage, times(2)).upload(eq("bucket"), eq(key), any(), eq((long) bytes.length), eq("application/pdf"));
         TenantContextHolder.runAsTenant("acme", () -> {
             assertThat(files.findByIdAndDeletedFalse(id)).isPresent();
             assertThat(pending.count()).isZero();
+            assertThat(uploads.publish(id).getId()).isEqualTo(id);
             transaction.executeWithoutResult(tx -> files.findById(id).orElseThrow().markDeleted());
             assertThatThrownBy(() -> uploads.publish(id)).isInstanceOf(NotFoundException.class);
         });

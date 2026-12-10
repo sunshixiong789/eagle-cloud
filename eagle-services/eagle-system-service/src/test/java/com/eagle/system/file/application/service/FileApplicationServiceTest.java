@@ -193,13 +193,26 @@ class FileApplicationServiceTest {
             var controller = new FileController(service);
             var response = controller.upload(new MockMultipartFile("file", "x.pdf", "application/pdf", new byte[]{1}));
             assertEquals(202, response.getStatusCode().value());
-            assertEquals("/api/files/1/info", response.getHeaders().getLocation().toString());
+            var location = response.getHeaders().getLocation();
+            assertEquals("/api/files/1/info", java.net.URI.create("/api/files").resolve(location).getPath());
+            assertEquals("/system/api/files/1/info", java.net.URI.create("/system/api/files").resolve(location).getPath());
             assertEquals(1L, response.getBody().id());
             FileMetadata metadata = reservation.getValue();
             when(fileRepository.findUploadStatus(1L, USER_ID.toString())).thenReturn(Optional.of(metadata));
             assertEquals(202, controller.info(1L).getStatusCode().value());
             metadata.publishUpload();
             assertEquals(200, controller.info(1L).getStatusCode().value());
+        }
+
+        @Test
+        @DisplayName("读取上传内容失败时不会保留空任务或写入存储")
+        void shouldSkipReservationWhenMultipartReadFails() throws Exception {
+            MultipartFile file = Mockito.mock(MultipartFile.class);
+            when(file.getOriginalFilename()).thenReturn("x.pdf");
+            when(file.getSize()).thenReturn(1L);
+            when(file.getBytes()).thenThrow(new java.io.IOException("read failed"));
+            assertThrows(com.eagle.common.exception.ServiceException.class, () -> service.upload(file));
+            Mockito.verifyNoInteractions(uploads, storageService);
         }
 
         @Test
