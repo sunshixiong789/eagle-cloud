@@ -9,7 +9,7 @@
 - **基础设施栈**：纯 Servlet + Java 25 虚拟线程运行模型（禁用 WebFlux / Reactor），注册配置中心为 Consul，消息队列为 RabbitMQ，日志脱敏使用 `LogMask`。
 - **`eagle-services/`**：
   - `eagle-auth-service`（认证授权核心服务）
-  - `eagle-system-service`（8 模块 Spring Modulith 单体服务）
+  - `eagle-system-service`（9 模块 Spring Modulith 单体服务）
   - `eagle-gateway-service`（Spring Cloud Gateway Server WebMVC，纯 Servlet + 虚拟线程）
   - `eagle-smoke-test`（显式端到端冒烟测试，不进入默认 `test` / `check`）
 - **`eagle-starter/`**：15 个现役 Starter（以 `settings.gradle` 为准：`common`、`data-jpa`、`restclient`、`openapi`、`redis`、`resource-server`、`tracing`、`amqp`、`outbox`、`scheduler`、`resilience`、`encrypt`、`audit-log`、`idempotency`、`id-generator`）。
@@ -26,7 +26,7 @@
 ## 后端硬约束
 
 - 分层依赖保持 `interfaces -> application -> domain <- infrastructure`。
-- 同服务跨模块协作仅两条合法路径：**同步读**走「上游 OHS（`@NamedInterface`）+ 下游 ACL（`infrastructure/adapter/`）」，**异步通知**走领域事件（`@NamedInterface("event")`）；禁止穿透其他模块内部包，禁止核心域与 `base` 反向依赖边缘模块，禁止直接透传上游 DTO 给下游 Controller，也禁止业务域旁路自建第二套推送/广播通道。
+- 同服务跨模块协作合法路径：**同步读**走「上游 OHS（`@NamedInterface("query")`）+ 下游 ACL（`infrastructure/adapter/`）」，**异步通知**走领域事件（`@NamedInterface("event")`）；仅核心域强一致同事务协同允许受控例外——显式通过 `@NamedInterface("command")` 或反转 `@NamedInterface("port")` 暴露写协同（如 `userrole -> tenant::command` 与 `tenant::port`），严禁将写操作混入 `query` 契约，禁止穿透其他模块内部包，禁止核心域与 `base` 反向依赖边缘模块，禁止直接透传上游 DTO 给下游 Controller，也禁止业务域旁路自建第二套推送/广播通道。
 - 跨服务协作：异步写走聚合根 `registerEvent()` + Outbox → RabbitMQ（禁止 `@OutboxHandler` 对特定消费方加点对点 HTTP 兜底）；同步读走 `/internal/**` + 各业务域自有 `infrastructure/remote/` ACL，禁止在 `@Transactional` 内发起远程调用。
 - 聚合根继承 `BaseAggregateRoot<T>`（无 public setter），子实体继承 `BaseEntity`（审计字段为 `createBy/updateBy/createTime/updateTime`，无默认软删除字段），领域事件基于 `BaseEvent`；聚合间只存 ID，**禁止物理外键**。
 - 对外 API 直接返回数据（无 `ApiResult` 包装），不暴露持久化实体；`interfaces.dto` 顶层 DTO 一律使用 Java `record`。

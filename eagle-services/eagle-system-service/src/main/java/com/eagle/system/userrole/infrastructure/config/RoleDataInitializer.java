@@ -3,12 +3,12 @@ package com.eagle.system.userrole.infrastructure.config;
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
+import com.eagle.system.tenant.command.TenantMembershipCommand;
 import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.application.event.AccountRegisteredMessage;
 import com.eagle.system.userrole.application.service.AccountEventApplicationService;
 import com.eagle.system.userrole.config.AdminProperties;
 import com.eagle.system.userrole.domain.model.Role;
-import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.enums.DataScope;
 import com.eagle.system.userrole.domain.port.AccountQueryPort;
 import com.eagle.system.userrole.domain.port.AccountSnapshot;
@@ -54,12 +54,13 @@ public class RoleDataInitializer {
     private final AccountQueryPort accountsPort;
     private final AccountEventApplicationService accountEventService;
     private final TenantMembershipQuery tenantMembershipQuery;
+    private final TenantMembershipCommand tenantMembershipCommand;
     private final PlatformTransactionManager transactionManager;
 
     @Order(10)
     @EventListener(ApplicationReadyEvent.class)
     public void initialize() {
-        tenantMembershipQuery.ensureDefaultTenantExists();
+        tenantMembershipCommand.ensureDefaultTenantExists();
         String defaultTenantId = TenantRuntime.getDefaultTenantId();
         TenantContextHolder.runAsTenant(defaultTenantId, () -> {
             seedSystemRoles();
@@ -121,27 +122,23 @@ public class RoleDataInitializer {
     }
 
     /**
-     * admin User 已存在但缺 admin / super_admin 系统角色或默认租户成员关系时补救。
+     * admin User 已存在但默认租户成员缺 admin / super_admin 系统角色时补救。
      */
     private void ensureAdminSystemRolesAssigned(Long accountId) {
-        Set<Long> effectiveRoleIds = new TransactionTemplate(transactionManager).execute(status -> {
-            Set<Long> required = new HashSet<>();
-            roleRepository.findByRoleCode(SUPER_ADMIN_ROLE_CODE).map(Role::getId).ifPresent(required::add);
-            roleRepository.findByRoleCode(ADMIN_ROLE_CODE).map(Role::getId).ifPresent(required::add);
-            User user = userRepository.findByAccountId(accountId).orElse(null);
-            if (user == null) {
-                return Set.of();
-            }
-            Set<Long> merged = new HashSet<>(user.getRoleIds());
-            if (!required.isEmpty() && merged.addAll(required)) {
-                user.assignRoles(merged);
-                userRepository.save(user);
-                log.info("补救为现有 admin User 分配 admin / super_admin 系统角色, accountId: {}", accountId);
-            }
-            return Set.copyOf(merged);
+        String defaultTenantId = TenantRuntime.getDefaultTenantId();
+        Set<Long> required = new TransactionTemplate(transactionManager).execute(status -> {
+            Set<Long> ids = new HashSet<>();
+            roleRepository.findByRoleCode(SUPER_ADMIN_ROLE_CODE).map(Role::getId).ifPresent(ids::add);
+            roleRepository.findByRoleCode(ADMIN_ROLE_CODE).map(Role::getId).ifPresent(ids::add);
+            return Set.copyOf(ids);
         });
-        if (effectiveRoleIds != null) {
-            tenantMembershipQuery.syncDefaultTenantMembership(accountId, effectiveRoleIds, true);
+        Set<Long> existing = tenantMembershipQuery
+                .findMemberRoleIdsByAccountIds(defaultTenantId, Set.of(accountId))
+                .getOrDefault(accountId, Set.of());
+        Set<Long> merged = new HashSet<>(existing);
+        if (required != null && merged.addAll(required)) {
+            log.info("补救为默认租户 admin 成员分配 admin / super_admin 系统角色, accountId: {}", accountId);
         }
+        tenantMembershipCommand.syncDefaultTenantMembership(accountId, Set.copyOf(merged), true);
     }
 }

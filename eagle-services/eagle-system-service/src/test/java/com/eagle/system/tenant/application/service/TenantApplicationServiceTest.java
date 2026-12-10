@@ -4,6 +4,7 @@ import com.eagle.common.exception.ConflictException;
 import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.common.tenant.TenantContextErrorCode;
+import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.system.tenant.application.command.CreateTenantCommand;
 import com.eagle.system.tenant.application.command.UpdateTenantCommand;
@@ -13,15 +14,16 @@ import com.eagle.system.tenant.domain.model.TenantMember;
 import com.eagle.system.tenant.domain.model.enums.TenantErrorCode;
 import com.eagle.system.tenant.domain.model.enums.TenantMemberStatus;
 import com.eagle.system.tenant.domain.model.enums.TenantStatus;
+import com.eagle.system.tenant.domain.port.TenantRoleProvisioningPort;
 import com.eagle.system.tenant.domain.repository.TenantMemberRepository;
 import com.eagle.system.tenant.domain.repository.TenantRepository;
 import com.eagle.system.tenant.query.TenantOptionView;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -47,35 +49,75 @@ class TenantApplicationServiceTest {
     @Mock
     private TenantMemberRepository tenantMemberRepository;
 
-    @InjectMocks
+    @Mock
+    private TenantRoleProvisioningPort tenantRoleProvisioningPort;
+
     private TenantApplicationService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new TenantApplicationService(
+                tenantRepository,
+                tenantMemberRepository,
+                Optional.of(tenantRoleProvisioningPort),
+                Optional.empty());
+    }
 
     @AfterEach
     void tearDown() {
+        TenantContextHolder.clear();
         TenantRuntime.reset();
     }
 
     @Test
-    @DisplayName("createTenant：合法参数并指定 ownerAccountId 时创建租户与初始 Owner 成员")
-    void shouldCreateTenantAndInitialOwnerMember() {
+    @DisplayName("createTenant：在目标租户上下文内同步预置默认角色并将 admin 角色原子绑定到初始 Owner")
+    void shouldCreateTenantProvisionRolesAndBindOwnerAdminRole() {
         CreateTenantCommand cmd = new CreateTenantCommand(
                 "t_acme", "Acme Corp", "acme.example.com", "Alice", "13800000000", null, 50, 88L);
         when(tenantRepository.existsByTenantId("t_acme")).thenReturn(false);
         when(tenantRepository.existsByDomain("acme.example.com")).thenReturn(false);
         when(tenantRepository.save(any(Tenant.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(tenantRoleProvisioningPort.provisionDefaultRolesAndGetAdminRoleId("t_acme")).thenAnswer(inv -> {
+            assertThat(TenantContextHolder.getTenantId()).isEqualTo("t_acme");
+            return 101L;
+        });
 
         TenantView view = service.createTenant(cmd);
 
         assertThat(view.tenantId()).isEqualTo("t_acme");
         assertThat(view.name()).isEqualTo("Acme Corp");
         assertThat(view.status()).isEqualTo(TenantStatus.ACTIVE);
+        assertThat(TenantContextHolder.getTenantId()).isNull();
 
         ArgumentCaptor<TenantMember> memberCaptor = ArgumentCaptor.forClass(TenantMember.class);
         verify(tenantMemberRepository).save(memberCaptor.capture());
         assertThat(memberCaptor.getValue().getTenantId()).isEqualTo("t_acme");
         assertThat(memberCaptor.getValue().getAccountId()).isEqualTo(88L);
         assertThat(memberCaptor.getValue().isOwner()).isTrue();
-        assertThat(memberCaptor.getValue().getRoleIds()).isEmpty();
+        assertThat(memberCaptor.getValue().getRoleIds()).containsExactly(101L);
+    }
+
+    @Test
+    @DisplayName("createTenant：角色预置失败或缺失端口实现时中止创建且不保存空角色 Owner")
+    void shouldFailCreateTenantWhenRoleProvisioningFails() {
+        CreateTenantCommand cmd = new CreateTenantCommand(
+                "t_fail", "Fail Corp", null, null, null, null, null, 88L);
+        when(tenantRepository.existsByTenantId("t_fail")).thenReturn(false);
+        when(tenantRepository.save(any(Tenant.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(tenantRoleProvisioningPort.provisionDefaultRolesAndGetAdminRoleId("t_fail"))
+                .thenThrow(new IllegalStateException("seed failed"));
+
+        assertThatThrownBy(() -> service.createTenant(cmd))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("seed failed");
+        verify(tenantMemberRepository, never()).save(any());
+
+        TenantApplicationService serviceWithoutPort = new TenantApplicationService(
+                tenantRepository, tenantMemberRepository, Optional.empty(), Optional.empty());
+        assertThatThrownBy(() -> serviceWithoutPort.createTenant(cmd))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("TenantRoleProvisioningPort");
+        verify(tenantMemberRepository, never()).save(any());
     }
 
     @Test
@@ -102,6 +144,7 @@ class TenantApplicationServiceTest {
                 .extracting(e -> ((ConflictException) e).getErrorCode())
                 .isEqualTo(TenantErrorCode.TENANT_DOMAIN_EXISTS);
         verify(tenantRepository, never()).save(any());
+        verify(tenantRoleProvisioningPort, never()).provisionDefaultRolesAndGetAdminRoleId(any());
     }
 
     @Test

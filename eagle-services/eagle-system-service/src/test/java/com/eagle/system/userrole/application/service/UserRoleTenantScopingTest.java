@@ -6,6 +6,7 @@ import com.eagle.common.tenant.TenantContextErrorCode;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantProperties;
 import com.eagle.common.tenant.TenantRuntime;
+import com.eagle.system.tenant.command.TenantMembershipCommand;
 import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.application.command.UserSearchQuery;
 import com.eagle.system.userrole.application.dto.AssignedRoleView;
@@ -22,7 +23,6 @@ import com.eagle.system.userrole.domain.port.LoginHistoryPort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
 import com.eagle.system.userrole.domain.repository.UserSummary;
-import com.eagle.system.userrole.domain.service.RoleValidationService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -61,13 +61,13 @@ class UserRoleTenantScopingTest {
     @Mock
     private RoleRepository roleRepository;
     @Mock
-    private RoleValidationService roleValidationService;
-    @Mock
     private LoginHistoryPort loginHistoryPort;
     @Mock
     private AccountQueryPort accountsPort;
     @Mock
     private TenantMembershipQuery tenantMembershipQuery;
+    @Mock
+    private TenantMembershipCommand tenantMembershipCommand;
 
     private AdminProperties adminProperties;
     private UserApplicationService userService;
@@ -84,13 +84,13 @@ class UserRoleTenantScopingTest {
         var localQuery = new UserPageLocalQuery(userRepository, roleRepository);
         userService = new UserApplicationService(
                 userRepository,
-                roleValidationService,
                 roleRepository,
                 localQuery,
                 loginHistoryPort,
                 accountsPort,
                 adminProperties,
-                tenantMembershipQuery);
+                tenantMembershipQuery,
+                tenantMembershipCommand);
         roleService = new RoleApplicationService(roleRepository, userRepository, tenantMembershipQuery);
         statisticsService = new UserRoleStatisticsApplicationService(
                 userRepository, roleRepository, adminProperties, accountsPort, tenantMembershipQuery);

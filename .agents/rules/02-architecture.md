@@ -30,7 +30,8 @@ core/
 | 模块 | 所属服务 | allowedDependencies |
 |---|---|---|
 | `com.eagle.system.base` | eagle-system-service | `{}`（完全隔离，对外提供 `dead-letter` 端口） |
-| `com.eagle.system.userrole` | eagle-system-service | `base::dead-letter`、`log::query`（对外提供 `query` 只读统计） |
+| `com.eagle.system.tenant` | eagle-system-service | `{}`（完全隔离，对外提供 `query`、`command`、`event`、`port`） |
+| `com.eagle.system.userrole` | eagle-system-service | `base::dead-letter`、`log::query`、`tenant::query`、`tenant::command`、`tenant::port`（对外提供 `query` 只读统计） |
 | `com.eagle.system.operations` | eagle-system-service | `log::query`、`userrole::query` |
 | `com.eagle.system.log` | eagle-system-service | `base::dead-letter`（对外提供 `query`） |
 | `com.eagle.system.dictionary` | eagle-system-service | `{}`（完全隔离） |
@@ -42,7 +43,7 @@ core/
 由此推出两条：
 
 - **system ↔ auth 是跨服务调用**，走各自业务域内部的 HTTP ACL 客户端（`infrastructure/remote/` + `infrastructure/adapter/`）与集成事件，**不是** `auth::port` 这类 Named Interface
-- `base`、`dictionary`、`file`、`message` 与 `auth.core` 已声明 `{}`，**新增任何跨模块 import 都会让架构测试失败** —— 需要协作就用「上游 OHS + 下游 ACL」或走领域事件，不要去放宽反向依赖
+- `base`、`tenant`、`dictionary`、`file`、`message` 与 `auth.core` 已声明 `{}`，**新增任何跨模块 import 都会让架构测试失败** —— 需要协作就用「上游 OHS + 下游 ACL」、反转 `port` 或走领域事件，不要去放宽反向依赖
 
 ## 领域与模块间通信规范（统一决策矩阵）
 
@@ -51,9 +52,10 @@ core/
 | 场景 | 标准路径 | 核心约束 |
 |---|---|---|
 | **1. 同模块跨聚合** | 应用服务/领域服务编排 + `registerEvent()` | 聚合间只存 ID；本地缓存失效、通知等副作用在 `@TransactionalEventListener(AFTER_COMMIT)` 执行，纯 Redis/非 DB 监听器**禁标** `@Transactional` |
-| **2. 同服务跨模块同步读** | **上游 OHS + 下游 ACL** | 上游（核心域/横切模块）通过 `@NamedInterface("query")` / `"dead-letter"` 暴露最小只读契约；下游在自身 `domain/port/` 定义接口并在 `infrastructure/adapter/` 做防腐翻译。**禁核心域/`base` 反向依赖边缘域**，**禁将上游 DTO 透传为下游 Controller 响应** |
-| **3. 同服务跨模块异步通知** | **领域事件（`@NamedInterface("event")`）** | 发布方通过 `registerEvent()` 发出事件（提供语义便捷方法避免泄露内部 `domain.model` 枚举），订阅方在 `allowedDependencies` 声明消费（如 `realtime` 订阅 `message::event`、`message::announcement-event`），**禁业务域旁路自建第二套推送/广播通道** |
-| **4. 跨服务通信** | 写走 **Outbox → RabbitMQ**；读走 **`/internal/**` + 自有 ACL** | `@OutboxHandler` 失败必须重抛，**严禁对特定消费方做点对点 HTTP 兜底**；各业务域在自身 `infrastructure/remote/` 与 `infrastructure/adapter/` 维护 HTTP ACL，**严禁在 `@Transactional` 内发起跨服务 HTTP 调用** |
+| **2. 同服务跨模块同步读** | **上游 OHS（`query`）+ 下游 ACL** | 上游（核心域/横切模块）通过 `@NamedInterface("query")` / `"dead-letter"` 暴露最小**纯只读**契约（严禁混入状态变更）；下游在自身 `domain/port/` 定义接口并在 `infrastructure/adapter/` 做防腐翻译。**禁核心域/`base` 反向依赖边缘域**，**禁将上游 DTO 透传为下游 Controller 响应** |
+| **3. 同服务跨模块同事务协同写（受控例外）** | **显式 `@NamedInterface("command")` 或反转 `@NamedInterface("port")`** | 仅适用于同服务核心域之间必须保证强一致原子提交的生命周期协同（如 `userrole` 经 `tenant::command` 同步/分配权威成员角色 `TenantMember`，`tenant` 经 `tenant::port` 在新建租户同一事务内预置默认角色与校验角色合法性）。必须与 `query` 彻底分离以在依赖图中显式表达写耦合，禁止扩散至边缘业务模块 |
+| **4. 同服务跨模块异步通知** | **领域事件（`@NamedInterface("event")`）** | 发布方通过 `registerEvent()` 发出事件（提供语义便捷方法避免泄露内部 `domain.model` 枚举），订阅方在 `allowedDependencies` 声明消费（如 `realtime` 订阅 `message::event`、`message::announcement-event`），**禁业务域旁路自建第二套推送/广播通道** |
+| **5. 跨服务通信** | 写走 **Outbox → RabbitMQ**；读走 **`/internal/**` + 自有 ACL** | `@OutboxHandler` 失败必须重抛，**严禁对特定消费方做点对点 HTTP 兜底**；各业务域在自身 `infrastructure/remote/` 与 `infrastructure/adapter/` 维护 HTTP ACL，**严禁在 `@Transactional` 内发起跨服务 HTTP 调用** |
 
 **禁止**直接依赖其他域的聚合根、Repository、领域服务实现或内部包。
 

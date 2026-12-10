@@ -2,6 +2,7 @@ package com.eagle.system.userrole.application.service;
 
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.NotFoundException;
+import com.eagle.system.tenant.command.TenantMembershipCommand;
 import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.application.command.UpdateProfileCommand;
 import com.eagle.system.userrole.application.command.UpdateUserCommand;
@@ -9,19 +10,18 @@ import com.eagle.system.userrole.application.command.UserSearchQuery;
 import com.eagle.system.userrole.application.dto.AssignedRoleView;
 import com.eagle.system.userrole.application.dto.UserView;
 import com.eagle.system.userrole.application.support.UserPageLocalQuery;
+import com.eagle.system.userrole.config.AdminProperties;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.enums.Gender;
 import com.eagle.system.userrole.domain.model.enums.UserErrorCode;
 import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
+import com.eagle.system.userrole.domain.port.AccountBlacklistSnapshot;
+import com.eagle.system.userrole.domain.port.AccountQueryPort;
+import com.eagle.system.userrole.domain.port.AccountSnapshot;
 import com.eagle.system.userrole.domain.port.LoginHistoryPort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
-import com.eagle.system.userrole.domain.service.RoleValidationService;
-import com.eagle.system.userrole.config.AdminProperties;
-import com.eagle.system.userrole.domain.port.AccountQueryPort;
-import com.eagle.system.userrole.domain.port.AccountBlacklistSnapshot;
-import com.eagle.system.userrole.domain.port.AccountSnapshot;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -31,8 +31,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.transaction.annotation.Transactional;
-
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -40,6 +38,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -64,8 +63,6 @@ class UserApplicationServiceTest {
     @Mock
     UserRepository userRepository;
     @Mock
-    RoleValidationService roleValidationService;
-    @Mock
     RoleRepository roleRepository;
     @Mock
     LoginHistoryPort loginHistoryPort;
@@ -75,6 +72,8 @@ class UserApplicationServiceTest {
     AdminProperties adminProperties;
     @Mock
     TenantMembershipQuery tenantMembershipQuery;
+    @Mock
+    TenantMembershipCommand tenantMembershipCommand;
     UserApplicationService service;
 
     @BeforeEach
@@ -82,13 +81,13 @@ class UserApplicationServiceTest {
         var localQuery = new UserPageLocalQuery(userRepository, roleRepository);
         service = new UserApplicationService(
                 userRepository,
-                roleValidationService,
                 roleRepository,
                 localQuery,
                 loginHistoryPort,
                 accountsPort,
                 adminProperties,
-                tenantMembershipQuery);
+                tenantMembershipQuery,
+                tenantMembershipCommand);
     }
 
     private User sampleUser() {
@@ -125,7 +124,7 @@ class UserApplicationServiceTest {
         }
 
         @Test
-        @DisplayName("无Changes时应保留资料")
+        @DisplayName("无变更时应保留资料")
         void shouldPreserveProfileWhenNoChanges() {
             User user = sampleUser();
             String originalNick = user.getProfile().getNickname();
@@ -142,10 +141,9 @@ class UserApplicationServiceTest {
     @DisplayName("queryUsers")
     class QueryUsers {
         @Test
-        @DisplayName("应Enrich用户列表")
+        @DisplayName("应从默认租户成员批量补齐角色与在线状态")
         void shouldEnrichUserList() {
             User user = sampleUser();
-            user.assignRoles(Set.of(1L));
             ReflectionTestUtils.setField(user, "id", USER_ID);
             Role admin = Role.create("Admin", "admin", null, 1);
             ReflectionTestUtils.setField(admin, "id", 1L);
@@ -155,6 +153,8 @@ class UserApplicationServiceTest {
             when(userRepository.findAll(ArgumentMatchers.<Specification<User>>notNull(),
                     any(PageRequest.class)))
                     .thenReturn(new PageImpl<>(List.of(user)));
+            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID)))
+                    .thenReturn(Map.of(ACCOUNT_ID, Set.of(1L)));
             when(roleRepository.findAllById(Set.of(1L))).thenReturn(List.of(admin));
             when(loginHistoryPort.latestSuccessfulLogins(Set.of("alice"))).thenReturn(Map.of("alice", lastLoginAt));
             when(accountsPort.findOnlineAccountIds(Set.of(ACCOUNT_ID))).thenReturn(Set.of(ACCOUNT_ID));
@@ -175,7 +175,7 @@ class UserApplicationServiceTest {
         }
 
         @Test
-        @DisplayName("应Exclude管理员从用户列表")
+        @DisplayName("应从用户列表排除管理员")
         void shouldExcludeAdminFromUserList() {
             when(adminProperties.getUsername()).thenReturn("admin");
             when(userRepository.findAll(ArgumentMatchers.<Specification<User>>notNull(),
@@ -211,10 +211,8 @@ class UserApplicationServiceTest {
         @DisplayName("应按当前页批量补齐手机号、在线态、黑名单、登录时间与角色，无 N+1 调用")
         void shouldEnrichPhonesWithSingleBatchCall() {
             User first = sampleUser();
-            first.assignRoles(Set.of(1L));
             ReflectionTestUtils.setField(first, "id", USER_ID);
             User second = User.create(201L, "bob", "bob@example.com", null);
-            second.assignRoles(Set.of(2L));
             ReflectionTestUtils.setField(second, "id", 101L);
             Role r1 = Role.create("Admin", "admin", null, 1);
             ReflectionTestUtils.setField(r1, "id", 1L);
@@ -225,6 +223,8 @@ class UserApplicationServiceTest {
             when(adminProperties.getUsername()).thenReturn("admin");
             when(userRepository.findAll(ArgumentMatchers.<Specification<User>>notNull(),
                     any(PageRequest.class))).thenReturn(new PageImpl<>(List.of(first, second)));
+            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID, 201L)))
+                    .thenReturn(Map.of(ACCOUNT_ID, Set.of(1L), 201L, Set.of(2L)));
             when(loginHistoryPort.latestSuccessfulLogins(Set.of("alice", "bob")))
                     .thenReturn(Map.of("alice", aliceLogin));
             when(accountsPort.findOnlineAccountIds(Set.of(ACCOUNT_ID, 201L)))
@@ -266,21 +266,20 @@ class UserApplicationServiceTest {
     @DisplayName("assignRoles")
     class AssignRoles {
         @Test
-        @DisplayName("应Assign")
-        void shouldAssign() {
+        @DisplayName("单租户下应统一委托 tenant::command 更新默认租户权威角色")
+        void shouldAssignViaTenantMembershipCommand() {
             User user = sampleUser();
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
             Set<Long> roleIds = Set.of(1L, 2L);
 
             service.assignRoles(USER_ID, roleIds);
 
-            verify(roleValidationService).validateRoles(roleIds);
-            assertEquals(roleIds, user.getRoleIds());
-            verify(userRepository).save(user);
+            verify(tenantMembershipCommand).assignMemberRoles("0", ACCOUNT_ID, roleIds);
+            verify(userRepository, org.mockito.Mockito.never()).save(any());
         }
 
         @Test
-        @DisplayName("应拒绝Assigning角色到管理员")
+        @DisplayName("应拒绝为内置管理员分配角色")
         void shouldRejectAssigningRolesToAdmin() {
             User admin = User.create(ACCOUNT_ID, "admin", "admin@example.com", null);
             when(adminProperties.getUsername()).thenReturn("admin");
@@ -290,8 +289,7 @@ class UserApplicationServiceTest {
                     () -> service.assignRoles(USER_ID, Set.of(1L)));
 
             assertEquals(UserErrorCode.ADMIN_USER_PROTECTED, ex.getErrorCode());
-            verify(roleValidationService, org.mockito.Mockito.never()).validateRoles(any());
-            verify(userRepository, org.mockito.Mockito.never()).save(any());
+            verifyNoInteractions(tenantMembershipCommand);
         }
     }
 
@@ -353,23 +351,27 @@ class UserApplicationServiceTest {
     @DisplayName("getUserRoles")
     class GetUserRoles {
         @Test
-        @DisplayName("应返回空")
+        @DisplayName("默认租户无角色分配时应返回空列表")
         void shouldReturnEmpty() {
             User user = sampleUser();
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", List.of(ACCOUNT_ID)))
+                    .thenReturn(Map.of());
+
             List<AssignedRoleView> roles = service.getUserRoles(USER_ID);
             assertTrue(roles.isEmpty());
         }
 
         @Test
-        @DisplayName("应映射角色")
+        @DisplayName("应从默认租户成员权威数据映射角色列表")
         void shouldMapRoles() {
             User user = sampleUser();
-            user.assignRoles(Set.of(1L, 2L));
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", List.of(ACCOUNT_ID)))
+                    .thenReturn(Map.of(ACCOUNT_ID, Set.of(1L, 2L)));
             Role r1 = Role.create("Admin", "admin", null, 1);
             Role r2 = Role.create("Op", "op", null, 2);
-            when(roleRepository.findAllById(any())).thenReturn(List.of(r1, r2));
+            when(roleRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(r1, r2));
 
             List<AssignedRoleView> roles = service.getUserRoles(USER_ID);
 

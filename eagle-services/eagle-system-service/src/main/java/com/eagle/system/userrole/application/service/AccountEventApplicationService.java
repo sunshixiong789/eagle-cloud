@@ -2,7 +2,7 @@ package com.eagle.system.userrole.application.service;
 
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
-import com.eagle.system.tenant.query.TenantMembershipQuery;
+import com.eagle.system.tenant.command.TenantMembershipCommand;
 import com.eagle.system.userrole.application.event.AccountDeletedMessage;
 import com.eagle.system.userrole.application.event.AccountRegisteredMessage;
 import com.eagle.system.userrole.config.AdminProperties;
@@ -25,7 +25,10 @@ import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
 
-/** 统一处理 RabbitMQ 和 HTTP 投递的账号事件，在同一事务中维护生命周期状态、用户副本及默认租户成员同步。 */
+/**
+ * 统一处理 RabbitMQ 和 HTTP 投递的账号事件，在同一事务中维护生命周期状态、用户档案副本
+ * 以及默认租户成员与权威角色归属（{@code TenantMember}）。
+ */
 @Slf4j
 @Service
 public class AccountEventApplicationService {
@@ -38,7 +41,7 @@ public class AccountEventApplicationService {
     private final AccountLifecyclePort accountLifecycle;
     private final RoleRepository roleRepository;
     private final AdminProperties adminProperties;
-    private final TenantMembershipQuery tenantMembershipQuery;
+    private final TenantMembershipCommand tenantMembershipCommand;
     private final @Nullable PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -47,13 +50,13 @@ public class AccountEventApplicationService {
             AccountLifecyclePort accountLifecycle,
             RoleRepository roleRepository,
             AdminProperties adminProperties,
-            TenantMembershipQuery tenantMembershipQuery,
+            TenantMembershipCommand tenantMembershipCommand,
             Optional<PlatformTransactionManager> transactionManager) {
         this.userRepository = userRepository;
         this.accountLifecycle = accountLifecycle;
         this.roleRepository = roleRepository;
         this.adminProperties = adminProperties;
-        this.tenantMembershipQuery = tenantMembershipQuery;
+        this.tenantMembershipCommand = tenantMembershipCommand;
         this.transactionManager = transactionManager != null ? transactionManager.orElse(null) : null;
     }
 
@@ -82,34 +85,19 @@ public class AccountEventApplicationService {
         if (event.getEmail() != null) {
             user.updateContact(event.getEmail());
         }
+        userRepository.save(user);
 
         boolean isAdmin = username.equals(adminProperties.getUsername());
         if (!TenantRuntime.isEnabled()) {
-            assignInitialRoles(user, username, isAdmin);
-            userRepository.save(user);
-            tenantMembershipQuery.syncDefaultTenantMembership(accountId, user.getRoleIds(), isAdmin);
-        } else {
-            if (isAdmin) {
-                Set<Long> adminRoleIds = resolveDefaultTenantInitialRoleIds(username, true);
-                if (!adminRoleIds.isEmpty()) {
-                    user.assignRoles(adminRoleIds);
-                }
-                userRepository.save(user);
-                tenantMembershipQuery.syncDefaultTenantMembership(accountId, adminRoleIds, true);
-            } else {
-                // 多租户开启后，普通自助注册账号初始不绑定任何租户，等待邀请或创建个人租户
-                userRepository.save(user);
-            }
+            Set<Long> initialRoleIds = collectDefaultRoleIds(username, isAdmin);
+            tenantMembershipCommand.syncDefaultTenantMembership(accountId, initialRoleIds, isAdmin);
+        } else if (isAdmin) {
+            Set<Long> adminRoleIds = resolveDefaultTenantInitialRoleIds(username, true);
+            tenantMembershipCommand.syncDefaultTenantMembership(accountId, adminRoleIds, true);
         }
+        // 多租户开启后，普通自助注册账号初始不绑定任何租户，等待邀请或创建个人租户
         log.info("User created from AccountRegisteredMessage, accountId: {}, username: {}",
                 accountId, username);
-    }
-
-    private void assignInitialRoles(User user, String username, boolean isAdmin) {
-        Set<Long> roleIds = collectDefaultRoleIds(username, isAdmin);
-        if (!roleIds.isEmpty()) {
-            user.assignRoles(roleIds);
-        }
     }
 
     private Set<Long> resolveDefaultTenantInitialRoleIds(String username, boolean isAdmin) {
@@ -153,7 +141,7 @@ public class AccountEventApplicationService {
             return;
         }
         accountLifecycle.lockAndMarkDeleted(accountId);
-        tenantMembershipQuery.removeAllMembershipsForAccount(accountId);
+        tenantMembershipCommand.removeAllMembershipsForAccount(accountId);
         userRepository.findByAccountId(accountId).ifPresent(user -> {
             userRepository.delete(user);
             log.info("User deleted from AccountDeletedMessage, accountId: {}",

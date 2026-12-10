@@ -1,26 +1,27 @@
 package com.eagle.system.userrole.application.service;
 
-import com.eagle.system.tenant.query.TenantMembershipQuery;
+import com.eagle.system.tenant.command.TenantMembershipCommand;
+import com.eagle.system.userrole.application.event.AccountDeletedMessage;
+import com.eagle.system.userrole.application.event.AccountRegisteredMessage;
+import com.eagle.system.userrole.config.AdminProperties;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.port.AccountLifecyclePort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
-import com.eagle.system.userrole.config.AdminProperties;
-import com.eagle.system.userrole.application.event.AccountDeletedMessage;
-import com.eagle.system.userrole.application.event.AccountRegisteredMessage;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,16 +43,22 @@ class AccountEventApplicationServiceTest {
     @Mock
     private AdminProperties adminProperties;
     @Mock
-    private TenantMembershipQuery tenantMembershipQuery;
-    @InjectMocks
+    private TenantMembershipCommand tenantMembershipCommand;
     private AccountEventApplicationService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new AccountEventApplicationService(
+                userRepository, accountLifecycle, roleRepository, adminProperties,
+                tenantMembershipCommand, Optional.empty());
+    }
 
     @Nested
     @DisplayName("onAccountRegistered")
     class OnRegistered {
 
         @Test
-        @DisplayName("首次事件应创建 User 并仅分配 user 角色")
+        @DisplayName("首次事件应创建 User 并在默认租户成员中仅分配 user 角色")
         void createsUserOnFirstSeen() {
             AccountRegisteredMessage event = new AccountRegisteredMessage();
             event.setAccountId(100L);
@@ -68,12 +75,13 @@ class AccountEventApplicationServiceTest {
 
             ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
             verify(userRepository).save(captor.capture());
-            assertThat(captor.getValue().getRoleIds()).containsExactly(7L);
+            assertThat(captor.getValue().getRoleIds()).isEmpty();
+            verify(tenantMembershipCommand).syncDefaultTenantMembership(100L, Set.of(7L), false);
             verify(roleRepository, never()).findByRoleCode("admin");
         }
 
         @Test
-        @DisplayName("username 匹配 eagle.admin.username 时分配 user + admin 双角色")
+        @DisplayName("username 匹配 eagle.admin.username 时在默认租户成员中分配 user + admin + super_admin")
         void assignsAdminRoleWhenUsernameMatches() {
             AccountRegisteredMessage event = new AccountRegisteredMessage();
             event.setAccountId(1L);
@@ -90,9 +98,8 @@ class AccountEventApplicationServiceTest {
 
             service.onAccountRegistered(event);
 
-            ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
-            verify(userRepository).save(captor.capture());
-            assertThat(captor.getValue().getRoleIds()).containsExactlyInAnyOrder(7L, 1L);
+            verify(userRepository).save(any(User.class));
+            verify(tenantMembershipCommand).syncDefaultTenantMembership(1L, Set.of(7L, 1L), true);
         }
 
         @Test
@@ -110,6 +117,7 @@ class AccountEventApplicationServiceTest {
 
             verify(userRepository).save(any(User.class));
             verify(roleRepository).findByRoleCode("user");
+            verify(tenantMembershipCommand).syncDefaultTenantMembership(100L, Set.of(), false);
         }
 
         @Test
@@ -122,7 +130,7 @@ class AccountEventApplicationServiceTest {
 
             service.onAccountRegistered(event);
 
-            Mockito.verifyNoInteractions(userRepository);
+            Mockito.verifyNoInteractions(userRepository, tenantMembershipCommand);
         }
 
         @Test
@@ -133,15 +141,12 @@ class AccountEventApplicationServiceTest {
             event.setUsername("alice");
 
             when(userRepository.existsByAccountId(100L)).thenReturn(false);
-            Role role = Mockito.mock(Role.class);
-            when(role.getId()).thenReturn(7L);
-            when(roleRepository.findByRoleCode("user")).thenReturn(Optional.of(role));
-            when(adminProperties.getUsername()).thenReturn("admin");
             when(userRepository.save(any(User.class)))
                     .thenThrow(new DataIntegrityViolationException("uk_account_id violation"));
 
             assertThatThrownBy(() -> service.onAccountRegistered(event))
                     .isInstanceOf(DataIntegrityViolationException.class);
+            Mockito.verifyNoInteractions(tenantMembershipCommand);
         }
     }
 
@@ -150,7 +155,7 @@ class AccountEventApplicationServiceTest {
     class OnDeleted {
 
         @Test
-        @DisplayName("找到 User 时删除记录")
+        @DisplayName("找到 User 时清理租户成员并删除记录")
         void deletesAndEvicts() {
             AccountDeletedMessage event = new AccountDeletedMessage();
             event.setAccountId(200L);
@@ -159,11 +164,12 @@ class AccountEventApplicationServiceTest {
 
             service.onAccountDeleted(event);
 
+            verify(tenantMembershipCommand).removeAllMembershipsForAccount(200L);
             verify(userRepository).delete(user);
         }
 
         @Test
-        @DisplayName("找不到 User 时仍写入删除标记")
+        @DisplayName("找不到 User 时仍写入删除标记并清理成员关系")
         void recordsDeletionWhenUserAbsent() {
             AccountDeletedMessage event = new AccountDeletedMessage();
             event.setAccountId(200L);
@@ -172,6 +178,7 @@ class AccountEventApplicationServiceTest {
             service.onAccountDeleted(event);
 
             verify(accountLifecycle).lockAndMarkDeleted(200L);
+            verify(tenantMembershipCommand).removeAllMembershipsForAccount(200L);
             verify(userRepository, never()).delete(any(User.class));
         }
     }

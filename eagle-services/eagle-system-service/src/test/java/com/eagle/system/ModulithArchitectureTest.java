@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * 当前模块划分(以各 package-info.java 的 @ApplicationModule 声明为准):
  * <pre>
  *   com.eagle.system.base       — 系统基础与死信存储(allowedDependencies = {})
- *   com.eagle.system.userrole   — 用户资料、角色分配、授权查询与只读统计(allowedDependencies = {base::dead-letter, log::query})
+ *   com.eagle.system.userrole   — 用户资料、角色定义、授权查询与只读统计(allowedDependencies = {base::dead-letter, log::query, tenant::query, tenant::command, tenant::port})
  *   com.eagle.system.operations — 看板、服务状态与在线用户管理(allowedDependencies = {log::query, userrole::query})
  *   com.eagle.system.log        — 系统日志、登录日志和审计查询(allowedDependencies = base::dead-letter)
  *   com.eagle.system.dictionary — 字典与字典项管理(allowedDependencies = {})
@@ -88,6 +88,7 @@ class ModulithArchitectureTest {
             assertModuleNotDependsOn(base, "log");
             assertModuleNotDependsOn(base, "message");
             assertModuleNotDependsOn(base, "realtime");
+            assertModuleNotDependsOn(base, "tenant");
         }
     }
 

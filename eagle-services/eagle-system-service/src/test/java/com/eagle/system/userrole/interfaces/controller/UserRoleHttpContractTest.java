@@ -1,10 +1,12 @@
 package com.eagle.system.userrole.interfaces.controller;
 
+import com.eagle.system.tenant.command.TenantMembershipCommand;
 import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.application.service.AuthorizationQueryApplicationService;
 import com.eagle.system.userrole.application.service.RoleApplicationService;
 import com.eagle.system.userrole.application.service.UserApplicationService;
 import com.eagle.system.userrole.application.support.UserPageLocalQuery;
+import com.eagle.system.userrole.config.AdminProperties;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
@@ -12,8 +14,6 @@ import com.eagle.system.userrole.domain.port.AccountQueryPort;
 import com.eagle.system.userrole.domain.port.LoginHistoryPort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
-import com.eagle.system.userrole.config.AdminProperties;
-import com.eagle.system.userrole.infrastructure.service.RoleValidationServiceImpl;
 import com.eagle.system.userrole.interfaces.controller.internal.AuthorizationInternalController;
 import com.eagle.system.userrole.interfaces.dto.request.AssignRolesRequest;
 import org.junit.jupiter.api.AfterEach;
@@ -36,6 +36,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -56,7 +57,7 @@ class UserRoleHttpContractTest {
     @EnableMethodSecurity
     @Import({UserController.class, RoleController.class, AuthorizationInternalController.class,
             UserApplicationService.class, UserPageLocalQuery.class, RoleApplicationService.class,
-            AuthorizationQueryApplicationService.class, RoleValidationServiceImpl.class, AdminProperties.class})
+            AuthorizationQueryApplicationService.class, AdminProperties.class})
     static class Config {}
 
     @Autowired UserController users;
@@ -67,6 +68,7 @@ class UserRoleHttpContractTest {
     @MockitoBean AccountQueryPort accounts;
     @MockitoBean LoginHistoryPort loginHistoryPort;
     @MockitoBean TenantMembershipQuery tenantMembershipQuery;
+    @MockitoBean TenantMembershipCommand tenantMembershipCommand;
     private MockMvc mvc;
 
     @BeforeEach
@@ -80,7 +82,7 @@ class UserRoleHttpContractTest {
     }
 
     @Test
-    @DisplayName("管理员按用户 ID 分配角色，Auth 按账号 ID 读到有效角色和用户资料")
+    @DisplayName("管理员按用户 ID 分配角色，Auth 按账号 ID 读到权威成员有效角色和用户资料")
     void shouldReflectRoleAssignmentAndDisablementInAuthorizationResponse() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("admin", null, "ROLE_admin"));
         var profile = new UserProfile("avatar.png", "ali", "Alice", null, null);
@@ -92,13 +94,17 @@ class UserRoleHttpContractTest {
         when(userRepository.findByAccountId(42L)).thenReturn(Optional.of(user));
         when(roleRepository.findById(3L)).thenReturn(Optional.of(role));
         when(roleRepository.findAllById(Set.of(3L))).thenReturn(List.of(role));
+        when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", List.of(42L)))
+                .thenReturn(Map.of(42L, Set.of(3L)));
+        when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(42L)))
+                .thenReturn(Map.of(42L, Set.of(3L)));
 
         mvc.perform(get("/users/7")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.accountId").value(42)).andExpect(jsonPath("$.name").value("Alice"));
         mvc.perform(get("/roles/3")).andExpect(status().isOk()).andExpect(jsonPath("$.roleCode").value("operator"));
         mvc.perform(patch("/users/7/roles").contentType(MediaType.APPLICATION_JSON).content("{\"roleIds\":[3]}"))
                 .andExpect(status().isNoContent()).andExpect(content().string(""));
-        verify(userRepository).save(user);
+        verify(tenantMembershipCommand).assignMemberRoles("0", 42L, Set.of(3L));
         mvc.perform(get("/users/7/roles")).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(3)).andExpect(jsonPath("$[0].status").value("ENABLE"));
         mvc.perform(get("/internal/authorization/42")).andExpect(status().isOk())

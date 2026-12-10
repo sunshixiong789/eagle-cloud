@@ -1,6 +1,8 @@
 package com.eagle.system.tenant.application.service;
 
+import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantIdValidator;
+import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.system.tenant.application.command.CreateTenantCommand;
 import com.eagle.system.tenant.application.command.UpdateTenantCommand;
 import com.eagle.system.tenant.application.dto.TenantView;
@@ -9,20 +11,25 @@ import com.eagle.system.tenant.domain.model.Tenant;
 import com.eagle.system.tenant.domain.model.TenantMember;
 import com.eagle.system.tenant.domain.model.enums.TenantErrorCode;
 import com.eagle.system.tenant.domain.model.enums.TenantMemberStatus;
+import com.eagle.system.tenant.domain.port.TenantRoleProvisioningPort;
 import com.eagle.system.tenant.domain.repository.TenantMemberRepository;
 import com.eagle.system.tenant.domain.repository.TenantRepository;
 import com.eagle.system.tenant.query.TenantOptionView;
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -31,21 +38,50 @@ import java.util.stream.Collectors;
  * 租户管理应用服务，负责租户主数据生命周期维护与当前用户可用租户列表查询。
  */
 @Service
-@RequiredArgsConstructor
 public class TenantApplicationService {
 
     private final TenantRepository tenantRepository;
     private final TenantMemberRepository tenantMemberRepository;
+    private final @Nullable TenantRoleProvisioningPort tenantRoleProvisioningPort;
+    private final @Nullable PlatformTransactionManager transactionManager;
+
+    @Autowired
+    public TenantApplicationService(
+            TenantRepository tenantRepository,
+            TenantMemberRepository tenantMemberRepository,
+            Optional<TenantRoleProvisioningPort> tenantRoleProvisioningPort,
+            Optional<PlatformTransactionManager> transactionManager) {
+        this.tenantRepository = tenantRepository;
+        this.tenantMemberRepository = tenantMemberRepository;
+        this.tenantRoleProvisioningPort = tenantRoleProvisioningPort.orElse(null);
+        this.transactionManager = transactionManager.orElse(null);
+    }
 
     /**
-     * 创建新业务租户（发布 {@code TenantCreatedEvent}），并在指定初始 Owner 时同步创建其所有者成员记录。
+     * 创建新业务租户，在同一数据库事务与新建租户上下文中原子完成租户保存、默认角色预置与初始所有者 {@code admin} 角色绑定。
+     *
+     * <p>不在方法级声明 {@code @Transactional}，而是先将 {@link TenantContextHolder} 切换至新租户编码，
+     * 再开启独立的 {@code REQUIRES_NEW} 事务，确保 Hibernate {@code @TenantId} Session 与新租户精准绑定，
+     * 避免与调用方当前租户上下文冲突；任一步骤失败均整体回滚，杜绝“租户已建但 Owner 无管理员角色”的半成品状态。
      *
      * @param command 创建租户命令
      * @return 新建租户读模型
      */
-    @Transactional(rollbackFor = Exception.class)
     public TenantView createTenant(CreateTenantCommand command) {
         String validTenantId = TenantIdValidator.validate(command.tenantId());
+        return TenantContextHolder.runAsTenant(validTenantId, () -> executeCreateTenantInNewTx(validTenantId, command));
+    }
+
+    private TenantView executeCreateTenantInNewTx(String validTenantId, CreateTenantCommand command) {
+        if (transactionManager == null) {
+            return doCreateTenant(validTenantId, command);
+        }
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return Objects.requireNonNull(tx.execute(status -> doCreateTenant(validTenantId, command)));
+    }
+
+    private TenantView doCreateTenant(String validTenantId, CreateTenantCommand command) {
         if (tenantRepository.existsByTenantId(validTenantId)) {
             throw TenantErrorCode.TENANT_ALREADY_EXISTS.toConflictException();
         }
@@ -66,8 +102,23 @@ public class TenantApplicationService {
         );
         Tenant saved = tenantRepository.save(tenant);
 
+        Set<Long> ownerRoleIds = Set.of();
+        if (!TenantRuntime.getDefaultTenantId().equals(validTenantId)) {
+            if (tenantRoleProvisioningPort == null) {
+                throw new IllegalStateException(
+                        "缺少 TenantRoleProvisioningPort 实现，无法为新租户预置默认角色: tenantId=" + validTenantId);
+            }
+            Long adminRoleId = tenantRoleProvisioningPort.provisionDefaultRolesAndGetAdminRoleId(validTenantId);
+            if (adminRoleId == null) {
+                throw new IllegalStateException(
+                        "新租户默认 admin 角色预置未返回有效 ID: tenantId=" + validTenantId);
+            }
+            ownerRoleIds = Set.of(adminRoleId);
+        }
+
         if (command.ownerAccountId() != null) {
-            TenantMember ownerMember = TenantMember.create(validTenantId, command.ownerAccountId(), true, Set.of());
+            TenantMember ownerMember = TenantMember.create(
+                    validTenantId, command.ownerAccountId(), true, ownerRoleIds);
             tenantMemberRepository.save(ownerMember);
         }
         return TenantView.of(saved);

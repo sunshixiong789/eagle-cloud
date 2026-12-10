@@ -79,6 +79,11 @@ public class User extends BaseAggregateRoot<User> {
 
     // ==================== 聚合外部引用（只保存 ID）====================
 
+    /**
+     * 历史单租户角色关联表字段，仅保留表结构向后兼容。
+     * 角色分配权威来源已统一收敛至 {@code tenant} 模块的 {@code TenantMember}（{@code sys_tenant_member_role}）。
+     */
+    @Deprecated
     @BatchSize(size = 50)
     @ElementCollection(fetch = FetchType.LAZY)
     @CollectionTable(name = "sys_user_role",
@@ -163,8 +168,12 @@ public class User extends BaseAggregateRoot<User> {
     }
 
     /**
-     * 获取用户已分配角色 ID 的只读视图，外部不得绕过 {@link #assignRoles(Set)} 直接修改内部集合。
+     * 获取历史角色 ID 视图。
+     *
+     * @deprecated 角色分配权威来源已统一迁移至 {@code tenant} 模块的 {@code TenantMember}，
+     *             请通过 {@code TenantMembershipQuery} 读取。
      */
+    @Deprecated
     public Set<Long> getRoleIds() {
         return Collections.unmodifiableSet(this.roleIds);
     }
@@ -190,17 +199,14 @@ public class User extends BaseAggregateRoot<User> {
     }
 
     /**
-     * 分配角色
-     * <p>
-     * 业务规则：
-     * <ul>
-     *   <li>用户最多分配 10 个角色（防止权限过度膨胀）</li>
-     *   <li>传入 null 表示清空所有角色</li>
-     * </ul>
+     * 分配角色（历史单租户字段）。
      *
      * @param roleIds 角色 ID 集合（null 表示清空角色）
      * @throws DomainException 当角色数量超过 10 个时
+     * @deprecated 角色分配权威来源已统一迁移至 {@code tenant} 模块的 {@code TenantMember}，
+     *             请通过 {@code TenantMembershipCommand#assignMemberRoles} 变更角色。
      */
+    @Deprecated
     public void assignRoles(Set<Long> roleIds) {
         // 校验业务不变性：用户最多分配 10 个角色
         if (roleIds != null && roleIds.size() > 10) {

@@ -1,6 +1,6 @@
 package com.eagle.system.tenant.infrastructure.config;
 
-import com.eagle.system.tenant.query.TenantMembershipQuery;
+import com.eagle.system.tenant.command.TenantMembershipCommand;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,7 +15,7 @@ import static org.mockito.Mockito.verify;
 class TenantDataInitializerTest {
 
     @Mock
-    private TenantMembershipQuery tenantMembershipQuery;
+    private TenantMembershipCommand tenantMembershipCommand;
 
     @InjectMocks
     private TenantDataInitializer initializer;
@@ -24,6 +24,6 @@ class TenantDataInitializerTest {
     @DisplayName("应用就绪时幂等确保默认租户存在")
     void shouldEnsureDefaultTenantExistsOnReady() {
         initializer.initialize();
-        verify(tenantMembershipQuery).ensureDefaultTenantExists();
+        verify(tenantMembershipCommand).ensureDefaultTenantExists();
     }
 }

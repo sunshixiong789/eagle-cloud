@@ -9,8 +9,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * 租户创建成功领域事件。
  *
- * <p>由 {@code Tenant.create(...)} 注册，供 {@code userrole} 等下游模块在事务提交前/提交后
- * 监听并为新租户预置默认角色及初始化所有者权限。仅在当前服务进程内传递，不发布至 MQ。
+ * <p>由 {@code Tenant.create(...)} 注册，仅在当前服务进程内传递，供非关键旁路扩展监听
+ * （默认角色预置与初始所有者 {@code admin} 角色绑定已由 {@code TenantRoleProvisioningPort}
+ * 在租户创建事务内同步原子完成）。
  */
 @Getter
 @Setter

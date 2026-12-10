@@ -105,18 +105,23 @@ public class RoleApplicationService {
     public Page<User> getUsersByRoleId(Long roleId, Pageable pageable) {
         roleRepository.findById(roleId)
                 .orElseThrow(SystemErrorCode.ROLE_NOT_FOUND::toNotFoundException);
-        if (!TenantRuntime.isEnabled()) {
-            return userRepository.findByRoleId(roleId, pageable);
-        }
-        String tenantId = TenantContextHolder.getTenantId();
-        if (tenantId == null || tenantId.isBlank()) {
-            throw TenantContextErrorCode.TENANT_CONTEXT_MISSING.toForbiddenException();
-        }
+        String tenantId = resolveTargetTenantId();
         Set<Long> accountIds = tenantMembershipQuery.findMemberAccountIdsByRoleId(tenantId, roleId);
         if (accountIds.isEmpty()) {
             return Page.empty(pageable);
         }
         return userRepository.findByAccountIdIn(accountIds, pageable);
+    }
+
+    private String resolveTargetTenantId() {
+        if (!TenantRuntime.isEnabled()) {
+            return TenantRuntime.getDefaultTenantId();
+        }
+        String tenantId = TenantContextHolder.getTenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            throw TenantContextErrorCode.TENANT_CONTEXT_MISSING.toForbiddenException();
+        }
+        return tenantId;
     }
 
     @Transactional(rollbackFor = Exception.class)

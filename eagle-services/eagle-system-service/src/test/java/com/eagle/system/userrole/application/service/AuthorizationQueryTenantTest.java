@@ -3,6 +3,7 @@ package com.eagle.system.userrole.application.service;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantProperties;
 import com.eagle.common.tenant.TenantRuntime;
+import com.eagle.system.tenant.command.TenantMembershipCommand;
 import com.eagle.system.tenant.query.TenantAuthorizationSnapshot;
 import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.application.dto.AuthorizationResult;
@@ -19,7 +20,6 @@ import com.eagle.system.userrole.domain.port.AccountQueryPort;
 import com.eagle.system.userrole.domain.port.LoginHistoryPort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
-import com.eagle.system.userrole.domain.service.RoleValidationService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,7 +44,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("userrole 租户授权查询与兼容双写测试")
+@DisplayName("userrole 租户授权查询与权威成员角色协同测试")
 class AuthorizationQueryTenantTest {
 
     @Mock
@@ -54,11 +54,11 @@ class AuthorizationQueryTenantTest {
     @Mock
     private TenantMembershipQuery tenantMembershipQuery;
     @Mock
+    private TenantMembershipCommand tenantMembershipCommand;
+    @Mock
     private AccountLifecyclePort accountLifecycle;
     @Mock
     private AdminProperties adminProperties;
-    @Mock
-    private RoleValidationService roleValidationService;
     @Mock
     private LoginHistoryPort loginHistoryPort;
     @Mock
@@ -71,14 +71,15 @@ class AuthorizationQueryTenantTest {
     @BeforeEach
     void setUp() {
         authQueryService = new AuthorizationQueryApplicationService(
-                userRepository, roleRepository, tenantMembershipQuery, Optional.empty());
+                userRepository, roleRepository, tenantMembershipQuery, tenantMembershipCommand, Optional.empty());
         accountEventService = new AccountEventApplicationService(
                 userRepository, accountLifecycle, roleRepository, adminProperties,
-                tenantMembershipQuery, Optional.empty());
+                tenantMembershipCommand, Optional.empty());
         userApplicationService = new UserApplicationService(
-                userRepository, roleValidationService, roleRepository,
+                userRepository, roleRepository,
                 new UserPageLocalQuery(userRepository, roleRepository),
-                loginHistoryPort, accountQueryPort, adminProperties, tenantMembershipQuery);
+                loginHistoryPort, accountQueryPort, adminProperties,
+                tenantMembershipQuery, tenantMembershipCommand);
     }
 
     @AfterEach
@@ -98,24 +99,25 @@ class AuthorizationQueryTenantTest {
     class AuthorizationResolution {
 
         @Test
-        @DisplayName("enabled=false 时保持单租户查询行为，tenantId 为 null")
-        void shouldKeepLegacyBehaviorWhenDisabled() {
+        @DisplayName("enabled=false 时从默认租户权威成员关系读取角色，且返回 tenantId 为 null")
+        void shouldReadDefaultTenantMemberRolesWhenDisabled() {
             User user = User.create(42L, "alice", null,
                     new UserProfile("a.png", "Ali", "Alice", null, null));
-            user.assignRoles(Set.of(10L));
             Role ops = Role.create("Ops", "operator", null, 1);
             when(userRepository.findByAccountId(42L)).thenReturn(Optional.of(user));
+            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(42L)))
+                    .thenReturn(Map.of(42L, Set.of(10L)));
             when(roleRepository.findAllById(Set.of(10L))).thenReturn(List.of(ops));
 
             AuthorizationResult result = authQueryService.findByAccountId(42L, "t_acme").orElseThrow();
 
             assertThat(result.tenantId()).isNull();
             assertThat(result.roleCodes()).containsExactly("operator");
-            verifyNoInteractions(tenantMembershipQuery);
+            verifyNoInteractions(tenantMembershipCommand);
         }
 
         @Test
-        @DisplayName("enabled=true 指定目标租户返回目标租户与启用角色")
+        @DisplayName("enabled=true 指定目标租户返回目标租户与启用角色，并显式经 tenant::command 刷新活跃时间")
         void shouldResolveRequestedTenantAndActiveRoles() {
             enableMultiTenancy();
             User user = User.create(42L, "alice", null,
@@ -137,6 +139,7 @@ class AuthorizationQueryTenantTest {
 
             assertThat(result.tenantId()).isEqualTo("t_acme");
             assertThat(result.roleCodes()).containsExactly("editor");
+            verify(tenantMembershipCommand).touchLastActive("t_acme", 42L);
         }
 
         @Test
@@ -154,10 +157,11 @@ class AuthorizationQueryTenantTest {
 
             assertThat(result.tenantId()).isNull();
             assertThat(result.roleCodes()).isEmpty();
+            verifyNoInteractions(tenantMembershipCommand);
         }
 
         @Test
-        @DisplayName("enabled=true 默认租户 super_admin 进入业务租户时合并 super_admin 角色")
+        @DisplayName("enabled=true 默认租户 super_admin 非成员进入业务租户时合并 super_admin 角色且不刷新成员活跃时间")
         void shouldMergeSuperAdminRoleWhenEnteringBusinessTenant() {
             enableMultiTenancy();
             User superUser = User.create(1L, "admin", null, null);
@@ -182,16 +186,17 @@ class AuthorizationQueryTenantTest {
 
             assertThat(result.tenantId()).isEqualTo("t_acme");
             assertThat(result.roleCodes()).containsExactlyInAnyOrder("super_admin", "admin");
+            verify(tenantMembershipCommand, never()).touchLastActive(any(), any());
         }
     }
 
     @Nested
-    @DisplayName("单租户兼容双写与多租户开关分流")
-    class DualWriteAndRoleAssignment {
+    @DisplayName("权威角色写入收口至 tenant::command")
+    class AuthoritativeRoleAssignment {
 
         @Test
-        @DisplayName("enabled=false 时注册与分配角色同步双写默认租户 0 成员")
-        void shouldDualWriteDefaultTenantWhenDisabled() {
+        @DisplayName("enabled=false 时注册与分配角色统一写入默认租户 0 成员，不再向 User.roleIds 双写")
+        void shouldWriteDefaultTenantMemberAuthoritativelyWhenDisabled() {
             AccountRegisteredMessage msg = new AccountRegisteredMessage();
             msg.setAccountId(100L);
             msg.setUsername("alice");
@@ -202,17 +207,17 @@ class AuthorizationQueryTenantTest {
             when(roleRepository.findByRoleCode("user")).thenReturn(Optional.of(userRole));
 
             accountEventService.onAccountRegistered(msg);
-            verify(tenantMembershipQuery).syncDefaultTenantMembership(100L, Set.of(7L), false);
+            verify(tenantMembershipCommand).syncDefaultTenantMembership(100L, Set.of(7L), false);
 
             User savedUser = User.create(100L, "alice", null, null);
             when(userRepository.findById(5L)).thenReturn(Optional.of(savedUser));
             userApplicationService.assignRoles(5L, Set.of(7L, 8L));
-            verify(roleValidationService).validateRoles(Set.of(7L, 8L));
-            verify(tenantMembershipQuery).syncDefaultTenantMembership(100L, Set.of(7L, 8L), false);
+            verify(tenantMembershipCommand).assignMemberRoles("0", 100L, Set.of(7L, 8L));
+            assertThat(savedUser.getRoleIds()).isEmpty();
         }
 
         @Test
-        @DisplayName("enabled=true 时用户分配角色直接委托给当前租户成员服务，账号注销清理全部成员关系")
+        @DisplayName("enabled=true 时用户分配角色委托给当前租户成员命令，账号注销清理全部成员关系")
         void shouldAssignTenantMemberRolesAndCleanupOnDelete() {
             enableMultiTenancy();
             User user = User.create(100L, "alice", null, null);
@@ -222,14 +227,13 @@ class AuthorizationQueryTenantTest {
             TenantContextHolder.runAsTenant("t_acme", () ->
                     userApplicationService.assignRoles(5L, Set.of(20L)));
 
-            verify(roleValidationService, never()).validateRoles(any());
-            verify(tenantMembershipQuery).assignMemberRoles("t_acme", 100L, Set.of(20L));
+            verify(tenantMembershipCommand).assignMemberRoles("t_acme", 100L, Set.of(20L));
 
             AccountDeletedMessage delMsg = new AccountDeletedMessage();
             delMsg.setAccountId(100L);
             when(userRepository.findByAccountId(100L)).thenReturn(Optional.of(user));
             accountEventService.onAccountDeleted(delMsg);
-            verify(tenantMembershipQuery).removeAllMembershipsForAccount(eq(100L));
+            verify(tenantMembershipCommand).removeAllMembershipsForAccount(eq(100L));
         }
     }
 }

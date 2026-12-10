@@ -5,9 +5,11 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.eagle.common.exception.DomainException;
+import com.eagle.common.exception.ForbiddenException;
 import com.eagle.system.tenant.application.command.AddTenantMemberCommand;
+import com.eagle.system.tenant.application.command.UpdateTenantCommand;
 import com.eagle.system.tenant.application.command.UpdateTenantMemberRolesCommand;
-import com.eagle.system.tenant.application.support.TenantMembershipQueryImpl;
+import com.eagle.system.tenant.application.support.TenantMembershipCommandImpl;
 import com.eagle.system.tenant.domain.model.Tenant;
 import com.eagle.system.tenant.domain.model.TenantMember;
 import com.eagle.system.tenant.domain.model.enums.TenantErrorCode;
@@ -80,10 +82,13 @@ class TenantMemberConcurrencyTest {
     private TenantMemberRepository tenantMemberRepository;
 
     @Autowired
+    private TenantApplicationService tenantApplicationService;
+
+    @Autowired
     private TenantMemberApplicationService tenantMemberApplicationService;
 
     @Autowired
-    private TenantMembershipQueryImpl tenantMembershipQuery;
+    private TenantMembershipCommandImpl tenantMembershipCommand;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -293,12 +298,12 @@ class TenantMemberConcurrencyTest {
         tenantMemberRepository.save(TenantMember.create(tenantId, 501L, true, Set.of(1L)));
         tenantMemberRepository.save(TenantMember.create(tenantId, 502L, false, Set.of(2L)));
 
-        Logger logger = (Logger) LoggerFactory.getLogger(TenantMembershipQueryImpl.class);
+        Logger logger = (Logger) LoggerFactory.getLogger(TenantMembershipCommandImpl.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
         logger.addAppender(appender);
         try {
-            tenantMembershipQuery.removeAllMembershipsForAccount(501L);
+            tenantMembershipCommand.removeAllMembershipsForAccount(501L);
         } finally {
             logger.detachAppender(appender);
         }
@@ -337,7 +342,7 @@ class TenantMemberConcurrencyTest {
                 tenantRepository.findByTenantIdForUpdate(tenantId).orElseThrow();
                 deletionLockedTenant.countDown();
                 awaitLatch(releaseDeletion);
-                tenantMembershipQuery.removeAllMembershipsForAccount(601L);
+                tenantMembershipCommand.removeAllMembershipsForAccount(601L);
             }));
 
             assertThat(deletionLockedTenant.await(5, TimeUnit.SECONDS)).isTrue();
@@ -363,6 +368,144 @@ class TenantMemberConcurrencyTest {
             assertThat(remainingOwner.isOwner()).isTrue();
             assertThat(tenantMemberRepository.countByTenantIdAndOwnerTrueAndStatus(
                     tenantId, TenantMemberStatus.ACTIVE)).isEqualTo(1L);
+        }
+    }
+
+    @Test
+    @DisplayName("账号注销清理多名 Owner 之一：保留其余活跃 Owner 且不产出待接管 WARN 告警")
+    void shouldNotWarnOrphanedTenantWhenOtherActiveOwnerRemainsOnAccountDeletion() {
+        String tenantId = "t_two_owners_delete";
+        tenantRepository.save(Tenant.create(tenantId, "Two Owners", null, null, null, null, null, null));
+        tenantMemberRepository.save(TenantMember.create(tenantId, 651L, true, Set.of()));
+        tenantMemberRepository.save(TenantMember.create(tenantId, 652L, true, Set.of()));
+
+        Logger logger = (Logger) LoggerFactory.getLogger(TenantMembershipCommandImpl.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            tenantMembershipCommand.removeAllMembershipsForAccount(651L);
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertThat(tenantMemberRepository.findByTenantIdAndAccountId(tenantId, 651L)).isEmpty();
+        assertThat(tenantMemberRepository.countByTenantIdAndOwnerTrueAndStatus(
+                tenantId, TenantMemberStatus.ACTIVE)).isEqualTo(1L);
+        assertThat(appender.list)
+                .noneMatch(event -> event.getLevel() == Level.WARN
+                        && event.getFormattedMessage().contains("无 Owner 待接管状态"));
+    }
+
+    @Test
+    @DisplayName("停用租户或调低配额与并发添加成员交错：租户行锁串行化，后续添加看到最新状态与配额")
+    void shouldSerializeSuspendOrQuotaUpdateWithConcurrentAddMember() throws Exception {
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            // 1. 停用租户与并发添加成员交错
+            String suspendTenantId = "t_suspend_vs_add";
+            tenantRepository.save(Tenant.create(suspendTenantId, "Suspend Race", null, null, null, null, 10, null));
+            CountDownLatch suspendLocked = new CountDownLatch(1);
+            CountDownLatch releaseSuspend = new CountDownLatch(1);
+
+            Future<?> suspendTx = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                tenantRepository.findByTenantIdForUpdate(suspendTenantId).orElseThrow();
+                suspendLocked.countDown();
+                awaitLatch(releaseSuspend);
+                tenantApplicationService.suspendTenant(suspendTenantId);
+            }));
+
+            assertThat(suspendLocked.await(5, TimeUnit.SECONDS)).isTrue();
+            Future<?> addDuringSuspend = executor.submit(() -> tenantMemberApplicationService.addMember(
+                    suspendTenantId, new AddTenantMemberCommand(701L, Set.of(), false)));
+            assertThatThrownBy(() -> addDuringSuspend.get(200, TimeUnit.MILLISECONDS))
+                    .isInstanceOf(TimeoutException.class);
+
+            releaseSuspend.countDown();
+            suspendTx.get(5, TimeUnit.SECONDS);
+
+            assertThatThrownBy(() -> addDuringSuspend.get(5, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(ForbiddenException.class)
+                    .cause()
+                    .extracting(e -> ((ForbiddenException) e).getErrorCode())
+                    .isEqualTo(TenantErrorCode.TENANT_SUSPENDED);
+            assertThat(tenantMemberRepository.findByTenantIdAndAccountId(suspendTenantId, 701L)).isEmpty();
+
+            // 2. 调低 maxMembers 与并发添加成员交错
+            String quotaLowerTenantId = "t_lower_quota_vs_add";
+            tenantRepository.save(Tenant.create(quotaLowerTenantId, "Lower Quota", null, null, null, null, 5, null));
+            tenantMemberRepository.save(TenantMember.create(quotaLowerTenantId, 710L, true, Set.of()));
+            CountDownLatch quotaLocked = new CountDownLatch(1);
+            CountDownLatch releaseQuota = new CountDownLatch(1);
+
+            Future<?> lowerQuotaTx = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+                tenantRepository.findByTenantIdForUpdate(quotaLowerTenantId).orElseThrow();
+                quotaLocked.countDown();
+                awaitLatch(releaseQuota);
+                tenantApplicationService.updateTenant(quotaLowerTenantId,
+                        new UpdateTenantCommand(null, null, null, null, null, 1));
+            }));
+
+            assertThat(quotaLocked.await(5, TimeUnit.SECONDS)).isTrue();
+            Future<?> addDuringLowerQuota = executor.submit(() -> tenantMemberApplicationService.addMember(
+                    quotaLowerTenantId, new AddTenantMemberCommand(711L, Set.of(), false)));
+            assertThatThrownBy(() -> addDuringLowerQuota.get(200, TimeUnit.MILLISECONDS))
+                    .isInstanceOf(TimeoutException.class);
+
+            releaseQuota.countDown();
+            lowerQuotaTx.get(5, TimeUnit.SECONDS);
+
+            assertThatThrownBy(() -> addDuringLowerQuota.get(5, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(DomainException.class)
+                    .cause()
+                    .extracting(e -> ((DomainException) e).getErrorCode())
+                    .isEqualTo(TenantErrorCode.TENANT_MEMBER_LIMIT_EXCEEDED);
+            assertThat(tenantMemberRepository.countByTenantIdAndStatus(quotaLowerTenantId, TenantMemberStatus.ACTIVE))
+                    .isEqualTo(1L);
+        }
+    }
+
+    @Test
+    @DisplayName("双账号跨多共享租户并发注销：按租户编码升序加锁无死锁且全部清理干净")
+    void shouldPreventDeadlockWhenTwoAccountsDeletedConcurrentlyAcrossSharedTenants() throws Exception {
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            for (int round = 0; round < 6; round++) {
+                String tA = "t_deadlock_a_" + round;
+                String tB = "t_deadlock_b_" + round;
+                String tC = "t_deadlock_c_" + round;
+                long acc1 = 8_000L + round * 10L + 1;
+                long acc2 = 8_000L + round * 10L + 2;
+
+                tenantRepository.save(Tenant.create(tC, "C", null, null, null, null, null, null));
+                tenantRepository.save(Tenant.create(tA, "A", null, null, null, null, null, null));
+                tenantRepository.save(Tenant.create(tB, "B", null, null, null, null, null, null));
+
+                // 刻意交错插入顺序，验证清理时统一按字典序升序加锁不会互锁死锁
+                tenantMemberRepository.save(TenantMember.create(tC, acc1, true, Set.of()));
+                tenantMemberRepository.save(TenantMember.create(tA, acc1, false, Set.of()));
+                tenantMemberRepository.save(TenantMember.create(tB, acc1, true, Set.of()));
+
+                tenantMemberRepository.save(TenantMember.create(tA, acc2, true, Set.of()));
+                tenantMemberRepository.save(TenantMember.create(tC, acc2, false, Set.of()));
+                tenantMemberRepository.save(TenantMember.create(tB, acc2, false, Set.of()));
+
+                CyclicBarrier barrier = new CyclicBarrier(2);
+                Future<?> f1 = executor.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    tenantMembershipCommand.removeAllMembershipsForAccount(acc1);
+                    return null;
+                });
+                Future<?> f2 = executor.submit(() -> {
+                    barrier.await(5, TimeUnit.SECONDS);
+                    tenantMembershipCommand.removeAllMembershipsForAccount(acc2);
+                    return null;
+                });
+
+                f1.get(10, TimeUnit.SECONDS);
+                f2.get(10, TimeUnit.SECONDS);
+
+                assertThat(tenantMemberRepository.findDistinctTenantIdsByAccountId(acc1)).isEmpty();
+                assertThat(tenantMemberRepository.findDistinctTenantIdsByAccountId(acc2)).isEmpty();
+            }
         }
     }
 
@@ -407,7 +550,7 @@ class TenantMemberConcurrencyTest {
     })
     @EntityScan(basePackageClasses = Tenant.class)
     @EnableJpaRepositories(basePackageClasses = TenantRepository.class)
-    @Import({TenantMemberApplicationService.class, TenantMembershipQueryImpl.class})
+    @Import({TenantApplicationService.class, TenantMemberApplicationService.class, TenantMembershipCommandImpl.class})
     static class TestApp {
     }
 }

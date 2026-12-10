@@ -2,6 +2,7 @@ package com.eagle.system.userrole.application.service;
 
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
+import com.eagle.system.tenant.command.TenantMembershipCommand;
 import com.eagle.system.tenant.query.TenantAuthorizationSnapshot;
 import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.application.dto.AuthorizationResult;
@@ -28,8 +29,10 @@ import java.util.stream.Collectors;
 /**
  * 授权信息查询服务:为 auth-service 远程调用提供用户姓名、角色码及租户上下文。
  *
- * <p>不在类级别声明 {@code @Transactional}，以便在多租户开启时按阶段切换到默认租户与目标租户
- * 分别绑定独立的只读 Hibernate Session（确保 {@code @TenantId} 解析精确命中对应租户）。
+ * <p>单租户与多租户模式统一以 {@code tenant} 模块的 {@code TenantMember} 作为角色分配权威来源；
+ * 不在类级别声明 {@code @Transactional}，以便按阶段切换默认租户与目标租户分别绑定独立的只读
+ * Hibernate Session（确保 {@code @TenantId} 解析精确命中对应租户），并显式经 {@code tenant::command}
+ * 刷新活跃时间。
  */
 @Service
 public class AuthorizationQueryApplicationService {
@@ -39,6 +42,7 @@ public class AuthorizationQueryApplicationService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final TenantMembershipQuery tenantMembershipQuery;
+    private final TenantMembershipCommand tenantMembershipCommand;
     private final @Nullable PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -46,10 +50,12 @@ public class AuthorizationQueryApplicationService {
             UserRepository userRepository,
             RoleRepository roleRepository,
             TenantMembershipQuery tenantMembershipQuery,
+            TenantMembershipCommand tenantMembershipCommand,
             Optional<PlatformTransactionManager> transactionManager) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.tenantMembershipQuery = tenantMembershipQuery;
+        this.tenantMembershipCommand = tenantMembershipCommand;
         this.transactionManager = transactionManager != null ? transactionManager.orElse(null) : null;
     }
 
@@ -71,16 +77,23 @@ public class AuthorizationQueryApplicationService {
      * @return 授权结果（用户缺失时为空）
      */
     public Optional<AuthorizationResult> findByAccountId(Long accountId, @Nullable String requestedTenantId) {
-        if (!TenantRuntime.isEnabled()) {
-            return executeReadOnly(() -> userRepository.findByAccountId(accountId).map(this::toSingleTenantResult));
-        }
-
         Optional<UserProfileSnapshot> profileOpt = executeReadOnly(() ->
                 userRepository.findByAccountId(accountId).map(AuthorizationQueryApplicationService::extractProfile));
         if (profileOpt.isEmpty()) {
             return Optional.empty();
         }
         UserProfileSnapshot profile = profileOpt.get();
+
+        if (!TenantRuntime.isEnabled()) {
+            String defaultTenantId = TenantRuntime.getDefaultTenantId();
+            Set<Long> roleIds = tenantMembershipQuery.findMemberRoleIdsByAccountIds(
+                            defaultTenantId, Set.of(accountId))
+                    .getOrDefault(accountId, Set.of());
+            Set<String> roleCodes = roleIds.isEmpty()
+                    ? Set.of()
+                    : executeReadOnly(() -> toActiveRoleCodes(roleRepository.findAllById(roleIds)));
+            return Optional.of(new AuthorizationResult(profile.name(), profile.avatar(), roleCodes, null));
+        }
 
         boolean isPlatformSuperAdmin = isPlatformSuperAdmin(accountId);
         Optional<TenantAuthorizationSnapshot> snapshotOpt = tenantMembershipQuery.resolveAuthorization(
@@ -90,6 +103,9 @@ public class AuthorizationQueryApplicationService {
         }
 
         TenantAuthorizationSnapshot snapshot = snapshotOpt.get();
+        if (snapshot.member()) {
+            tenantMembershipCommand.touchLastActive(snapshot.tenantId(), accountId);
+        }
         Set<String> roleCodes = new LinkedHashSet<>();
         if (!snapshot.roleIds().isEmpty()) {
             roleCodes.addAll(loadActiveRoleCodesInTenant(snapshot.tenantId(), snapshot.roleIds()));
@@ -99,15 +115,6 @@ public class AuthorizationQueryApplicationService {
         }
         return Optional.of(new AuthorizationResult(
                 profile.name(), profile.avatar(), Set.copyOf(roleCodes), snapshot.tenantId()));
-    }
-
-    private AuthorizationResult toSingleTenantResult(User user) {
-        UserProfileSnapshot profile = extractProfile(user);
-        Set<String> roleCodes = Set.of();
-        if (!user.getRoleIds().isEmpty()) {
-            roleCodes = toActiveRoleCodes(roleRepository.findAllById(user.getRoleIds()));
-        }
-        return new AuthorizationResult(profile.name(), profile.avatar(), roleCodes, null);
     }
 
     private boolean isPlatformSuperAdmin(Long accountId) {

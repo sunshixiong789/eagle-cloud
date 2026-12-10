@@ -23,7 +23,7 @@ import java.util.function.Function;
 /**
  * 用户分页的本地只读数据库查询器。
  *
- * <p>将 JPA 分页、延迟角色集合加载与角色元数据读取收敛在短只读事务内完成，
+ * <p>将 JPA 分页、租户成员角色映射与角色元数据读取收敛在短只读事务内完成，
  * 以便应用服务在释放数据库连接后再发起跨服务 HTTP 聚合查询。</p>
  */
 @Component
@@ -47,42 +47,17 @@ public class UserPageLocalQuery {
     }
 
     /**
-     * 在短只读事务内加载当前页用户及其角色数据。
+     * 在短只读事务内加载当前页用户及其在目标租户（单租户为默认租户）下的角色分配数据。
      *
-     * @param spec     查询条件
-     * @param pageable 分页与排序参数
-     * @return 脱离持久态依赖后的本地分页快照
-     */
-    @Transactional(readOnly = true)
-    public LocalUserPage loadPage(Specification<User> spec, Pageable pageable) {
-        Page<User> page = userRepository.findAll(spec, pageable);
-        if (page.isEmpty()) {
-            return new LocalUserPage(page, List.of(), Map.of());
-        }
-        List<User> users = page.getContent();
-        List<Set<Long>> roleIdsByIndex = new ArrayList<>(users.size());
-        Set<Long> allRoleIds = new LinkedHashSet<>();
-        for (User user : users) {
-            // 在只读事务内触发 @BatchSize 初始化，并复制为不可变集合避免脱离 Session 后访问延迟集合。
-            Set<Long> userRoleIds = Set.copyOf(user.getRoleIds());
-            roleIdsByIndex.add(userRoleIds);
-            allRoleIds.addAll(userRoleIds);
-        }
-        return new LocalUserPage(page, roleIdsByIndex, loadRolesById(allRoleIds));
-    }
-
-    /**
-     * 在短只读事务内加载当前租户成员分页及租户角色分配数据。
-     *
-     * @param spec             查询条件（已包含当前租户成员筛选）
+     * @param spec             查询条件
      * @param pageable         分页与排序参数
-     * @param memberRoleLoader 批量按账号 ID 加载当前租户角色 ID 集合的函数
+     * @param memberRoleLoader 批量按账号 ID 加载租户成员角色 ID 集合的函数
      * @return 脱离持久态依赖后的本地分页快照
      */
     @Transactional(readOnly = true)
-    public LocalUserPage loadTenantPage(Specification<User> spec,
-                                        Pageable pageable,
-                                        Function<Collection<Long>, Map<Long, Set<Long>>> memberRoleLoader) {
+    public LocalUserPage loadPage(Specification<User> spec,
+                                  Pageable pageable,
+                                  Function<Collection<Long>, Map<Long, Set<Long>>> memberRoleLoader) {
         Page<User> page = userRepository.findAll(spec, pageable);
         if (page.isEmpty()) {
             return new LocalUserPage(page, List.of(), Map.of());

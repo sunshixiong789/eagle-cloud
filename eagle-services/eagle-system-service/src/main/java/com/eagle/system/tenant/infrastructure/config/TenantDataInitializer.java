@@ -1,6 +1,6 @@
 package com.eagle.system.tenant.infrastructure.config;
 
-import com.eagle.system.tenant.query.TenantMembershipQuery;
+import com.eagle.system.tenant.command.TenantMembershipCommand;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class TenantDataInitializer {
 
-    private final TenantMembershipQuery tenantMembershipQuery;
+    private final TenantMembershipCommand tenantMembershipCommand;
 
     /**
      * 应用就绪时幂等初始化默认租户。
@@ -22,6 +22,6 @@ public class TenantDataInitializer {
     @Order(0)
     @EventListener(ApplicationReadyEvent.class)
     public void initialize() {
-        tenantMembershipQuery.ensureDefaultTenantExists();
+        tenantMembershipCommand.ensureDefaultTenantExists();
     }
 }

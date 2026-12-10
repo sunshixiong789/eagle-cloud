@@ -1,5 +1,7 @@
 package com.eagle.system.userrole.application.service;
 
+import com.eagle.system.tenant.command.TenantMembershipCommand;
+import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.application.dto.AuthorizationResult;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
@@ -7,15 +9,16 @@ import com.eagle.system.userrole.domain.model.enums.Gender;
 import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -29,7 +32,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * AuthorizationQueryApplicationService 为 auth-service 提供 /internal/authorization/{accountId} 数据,
- * 单元测试覆盖:找不到用户、角色分配和启停状态，以及缺失的用户资料。
+ * 单元测试覆盖:找不到用户、权威成员角色分配和启停状态，以及缺失的用户资料。
  */
 @ExtendWith(MockitoExtension.class)
 class AuthorizationQueryApplicationServiceTest {
@@ -40,16 +43,21 @@ class AuthorizationQueryApplicationServiceTest {
     UserRepository userRepository;
     @Mock
     RoleRepository roleRepository;
-    @InjectMocks
+    @Mock
+    TenantMembershipQuery tenantMembershipQuery;
+    @Mock
+    TenantMembershipCommand tenantMembershipCommand;
     AuthorizationQueryApplicationService service;
 
-    private User sampleUser(Set<Long> roleIds) {
+    @BeforeEach
+    void setUp() {
+        service = new AuthorizationQueryApplicationService(
+                userRepository, roleRepository, tenantMembershipQuery, tenantMembershipCommand, Optional.empty());
+    }
+
+    private User sampleUser() {
         UserProfile profile = new UserProfile("https://a.png", "Alice", "Alice Real", Gender.FEMALE, "bio");
-        User user = User.create(ACCOUNT_ID, "alice", "alice@example.com", profile);
-        if (roleIds != null && !roleIds.isEmpty()) {
-            user.assignRoles(roleIds);
-        }
-        return user;
+        return User.create(ACCOUNT_ID, "alice", "alice@example.com", profile);
     }
 
     @Nested
@@ -65,10 +73,11 @@ class AuthorizationQueryApplicationServiceTest {
         }
 
         @Test
-        @DisplayName("使用out角色时应Handle用户")
+        @DisplayName("无角色时应正常返回用户资料与空角色集合")
         void shouldHandleUserWithoutRoles() {
-            when(userRepository.findByAccountId(ACCOUNT_ID))
-                    .thenReturn(Optional.of(sampleUser(Set.of())));
+            when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(sampleUser()));
+            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID)))
+                    .thenReturn(Map.of());
 
             AuthorizationResult view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
 
@@ -78,13 +87,15 @@ class AuthorizationQueryApplicationServiceTest {
         }
 
         @Test
-        @DisplayName("应映射角色Codes")
+        @DisplayName("应从默认租户权威成员关系映射角色编码")
         void shouldMapRoleCodes() {
-            User user = sampleUser(Set.of(1L, 2L));
+            User user = sampleUser();
             when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
+            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID)))
+                    .thenReturn(Map.of(ACCOUNT_ID, Set.of(1L, 2L)));
             Role admin = Role.create("Admin", "admin", null, 1);
             Role operator = Role.create("Operator", "operator", null, 2);
-            when(roleRepository.findAllById(user.getRoleIds())).thenReturn(List.of(admin, operator));
+            when(roleRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(admin, operator));
 
             AuthorizationResult view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
             assertEquals(Set.of("admin", "operator"), view.roleCodes());
@@ -93,12 +104,14 @@ class AuthorizationQueryApplicationServiceTest {
         @Test
         @DisplayName("已分配的角色停用后，授权查询只返回仍启用的角色")
         void shouldExcludeDisabledRolesWhenQueryingAssignedRoles() {
-            User user = sampleUser(Set.of(1L, 2L));
+            User user = sampleUser();
             Role active = Role.create("Operator", "operator", null, 1);
             Role disabled = Role.create("Reviewer", "reviewer", null, 2);
             disabled.disable();
             when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
-            when(roleRepository.findAllById(user.getRoleIds())).thenReturn(List.of(active, disabled));
+            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID)))
+                    .thenReturn(Map.of(ACCOUNT_ID, Set.of(1L, 2L)));
+            when(roleRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(active, disabled));
 
             AuthorizationResult view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
 
@@ -106,10 +119,12 @@ class AuthorizationQueryApplicationServiceTest {
         }
 
         @Test
-        @DisplayName("应Handlenull资料")
+        @DisplayName("资料为空时应正常返回 null 姓名与空角色")
         void shouldHandleNullProfile() {
             User user = User.create(ACCOUNT_ID, "alice", "alice@example.com", null);
             when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
+            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID)))
+                    .thenReturn(Map.of());
 
             AuthorizationResult view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
             assertNull(view.name());
