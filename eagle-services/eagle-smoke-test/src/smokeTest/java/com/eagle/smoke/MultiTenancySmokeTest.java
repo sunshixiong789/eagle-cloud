@@ -29,8 +29,13 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -181,6 +186,186 @@ class MultiTenancySmokeTest {
                 "tenant_id", tenantBeta));
         HttpResponse<String> deniedResp = HTTP.send(suspendedSwitch.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(deniedResp.statusCode()).isBetween(400, 499);
+    }
+
+    @Test
+    @DisplayName("真实 PostgreSQL 并发校验：竞争最后成员配额、同时降级两名 Owner、唯一 Owner 账号注销待接管与恢复")
+    void shouldEnforceConcurrentMemberQuotaLastOwnerAndAccountDeletionEndToEnd() throws Exception {
+        URI gateway = SERVICES.gateway();
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
+                send(HTTP, request(gateway, "/system/api/tenants"), 401));
+        awaitAdminAuthorization();
+        String adminToken = loginPkce(gateway, ProductionServices.ADMIN_USERNAME, SERVICES.adminPassword());
+
+        // 注册 3 个全局账号并等待 Outbox -> RabbitMQ 同步落库到 system-service
+        long u1 = registerAndAwaitUser(gateway, "quota-u1", "13922220001", "quota-u1@example.com");
+        long u2 = registerAndAwaitUser(gateway, "quota-u2", "13922220002", "quota-u2@example.com");
+        long u3 = registerAndAwaitUser(gateway, "quota-u3", "13922220003", "quota-u3@example.com");
+
+        // 1. 并发竞争最后一个成员配额（maxMembers=2，已有 1 人，两个 HTTP 并发请求分别添加 u2 / u3）
+        String quotaTenant = "t-quota-e2e";
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenants", adminToken),
+                Map.of("tenantId", quotaTenant, "name", "配额并发烟测租户", "maxMembers", 2)), 201);
+        Long quotaUserRoleId = findTenantRoleId(gateway, adminToken, quotaTenant, "user");
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenant/members", adminToken)
+                        .header("X-Tenant-Id", quotaTenant),
+                Map.of("accountId", u1, "roleIds", List.of(quotaUserRoleId), "owner", true)), 201);
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            CyclicBarrier quotaBarrier = new CyclicBarrier(2);
+            Callable<HttpResponse<String>> addU2 = () -> {
+                quotaBarrier.await(10, TimeUnit.SECONDS);
+                return HTTP.send(postJson(authorized(gateway, "/system/api/tenant/members", adminToken)
+                                .header("X-Tenant-Id", quotaTenant),
+                        Map.of("accountId", u2, "roleIds", List.of(quotaUserRoleId), "owner", false)).build(),
+                        HttpResponse.BodyHandlers.ofString());
+            };
+            Callable<HttpResponse<String>> addU3 = () -> {
+                quotaBarrier.await(10, TimeUnit.SECONDS);
+                return HTTP.send(postJson(authorized(gateway, "/system/api/tenant/members", adminToken)
+                                .header("X-Tenant-Id", quotaTenant),
+                        Map.of("accountId", u3, "roleIds", List.of(quotaUserRoleId), "owner", false)).build(),
+                        HttpResponse.BodyHandlers.ofString());
+            };
+            List<Future<HttpResponse<String>>> quotaFutures = executor.invokeAll(List.of(addU2, addU3));
+            List<HttpResponse<String>> quotaResponses = List.of(
+                    quotaFutures.get(0).get(15, TimeUnit.SECONDS),
+                    quotaFutures.get(1).get(15, TimeUnit.SECONDS));
+
+            assertThat(quotaResponses.stream().map(HttpResponse::statusCode).toList())
+                    .containsExactlyInAnyOrder(201, 400);
+            HttpResponse<String> rejectedQuota = quotaResponses.stream()
+                    .filter(r -> r.statusCode() == 400)
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(json(rejectedQuota).path("errorCode").asInt()).isEqualTo(41011);
+            assertThat(countActiveMembersInDatabase(quotaTenant)).isEqualTo(2L);
+
+            // 2. 并发同时降级两名 Owner（PostgreSQL FOR NO KEY UPDATE 串行化，恰好 1 个成功、1 个返回 41010）
+            String ownersTenant = "t-owners-e2e";
+            send(HTTP, postJson(authorized(gateway, "/system/api/tenants", adminToken),
+                    Map.of("tenantId", ownersTenant, "name", "双Owner并发烟测租户")), 201);
+            Long ownersUserRoleId = findTenantRoleId(gateway, adminToken, ownersTenant, "user");
+            send(HTTP, postJson(authorized(gateway, "/system/api/tenant/members", adminToken)
+                            .header("X-Tenant-Id", ownersTenant),
+                    Map.of("accountId", u1, "roleIds", List.of(ownersUserRoleId), "owner", true)), 201);
+            send(HTTP, postJson(authorized(gateway, "/system/api/tenant/members", adminToken)
+                            .header("X-Tenant-Id", ownersTenant),
+                    Map.of("accountId", u2, "roleIds", List.of(ownersUserRoleId), "owner", true)), 201);
+
+            CyclicBarrier ownerBarrier = new CyclicBarrier(2);
+            Callable<HttpResponse<String>> demoteU1 = () -> {
+                ownerBarrier.await(10, TimeUnit.SECONDS);
+                return HTTP.send(putJson(authorized(gateway, "/system/api/tenant/members/" + u1 + "/roles", adminToken)
+                                .header("X-Tenant-Id", ownersTenant),
+                        Map.of("roleIds", List.of(ownersUserRoleId), "owner", false)).build(),
+                        HttpResponse.BodyHandlers.ofString());
+            };
+            Callable<HttpResponse<String>> demoteU2 = () -> {
+                ownerBarrier.await(10, TimeUnit.SECONDS);
+                return HTTP.send(putJson(authorized(gateway, "/system/api/tenant/members/" + u2 + "/roles", adminToken)
+                                .header("X-Tenant-Id", ownersTenant),
+                        Map.of("roleIds", List.of(ownersUserRoleId), "owner", false)).build(),
+                        HttpResponse.BodyHandlers.ofString());
+            };
+            List<Future<HttpResponse<String>>> ownerFutures = executor.invokeAll(List.of(demoteU1, demoteU2));
+            List<HttpResponse<String>> ownerResponses = List.of(
+                    ownerFutures.get(0).get(15, TimeUnit.SECONDS),
+                    ownerFutures.get(1).get(15, TimeUnit.SECONDS));
+
+            assertThat(ownerResponses.stream().map(HttpResponse::statusCode).toList())
+                    .containsExactlyInAnyOrder(200, 400);
+            HttpResponse<String> rejectedDemote = ownerResponses.stream()
+                    .filter(r -> r.statusCode() == 400)
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(json(rejectedDemote).path("errorCode").asInt()).isEqualTo(41010);
+            assertThat(countActiveOwnersInDatabase(ownersTenant)).isEqualTo(1L);
+        }
+
+        // 3. 唯一活跃 Owner 真实账号注销：Auth -> Outbox -> RabbitMQ -> System 清理成员、不静默提权普通成员，平台超管可接管恢复
+        String orphanTenant = "t-orphan-e2e";
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenants", adminToken),
+                Map.of("tenantId", orphanTenant, "name", "唯一Owner注销烟测租户")), 201);
+        Long orphanUserRoleId = findTenantRoleId(gateway, adminToken, orphanTenant, "user");
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenant/members", adminToken)
+                        .header("X-Tenant-Id", orphanTenant),
+                Map.of("accountId", u3, "roleIds", List.of(orphanUserRoleId), "owner", true)), 201);
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenant/members", adminToken)
+                        .header("X-Tenant-Id", orphanTenant),
+                Map.of("accountId", u1, "roleIds", List.of(orphanUserRoleId), "owner", false)), 201);
+
+        send(HTTP, authorized(gateway, "/accounts/" + u3, adminToken).DELETE(), 204);
+
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(countAccountMembershipsInDatabase(u3)).isZero();
+            assertThat(countActiveOwnersInDatabase(orphanTenant)).isZero();
+            assertThat(countActiveMembersInDatabase(orphanTenant)).isEqualTo(1L);
+        });
+
+        // 平台超级管理员显式将 u1 提升为新 Owner 完成接管
+        var takeoverResp = send(HTTP, putJson(authorized(gateway, "/system/api/tenant/members/" + u1 + "/roles", adminToken)
+                        .header("X-Tenant-Id", orphanTenant),
+                Map.of("roleIds", List.of(orphanUserRoleId), "owner", true)), 200);
+        assertThat(json(takeoverResp).path("owner").asBoolean()).isTrue();
+        assertThat(countActiveOwnersInDatabase(orphanTenant)).isEqualTo(1L);
+    }
+
+    private static long registerAndAwaitUser(URI gateway, String username, String phone, String email)
+            throws IOException, InterruptedException {
+        var registerResp = send(HTTP, postJson(request(gateway, "/accounts/register"),
+                Map.of("username", username,
+                        "password", "Password#12345",
+                        "phone", phone,
+                        "email", email,
+                        "nickname", username)), 201);
+        long accountId = json(registerResp).path("accountId").asLong();
+        assertThat(accountId).isPositive();
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            try (var conn = SERVICES.systemDatabase();
+                 var ps = conn.prepareStatement("SELECT id FROM sys_user WHERE account_id = ?")) {
+                ps.setLong(1, accountId);
+                try (var rs = ps.executeQuery()) {
+                    assertThat(rs.next()).isTrue();
+                }
+            }
+        });
+        return accountId;
+    }
+
+    private static long countActiveMembersInDatabase(String tenantId) throws Exception {
+        try (var conn = SERVICES.systemDatabase();
+             var ps = conn.prepareStatement(
+                     "SELECT COUNT(*) FROM sys_tenant_member WHERE tenant_id = ? AND status = 'ACTIVE'")) {
+            ps.setString(1, tenantId);
+            try (var rs = ps.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                return rs.getLong(1);
+            }
+        }
+    }
+
+    private static long countActiveOwnersInDatabase(String tenantId) throws Exception {
+        try (var conn = SERVICES.systemDatabase();
+             var ps = conn.prepareStatement(
+                     "SELECT COUNT(*) FROM sys_tenant_member WHERE tenant_id = ? AND owner = true AND status = 'ACTIVE'")) {
+            ps.setString(1, tenantId);
+            try (var rs = ps.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                return rs.getLong(1);
+            }
+        }
+    }
+
+    private static long countAccountMembershipsInDatabase(long accountId) throws Exception {
+        try (var conn = SERVICES.systemDatabase();
+             var ps = conn.prepareStatement("SELECT COUNT(*) FROM sys_tenant_member WHERE account_id = ?")) {
+            ps.setLong(1, accountId);
+            try (var rs = ps.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                return rs.getLong(1);
+            }
+        }
     }
 
     private static Long findTenantRoleId(URI gateway, String adminToken, String tenantId, String roleCode)
@@ -343,6 +528,11 @@ class MultiTenancySmokeTest {
     private static HttpRequest.Builder postJson(HttpRequest.Builder request, Map<String, ?> body) {
         return request.header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
+    }
+
+    private static HttpRequest.Builder putJson(HttpRequest.Builder request, Map<String, ?> body) {
+        return request.header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
     }
 
     private static HttpResponse<String> send(HttpClient client, HttpRequest.Builder builder, int expectedStatus)
