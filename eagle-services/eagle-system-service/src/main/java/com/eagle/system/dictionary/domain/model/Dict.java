@@ -114,6 +114,9 @@ public class Dict extends AuditableEntity {
     public DictItemEntity addItem(String itemValue, String name, @Nullable Long parentId,
                                   @Nullable String description, @Nullable Integer sortOrder,
                                   @Nullable String remarks) {
+        if (parentId != null && parentId != 0L) {
+            findItemById(parentId);
+        }
         DictItemEntity item = DictItemEntity.create(
                 this.getId(), itemValue, name, this.dictType,
                 parentId, description, sortOrder, remarks
@@ -163,7 +166,7 @@ public class Dict extends AuditableEntity {
      */
     public DictItemEntity findItemById(Long itemId) {
         return this.dictItems.stream()
-                .filter(item -> item.getId().equals(itemId))
+                .filter(item -> itemId.equals(item.getId()))
                 .findFirst()
                 .orElseThrow(DictErrorCode.DICT_ITEM_NOT_FOUND::toNotFoundException);
     }
@@ -175,6 +178,9 @@ public class Dict extends AuditableEntity {
      */
     public void removeItemById(Long itemId) {
         DictItemEntity item = findItemById(itemId);
+        if (dictItems.stream().anyMatch(child -> itemId.equals(child.getParentId()))) {
+            throw DictErrorCode.DICT_ITEM_HAS_CHILDREN.toConflictException();
+        }
         this.dictItems.remove(item);
     }
 

@@ -77,6 +77,30 @@ class DictTest {
         }
 
         @Test
+        @DisplayName("父项不属于当前字典时拒绝添加子项")
+        void shouldRejectChildWhenParentIsOutsideDictionary() {
+            Dict dict = Dict.create(DictType.USER_STATUS, "状态", null, null);
+            assertThrows(NotFoundException.class, () -> dict.addItem("child", "子项", 42L, null, 0, null));
+            assertTrue(dict.getDictItems().isEmpty());
+        }
+
+        @Test
+        @DisplayName("父项有子项时拒绝删除，移除叶子后可删除父项")
+        void shouldProtectParentWhenChildrenExist() {
+            Dict dict = Dict.create(DictType.USER_STATUS, "状态", null, null);
+            var parent = dict.addItem("parent", "父项", null, null, 0, null);
+            ReflectionTestUtils.setField(parent, "id", 7L);
+            var child = dict.addItem("child", "子项", 7L, null, 0, null);
+            ReflectionTestUtils.setField(child, "id", 8L);
+            AppException ex = assertThrows(AppException.class, () -> dict.removeItemById(7L));
+            assertEquals(DictErrorCode.DICT_ITEM_HAS_CHILDREN, ex.getErrorCode());
+            assertEquals(2, dict.getDictItems().size());
+            dict.removeItemById(8L);
+            dict.removeItemById(7L);
+            assertTrue(dict.getDictItems().isEmpty());
+        }
+
+        @Test
         @DisplayName("应移除Item")
         void shouldRemoveItem() {
             Dict dict = Dict.create(DictType.USER_STATUS, "用户状态", null, null);

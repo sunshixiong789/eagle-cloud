@@ -120,7 +120,7 @@ public class DictController {
 
     // ==================== 字典项操作（嵌套资源）====================
 
-    @Operation(summary = "创建字典项", description = "在指定字典下创建新的字典项")
+    @Operation(summary = "创建字典项", description = "父项必须属于本字典；parentId 为 null 或 0 表示顶级")
     @PostMapping("/{dictId}/items")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
@@ -138,7 +138,7 @@ public class DictController {
         return DictItemResponse.of(dictApplicationService.updateDictItem(dictId, itemId, request.toCommand()));
     }
 
-    @Operation(summary = "删除字典项", description = "删除指定的字典项")
+    @Operation(summary = "删除字典项", description = "删除叶子项；仍有子项时返回 409")
     @DeleteMapping("/{dictId}/items/{itemId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")

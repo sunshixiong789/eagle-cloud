@@ -63,12 +63,14 @@ class DictApplicationServiceTest {
         String type = DictType.USER_STATUS.name();
         List<String> types = List.of(type);
         single.put(type, "legacy");
+        single.put("v3:" + type, "before-tree-repair");
         batch.put(types, "legacy");
+        batch.put("v3:1:" + types, "before-tree-repair");
 
         Dict dict = sampleDict();
         when(dictRepository.findByDictType(DictType.USER_STATUS)).thenReturn(Optional.of(dict));
         when(dictRepository.findByDictTypeIn(List.of(DictType.USER_STATUS))).thenReturn(List.of(dict));
-        when(dictRepository.existsById(DICT_ID)).thenReturn(true);
+        when(dictRepository.findForTreeUpdate(DICT_ID)).thenReturn(Optional.of(dict));
 
         try (var context = new AnnotationConfigApplicationContext()) {
             context.register(CacheConfiguration.class);
@@ -113,18 +115,19 @@ class DictApplicationServiceTest {
         @Test
         @DisplayName("缺失时应抛出")
         void shouldThrowWhenMissing() {
-            when(dictRepository.existsById(DICT_ID)).thenReturn(false);
+            when(dictRepository.findForTreeUpdate(DICT_ID)).thenReturn(Optional.empty());
             AppException ex = assertThrows(NotFoundException.class, () -> service.deleteDict(DICT_ID));
             assertEquals(DictErrorCode.DICT_NOT_FOUND, ex.getErrorCode());
-            verify(dictRepository, never()).deleteById(any());
+            verify(dictRepository, never()).delete(any());
         }
 
         @Test
         @DisplayName("应删除")
         void shouldDelete() {
-            when(dictRepository.existsById(DICT_ID)).thenReturn(true);
+            Dict dict = sampleDict();
+            when(dictRepository.findForTreeUpdate(DICT_ID)).thenReturn(Optional.of(dict));
             service.deleteDict(DICT_ID);
-            verify(dictRepository).deleteById(DICT_ID);
+            verify(dictRepository).delete(dict);
         }
     }
 
@@ -146,7 +149,7 @@ class DictApplicationServiceTest {
         @DisplayName("应添加Item")
         void shouldAddItem() {
             Dict dict = sampleDict();
-            when(dictRepository.findById(DICT_ID)).thenReturn(Optional.of(dict));
+            when(dictRepository.findForTreeUpdate(DICT_ID)).thenReturn(Optional.of(dict));
             when(dictRepository.saveAndFlush(dict)).thenAnswer(invocation -> {
                 var persisted = dict.getDictItems().getLast();
                 ReflectionTestUtils.setField(persisted, "id", 101L);

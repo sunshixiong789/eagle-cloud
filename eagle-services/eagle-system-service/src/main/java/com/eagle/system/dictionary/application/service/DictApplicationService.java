@@ -88,10 +88,7 @@ public class DictApplicationService {
     })
     @Transactional(rollbackFor = Exception.class)
     public void deleteDict(Long id) {
-        if (!dictRepository.existsById(id)) {
-            throw DictErrorCode.DICT_NOT_FOUND.toNotFoundException();
-        }
-        dictRepository.deleteById(id);
+        dictRepository.delete(lockDictTree(id));
     }
 
     /**
@@ -112,7 +109,7 @@ public class DictApplicationService {
      * @return 字典视图（含字典项树）
      */
     // Redis 快照包含 DTO 类名。新键隔离旧包名的缓存值，沿用原缓存区域以便滚动升级时统一失效。
-    @Cacheable(value = "DICT_TYPE", key = "'v3:' + #dictType")
+    @Cacheable(value = "DICT_TYPE", key = "'v4:' + #dictType")
     @Transactional(readOnly = true)
     public DictView getDictByType(String dictType) {
         DictType type = DictType.valueOf(dictType);
@@ -130,7 +127,7 @@ public class DictApplicationService {
      * @param dictTypes 字典类型列表，逗号分隔或集合
      * @return 字典视图列表（含字典项树）
      */
-    @Cacheable(value = "DICT_TYPES", key = "'v3:' + #dictTypes.size() + ':' + #dictTypes.toString()")
+    @Cacheable(value = "DICT_TYPES", key = "'v4:' + #dictTypes.size() + ':' + #dictTypes.toString()")
     @Transactional(readOnly = true)
     public List<DictView> getDictByTypes(List<String> dictTypes) {
         List<DictType> types = dictTypes.stream()
@@ -194,7 +191,7 @@ public class DictApplicationService {
     })
     @Transactional(rollbackFor = Exception.class)
     public DictItemView createDictItem(Long dictId, CreateDictItemCommand command) {
-        Dict dict = findDictById(dictId);
+        Dict dict = lockDictTree(dictId);
 
         DictItemEntity item = dict.addItem(
                 command.itemValue(),
@@ -252,7 +249,7 @@ public class DictApplicationService {
     })
     @Transactional(rollbackFor = Exception.class)
     public void deleteDictItem(Long dictId, Long itemId) {
-        Dict dict = findDictById(dictId);
+        Dict dict = lockDictTree(dictId);
         dict.removeItemById(itemId);
         dictRepository.save(dict);
     }
@@ -318,6 +315,11 @@ public class DictApplicationService {
     }
 
     // ==================== 私有方法 ====================
+
+    private Dict lockDictTree(Long id) {
+        return dictRepository.findForTreeUpdate(id)
+                .orElseThrow(DictErrorCode.DICT_NOT_FOUND::toNotFoundException);
+    }
 
     private Dict findDictById(Long id) {
         return dictRepository.findById(id)

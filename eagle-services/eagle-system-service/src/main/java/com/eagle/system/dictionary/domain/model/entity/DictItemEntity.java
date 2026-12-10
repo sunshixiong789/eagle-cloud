@@ -13,7 +13,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
-import lombok.Setter;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,7 +22,6 @@ import org.jspecify.annotations.Nullable;
  */
 
 @Getter
-@Setter
 @Entity
 @Table(name = "sys_dict_item", comment = "字典项表", indexes = {
         @Index(name = "idx_dict_item_dict_id", columnList = "dict_id"),
