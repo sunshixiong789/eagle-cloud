@@ -3,6 +3,7 @@ package com.eagle.datajpa.base;
 import com.eagle.common.tenant.TenantContextErrorCode;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
+import com.eagle.datajpa.tenant.JpaTenantScope;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -30,6 +31,6 @@ final class TenantEntityGuard {
             }
             return currentTenantId != null ? currentTenantId : contextTenantId;
         }
-        return currentTenantId != null ? currentTenantId : TenantRuntime.getDefaultTenantId();
+        return currentTenantId != null ? currentTenantId : JpaTenantScope.singleTenantIdentifier();
     }
 }

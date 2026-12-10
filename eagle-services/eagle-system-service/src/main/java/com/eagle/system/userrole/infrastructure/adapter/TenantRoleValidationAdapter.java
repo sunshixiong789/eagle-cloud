@@ -1,8 +1,8 @@
 package com.eagle.system.userrole.infrastructure.adapter;
 
 import com.eagle.common.tenant.TenantIdValidator;
-import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
+import com.eagle.datajpa.tenant.JpaTenantScope;
 import com.eagle.system.tenant.domain.port.TenantRoleValidationPort;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.enums.SystemErrorCode;
@@ -46,7 +46,7 @@ public class TenantRoleValidationAdapter implements TenantRoleValidationPort {
             return;
         }
         String validTenantId = TenantIdValidator.validate(tenantId);
-        List<Role> roles = TenantContextHolder.runAsTenant(validTenantId, () -> loadRolesInNewReadOnlyTx(roleIds));
+        List<Role> roles = JpaTenantScope.call(validTenantId, () -> loadRolesInNewReadOnlyTx(roleIds));
         if (roles.size() != roleIds.size()) {
             throw SystemErrorCode.ROLE_NOT_FOUND.toDomainException();
         }

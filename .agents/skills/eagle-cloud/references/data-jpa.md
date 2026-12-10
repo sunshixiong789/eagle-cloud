@@ -49,6 +49,8 @@ eagle.jpa:
 
 业务代码用 Spring Data JPA 标准 API：`JpaRepository<T, ID>`、`@Query`、`@EntityGraph`、`Specification`、`Pageable` 等。
 
+平台跨租户初始化或角色归属校验使用 `JpaTenantScope.call(tenantId, action)`，在回调内开启独立事务，使 Hibernate 会话与实体写入都使用同一目标租户。单租户模式下普通业务事务仍绑定默认租户。
+
 ## 工作机制
 
 1. `@EnableJpaAuditing` 自动启用——`BaseAggregateRoot / BaseEntity` 的

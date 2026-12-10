@@ -65,6 +65,62 @@ class ProductionSmokeTest {
     }
 
     @Test
+    @DisplayName("单租户模式从网关创建业务租户，PostgreSQL 中的 Owner 引用本租户管理员")
+    void shouldProvisionOwnerInsideTargetTenantWhenMultiTenancyIsDisabled() throws Exception {
+        awaitAdminAuthorization();
+        URI gateway = SERVICES.gateway();
+        String token = userToken(gateway);
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenants", token),
+                Map.of("tenantId", "prepared", "name", "预创建租户", "ownerAccountId", 900015L)), 201);
+        try (var connection = SERVICES.systemDatabase(); var sql = connection.createStatement()) {
+            try (var rows = sql.executeQuery("select role_code from sys_role where tenant_id='prepared' order by role_code")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString(1)).isEqualTo("admin");
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString(1)).isEqualTo("user");
+                assertThat(rows.next()).isFalse();
+            }
+            try (var rows = sql.executeQuery("""
+                    select r.tenant_id, r.role_code from sys_tenant_member m
+                    join sys_tenant_member_role mr on mr.member_id = m.id join sys_role r on r.id = mr.role_id
+                    where m.tenant_id = 'prepared' and m.account_id = 900015 and m.owner
+                    """)) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString(1)).isEqualTo("prepared");
+                assertThat(rows.getString(2)).isEqualTo("admin");
+                assertThat(rows.next()).isFalse();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("单租户注册同步遇到默认租户满额时返回配额错误并回滚用户与成员")
+    void shouldRollBackRegistrationWhenDefaultTenantQuotaIsFull() throws Exception {
+        awaitAdminAuthorization();
+        String token = serviceToken("auth-to-system", "users.sync", SERVICES.authToSystemSecret());
+        try (var connection = SERVICES.systemDatabase(); var sql = connection.createStatement()) {
+            sql.executeUpdate("""
+                    update sys_tenant set max_members = (select count(*) from sys_tenant_member
+                    where tenant_id='0' and status='ACTIVE') where tenant_id='0'
+                    """);
+            try {
+                var response = send(HTTP, postJson(authorized(SERVICES.system(), "/internal/users/from-account", token),
+                        Map.of("accountId", 900016L, "username", "quota-regression")), 400);
+                assertThat(json(response).path("errorCode").asInt()).isEqualTo(41011);
+                try (var rows = sql.executeQuery("""
+                        select (select count(*) from sys_user where account_id=900016)
+                             + (select count(*) from sys_tenant_member where account_id=900016)
+                        """)) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getLong(1)).isZero();
+                }
+            } finally {
+                sql.executeUpdate("update sys_tenant set max_members=null where tenant_id='0'");
+            }
+        }
+    }
+
+    @Test
     @DisplayName("三服务隔离管理端口健康/就绪/Prometheus 可用，业务端口不暴露 Actuator，且输出 ECS JSON 日志")
     void shouldExposeHealthAndProductionRuntime() throws IOException, InterruptedException {
         for (URI management : List.of(

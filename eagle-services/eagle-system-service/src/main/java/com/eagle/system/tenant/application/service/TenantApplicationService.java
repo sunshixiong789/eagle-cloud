@@ -1,8 +1,8 @@
 package com.eagle.system.tenant.application.service;
 
-import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantIdValidator;
 import com.eagle.common.tenant.TenantRuntime;
+import com.eagle.datajpa.tenant.JpaTenantScope;
 import com.eagle.system.tenant.application.command.CreateTenantCommand;
 import com.eagle.system.tenant.application.command.UpdateTenantCommand;
 import com.eagle.system.tenant.application.dto.TenantView;
@@ -60,7 +60,7 @@ public class TenantApplicationService {
     /**
      * 创建新业务租户，在同一数据库事务与新建租户上下文中原子完成租户保存、默认角色预置与初始所有者 {@code admin} 角色绑定。
      *
-     * <p>不在方法级声明 {@code @Transactional}，而是先将 {@link TenantContextHolder} 切换至新租户编码，
+     * <p>不在方法级声明 {@code @Transactional}，而是先将 {@link JpaTenantScope} 切换至新租户编码，
      * 再开启独立的 {@code REQUIRES_NEW} 事务，确保 Hibernate {@code @TenantId} Session 与新租户精准绑定，
      * 避免与调用方当前租户上下文冲突；任一步骤失败均整体回滚，杜绝“租户已建但 Owner 无管理员角色”的半成品状态。
      *
@@ -69,7 +69,7 @@ public class TenantApplicationService {
      */
     public TenantView createTenant(CreateTenantCommand command) {
         String validTenantId = TenantIdValidator.validate(command.tenantId());
-        return TenantContextHolder.runAsTenant(validTenantId, () -> executeCreateTenantInNewTx(validTenantId, command));
+        return JpaTenantScope.call(validTenantId, () -> executeCreateTenantInNewTx(validTenantId, command));
     }
 
     private TenantView executeCreateTenantInNewTx(String validTenantId, CreateTenantCommand command) {

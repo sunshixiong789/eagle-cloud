@@ -57,7 +57,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         classes = TenantMemberConcurrencyTest.TestApp.class,
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
         properties = {
-                "spring.datasource.url=jdbc:h2:mem:tenant_member_concurrency;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
+                "spring.datasource.url=jdbc:h2:mem:tenant_member_concurrency;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
                 "spring.datasource.driver-class-name=org.h2.Driver",
                 "spring.datasource.username=sa",
                 "spring.datasource.password=",
@@ -100,6 +100,72 @@ class TenantMemberConcurrencyTest {
         transactionTemplate = new TransactionTemplate(transactionManager);
         tenantMemberRepository.deleteAll();
         tenantRepository.deleteAll();
+    }
+
+    @Test
+    @DisplayName("单租户自动同步与角色分配补建竞争最后名额，共用租户锁且满额仍可更新已有成员")
+    void shouldSerializeDefaultMembershipWritersWhenOneSlotRemains() throws Exception {
+        String tenantId = "0";
+        tenantRepository.save(Tenant.create(tenantId, "默认租户", null, null, null, null, 1, null));
+        CyclicBarrier start = new CyclicBarrier(3);
+        List<Runnable> operations = List.of(
+                () -> tenantMembershipCommand.syncDefaultTenantMembership(11L, Set.of(), false),
+                () -> tenantMembershipCommand.assignMemberRoles(tenantId, 12L, Set.of()),
+                () -> tenantMemberApplicationService.addMember(tenantId, new AddTenantMemberCommand(13L, Set.of(), false)));
+        try (ExecutorService executor = Executors.newFixedThreadPool(3)) {
+            List<Future<Boolean>> results = new ArrayList<>();
+            for (Runnable operation : operations) {
+                results.add(executor.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    try {
+                        operation.run();
+                        return true;
+                    } catch (DomainException e) {
+                        assertThat(e.getErrorCode()).isEqualTo(TenantErrorCode.TENANT_MEMBER_LIMIT_EXCEEDED);
+                        return false;
+                    }
+                }));
+            }
+            int successes = 0;
+            for (var result : results) {
+                if (result.get(5, TimeUnit.SECONDS)) {
+                    successes++;
+                }
+            }
+            assertThat(successes).isOne();
+        }
+        for (Runnable create : List.<Runnable>of(
+                () -> tenantMembershipCommand.syncDefaultTenantMembership(21L, Set.of(), false),
+                () -> tenantMembershipCommand.assignMemberRoles(tenantId, 22L, Set.of()))) {
+            assertThatThrownBy(create::run).isInstanceOfSatisfying(DomainException.class,
+                    e -> assertThat(e.getErrorCode()).isEqualTo(TenantErrorCode.TENANT_MEMBER_LIMIT_EXCEEDED));
+        }
+        var members = tenantMemberRepository.findAll();
+        assertThat(members).hasSize(1);
+        Long accountId = members.getFirst().getAccountId();
+        tenantMembershipCommand.syncDefaultTenantMembership(accountId, Set.of(10L), true);
+        tenantMembershipCommand.assignMemberRoles(tenantId, accountId, Set.of(20L));
+        var updated = tenantMemberRepository.findByTenantIdAndAccountIdWithRoles(tenantId, accountId).orElseThrow();
+        assertThat(updated.getRoleIds()).containsExactly(20L);
+        assertThat(updated.isOwner()).isTrue();
+    }
+
+    @Test
+    @DisplayName("默认租户尚未初始化时并发同步同一账号只创建一个租户和一条成员关系")
+    void shouldInitializeDefaultTenantOnceWhenFirstMembershipsRace() throws Exception {
+        CyclicBarrier start = new CyclicBarrier(2);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Callable<Void> sync = () -> {
+                start.await(5, TimeUnit.SECONDS);
+                tenantMembershipCommand.syncDefaultTenantMembership(18L, Set.of(), false);
+                return null;
+            };
+            for (var result : executor.invokeAll(List.of(sync, sync))) {
+                result.get(5, TimeUnit.SECONDS);
+            }
+        }
+        assertThat(tenantRepository.count()).isOne();
+        assertThat(tenantMemberRepository.count()).isOne();
     }
 
     @Test

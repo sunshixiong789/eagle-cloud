@@ -73,14 +73,8 @@ public class TenantMemberApplicationService {
         if (tenantMemberRepository.existsByTenantIdAndAccountId(validTenantId, command.accountId())) {
             throw TenantErrorCode.TENANT_MEMBER_ALREADY_EXISTS.toConflictException();
         }
-        Integer maxMembers = tenant.getMaxMembers();
-        if (maxMembers != null) {
-            long activeCount = tenantMemberRepository.countByTenantIdAndStatus(
-                    validTenantId, TenantMemberStatus.ACTIVE);
-            if (activeCount >= maxMembers) {
-                throw TenantErrorCode.TENANT_MEMBER_LIMIT_EXCEEDED.toDomainException();
-            }
-        }
+        tenant.assertMemberSlotAvailable(() -> tenantMemberRepository.countByTenantIdAndStatus(
+                validTenantId, TenantMemberStatus.ACTIVE));
 
         Set<Long> roleIds = command.roleIds();
         validateRoles(validTenantId, roleIds);

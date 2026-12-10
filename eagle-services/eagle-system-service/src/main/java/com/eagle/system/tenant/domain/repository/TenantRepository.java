@@ -6,6 +6,7 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -19,6 +20,19 @@ import java.util.Optional;
  */
 @Repository
 public interface TenantRepository extends JpaRepository<Tenant, Long>, JpaSpecificationExecutor<Tenant> {
+
+    /**
+     * 幂等写入默认租户种子；并发初始化时由租户编码唯一约束协调。
+     *
+     * @param tenantId 默认租户编码
+     */
+    @Modifying
+    @Query(value = """
+            insert into sys_tenant (tenant_id, name, status, create_time, version)
+            values (:tenantId, '默认租户', 'ACTIVE', current_timestamp, 0)
+            on conflict do nothing
+            """, nativeQuery = true)
+    void insertDefaultIfAbsent(@Param("tenantId") String tenantId);
 
     /**
      * 按租户业务编码查询租户。

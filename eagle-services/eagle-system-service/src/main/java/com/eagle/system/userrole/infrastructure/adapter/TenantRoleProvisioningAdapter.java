@@ -5,6 +5,7 @@ import com.eagle.common.tenant.TenantContextErrorCode;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantIdValidator;
 import com.eagle.common.tenant.TenantRuntime;
+import com.eagle.datajpa.tenant.JpaTenantScope;
 import com.eagle.system.tenant.domain.port.TenantRoleProvisioningPort;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.enums.DataScope;
@@ -35,7 +36,9 @@ public class TenantRoleProvisioningAdapter implements TenantRoleProvisioningPort
         if (TenantRuntime.getDefaultTenantId().equals(validTenantId)) {
             throw CommonErrorCode.INVALID_PARAMETER.toDomainException();
         }
-        if (TenantRuntime.isEnabled() && !validTenantId.equals(TenantContextHolder.getTenantId())) {
+        String persistenceTenant = TenantRuntime.isEnabled() ? TenantContextHolder.getTenantId()
+                : JpaTenantScope.singleTenantIdentifier();
+        if (TenantContextHolder.isIgnoreTenant() || !validTenantId.equals(persistenceTenant)) {
             throw TenantContextErrorCode.TENANT_CONTEXT_MISSING.toForbiddenException();
         }
 

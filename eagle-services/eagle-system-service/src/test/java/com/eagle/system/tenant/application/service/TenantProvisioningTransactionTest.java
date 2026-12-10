@@ -1,9 +1,11 @@
 package com.eagle.system.tenant.application.service;
 
+import com.eagle.common.exception.DomainException;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantProperties;
 import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.datajpa.config.JpaConfig;
+import com.eagle.datajpa.tenant.JpaTenantScope;
 import com.eagle.system.tenant.application.command.CreateTenantCommand;
 import com.eagle.system.tenant.domain.model.Tenant;
 import com.eagle.system.tenant.domain.model.TenantMember;
@@ -13,10 +15,13 @@ import com.eagle.system.tenant.domain.repository.TenantRepository;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.infrastructure.adapter.TenantRoleProvisioningAdapter;
+import com.eagle.system.userrole.infrastructure.adapter.TenantRoleValidationAdapter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -75,6 +80,12 @@ class TenantProvisioningTransactionTest {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
+    @Autowired
+    private TenantRoleValidationAdapter roleValidation;
+
+    @Autowired
+    private TenantRoleProvisioningPort provisioningPort;
+
     @BeforeEach
     void setUp() {
         TenantProperties props = new TenantProperties();
@@ -94,6 +105,38 @@ class TenantProvisioningTransactionTest {
     void tearDown() {
         TenantContextHolder.clear();
         TenantRuntime.reset();
+    }
+
+    @Test
+    @DisplayName("单租户创建的两个业务租户各自持有角色，开启多租户后 Owner 权限仍有效")
+    void shouldKeepTenantRolesIsolatedWhenProvisionedBeforeEnablingMultiTenancy() {
+        TenantRuntime.reset();
+        for (String id : List.of("t_first", "t_second")) {
+            tenantApplicationService.createTenant(new CreateTenantCommand(id, id, null, null, null, null, 1, 99L));
+        }
+        assertThat(roleRepository.findAll()).isEmpty();
+        var firstRoles = tenantMemberRepository.findByTenantIdAndAccountIdWithRoles("t_first", 99L)
+                .orElseThrow().getRoleIds();
+        var secondRoles = tenantMemberRepository.findByTenantIdAndAccountIdWithRoles("t_second", 99L)
+                .orElseThrow().getRoleIds();
+        assertThat(firstRoles).hasSize(1).doesNotContainAnyElementsOf(secondRoles);
+        roleValidation.validateRolesForTenant("t_first", firstRoles);
+        assertThatThrownBy(() -> roleValidation.validateRolesForTenant("t_second", firstRoles))
+                .isInstanceOf(DomainException.class);
+
+        TenantProperties props = new TenantProperties();
+        props.setEnabled(true);
+        TenantRuntime.configureForTest(props);
+        for (String id : List.of("t_first", "t_second")) {
+            TenantContextHolder.runAsTenant(id, () -> {
+                assertThat(roleRepository.findAll()).extracting(Role::getRoleCode)
+                        .containsExactlyInAnyOrder("admin", "user");
+                var admin = roleRepository.findByRoleCode("admin").orElseThrow();
+                var owner = tenantMemberRepository.findByTenantIdAndAccountIdWithRoles(id, 99L).orElseThrow();
+                assertThat(owner.isOwner()).isTrue();
+                assertThat(owner.getRoleIds()).containsExactly(admin.getId());
+            });
+        }
     }
 
     @Test
@@ -130,10 +173,15 @@ class TenantProvisioningTransactionTest {
         assertThat(owner.getRoleIds()).containsExactly(acmeAdminRoleId);
     }
 
-    @Test
-    @DisplayName("角色预置步骤抛出异常时，整个租户创建事务整体回滚，不留半成品且重试可成功")
-    void shouldRollbackTenantAndMemberWhenRoleProvisioningFails() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("单租户与多租户模式预置角色后发生异常时，租户、角色与成员全部回滚且可重试")
+    void shouldRollbackTenantAndMemberWhenRoleProvisioningFails(boolean multiTenant) {
+        TenantProperties props = new TenantProperties();
+        props.setEnabled(multiTenant);
+        TenantRuntime.configureForTest(props);
         TenantRoleProvisioningPort failingPort = tenantId -> {
+            provisioningPort.provisionDefaultRolesAndGetAdminRoleId(tenantId);
             throw new IllegalStateException("simulated role provisioning failure");
         };
         TenantApplicationService failingService = new TenantApplicationService(
@@ -150,6 +198,9 @@ class TenantProvisioningTransactionTest {
         // 租户与 Owner 均已回滚，不会留下“租户存在但无角色/Owner 无 admin”的状态
         assertThat(tenantRepository.findByTenantId("t_retry")).isEmpty();
         assertThat(tenantMemberRepository.findByTenantIdAndAccountId("t_retry", 99L)).isEmpty();
+
+        long remaining = JpaTenantScope.call("t_retry", roleRepository::count);
+        assertThat(remaining).isZero();
 
         // 随后正常重试可直接成功
         TenantContextHolder.runAsTenant("0", () -> tenantApplicationService.createTenant(
@@ -170,7 +221,7 @@ class TenantProvisioningTransactionTest {
     })
     @EntityScan(basePackageClasses = {Tenant.class, Role.class})
     @EnableJpaRepositories(basePackageClasses = {TenantRepository.class, RoleRepository.class})
-    @Import({TenantApplicationService.class, TenantRoleProvisioningAdapter.class})
+    @Import({TenantApplicationService.class, TenantRoleProvisioningAdapter.class, TenantRoleValidationAdapter.class})
     static class TestApp {
     }
 }

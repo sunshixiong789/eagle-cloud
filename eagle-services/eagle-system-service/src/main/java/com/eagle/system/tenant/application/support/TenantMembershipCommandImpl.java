@@ -55,17 +55,23 @@ public class TenantMembershipCommandImpl implements TenantMembershipCommand {
         if (tenantRepository.existsByTenantId(defaultTenantId)) {
             return;
         }
-        tenantRepository.save(Tenant.createDefault(defaultTenantId, "默认租户"));
+        tenantRepository.insertDefaultIfAbsent(defaultTenantId);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void syncDefaultTenantMembership(Long accountId, Set<Long> roleIds, boolean owner) {
-        ensureDefaultTenantExists();
         String defaultTenantId = TenantRuntime.getDefaultTenantId();
+        Tenant tenant = tenantRepository.findByTenantIdForUpdate(defaultTenantId).orElseGet(() -> {
+            tenantRepository.insertDefaultIfAbsent(defaultTenantId);
+            return tenantRepository.findByTenantIdForUpdate(defaultTenantId).orElseThrow();
+        });
         TenantMember member = tenantMemberRepository.findByTenantIdAndAccountIdWithRoles(defaultTenantId, accountId)
                 .orElse(null);
         if (member == null) {
+            tenant.assertAvailable(LocalDateTime.now());
+            tenant.assertMemberSlotAvailable(() -> tenantMemberRepository.countByTenantIdAndStatus(
+                    defaultTenantId, TenantMemberStatus.ACTIVE));
             tenantMemberRepository.save(TenantMember.create(defaultTenantId, accountId, owner, roleIds));
             return;
         }
@@ -80,14 +86,17 @@ public class TenantMembershipCommandImpl implements TenantMembershipCommand {
     @Transactional(rollbackFor = Exception.class)
     public void assignMemberRoles(String tenantId, Long accountId, Set<Long> roleIds) {
         String validTenantId = TenantIdValidator.validate(tenantId);
-        TenantMember member = tenantMemberRepository.findByTenantIdAndAccountIdWithRoles(validTenantId, accountId)
-                .orElse(null);
-        boolean allowCreateDefaultMember = member == null
-                && !TenantRuntime.isEnabled()
-                && TenantRuntime.getDefaultTenantId().equals(validTenantId);
-        if (member == null && !allowCreateDefaultMember) {
-            throw TenantErrorCode.TENANT_MEMBER_NOT_FOUND.toNotFoundException();
+        if (!TenantRuntime.isEnabled() && TenantRuntime.getDefaultTenantId().equals(validTenantId)) {
+            syncDefaultTenantMembership(accountId, validateRoleIds(validTenantId, roleIds), false);
+            return;
         }
+        TenantMember member = tenantMemberRepository.findByTenantIdAndAccountIdWithRoles(validTenantId, accountId)
+                .orElseThrow(TenantErrorCode.TENANT_MEMBER_NOT_FOUND::toNotFoundException);
+        member.assignRoles(validateRoleIds(validTenantId, roleIds));
+        tenantMemberRepository.save(member);
+    }
+
+    private Set<Long> validateRoleIds(String validTenantId, Set<Long> roleIds) {
         Set<Long> normalized = roleIds == null ? Set.of() : Set.copyOf(roleIds);
         if (normalized.size() > TenantMember.MAX_ROLES_PER_MEMBER) {
             throw TenantErrorCode.TENANT_MEMBER_LIMIT_EXCEEDED.toDomainException();
@@ -95,13 +104,7 @@ public class TenantMembershipCommandImpl implements TenantMembershipCommand {
         if (!normalized.isEmpty() && tenantRoleValidationPort != null) {
             tenantRoleValidationPort.validateRolesForTenant(validTenantId, normalized);
         }
-        if (member == null) {
-            ensureDefaultTenantExists();
-            tenantMemberRepository.save(TenantMember.create(validTenantId, accountId, false, normalized));
-            return;
-        }
-        member.assignRoles(normalized);
-        tenantMemberRepository.save(member);
+        return normalized;
     }
 
     @Override

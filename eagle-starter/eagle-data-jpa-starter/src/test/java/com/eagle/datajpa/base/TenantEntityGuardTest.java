@@ -6,6 +6,7 @@ import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantProperties;
 import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.datajpa.tenant.EagleTenantIdentifierResolver;
+import com.eagle.datajpa.tenant.JpaTenantScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,26 @@ class TenantEntityGuardTest {
     void tearDown() {
         TenantContextHolder.clear();
         TenantRuntime.reset();
+    }
+
+    @Test
+    @DisplayName("单租户显式事务绑定读写目标，嵌套任务异常后逐层恢复")
+    void shouldRestoreSingleTenantPersistenceTargetWhenNestedScopeFails() {
+        EagleTenantIdentifierResolver resolver = new EagleTenantIdentifierResolver();
+        TenantContextHolder.runAsTenant("request", () -> {
+            assertThat(resolver.resolveCurrentTenantIdentifier()).isEqualTo("0");
+            JpaTenantScope.call("outer", () -> {
+                assertThat(resolver.resolveCurrentTenantIdentifier()).isEqualTo("outer");
+                assertThatThrownBy(() -> JpaTenantScope.call("inner", () -> {
+                    assertThat(TenantEntityGuard.resolveOrValidateTenantId(null)).isEqualTo("inner");
+                    throw new IllegalStateException();
+                })).isInstanceOf(IllegalStateException.class);
+                assertThat(TenantEntityGuard.resolveOrValidateTenantId(null)).isEqualTo("outer");
+                return true;
+            });
+            assertThat(resolver.resolveCurrentTenantIdentifier()).isEqualTo("0");
+            assertThat(TenantContextHolder.getTenantId()).isEqualTo("request");
+        });
     }
 
     @Test

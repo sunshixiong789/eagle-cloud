@@ -20,6 +20,7 @@ import lombok.NoArgsConstructor;
 import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
+import java.util.function.LongSupplier;
 
 /**
  * 租户聚合根（{@code sys_tenant}）。
@@ -126,6 +127,15 @@ public class Tenant extends BaseAggregateRoot<Tenant> {
         tenant.name = validName;
         tenant.status = TenantStatus.ACTIVE;
         return tenant;
+    }
+
+    /**
+     * 在持有租户写锁时校验新增活跃成员的名额，无配额限制时跳过计数。
+     */
+    public void assertMemberSlotAvailable(LongSupplier activeMemberCount) {
+        if (maxMembers != null && activeMemberCount.getAsLong() >= maxMembers) {
+            throw TenantErrorCode.TENANT_MEMBER_LIMIT_EXCEEDED.toDomainException();
+        }
     }
 
     /**

@@ -37,6 +37,43 @@ class FlywayUpgradeSmokeTest {
     }
 
     @Test
+    @DisplayName("历史库升级时补齐业务租户角色，仅把 Owner 原有的平台 admin 替换为本租户 admin")
+    void shouldRepairExistingOwnerRolesWhenUpgradingSingleTenantData(@TempDir Path migrations) throws Exception {
+        extractMigrations("system", migrations);
+        String schema = "tenant_role_upgrade";
+        flyway(schema, migrations).target("202612101400").load().migrate();
+        try (var connection = connect(schema); var sql = connection.createStatement()) {
+            sql.executeUpdate("""
+                    insert into sys_tenant (tenant_id, name, status, create_time, version)
+                    values ('acme', 'Acme', 'ACTIVE', now(), 0), ('empty', 'Empty', 'ACTIVE', now(), 0)
+                    """);
+            sql.executeUpdate("""
+                    insert into sys_role (id, tenant_id, role_code, role_name, sort_order, data_scope,
+                                          role_type, status, create_time, version) values
+                    (101,'0','admin','平台管理员',1,'ALL','SYSTEM','NORMAL',now(),0),
+                    (102,'acme','admin','原有管理员',1,'ALL','SYSTEM','NORMAL',now(),0),
+                    (103,'acme','editor','编辑',3,'SELF','BUSINESS','NORMAL',now(),0)
+                    """);
+            sql.executeUpdate("""
+                    insert into sys_tenant_member (id, tenant_id, account_id, status, owner, joined_at, create_time)
+                    values (11,'acme',71,'ACTIVE',true,now(),now()), (12,'acme',72,'ACTIVE',true,now(),now()),
+                           (13,'acme',73,'ACTIVE',false,now(),now()), (14,'acme',74,'ACTIVE',true,now(),now())
+                    """);
+            sql.executeUpdate("insert into sys_tenant_member_role values (11,101),(11,102),(11,103),(13,103),(14,101)");
+        }
+        Flyway latest = flyway(schema, migrations).load();
+        latest.migrate();
+        latest.validate();
+        try (var connection = connect(schema)) {
+            assertThat(query(connection, "select tenant_id || ':' || role_code from sys_role order by 1"))
+                    .containsExactly("0:admin", "acme:admin", "acme:editor", "acme:user", "empty:admin", "empty:user");
+            assertThat(query(connection, "select member_id || ':' || role_id from sys_tenant_member_role order by 1"))
+                    .containsExactly("11:102", "11:103", "13:103", "14:102");
+        }
+        assertThat(latest.migrate().migrationsExecuted).isZero();
+    }
+
+    @Test
     @DisplayName("Auth 从版本 2 升级后保留账号和会话，移除已下线授权类型并为交互式客户端补充 tenant_switch")
     void shouldUpgradeAuthWithHistoricalClientsAndSession(@TempDir Path migrations) throws IOException, SQLException {
         extractMigrations("auth", migrations);

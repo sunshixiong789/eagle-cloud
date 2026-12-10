@@ -9,7 +9,7 @@ import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
  *
  * <p>策略：
  * <ul>
- *   <li>多租户关闭时固定返回 {@link TenantRuntime#getDefaultTenantId()}，保持单租户向后兼容；</li>
+ *   <li>多租户关闭时普通请求返回默认租户，显式管理事务使用 {@link JpaTenantScope} 的目标，保持单租户向后兼容；</li>
  *   <li>多租户开启且处于 {@code runIgnoringTenant} 作用域时返回 {@link TenantContextHolder#ROOT_TENANT_ID}，
  *       并通过 {@link #isRoot(String)} 解除 Hibernate 租户查询过滤；</li>
  *   <li>多租户开启且上下文存在有效租户 ID 时返回该租户 ID；</li>
@@ -21,7 +21,7 @@ public class EagleTenantIdentifierResolver implements CurrentTenantIdentifierRes
     @Override
     public String resolveCurrentTenantIdentifier() {
         if (!TenantRuntime.isEnabled()) {
-            return TenantRuntime.getDefaultTenantId();
+            return JpaTenantScope.singleTenantIdentifier();
         }
         if (TenantContextHolder.isIgnoreTenant()) {
             return TenantContextHolder.ROOT_TENANT_ID;

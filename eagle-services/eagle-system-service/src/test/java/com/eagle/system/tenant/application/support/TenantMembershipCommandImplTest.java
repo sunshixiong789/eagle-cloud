@@ -71,15 +71,13 @@ class TenantMembershipCommandImplTest {
         command.ensureDefaultTenantExists();
         command.ensureDefaultTenantExists();
 
-        ArgumentCaptor<Tenant> captor = ArgumentCaptor.forClass(Tenant.class);
-        verify(tenantRepository).save(captor.capture());
-        assertThat(captor.getValue().getTenantId()).isEqualTo("0");
+        verify(tenantRepository).insertDefaultIfAbsent("0");
     }
 
     @Test
     @DisplayName("syncDefaultTenantMembership 支持新建与更新并保留已有 Owner")
     void shouldSyncDefaultTenantMembership() {
-        when(tenantRepository.existsByTenantId("0")).thenReturn(true);
+        when(tenantRepository.findByTenantIdForUpdate("0")).thenReturn(Optional.of(Tenant.createDefault("0", "默认租户")));
         when(tenantMemberRepository.findByTenantIdAndAccountIdWithRoles("0", 42L))
                 .thenReturn(Optional.empty());
 
@@ -116,7 +114,7 @@ class TenantMembershipCommandImplTest {
     @Test
     @DisplayName("assignMemberRoles：单租户默认租户缺失成员时自动补建，多租户模式缺失成员时抛出 404")
     void shouldCreateDefaultMemberInSingleTenantModeAndRejectMissingInMultiTenantMode() {
-        when(tenantRepository.existsByTenantId("0")).thenReturn(true);
+        when(tenantRepository.findByTenantIdForUpdate("0")).thenReturn(Optional.of(Tenant.createDefault("0", "默认租户")));
         when(tenantMemberRepository.findByTenantIdAndAccountIdWithRoles("0", 10L))
                 .thenReturn(Optional.empty());
 

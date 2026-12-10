@@ -6,6 +6,7 @@ import com.eagle.common.tenant.TenantContextErrorCode;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantProperties;
 import com.eagle.common.tenant.TenantRuntime;
+import com.eagle.datajpa.tenant.JpaTenantScope;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.enums.DataScope;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
@@ -86,7 +87,8 @@ class TenantRoleProvisioningAdapterTest {
         when(roleRepository.findByRoleCode("admin")).thenReturn(Optional.of(existingAdmin));
         when(roleRepository.findByRoleCode("user")).thenReturn(Optional.of(existingUser));
 
-        Long adminRoleId = adapter.provisionDefaultRolesAndGetAdminRoleId("t_beta");
+        Long adminRoleId = JpaTenantScope.call("t_beta",
+                () -> adapter.provisionDefaultRolesAndGetAdminRoleId("t_beta"));
 
         assertThat(adminRoleId).isEqualTo(201L);
         verify(roleRepository, never()).save(any());
@@ -118,7 +120,8 @@ class TenantRoleProvisioningAdapterTest {
         when(roleRepository.findByRoleCode("admin")).thenReturn(Optional.of(adminWithoutId));
         when(roleRepository.findByRoleCode("user")).thenReturn(Optional.of(userRole));
 
-        assertThatThrownBy(() -> adapter.provisionDefaultRolesAndGetAdminRoleId("t_broken"))
+        assertThatThrownBy(() -> JpaTenantScope.call("t_broken",
+                () -> adapter.provisionDefaultRolesAndGetAdminRoleId("t_broken")))
                 .isInstanceOf(IllegalStateException.class);
     }
 }
