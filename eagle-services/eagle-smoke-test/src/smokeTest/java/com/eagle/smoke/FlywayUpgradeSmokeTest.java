@@ -119,6 +119,36 @@ class FlywayUpgradeSmokeTest {
         assertThat(latest.migrate().migrationsExecuted).isZero();
     }
 
+    @Test
+    @DisplayName("字典升级修复悬空、跨字典和循环父引用，保留正常子树与全部节点")
+    void shouldKeepAllNodesWhenRepairingHistoricalDictionaryTrees(@TempDir Path migrations) throws Exception {
+        extractMigrations("system", migrations);
+        String schema = "dict_tree_upgrade";
+        flyway(schema, migrations).target("202612090001").load().migrate();
+        try (var connection = connect(schema); var statement = connection.createStatement()) {
+            statement.executeUpdate("""
+                    INSERT INTO sys_dict(id, dict_type, dict_name, system_flag, status, create_time, version)
+                    VALUES (10, 'USER_STATUS', '状态', false, 'ACTIVE', now(), 0),
+                           (20, 'USER_GENDER', '性别', false, 'ACTIVE', now(), 0)
+                    """);
+            statement.executeUpdate("""
+                    INSERT INTO sys_dict_item(id, dict_id, parent_id, dict_type, item_value, name, status, create_time, version)
+                    SELECT id, dict_id, parent_id, CASE dict_id WHEN 10 THEN 'USER_STATUS' ELSE 'USER_GENDER' END,
+                           'key' || id, 'item', 'ACTIVE', now(), 0
+                    FROM (VALUES (1,10,0), (2,10,1), (3,10,50), (4,10,3), (5,10,8),
+                                 (6,10,7), (7,10,6), (8,20,0), (9,20,9), (10,10,7)) AS n(id,dict_id,parent_id)
+                    """);
+        }
+        Flyway latest = flyway(schema, migrations).load();
+        latest.migrate();
+        latest.validate();
+        try (var connection = connect(schema)) {
+            assertThat(query(connection, "SELECT id || ':' || parent_id FROM sys_dict_item ORDER BY id"))
+                    .containsExactly("1:0", "2:1", "3:0", "4:3", "5:0", "6:0", "7:6", "8:0", "9:0", "10:7");
+        }
+        assertThat(latest.migrate().migrationsExecuted).isZero();
+    }
+
     private static void seedAuth(Connection connection) throws SQLException {
         try (var statement = connection.createStatement()) {
             statement.executeUpdate("""
