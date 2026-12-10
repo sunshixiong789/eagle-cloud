@@ -10,7 +10,7 @@ import java.io.InputStream;
 public interface FileStoragePort {
 
     /**
-     * 上传文件流至指定存储桶与对象路径。
+     * 上传文件流至指定存储桶与对象路径。同一键只接受同一份内容，允许并发重放。
      *
      * @param bucket      存储桶名称
      * @param path        对象存储相对路径

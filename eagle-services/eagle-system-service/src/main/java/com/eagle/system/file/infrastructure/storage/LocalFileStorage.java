@@ -8,7 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 
 @RequiredArgsConstructor
 class LocalFileStorage implements FileStoragePort {
@@ -20,7 +20,10 @@ class LocalFileStorage implements FileStoragePort {
         Path target = Path.of(properties.getBasePath(), bucket, path);
         try {
             Files.createDirectories(target.getParent());
-            Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
+            // 同一保留键只会重放完全相同的内容。避免迟到的重放截断已经可下载的文件。
+            try (var output = Files.newOutputStream(target, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
+                input.transferTo(output);
+            }
             return properties.getUrlPrefix() + "/" + bucket + "/" + path;
         } catch (IOException ex) {
             throw FileErrorCode.FILE_UPLOAD_ERROR.toServiceException(ex);

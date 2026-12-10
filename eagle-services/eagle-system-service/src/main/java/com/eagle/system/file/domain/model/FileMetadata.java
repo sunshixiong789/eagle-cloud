@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
  * 持有文件在对象存储中的位置（bucket + objectKey）与业务侧的展示信息（原始名、大小、MIME）。
  * 业务表只引用 {@code id}，不直接拼接 OSS URL（满足 {@code eagle-services/docs/oss-minio.md}）。
  *
- * <p>软删除：调用 {@link #markDeleted()} 标记后由定时任务异步清理底层对象。
+ * <p>暂存与软删除的文件对旧版读端均不可见。只有存在暂存记录的文件可以发布。
  *
  * @author sunshixiong
  */
@@ -55,7 +55,7 @@ public class FileMetadata extends TenantAuditableEntity {
     @Column(name = "uploaded_by", length = 64, updatable = false, comment = "上传者用户 ID")
     private String uploadedBy;
 
-    @Column(name = "deleted", nullable = false, comment = "软删除标记（0=可用，1=已删除）")
+    @Column(name = "deleted", nullable = false, comment = "可见性标记（false=可用，true=已删除或等待发布）")
     private boolean deleted;
 
     private FileMetadata(String bucket, String objectKey, String originalName,
@@ -75,6 +75,17 @@ public class FileMetadata extends TenantAuditableEntity {
                                       @Nullable String md5, String uploadedBy) {
         return new FileMetadata(bucket, objectKey, originalName, size,
                 contentType, md5, uploadedBy);
+    }
+
+    public static FileMetadata pendingUpload(String bucket, String key, String name, long size,
+                                             String contentType, String uploadedBy) {
+        FileMetadata file = create(bucket, key, name, size, contentType, null, uploadedBy);
+        file.deleted = true;
+        return file;
+    }
+
+    public void publishUpload() {
+        this.deleted = false;
     }
 
     public void markDeleted() {

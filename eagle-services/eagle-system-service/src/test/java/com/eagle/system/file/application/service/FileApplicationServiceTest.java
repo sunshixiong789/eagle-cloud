@@ -7,11 +7,13 @@ import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantProperties;
 import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.resource.server.util.SecurityUtils;
+import com.eagle.system.file.application.support.FileUploadTransactions;
 import com.eagle.system.file.domain.model.FileMetadata;
 import com.eagle.system.file.domain.model.enums.FileErrorCode;
 import com.eagle.system.file.domain.port.FileStoragePort;
 import com.eagle.system.file.domain.repository.FileMetadataRepository;
 import com.eagle.system.file.config.FileStorageProperties;
+import com.eagle.system.file.interfaces.controller.FileController;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -23,6 +25,7 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.InputStream;
@@ -51,6 +54,7 @@ class FileApplicationServiceTest {
     private FileMetadataRepository fileRepository;
     private FileStoragePort storageService;
     private FileStorageProperties properties;
+    private FileUploadTransactions uploads;
     private FileApplicationService service;
 
     private MockedStatic<SecurityUtils> securityMock;
@@ -62,7 +66,8 @@ class FileApplicationServiceTest {
         properties = new FileStorageProperties();
         properties.setBucket(BUCKET);
         properties.setMaxSizeMb(1);
-        service = new FileApplicationService(fileRepository, storageService, properties);
+        uploads = Mockito.mock(FileUploadTransactions.class);
+        service = new FileApplicationService(fileRepository, storageService, properties, uploads);
 
         securityMock = Mockito.mockStatic(SecurityUtils.class);
         securityMock.when(SecurityUtils::getCurrentUserId).thenReturn(USER_ID);
@@ -92,6 +97,16 @@ class FileApplicationServiceTest {
     @Nested
     @DisplayName("upload")
     class Upload {
+        private final ArgumentCaptor<FileMetadata> reservation = ArgumentCaptor.forClass(FileMetadata.class);
+
+        private void stubReservation() {
+            when(uploads.reserve(reservation.capture(), any())).thenAnswer(invocation -> {
+                FileMetadata metadata = invocation.getArgument(0);
+                ReflectionTestUtils.setField(metadata, "id", 1L);
+                return metadata;
+            });
+        }
+
 
         @Test
         @DisplayName("应Upload有效文件")
@@ -100,10 +115,14 @@ class FileApplicationServiceTest {
                     "application/pdf", "hello".getBytes());
             when(storageService.upload(eq(BUCKET), anyString(), any(), anyLong(), anyString()))
                     .thenReturn(FAKE_URL);
-            when(fileRepository.save(any(FileMetadata.class)))
-                    .thenAnswer(invocation -> invocation.getArgument(0));
+            stubReservation();
+            when(uploads.publish(1L)).thenAnswer(invocation -> {
+                var saved = reservation.getValue();
+                saved.publishUpload();
+                return saved;
+            });
 
-            FileMetadata response = service.upload(file);
+            FileMetadata response = service.upload(file).metadata();
 
             assertNotNull(response);
             assertEquals("report.pdf", response.getOriginalName());
@@ -111,9 +130,7 @@ class FileApplicationServiceTest {
             assertEquals("application/pdf", response.getContentType());
             assertEquals(USER_ID.toString(), response.getUploadedBy());
 
-            ArgumentCaptor<FileMetadata> captor = ArgumentCaptor.forClass(FileMetadata.class);
-            verify(fileRepository).save(captor.capture());
-            FileMetadata saved = captor.getValue();
+            FileMetadata saved = reservation.getValue();
             assertEquals(BUCKET, saved.getBucket());
             assertEquals("report.pdf", saved.getOriginalName());
             assertEquals(USER_ID.toString(), saved.getUploadedBy());
@@ -135,13 +152,63 @@ class FileApplicationServiceTest {
 
             when(storageService.upload(eq(BUCKET), anyString(), any(), anyLong(), anyString()))
                     .thenReturn(FAKE_URL);
-            when(fileRepository.save(any(FileMetadata.class)))
-                    .thenAnswer(invocation -> invocation.getArgument(0));
+            stubReservation();
+            when(uploads.publish(1L)).thenAnswer(invocation -> {
+                var saved = reservation.getValue();
+                saved.publishUpload();
+                return saved;
+            });
 
-            FileMetadata saved = TenantContextHolder.runAsTenant("t_acme", () -> service.upload(file));
+            FileMetadata saved = TenantContextHolder.runAsTenant("t_acme", () -> service.upload(file).metadata());
             assertNotNull(saved);
             org.assertj.core.api.Assertions.assertThat(saved.getObjectKey())
                     .startsWith("t_acme/" + USER_ID + "/");
+        }
+
+        @Test
+        @DisplayName("对象存储失败时返回待处理文件 ID，后台使用原内容和原键发布")
+        void shouldReplayReservedUploadWhenStorageFails() throws Exception {
+            stubReservation();
+            var file = new MockMultipartFile("file", "x.pdf", "application/pdf", new byte[]{1, 2});
+            when(storageService.upload(anyString(), anyString(), any(), anyLong(), anyString()))
+                    .thenThrow(FileErrorCode.FILE_UPLOAD_FAILED.toServiceException())
+                    .thenReturn(FAKE_URL);
+            var receipt = service.upload(file);
+            org.assertj.core.api.Assertions.assertThat(receipt.pending()).isTrue();
+            FileMetadata metadata = receipt.metadata();
+            verify(uploads, never()).publish(any());
+            when(uploads.claim(metadata.getId())).thenReturn(Optional.of(
+                    new FileUploadTransactions.Upload(metadata, file.getBytes())));
+            service.retryUpload(metadata.getId());
+            verify(uploads).publish(metadata.getId());
+            verify(storageService, Mockito.times(2)).upload(eq(BUCKET), eq(metadata.getObjectKey()), any(),
+                    eq(2L), eq("application/pdf"));
+        }
+
+        @Test
+        @DisplayName("上传后发布事务失败时返回 202 和查询地址，完成后同一地址返回 200")
+        void shouldReturnPollLocationWhenPublicationFails() {
+            stubReservation();
+            when(uploads.publish(1L)).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("db"));
+            var controller = new FileController(service);
+            var response = controller.upload(new MockMultipartFile("file", "x.pdf", "application/pdf", new byte[]{1}));
+            assertEquals(202, response.getStatusCode().value());
+            assertEquals("/api/files/1/info", response.getHeaders().getLocation().toString());
+            assertEquals(1L, response.getBody().id());
+            FileMetadata metadata = reservation.getValue();
+            when(fileRepository.findUploadStatus(1L, USER_ID.toString())).thenReturn(Optional.of(metadata));
+            assertEquals(202, controller.info(1L).getStatusCode().value());
+            metadata.publishUpload();
+            assertEquals(200, controller.info(1L).getStatusCode().value());
+        }
+
+        @Test
+        @DisplayName("暂存事务失败时不会写入对象存储")
+        void shouldSkipStorageWhenReservationFails() {
+            when(uploads.reserve(any(), any())).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("db"));
+            var file = new MockMultipartFile("file", "x.pdf", "application/pdf", new byte[]{1});
+            assertThrows(org.springframework.dao.DataAccessResourceFailureException.class, () -> service.upload(file));
+            Mockito.verifyNoInteractions(storageService);
         }
 
         @Test
@@ -190,9 +257,9 @@ class FileApplicationServiceTest {
         void shouldReturnMetadata() {
             FileMetadata metadata = FileMetadata.create(BUCKET, "1024/2026/05/16/abc.pdf",
                     "report.pdf", 100L, "application/pdf", null, USER_ID.toString());
-            when(fileRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(metadata));
+            when(fileRepository.findUploadStatus(1L, USER_ID.toString())).thenReturn(Optional.of(metadata));
 
-            FileMetadata response = service.getMetadata(1L);
+            FileMetadata response = service.getUploadStatus(1L).metadata();
 
             assertEquals("report.pdf", response.getOriginalName());
             assertEquals(100L, response.getSize());
@@ -201,8 +268,8 @@ class FileApplicationServiceTest {
         @Test
         @DisplayName("应抛出不Found")
         void shouldThrowNotFound() {
-            when(fileRepository.findByIdAndDeletedFalse(404L)).thenReturn(Optional.empty());
-            NotFoundException ex = assertThrows(NotFoundException.class, () -> service.getMetadata(404L));
+            when(fileRepository.findUploadStatus(404L, USER_ID.toString())).thenReturn(Optional.empty());
+            NotFoundException ex = assertThrows(NotFoundException.class, () -> service.getUploadStatus(404L));
             assertEquals(FileErrorCode.FILE_NOT_FOUND.getCode(), ex.getErrorCode().getCode());
         }
     }

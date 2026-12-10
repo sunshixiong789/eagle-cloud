@@ -1,7 +1,9 @@
 package com.eagle.system.file.domain.repository;
 
 import com.eagle.system.file.domain.model.FileMetadata;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.Optional;
 
@@ -16,4 +18,14 @@ public interface FileMetadataRepository extends JpaRepository<FileMetadata, Long
      * 按 id 查询未软删除的文件
      */
     Optional<FileMetadata> findByIdAndDeletedFalse(Long id);
+
+    /**
+     * 查询可见元数据，上传者还可轮询自己已暂存的文件。
+     * @param id 文件 ID
+     * @param uploader 当前上传者标识，缺失时仅匹配已发布文件
+     * @return 可见元数据，文件已软删除或不可见时为空
+     */
+    @Query("select f from FileMetadata f where f.id = :id and (f.deleted = false or "
+            + "(f.uploadedBy = :uploader and exists (select p.id from PendingFileUpload p where p.fileId = f.id)))")
+    Optional<FileMetadata> findUploadStatus(Long id, @Nullable String uploader);
 }

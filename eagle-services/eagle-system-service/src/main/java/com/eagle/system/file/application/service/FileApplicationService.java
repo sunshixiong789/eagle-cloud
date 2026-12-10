@@ -1,9 +1,11 @@
 package com.eagle.system.file.application.service;
 
+import com.eagle.common.exception.ServiceException;
 import com.eagle.common.tenant.TenantContextErrorCode;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.resource.server.util.SecurityUtils;
+import com.eagle.system.file.application.support.FileUploadTransactions;
 import com.eagle.system.file.domain.model.FileMetadata;
 import com.eagle.system.file.domain.model.enums.FileErrorCode;
 import com.eagle.system.file.domain.port.FileStoragePort;
@@ -11,10 +13,14 @@ import com.eagle.system.file.domain.repository.FileMetadataRepository;
 import com.eagle.system.file.config.FileStorageProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
@@ -40,15 +46,16 @@ public class FileApplicationService {
     private final FileMetadataRepository fileRepository;
     private final FileStoragePort storageService;
     private final FileStorageProperties properties;
+    private final FileUploadTransactions uploads;
 
     /**
      * 上传文件。
      *
      * @param file multipart 文件
-     * @return 文件元数据
+     * @return 文件元数据及是否等待后台发布
      */
-    @Transactional(rollbackFor = Exception.class)
-    public FileMetadata upload(MultipartFile file) {
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public UploadReceipt upload(MultipartFile file) {
         validateFile(file);
 
         String uploadedBy = currentUserId();
@@ -57,26 +64,34 @@ public class FileApplicationService {
         String bucket = properties.getBucket();
         String contentType = resolveContentType(file);
 
-        try (InputStream in = file.getInputStream()) {
-            storageService.upload(bucket, objectKey, in, file.getSize(), contentType);
+        byte[] payload;
+        try {
+            payload = file.getBytes();
         } catch (IOException ex) {
-            log.error("file upload failed: bucket={}, key={}", bucket, objectKey, ex);
             throw FileErrorCode.FILE_UPLOAD_FAILED.toServiceException(ex);
         }
+        FileMetadata metadata = FileMetadata.pendingUpload(bucket, objectKey, originalFilename,
+                payload.length, contentType, uploadedBy);
+        FileMetadata reserved = uploads.reserve(metadata, payload);
+        try {
+            return new UploadReceipt(storeAndPublish(reserved, payload), false);
+        } catch (ServiceException | DataAccessException | TransactionException ex) {
+            log.warn("文件已暂存，等待后台重试: id={}", reserved.getId(), ex);
+            return new UploadReceipt(reserved, true);
+        }
+    }
 
-        FileMetadata metadata = FileMetadata.create(
-                bucket,
-                objectKey,
-                originalFilename,
-                file.getSize(),
-                contentType,
-                null,
-                uploadedBy
-        );
-        FileMetadata saved = fileRepository.save(metadata);
-        log.info("file uploaded: id={}, bucket={}, key={}, size={}, uploadedBy={}",
-                saved.getId(), bucket, objectKey, file.getSize(), uploadedBy);
-        return saved;
+    public record UploadReceipt(FileMetadata metadata, boolean pending) {}
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void retryUpload(Long id) {
+        uploads.claim(id).ifPresent(upload -> storeAndPublish(upload.metadata(), upload.payload()));
+    }
+
+    private FileMetadata storeAndPublish(FileMetadata metadata, byte[] payload) {
+        storageService.upload(metadata.getBucket(), metadata.getObjectKey(), new ByteArrayInputStream(payload),
+                payload.length, metadata.getContentType());
+        return uploads.publish(metadata.getId());
     }
 
     /**
@@ -103,8 +118,11 @@ public class FileApplicationService {
      * 查询文件元数据
      */
     @Transactional(readOnly = true)
-    public FileMetadata getMetadata(Long id) {
-        return loadOrThrow(id);
+    public UploadReceipt getUploadStatus(Long id) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        FileMetadata metadata = fileRepository.findUploadStatus(id, userId == null ? null : userId.toString())
+                .orElseThrow(FileErrorCode.FILE_NOT_FOUND::toNotFoundException);
+        return new UploadReceipt(metadata, metadata.isDeleted());
     }
 
     /**

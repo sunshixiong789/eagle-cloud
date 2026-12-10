@@ -55,13 +55,21 @@ public class FileController {
             )),
             responses = {
                     @ApiResponse(responseCode = "201", description = "上传成功"),
+                    @ApiResponse(responseCode = "202", description = "文件已暂存并等待重试，使用返回的 ID 查询元数据"),
                     @ApiResponse(responseCode = "400", description = "FILE_EMPTY(40002) / FILE_TOO_LARGE(40003) / UNSUPPORTED_FILE_TYPE(40004) / INVALID_FILE_NAME(40005)"),
                     @ApiResponse(responseCode = "500", description = "FILE_UPLOAD_FAILED(40006)")
             })
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @ResponseStatus(HttpStatus.CREATED)
-    public FileMetadataResponse upload(@RequestParam("file") MultipartFile file) {
-        return FileMetadataResponse.of(fileApplicationService.upload(file));
+    public ResponseEntity<FileMetadataResponse> upload(@RequestParam("file") MultipartFile file) {
+        var receipt = fileApplicationService.upload(file);
+        var body = FileMetadataResponse.of(receipt.metadata());
+        if (receipt.pending()) {
+            return ResponseEntity.accepted()
+                    .header(HttpHeaders.LOCATION, body.url() + "/info")
+                    .header(HttpHeaders.RETRY_AFTER, "300")
+                    .body(body);
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(body);
     }
 
     @Operation(summary = "下载文件", description = "按 ID 流式下载。",
@@ -91,11 +99,16 @@ public class FileController {
     @Operation(summary = "查询文件元数据",
             responses = {
                     @ApiResponse(responseCode = "200", description = "查询成功"),
+                    @ApiResponse(responseCode = "202", description = "上传者查询自己的待发布文件"),
                     @ApiResponse(responseCode = "404", description = "FILE_NOT_FOUND(40001)")
             })
     @GetMapping("/{id}/info")
-    public FileMetadataResponse info(@PathVariable Long id) {
-        return FileMetadataResponse.of(fileApplicationService.getMetadata(id));
+    public ResponseEntity<FileMetadataResponse> info(@PathVariable Long id) {
+        var receipt = fileApplicationService.getUploadStatus(id);
+        var body = FileMetadataResponse.of(receipt.metadata());
+        return receipt.pending()
+                ? ResponseEntity.accepted().header(HttpHeaders.RETRY_AFTER, "300").body(body)
+                : ResponseEntity.ok(body);
     }
 
     @Operation(summary = "删除文件（软删除）",
