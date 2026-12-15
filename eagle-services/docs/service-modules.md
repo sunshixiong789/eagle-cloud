@@ -1,5 +1,7 @@
 # Eagle Cloud 服务模块地图与工程门禁
 
+2.x 的[架构评审、实施路线图与验收标准](../../docs/architecture/README.md)及[架构决策索引](../../docs/adr/README.md)记录目标与现状的差异。
+
 本文件汇总 `eagle-services/` 下各服务的 Spring Modulith 模块划分、跨模块 Port / `@NamedInterface`、网关边界、冒烟测试与 `build-logic` 构建门禁。
 
 ## 一、仓库模块全景（对齐 `settings.gradle`）
