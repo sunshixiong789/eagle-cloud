@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.sql.Connection;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
@@ -290,12 +291,25 @@ class MultiTenancySmokeTest {
         Long orphanUserRoleId = findTenantRoleId(gateway, adminToken, orphanTenant, "user");
         send(HTTP, postJson(authorized(gateway, "/system/api/tenant/members", adminToken)
                         .header("X-Tenant-Id", orphanTenant),
-                Map.of("accountId", u3, "roleIds", List.of(orphanUserRoleId), "owner", true)), 201);
-        send(HTTP, postJson(authorized(gateway, "/system/api/tenant/members", adminToken)
-                        .header("X-Tenant-Id", orphanTenant),
                 Map.of("accountId", u1, "roleIds", List.of(orphanUserRoleId), "owner", false)), 201);
 
-        send(HTTP, authorized(gateway, "/accounts/" + u3, adminToken).DELETE(), 204);
+        // 加人先锁住账号，在等待租户锁期间发起注销。加人提交后，注销事件必须清理这条新关系。
+        try (var conn = SERVICES.systemDatabase();
+             var lock = conn.prepareStatement("SELECT tenant_id FROM sys_tenant WHERE tenant_id = ? FOR UPDATE")) {
+            conn.setAutoCommit(false);
+            lock.setString(1, orphanTenant);
+            try (var rows = lock.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+            }
+            var request = postJson(authorized(gateway, "/system/api/tenant/members", adminToken)
+                            .header("X-Tenant-Id", orphanTenant),
+                    Map.of("accountId", u3, "roleIds", List.of(orphanUserRoleId), "owner", true));
+            var response = HTTP.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString());
+            awaitLockWaiter(conn);
+            send(HTTP, authorized(gateway, "/accounts/" + u3, adminToken).DELETE(), 204);
+            conn.commit();
+            assertThat(response.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(201);
+        }
 
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
             assertThat(countAccountMembershipsInDatabase(u3)).isZero();
@@ -303,12 +317,90 @@ class MultiTenancySmokeTest {
             assertThat(countActiveMembersInDatabase(orphanTenant)).isEqualTo(1L);
         });
 
+        var replay = send(HTTP, postJson(authorized(gateway, "/system/api/tenant/members", adminToken)
+                        .header("X-Tenant-Id", orphanTenant),
+                Map.of("accountId", u3, "roleIds", List.of(orphanUserRoleId), "owner", true)), 404);
+        assertThat(json(replay).path("errorCode").asInt()).isEqualTo(10001);
+        assertThat(countAccountMembershipsInDatabase(u3)).isZero();
+        assertThat(countActiveMembersInDatabase(orphanTenant)).isEqualTo(1L);
+
         // 平台超级管理员显式将 u1 提升为新 Owner 完成接管
         var takeoverResp = send(HTTP, putJson(authorized(gateway, "/system/api/tenant/members/" + u1 + "/roles", adminToken)
                         .header("X-Tenant-Id", orphanTenant),
                 Map.of("roleIds", List.of(orphanUserRoleId), "owner", true)), 200);
         assertThat(json(takeoverResp).path("owner").asBoolean()).isTrue();
         assertThat(countActiveOwnersInDatabase(orphanTenant)).isEqualTo(1L);
+
+        // 两个账号在重叠的租户集合内并发注销。
+        var first = HTTP.sendAsync(authorized(gateway, "/accounts/" + u1, adminToken).DELETE().build(),
+                HttpResponse.BodyHandlers.ofString());
+        var second = HTTP.sendAsync(authorized(gateway, "/accounts/" + u2, adminToken).DELETE().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(first.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(204);
+        assertThat(second.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(204);
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(countAccountMembershipsInDatabase(u1)).isZero();
+            assertThat(countAccountMembershipsInDatabase(u2)).isZero();
+        });
+        try (var conn = SERVICES.systemDatabase(); var query = conn.createStatement();
+             var rows = query.executeQuery("SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()")) {
+            assertThat(rows.next()).isTrue();
+            assertThat(rows.getLong(1)).isZero();
+        }
+    }
+
+    @Test
+    @DisplayName("添加成员等待账号注销提交，随后拒绝补回成员及指定该账号为初始 Owner")
+    void shouldRejectMembershipAndOwnerWhenDeletionCommitsFirst() throws Exception {
+        URI gateway = SERVICES.gateway();
+        awaitAdminAuthorization();
+        String admin = loginPkce(gateway, ProductionServices.ADMIN_USERNAME, SERVICES.adminPassword());
+        String tenant = "t-lifecycle";
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenants", admin),
+                Map.of("tenantId", tenant, "name", "注销竞争", "maxMembers", 1)), 201);
+        long accountId = 900000091L;
+        try (var conn = SERVICES.systemDatabase();
+             var insert = conn.prepareStatement("INSERT INTO sys_account_lifecycle (account_id, deleted) VALUES (?, true)")) {
+            conn.setAutoCommit(false);
+            insert.setLong(1, accountId);
+            insert.executeUpdate();
+            var request = postJson(authorized(gateway, "/system/api/tenant/members", admin)
+                    .header("X-Tenant-Id", tenant), Map.of("accountId", accountId, "owner", true));
+            var response = HTTP.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString());
+            awaitLockWaiter(conn);
+            conn.commit();
+            assertThat(response.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(404);
+        }
+        var owner = send(HTTP, postJson(authorized(gateway, "/system/api/tenants", admin),
+                Map.of("tenantId", "t-no-owner", "name", "无效初始所有者", "ownerAccountId", accountId)), 404);
+        assertThat(json(owner).path("errorCode").asInt()).isEqualTo(10001);
+        assertThat(countAccountMembershipsInDatabase(accountId)).isZero();
+        assertThat(countActiveMembersInDatabase(tenant)).isZero();
+        // 尚未收到注册事件的其他账号可正常占用唯一的空位。
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenant/members", admin)
+                .header("X-Tenant-Id", tenant), Map.of("accountId", accountId + 1, "owner", true)), 201);
+        assertThat(countActiveMembersInDatabase(tenant)).isEqualTo(1L);
+        try (var conn = SERVICES.systemDatabase(); var query = conn.createStatement();
+             var rows = query.executeQuery("""
+                     SELECT (SELECT count(*) FROM sys_tenant WHERE tenant_id = 't-no-owner')
+                          + (SELECT count(*) FROM sys_role WHERE tenant_id = 't-no-owner')
+                     """)) {
+            assertThat(rows.next()).isTrue();
+            assertThat(rows.getLong(1)).isZero();
+        }
+    }
+
+    private static void awaitLockWaiter(Connection conn) throws Exception {
+        try (var waiting = conn.prepareStatement("""
+                SELECT EXISTS (SELECT 1 FROM pg_locks
+                WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))
+                """)) {
+            await().atMost(Duration.ofSeconds(5)).until(() -> {
+                try (var rows = waiting.executeQuery()) {
+                    return rows.next() && rows.getBoolean(1);
+                }
+            });
+        }
     }
 
     private static long registerAndAwaitUser(URI gateway, String username, String phone, String email)

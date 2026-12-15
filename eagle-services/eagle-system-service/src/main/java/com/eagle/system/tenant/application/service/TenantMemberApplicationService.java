@@ -8,39 +8,30 @@ import com.eagle.system.tenant.domain.model.Tenant;
 import com.eagle.system.tenant.domain.model.TenantMember;
 import com.eagle.system.tenant.domain.model.enums.TenantErrorCode;
 import com.eagle.system.tenant.domain.model.enums.TenantMemberStatus;
+import com.eagle.system.tenant.domain.port.TenantAccountLifecyclePort;
 import com.eagle.system.tenant.domain.port.TenantRoleValidationPort;
 import com.eagle.system.tenant.domain.repository.TenantMemberRepository;
 import com.eagle.system.tenant.domain.repository.TenantRepository;
-import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.Optional;
 import java.util.Set;
 
 /**
  * 租户成员应用服务，负责租户成员配额校验、角色分配与最后一位活跃 Owner 保护。
  */
 @Service
+@RequiredArgsConstructor
 public class TenantMemberApplicationService {
 
     private final TenantRepository tenantRepository;
     private final TenantMemberRepository tenantMemberRepository;
-    private final @Nullable TenantRoleValidationPort tenantRoleValidationPort;
-
-    @Autowired
-    public TenantMemberApplicationService(
-            TenantRepository tenantRepository,
-            TenantMemberRepository tenantMemberRepository,
-            Optional<TenantRoleValidationPort> tenantRoleValidationPort) {
-        this.tenantRepository = tenantRepository;
-        this.tenantMemberRepository = tenantMemberRepository;
-        this.tenantRoleValidationPort = tenantRoleValidationPort.orElse(null);
-    }
+    private final TenantRoleValidationPort tenantRoleValidationPort;
+    private final TenantAccountLifecyclePort accountLifecycle;
 
     /**
      * 分页查询指定租户下的成员列表。
@@ -66,7 +57,8 @@ public class TenantMemberApplicationService {
     @Transactional(rollbackFor = Exception.class)
     public TenantMemberView addMember(String tenantId, AddTenantMemberCommand command) {
         String validTenantId = TenantIdValidator.validate(tenantId);
-        // 先锁定租户行，串行化同一租户下的配额统计、状态校验与成员新增，避免并发超卖
+        // 与注销清理保持账号在先、租户在后的加锁顺序。
+        accountLifecycle.lockForMembership(command.accountId());
         Tenant tenant = findTenantForUpdateOrThrow(validTenantId);
         tenant.assertAvailable(LocalDateTime.now());
 
@@ -159,7 +151,7 @@ public class TenantMemberApplicationService {
         if (roleIds.size() > TenantMember.MAX_ROLES_PER_MEMBER) {
             throw TenantErrorCode.TENANT_MEMBER_LIMIT_EXCEEDED.toDomainException();
         }
-        if (!roleIds.isEmpty() && tenantRoleValidationPort != null) {
+        if (!roleIds.isEmpty()) {
             tenantRoleValidationPort.validateRolesForTenant(validTenantId, roleIds);
         }
     }

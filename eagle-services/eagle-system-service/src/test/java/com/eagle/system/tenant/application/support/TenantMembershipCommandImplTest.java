@@ -7,6 +7,7 @@ import com.eagle.system.tenant.domain.model.Tenant;
 import com.eagle.system.tenant.domain.model.TenantMember;
 import com.eagle.system.tenant.domain.model.enums.TenantErrorCode;
 import com.eagle.system.tenant.domain.model.enums.TenantMemberStatus;
+import com.eagle.system.tenant.domain.port.TenantAccountLifecyclePort;
 import com.eagle.system.tenant.domain.port.TenantRoleValidationPort;
 import com.eagle.system.tenant.domain.repository.TenantMemberRepository;
 import com.eagle.system.tenant.domain.repository.TenantRepository;
@@ -27,14 +28,19 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TenantMembershipCommandImpl 单元测试（跨模块写协同）")
 class TenantMembershipCommandImplTest {
+
+    @Mock
+    private TenantAccountLifecyclePort accountLifecycle;
 
     @Mock
     private TenantRepository tenantRepository;
@@ -52,12 +58,24 @@ class TenantMembershipCommandImplTest {
         command = new TenantMembershipCommandImpl(
                 tenantRepository,
                 tenantMemberRepository,
-                Optional.of(roleValidationPort));
+                roleValidationPort, accountLifecycle);
     }
 
     @AfterEach
     void tearDown() {
         TenantRuntime.reset();
+    }
+
+    @Test
+    @DisplayName("已注销账号既不能同步默认成员，也不能通过单租户角色分配补建成员")
+    void shouldRejectDefaultMembershipWhenAccountDeleted() {
+        doThrow(NotFoundException.class).when(accountLifecycle).lockForMembership(42L);
+
+        assertThatThrownBy(() -> command.syncDefaultTenantMembership(42L, Set.of(), true))
+                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> command.assignMemberRoles("0", 42L, Set.of()))
+                .isInstanceOf(NotFoundException.class);
+        verifyNoInteractions(tenantRepository, tenantMemberRepository);
     }
 
     @Test

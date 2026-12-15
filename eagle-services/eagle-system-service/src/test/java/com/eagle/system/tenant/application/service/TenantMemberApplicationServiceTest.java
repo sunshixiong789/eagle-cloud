@@ -10,6 +10,7 @@ import com.eagle.system.tenant.domain.model.Tenant;
 import com.eagle.system.tenant.domain.model.TenantMember;
 import com.eagle.system.tenant.domain.model.enums.TenantErrorCode;
 import com.eagle.system.tenant.domain.model.enums.TenantMemberStatus;
+import com.eagle.system.tenant.domain.port.TenantAccountLifecyclePort;
 import com.eagle.system.tenant.domain.port.TenantRoleValidationPort;
 import com.eagle.system.tenant.domain.repository.TenantMemberRepository;
 import com.eagle.system.tenant.domain.repository.TenantRepository;
@@ -19,6 +20,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.NoSuchBeanDefinitionException;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -35,11 +38,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TenantMemberApplicationService 单元测试")
 class TenantMemberApplicationServiceTest {
+
+    @Mock
+    private TenantAccountLifecyclePort accountLifecycle;
 
     @Mock
     private TenantRepository tenantRepository;
@@ -55,7 +62,34 @@ class TenantMemberApplicationServiceTest {
     @BeforeEach
     void setUp() {
         service = new TenantMemberApplicationService(
-                tenantRepository, tenantMemberRepository, Optional.of(roleValidationPort));
+                tenantRepository, tenantMemberRepository, roleValidationPort, accountLifecycle);
+    }
+
+    @Test
+    @DisplayName("成员服务缺少角色校验或账号生命周期端口时应拒绝启动")
+    void shouldFailToStartWhenMembershipGuardMissing() {
+        var context = new ApplicationContextRunner()
+                .withBean(TenantRepository.class, () -> tenantRepository)
+                .withBean(TenantMemberRepository.class, () -> tenantMemberRepository)
+                .withBean(TenantMemberApplicationService.class);
+        context.withBean(TenantAccountLifecyclePort.class, () -> accountLifecycle)
+                .run(ctx -> assertThat(ctx.getStartupFailure())
+                        .hasRootCauseInstanceOf(NoSuchBeanDefinitionException.class)
+                        .hasStackTraceContaining(TenantRoleValidationPort.class.getName()));
+        context.withBean(TenantRoleValidationPort.class, () -> roleValidationPort)
+                .run(ctx -> assertThat(ctx.getStartupFailure())
+                        .hasRootCauseInstanceOf(NoSuchBeanDefinitionException.class)
+                        .hasStackTraceContaining(TenantAccountLifecyclePort.class.getName()));
+    }
+
+    @Test
+    @DisplayName("已注销账号不能重新加入租户，拒绝请求时尚未获取租户锁")
+    void shouldRejectNewMemberWhenAccountDeleted() {
+        doThrow(NotFoundException.class).when(accountLifecycle).lockForMembership(42L);
+
+        assertThatThrownBy(() -> service.addMember("t_acme", new AddTenantMemberCommand(42L, Set.of(), true)))
+                .isInstanceOf(NotFoundException.class);
+        verifyNoInteractions(tenantRepository, tenantMemberRepository, roleValidationPort);
     }
 
     @Test

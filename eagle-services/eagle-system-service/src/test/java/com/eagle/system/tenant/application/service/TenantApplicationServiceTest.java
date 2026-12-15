@@ -14,6 +14,7 @@ import com.eagle.system.tenant.domain.model.TenantMember;
 import com.eagle.system.tenant.domain.model.enums.TenantErrorCode;
 import com.eagle.system.tenant.domain.model.enums.TenantMemberStatus;
 import com.eagle.system.tenant.domain.model.enums.TenantStatus;
+import com.eagle.system.tenant.domain.port.TenantAccountLifecyclePort;
 import com.eagle.system.tenant.domain.port.TenantRoleProvisioningPort;
 import com.eagle.system.tenant.domain.repository.TenantMemberRepository;
 import com.eagle.system.tenant.domain.repository.TenantRepository;
@@ -35,13 +36,18 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("TenantApplicationService 单元测试")
 class TenantApplicationServiceTest {
+
+    @Mock
+    private TenantAccountLifecyclePort accountLifecycle;
 
     @Mock
     private TenantRepository tenantRepository;
@@ -59,6 +65,7 @@ class TenantApplicationServiceTest {
         service = new TenantApplicationService(
                 tenantRepository,
                 tenantMemberRepository,
+                accountLifecycle,
                 Optional.of(tenantRoleProvisioningPort),
                 Optional.empty());
     }
@@ -67,6 +74,16 @@ class TenantApplicationServiceTest {
     void tearDown() {
         TenantContextHolder.clear();
         TenantRuntime.reset();
+    }
+
+    @Test
+    @DisplayName("初始 Owner 已注销时，在建租户和预置角色前拒绝创建")
+    void shouldRejectTenantCreationWhenInitialOwnerDeleted() {
+        doThrow(NotFoundException.class).when(accountLifecycle).lockForMembership(42L);
+        var command = new CreateTenantCommand("t_acme", "Acme", null, null, null, null, 2, 42L);
+
+        assertThatThrownBy(() -> service.createTenant(command)).isInstanceOf(NotFoundException.class);
+        verifyNoInteractions(tenantRepository, tenantMemberRepository, tenantRoleProvisioningPort);
     }
 
     @Test
@@ -113,7 +130,7 @@ class TenantApplicationServiceTest {
         verify(tenantMemberRepository, never()).save(any());
 
         TenantApplicationService serviceWithoutPort = new TenantApplicationService(
-                tenantRepository, tenantMemberRepository, Optional.empty(), Optional.empty());
+                tenantRepository, tenantMemberRepository, accountLifecycle, Optional.empty(), Optional.empty());
         assertThatThrownBy(() -> serviceWithoutPort.createTenant(cmd))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("TenantRoleProvisioningPort");

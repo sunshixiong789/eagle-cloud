@@ -11,6 +11,7 @@ import com.eagle.system.tenant.domain.model.Tenant;
 import com.eagle.system.tenant.domain.model.TenantMember;
 import com.eagle.system.tenant.domain.model.enums.TenantErrorCode;
 import com.eagle.system.tenant.domain.model.enums.TenantMemberStatus;
+import com.eagle.system.tenant.domain.port.TenantAccountLifecyclePort;
 import com.eagle.system.tenant.domain.port.TenantRoleProvisioningPort;
 import com.eagle.system.tenant.domain.repository.TenantMemberRepository;
 import com.eagle.system.tenant.domain.repository.TenantRepository;
@@ -42,6 +43,7 @@ public class TenantApplicationService {
 
     private final TenantRepository tenantRepository;
     private final TenantMemberRepository tenantMemberRepository;
+    private final TenantAccountLifecyclePort accountLifecycle;
     private final @Nullable TenantRoleProvisioningPort tenantRoleProvisioningPort;
     private final @Nullable PlatformTransactionManager transactionManager;
 
@@ -49,10 +51,12 @@ public class TenantApplicationService {
     public TenantApplicationService(
             TenantRepository tenantRepository,
             TenantMemberRepository tenantMemberRepository,
+            TenantAccountLifecyclePort accountLifecycle,
             Optional<TenantRoleProvisioningPort> tenantRoleProvisioningPort,
             Optional<PlatformTransactionManager> transactionManager) {
         this.tenantRepository = tenantRepository;
         this.tenantMemberRepository = tenantMemberRepository;
+        this.accountLifecycle = accountLifecycle;
         this.tenantRoleProvisioningPort = tenantRoleProvisioningPort.orElse(null);
         this.transactionManager = transactionManager.orElse(null);
     }
@@ -82,6 +86,10 @@ public class TenantApplicationService {
     }
 
     private TenantView doCreateTenant(String validTenantId, CreateTenantCommand command) {
+        Long ownerAccountId = command.ownerAccountId();
+        if (ownerAccountId != null) {
+            accountLifecycle.lockForMembership(ownerAccountId);
+        }
         if (tenantRepository.existsByTenantId(validTenantId)) {
             throw TenantErrorCode.TENANT_ALREADY_EXISTS.toConflictException();
         }
@@ -98,7 +106,7 @@ public class TenantApplicationService {
                 command.contactPhone(),
                 command.expireTime(),
                 command.maxMembers(),
-                command.ownerAccountId()
+                ownerAccountId
         );
         Tenant saved = tenantRepository.save(tenant);
 
@@ -116,9 +124,9 @@ public class TenantApplicationService {
             ownerRoleIds = Set.of(adminRoleId);
         }
 
-        if (command.ownerAccountId() != null) {
+        if (ownerAccountId != null) {
             TenantMember ownerMember = TenantMember.create(
-                    validTenantId, command.ownerAccountId(), true, ownerRoleIds);
+                    validTenantId, ownerAccountId, true, ownerRoleIds);
             tenantMemberRepository.save(ownerMember);
         }
         return TenantView.of(saved);

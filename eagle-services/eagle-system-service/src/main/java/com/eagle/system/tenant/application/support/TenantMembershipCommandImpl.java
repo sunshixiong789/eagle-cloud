@@ -7,19 +7,18 @@ import com.eagle.system.tenant.domain.model.Tenant;
 import com.eagle.system.tenant.domain.model.TenantMember;
 import com.eagle.system.tenant.domain.model.enums.TenantErrorCode;
 import com.eagle.system.tenant.domain.model.enums.TenantMemberStatus;
+import com.eagle.system.tenant.domain.port.TenantAccountLifecyclePort;
 import com.eagle.system.tenant.domain.port.TenantRoleValidationPort;
 import com.eagle.system.tenant.domain.repository.TenantMemberRepository;
 import com.eagle.system.tenant.domain.repository.TenantRepository;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -30,23 +29,15 @@ import java.util.Set;
  */
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class TenantMembershipCommandImpl implements TenantMembershipCommand {
 
     private static final long LAST_ACTIVE_THROTTLE_MINUTES = 1L;
 
     private final TenantRepository tenantRepository;
     private final TenantMemberRepository tenantMemberRepository;
-    private final @Nullable TenantRoleValidationPort tenantRoleValidationPort;
-
-    @Autowired
-    public TenantMembershipCommandImpl(
-            TenantRepository tenantRepository,
-            TenantMemberRepository tenantMemberRepository,
-            Optional<TenantRoleValidationPort> tenantRoleValidationPort) {
-        this.tenantRepository = tenantRepository;
-        this.tenantMemberRepository = tenantMemberRepository;
-        this.tenantRoleValidationPort = tenantRoleValidationPort.orElse(null);
-    }
+    private final TenantRoleValidationPort tenantRoleValidationPort;
+    private final TenantAccountLifecyclePort accountLifecycle;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -61,6 +52,7 @@ public class TenantMembershipCommandImpl implements TenantMembershipCommand {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void syncDefaultTenantMembership(Long accountId, Set<Long> roleIds, boolean owner) {
+        accountLifecycle.lockForMembership(accountId);
         String defaultTenantId = TenantRuntime.getDefaultTenantId();
         Tenant tenant = tenantRepository.findByTenantIdForUpdate(defaultTenantId).orElseGet(() -> {
             tenantRepository.insertDefaultIfAbsent(defaultTenantId);
@@ -101,7 +93,7 @@ public class TenantMembershipCommandImpl implements TenantMembershipCommand {
         if (normalized.size() > TenantMember.MAX_ROLES_PER_MEMBER) {
             throw TenantErrorCode.TENANT_MEMBER_LIMIT_EXCEEDED.toDomainException();
         }
-        if (!normalized.isEmpty() && tenantRoleValidationPort != null) {
+        if (!normalized.isEmpty()) {
             tenantRoleValidationPort.validateRolesForTenant(validTenantId, normalized);
         }
         return normalized;

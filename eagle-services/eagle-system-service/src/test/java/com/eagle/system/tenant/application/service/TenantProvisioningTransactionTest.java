@@ -9,6 +9,7 @@ import com.eagle.datajpa.tenant.JpaTenantScope;
 import com.eagle.system.tenant.application.command.CreateTenantCommand;
 import com.eagle.system.tenant.domain.model.Tenant;
 import com.eagle.system.tenant.domain.model.TenantMember;
+import com.eagle.system.tenant.domain.port.TenantAccountLifecyclePort;
 import com.eagle.system.tenant.domain.port.TenantRoleProvisioningPort;
 import com.eagle.system.tenant.domain.repository.TenantMemberRepository;
 import com.eagle.system.tenant.domain.repository.TenantRepository;
@@ -35,6 +36,7 @@ import org.springframework.boot.transaction.autoconfigure.TransactionManagerCust
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -64,6 +66,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("租户创建单事务原子初始化与失败回滚验证")
 class TenantProvisioningTransactionTest {
+
+    @MockitoBean
+    private TenantAccountLifecyclePort accountLifecycle;
 
     @Autowired
     private TenantApplicationService tenantApplicationService;
@@ -187,6 +192,7 @@ class TenantProvisioningTransactionTest {
         TenantApplicationService failingService = new TenantApplicationService(
                 tenantRepository,
                 tenantMemberRepository,
+                accountLifecycle,
                 Optional.of(failingPort),
                 Optional.of(transactionManager));
 

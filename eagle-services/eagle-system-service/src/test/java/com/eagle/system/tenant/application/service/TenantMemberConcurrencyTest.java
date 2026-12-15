@@ -14,6 +14,8 @@ import com.eagle.system.tenant.domain.model.Tenant;
 import com.eagle.system.tenant.domain.model.TenantMember;
 import com.eagle.system.tenant.domain.model.enums.TenantErrorCode;
 import com.eagle.system.tenant.domain.model.enums.TenantMemberStatus;
+import com.eagle.system.tenant.domain.port.TenantAccountLifecyclePort;
+import com.eagle.system.tenant.domain.port.TenantRoleValidationPort;
 import com.eagle.system.tenant.domain.repository.TenantMemberRepository;
 import com.eagle.system.tenant.domain.repository.TenantRepository;
 import com.eagle.datajpa.config.JpaConfig;
@@ -34,6 +36,7 @@ import org.springframework.boot.transaction.autoconfigure.TransactionManagerCust
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -74,6 +77,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @DisplayName("租户成员配额与 Owner 规则真实事务并发验证")
 class TenantMemberConcurrencyTest {
+
+    @MockitoBean
+    private TenantAccountLifecyclePort accountLifecycle;
+
+    @MockitoBean
+    private TenantRoleValidationPort roleValidation;
 
     @Autowired
     private TenantRepository tenantRepository;

@@ -19,8 +19,8 @@
 
 | 模块包 (`com.eagle.system.*`) | `allowedDependencies` | 对外 `@NamedInterface` / 核心接口 | 核心职责 |
 |---|---|---|---|
-| `userrole` | `base::dead-letter`、`log::query`、`tenant::query`、`tenant::command`、`tenant::port` | `query`（`UserRoleStatisticsQuery`）；适配实现 `tenant::port`（`TenantRoleValidationAdapter`、`TenantRoleProvisioningAdapter`） | 用户档案、角色定义、授权快照、认证账号查询 ACL |
-| `tenant` | `{}` | `query`（`TenantMembershipQuery` 纯只读）、`command`（`TenantMembershipCommand` 受控写协同）、`event`（`TenantCreatedEvent`）、`port`（`TenantRoleValidationPort`、`TenantRoleProvisioningPort`） | 多租户主数据管理、成员关系、账号-租户角色权威归属（`TenantMember`）与默认租户引导 |
+| `userrole` | `base::dead-letter`、`log::query`、`tenant::query`、`tenant::command`、`tenant::port` | `query`（`UserRoleStatisticsQuery`）；适配实现 `tenant::port`（`TenantRoleValidationAdapter`、`TenantRoleProvisioningAdapter`、`TenantAccountLifecycleAdapter`） | 用户档案、角色定义、授权快照、认证账号查询 ACL |
+| `tenant` | `{}` | `query`（`TenantMembershipQuery` 纯只读）、`command`（`TenantMembershipCommand` 受控写协同）、`event`（`TenantCreatedEvent`）、`port`（`TenantRoleValidationPort`、`TenantRoleProvisioningPort`、`TenantAccountLifecyclePort`） | 多租户主数据管理、成员关系、账号-租户角色权威归属（`TenantMember`）与默认租户引导 |
 | `log` | `base::dead-letter` | `query`（`LogQueries`） | 系统操作日志、登录日志、统计趋势与审计查询 |
 | `operations` | `log::query`、`userrole::query` | — | 运营看板、在线会话监控与强退 ACL、Consul/Actuator 服务状态探测 ACL |
 | `message` | `{}` | `event`（`UserMessageCreatedEvent`）、`announcement-event`（`AnnouncementPublishedEvent`） | 通用站内消息中心（消费 `user_message_send`）与公告、事务后缓存失效 |
@@ -28,6 +28,8 @@
 | `file` | `{}` | —（内部 `FileStoragePort`） | 文件元数据管理、本地 / MinIO 对象存储上传下载与软删除 |
 | `dictionary` | `{}` | — | 数据字典与字典项管理 |
 | `base` | `{}` | `dead-letter`（`DeadLetterStore`） | 服务级安全配置、共享死信持久化存储 |
+
+手动加人、补建默认租户成员、指定初始 Owner 均在本地事务中先锁账号生命周期行，再操作租户。注销事件先锁同一账号并标记删除，随后按租户编码升序锁定租户、清理成员。System 已确认注销的账号返回 HTTP 404（`10001`），尚未同步注册资料的账号沿用原有规则。角色校验和账号生命周期端口均为成员服务的必需依赖。
 
 ## 三、`eagle-auth-service` 模块与跨服务契约
 
