@@ -279,7 +279,7 @@ docker compose -f docker-compose.yml up -d postgres redis consul rabbitmq
 # 再按方式二启动三个 bootRun，并把 LOCAL_* 指到 localhost
 ```
 
-生产拆分部署用 `docker-compose.pg.yml` + `docker-compose.middleware.yml` + `docker-compose.prod.yml`，不要和开发 compose 混用。
+生产按[双机 Compose 部署手册](eagle-services/docs/production-compose.md)准备镜像摘要、共享中间件、MinIO、签名密钥和前置负载均衡。每台应用机各运行一套三服务，独立验收中间件恢复能力。
 
 ## Profile
 
@@ -368,7 +368,7 @@ k6 run perf/k6/gateway-baseline.js
 ./gradlew -Peagle.native=true :eagle-services:eagle-auth-service:nativeCompile
 ```
 
-[CI 工作流](.github/workflows/ci.yml) 在全量构建与覆盖率校验后执行 `:eagle-services:eagle-smoke-test:smokeTest`。套件在 CI 运行器上构建测试镜像，使用 Testcontainers 启动 PostgreSQL、Redis、RabbitMQ、Consul 和三个 `prod` profile 服务容器，验证经 Gateway 的 PKCE 登录、会话撤销、服务发现、账号注册消息重试与重复投递。历史库用例以提交 `2dbaba17` 为基线，验证 Auth V2 升级后保留账号和 OAuth2 会话，校验 System V1 历史与用户角色关联。
+[CI 工作流](.github/workflows/ci.yml) 在全量构建与覆盖率校验后执行 `:eagle-services:eagle-smoke-test:smokeTest`。套件在 CI 运行器上构建测试镜像，使用 Testcontainers 启动 PostgreSQL、Redis、RabbitMQ、Consul、MinIO、模拟短信网关和两组三服务容器，验证 PKCE 跨实例登录、短信单次消费、共享文件、会话撤销、故障摘除、账号注册消息重试与重复投递。历史库用例以提交 `2dbaba17` 为基线，验证 Auth V2 升级后保留账号和 OAuth2 会话，校验 System V1 历史与用户角色关联。
 
 ### 发布验收
 
@@ -475,14 +475,14 @@ k6 run perf/k6/gateway-baseline.js
 
 - **全链路上下文透传**：`eagle-tracing-starter` 基于 W3C TraceContext 跨 HTTP（`eagle-restclient-starter`）和 RabbitMQ（`eagle-amqp-starter`）透传 `traceId` / `spanId`；`@Async` 异步线程由 `EagleContextPropagatingTaskDecorator` 自动延续 MDC、Trace 上下文与 `X-Eagle-Gray` 灰度标签。
 - **按需启用 OTLP 导出**：注入环境变量 `EAGLE_TRACING_OTLP_ENDPOINT=http://tempo:4318/v1/traces` 即可向 Tempo / OTel Collector 上报 Span（未配置或为空时不启用，生产默认采样率 `0.1`）。
-- **一键启动可观测性栈**（与生产 Compose 叠加）：
+- **启动可观测性栈**。请先在仓库外的 `runtime.env` 注入 `GRAFANA_ADMIN_PASSWORD`。监控端口仅绑定本机，按需通过受控隧道访问。
   ```bash
   cd eagle-services
   # 默认轻量模式（Prometheus + Grafana，2 容器）
-  docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --env-file .env.prod up -d
+  docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --env-file /etc/eagle/runtime.env up -d
 
   # 需要跨服务分布式链路追踪时按需启用 Tempo（+1 容器）
-  docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --profile tracing --env-file .env.prod up -d
+  docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --profile tracing --env-file /etc/eagle/runtime.env up -d
   ```
   - **Grafana**：`http://localhost:3000`（已预置 Prometheus、Tempo 数据源与全景看板 `Eagle Cloud 微服务全景监控看板`；飞书/钉钉/企微/Webhook 告警通知直接在 Grafana `Alerting -> Contact points` 配置）
   - **Prometheus**：`http://localhost:9091`（已加载核心告警规则 `alerts.yml` 与 Outbox 规则 `eagle-outbox.rules.yml`）
@@ -631,6 +631,7 @@ Codex、Antigravity 等支持 `AGENTS.md` 与 `.agents/skills/` 标准的 AI 编
 | [eagle-system-service/README.md](eagle-services/eagle-system-service/README.md) | 系统服务、RBAC、消息、文件 |
 | [eagle-gateway-service/README.md](eagle-services/eagle-gateway-service/README.md) | 网关路由、限流、OpenAPI 聚合 |
 | [eagle-monolith-service/README.md](eagle-services/eagle-monolith-service/README.md) | 单体聚合启动壳、多模块 Flyway、i18n 自动合并与接入清单 |
+| [production-compose.md](eagle-services/docs/production-compose.md) | 多机生产部署、故障演练与回退 |
 | [consul-config.md](eagle-services/docs/consul-config.md) | Consul KV 布局与 ACL |
 | [内部 HTTP API 契约](docs/contracts/internal/README.md) | `/internal/**` 跨服务同步接口契约台账 |
 | [EagleStarter集中索引.md](docs/EagleStarter集中索引.md) | Starter 场景速查 |

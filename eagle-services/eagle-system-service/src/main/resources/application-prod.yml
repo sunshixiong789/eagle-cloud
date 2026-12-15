@@ -9,8 +9,19 @@
 # ===========================================
 
 spring:
+  cloud:
+    loadbalancer:
+      cache:
+        ttl: 5s
+    consul:
+      discovery:
+        query-passing: true
+        health-check-path: /actuator/health/readiness
   security:
     oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${EAGLE_OAUTH_JWK_SET_URI}
       client:
         provider:
           eagle-auth:
@@ -29,6 +40,11 @@ springdoc:
 # Actuator 生产收窄: 只暴露 health/info/prometheus, 避免 env/configprops/mappings
 # 等端点泄漏内部配置、依赖版本、路由表等信息(供攻击者绘制内部拓扑)。
 management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db,redis
   server:
     port: ${MANAGEMENT_PORT:18082}
   endpoints:
@@ -50,6 +66,14 @@ logging:
     org.springframework.security: WARN
 
 eagle:
+  storage:
+    type: ${EAGLE_STORAGE_TYPE:minio}
+    minio:
+      endpoint: ${EAGLE_STORAGE_MINIO_ENDPOINT}
+      access-key: ${EAGLE_STORAGE_MINIO_ACCESS_KEY}
+      secret-key: ${EAGLE_STORAGE_MINIO_SECRET_KEY}
+  file:
+    bucket: ${EAGLE_FILE_BUCKET}
   tracing:
     sampling-probability: ${EAGLE_TRACING_SAMPLING_PROBABILITY:0.1}
     otlp:

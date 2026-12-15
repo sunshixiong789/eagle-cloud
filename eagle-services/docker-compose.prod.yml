@@ -1,99 +1,14 @@
-# -------- 线上部署:应用层 (auth / system / gateway) ----------
+# 每台应用机独立运行一组服务。部署、迁移和摘流步骤见 docs/production-compose.md。
+# 仅绑定本机内网 IP，管理端口只允许 Consul、监控和负载均衡节点访问。
+# 只使用发布流水线产出的镜像摘要；开发构建使用 docker-compose.yml。
 #
-# 本文件**只部署无状态 / 轻状态应用**;有状态基础设施(PG / Redis / Consul / RabbitMQ)
-# **不**在本文件,理由见下方"为什么不用 docker 跑基础设施"。
-#
-# 配套外部基础设施清单(必须在启动前准备好,通过 .env.prod 把端点 / 凭据写进对应 *_HOST / *_PASSWORD):
-#   ┌──────────────┬──────────────────────────────────────────────────────────────┐
-#   │ PostgreSQL16+│ 阿里云 RDS for PostgreSQL / 腾讯云 TDSQL-PG / 自建 Patroni    │
-#   │ Redis 7+     │ 阿里云 Tair / 腾讯云 Redis / 自建 Sentinel 或 Cluster        │
-#   │ Consul 1.x   │ 阿里云 MSE / 自建 3 节点集群 (Raft 多数派容错)                │
-#   │ RabbitMQ 4.x │ 阿里云 MQ for RabbitMQ / 腾讯云 TDMQ-RabbitMQ / 自建镜像队列 │
-#   │ MinIO / OSS  │ 阿里云 OSS / 腾讯云 COS / 自建 MinIO 集群(4+ 节点 EC 模式)    │
-#   └──────────────┴──────────────────────────────────────────────────────────────┘
-#
-# ── 为什么不建议用单机 docker 跑这些基础设施(避免下次又被加回来)──
-#
-#   1. 数据持久化:named volume 绑定在宿主机磁盘;宿主机盘故障 = 数据全丢。
-#      托管服务: 多副本 + PITR + 跨可用区备份,RPO 通常 ≤ 5 分钟。
-#
-#   2. 高可用:PG streaming replication / Redis Sentinel / Consul raft / RabbitMQ 镜像队列
-#      都要多节点协同;单机 docker 跑等于"高可用协议假装在运行",真宕机就完蛋。
-#
-#   3. 性能:大页内存 / 网络栈 / IO scheduler / NUMA 绑核等 OS 级调优在容器化场景损失 5~20%,
-#      对吞吐 / 延迟敏感的有状态服务尤其明显。
-#
-#   4. 备份恢复:托管自带 PITR / 快照 / 跨区域备份;docker 自建要自己维护 wal-g / restic /
-#      RabbitMQ 异地灾备,出事时回滚链路极长。
-#
-#   5. 升级:托管支持小版本滑动升级 + 跨大版本迁移工具;docker 自建大概率要停机 + 手工迁数据。
-#
-#   6. 监控:托管自带控制台 / 慢日志 / 自动告警;docker 自建要自搭 Prometheus + Grafana +
-#      Alertmanager,且容易和应用监控混在一起。
-#
-#   限流已由 Sentinel 迁移为网关内置 Redis 原子令牌桶（GatewayRateLimitFilter，集群级计数），
-#   不再需要独立的规则管理面板容器。
-#
-# ── env 文件(prod 自包含,与 dev 完全独立)──
-#   .env.prod —— prod 全套值 + 机密(外部端点/凭据/对外 URL),gitignore
-#   首次部署:cp .env.prod.example .env.prod,把外部基础设施端点 / 凭据填进去
-#
-# ── 启动(命令行)──
-#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
-#   IDEA 一键:Docker Compose 运行配置里 Compose files=docker-compose.prod.yml,
-#             Environment variables file=.env.prod,点绿三角即部署
-#
-# ── 灰度 / 滚动单服务(env 文件照样要带)──
-#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --no-deps --build auth
-#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --no-deps --build system
-#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --no-deps --build gateway
-#
-# ── staging / PoC 想在单机自建基础设施 ──
-#   不要改本文件;直接复用 docker-compose.yml(开发本地配置),把 mem_limit / JVM 拉大即可。
-#   但**仍不建议**对其打线上流量。
-#
-# ─── 容量标定：目标峰值合计 1000~3000 QPS（约对应 10 万在线 / DAU）────────────
-#
-# 三个服务的流量画像**完全不同**，资源不能按"看起来重要"平均分：
-#
-#   gateway  看到 **100% 的流量**（后端各服务只看到自己那一片），是全链路 QPS 最高的组件。
-#            已迁移为 Servlet WebMVC + Java 25 虚拟线程（无 Netty PooledByteBufAllocator 堆外压力），
-#            重点承载 Tomcat 连接池、RestClient 代理及 WebSocket 代理会话。
-#            → 堆配比 50%（约 1024m），direct 收窄至 256m。容器 2g。
-#
-#   auth     只处理登录 / token 刷新 —— 各资源服务器用 JWKS **本地**验签，
-#            不会每个请求都打过来。10 万 DAU 对应峰值大约 50~200 QPS，是低负载服务。
-#            → 容器 2560m → 2g（原本给多了），Hikari 20 绰绰有余。
-#
-#   system   后台管理端 HTTP 的 QPS 只有几十，真正吃资源的是 **C 端 App 的 WebSocket
-#            长连接**（/ws-stomp，经 gateway 的 /system/ws-stomp 转发）。
-#            → 容器保持 4g，堆 2g；每条 WS 约 30~50 KB 堆，够到约 2~3 万同时在线。
-#
-# 【三个此前都存在的隐患，已修】
-#   1. MaxDirectMemorySize 全都没设 —— 不设时默认等于 -Xmx，堆外无上限。
-#      现三个服务都显式封顶，避免 metaspace + direct + 堆叠加触发 OOMKilled。
-#   2. 内存预算超配 —— 例如 auth 原来是 2560m 容器里 -Xmx2g + metaspace 384m = 2432m，
-#      留给 code cache / direct / 线程栈 / JVM 自身的空间几乎为零。
-#   3. WebSocket 连接数硬墙 —— server.tomcat.max-connections 默认 8192，与内存无关。
-#      system 与 gateway 均已抬到 20000，并配套 ulimits.nofile=65536
-#      （每条连接一个 fd，Docker 默认 1024 会先撞 "Too many open files"）。
-#
-# 预算核对（上限值，实测常驻远低于此）：
-#   auth    堆1024 + meta256 + code96  + direct128 + JVM~100 = 1604 ≤ 2048
-#   system  堆2048 + meta384 + code128 + direct512 + JVM~100 = 3172 ≤ 4096
-#   gateway 堆1024 + meta256 + code128 + direct256 + JVM~100 = 1764 ≤ 2048
-#
-# 调参不必改镜像：覆盖 AUTH_JAVA_OPTS / SYSTEM_JAVA_OPTS / GATEWAY_JAVA_OPTS，
-# 或用镜像内的 JAVA_OPTS_APPEND 追加单项；连接数用 TOMCAT_MAX_CONNECTIONS。
-# 压测口径：docker stats 看 RSS；容器内 jcmd <pid> VM.native_memory summary
-# （镜像已保留 jdk.jcmd 模块）看堆/metaspace/code cache/direct 的实际分布。
-# gateway 与 system 重点盯堆、虚拟线程与当前 WS 连接数。
+# 每台应用机的三服务内存上限合计 8 GiB，另外为系统、容器运行时和可选监控预留资源。
+# 摘掉一台应用机后复测峰值、长连接和文件上传，按 RSS 和 GC 数据调整各服务的 JAVA_OPTS。
+# 可通过 AUTH_JAVA_OPTS、SYSTEM_JAVA_OPTS、GATEWAY_JAVA_OPTS 覆盖对应 JVM 配置。
 
 name: eagle-prod
 
 networks:
-  # external: true → 期望基础设施侧已经创建好同名网络,应用层加入即可;
-  # 若基础设施也在本机 docker(不推荐),启动时改成 driver: bridge 即可。
   eagle-network:
     name: eagle-network
     driver: bridge
@@ -102,9 +17,6 @@ volumes:
   auth-logs:
   system-logs:
   gateway-logs:
-  # 本地文件存储持久化(system-service 上传文件落盘目录,对应 Dockerfile 的 /data/eagle/storage)。
-  # 命名卷首次创建时会继承镜像内该目录的 spring:spring owner,故非 root 用户可写。
-  system-storage:
 
 x-logging: &default-logging
   driver: json-file
@@ -114,49 +26,38 @@ x-logging: &default-logging
 
 services:
   # 认证服务 (OAuth2 Authorization Server)
-  # 基础设施依赖: PG (eagle_auth 库) / Redis / Consul / RabbitMQ 全部走 .env.prod.prod 配置的外部端点
   auth:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        JAR_FILE: eagle-auth-service/build/docker/application.jar
-        SERVER_PORT: 9090
-        DEFAULT_JAVA_OPTS: >-
-          -server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0
-          -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=96m -XX:MaxDirectMemorySize=128m
-          -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1
-          -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump
-          -Dfile.encoding=UTF-8
-    image: eagle-auth:${EAGLE_IMAGE_TAG:-1.0.0}
-    pull_policy: build
+    image: "${AUTH_IMAGE:?请指定镜像仓库}@sha256:${AUTH_SHA256:?请指定镜像摘要}"
+    pull_policy: missing
+    stop_grace_period: 75s
     container_name: eagle-auth
     restart: unless-stopped
     ports:
-      - "9090:9090"
-    expose:
-      - "19090"
+      - "${CONSUL_INSTANCE_IP:?必须指定本机内网地址}:${AUTH_SERVER_PORT:-9090}:${AUTH_SERVER_PORT:-9090}"
+      - "${CONSUL_INSTANCE_IP:?必须指定本机内网地址}:${AUTH_MANAGEMENT_PORT:-19090}:${AUTH_MANAGEMENT_PORT:-19090}"
     networks:
       - eagle-network
     mem_limit: 2g
     mem_reservation: 1g
     environment:
-      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-prod}
+      - SPRING_PROFILES_ACTIVE=prod
+      - EAGLE_TRACING_OTLP_ENDPOINT
       - SERVER_PORT=${AUTH_SERVER_PORT:-9090}
       - MANAGEMENT_PORT=${AUTH_MANAGEMENT_PORT:-19090}
       # 生产强制外部挂载 JWT 密钥库文件（如 /etc/eagle/jwt-keystore.p12 -> 容器内只读挂载 + file:/etc/eagle/jwt-keystore.p12）
-      - EAGLE_JWT_KEYSTORE_LOCATION
+      - EAGLE_JWT_KEYSTORE_LOCATION=file:/etc/eagle/jwt-keystore.p12
+      - EAGLE_SESSION_NAMESPACE
+      - EAGLE_JWT_KEYSTORE_PASSWORD
       # Consul (外部集群端点,无默认值 → fail-fast)
-      - CONSUL_HOST=${CONSUL_HOST:-172.27.0.155}
+      - CONSUL_HOST=${CONSUL_HOST:?必须指定 Consul 内网地址}
       - CONSUL_PORT=${CONSUL_PORT:-8500}
-      - CONSUL_DISCOVERY_ENABLED=${CONSUL_DISCOVERY_ENABLED:-true}
-      # 配置中心开关。false = 完全不读 KV，所有值回落到 application.yml 的 ${VAR:default}
-      # —— 那些默认值多指向 localhost，容器里基本连不上，仅用于排查「是不是 Consul 的锅」。
-      - CONSUL_CONFIG_ENABLED=${CONSUL_CONFIG_ENABLED:-true}
+      - CONSUL_DISCOVERY_ENABLED=true
+      - CONSUL_CONFIG_ENABLED=true
+      - "SPRING_CONFIG_IMPORT=consul:"
       # Consul ACL token（Consul ACL service token）。
       # Spring Cloud Consul 5.x 把 token 拆成 discovery / config 两处，application.yml 已同时喂给两边。
-      - CONSUL_TOKEN=${CONSUL_TOKEN:-}
-      - CONSUL_INSTANCE_IP=${CONSUL_INSTANCE_IP:-172.27.0.155}
+      - CONSUL_TOKEN=${CONSUL_TOKEN:?必须提供 Consul 服务令牌}
+      - CONSUL_INSTANCE_IP=${CONSUL_INSTANCE_IP:?必须指定本机内网地址}
       - EAGLE_AUTHORIZATION_SYSTEM_ENABLED=${EAGLE_AUTHORIZATION_SYSTEM_ENABLED:-true}
       - EAGLE_AUTH_TO_SYSTEM_SECRET
       - EAGLE_SYSTEM_TO_AUTH_SECRET
@@ -167,36 +68,31 @@ services:
       - JAVA_OPTS=${AUTH_JAVA_OPTS:--server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0 -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=96m -XX:MaxDirectMemorySize=128m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai}
       - TZ=${TZ:-Asia/Shanghai}
       # ⚠️ 其余配置（数据源 / Redis / RabbitMQ 连接与凭据、OAuth、短信、第三方登录…）
-      #    已迁到 Consul KV，见 docs/consul-config.md，改值见 docs/consul-config.md。
+      #    已迁到 Consul KV，见 docs/consul-config.md。
       #    不要在这里加回来 —— 真实环境变量的优先级**高于** Consul，
       #    在此重复声明会静默盖掉 KV 里的值。
     volumes:
       - auth-logs:/app/logs
+      - type: bind
+        source: ${JWT_KEYSTORE_FILE:?必须指定宿主机密钥库文件}
+        target: /etc/eagle/jwt-keystore.p12
+        read_only: true
+        bind:
+          create_host_path: false
     logging: *default-logging
     healthcheck:
-      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:19090/actuator/health" ]
-      interval: 30s
+      test: ["CMD-SHELL", "wget -q -T 4 -O /dev/null http://localhost:$${MANAGEMENT_PORT}/actuator/health/readiness"]
+      interval: 10s
       timeout: 10s
       retries: 3
       start_period: 90s
 
   # 系统服务
-  # 基础设施依赖: PG (eagle_system 库) / Redis / Consul / RabbitMQ 走 .env.prod.prod 配置的外部端点
+  # 基础设施依赖: PG (eagle_system 库) / Redis / Consul / RabbitMQ 使用共享内网端点
   system:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        JAR_FILE: eagle-system-service/build/docker/application.jar
-        SERVER_PORT: 8082
-        DEFAULT_JAVA_OPTS: >-
-          -server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0
-          -XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=128m -XX:MaxDirectMemorySize=512m
-          -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1
-          -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump
-          -Dfile.encoding=UTF-8
-    image: eagle-system:${EAGLE_IMAGE_TAG:-1.0.0}
-    pull_policy: build
+    image: "${SYSTEM_IMAGE:?请指定镜像仓库}@sha256:${SYSTEM_SHA256:?请指定镜像摘要}"
+    pull_policy: missing
+    stop_grace_period: 75s
     container_name: eagle-system
     # WebSocket 长连接每条占一个 fd。Docker 默认 nofile 通常 1024，
     # 远低于 server.tomcat.max-connections=20000，不抬高会先撞 "Too many open files"。
@@ -206,67 +102,59 @@ services:
         hard: 65536
     restart: unless-stopped
     ports:
-      - "8082:8082"
-    expose:
-      - "18082"
+      - "${CONSUL_INSTANCE_IP:?必须指定本机内网地址}:${SERVER_PORT:-8082}:${SERVER_PORT:-8082}"
+      - "${CONSUL_INSTANCE_IP:?必须指定本机内网地址}:${SYSTEM_MANAGEMENT_PORT:-18082}:${SYSTEM_MANAGEMENT_PORT:-18082}"
     networks:
       - eagle-network
     mem_limit: 4g
     mem_reservation: 2g
     environment:
-      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-prod}
+      - SPRING_PROFILES_ACTIVE=prod
+      - EAGLE_TRACING_OTLP_ENDPOINT
       - SERVER_PORT=${SERVER_PORT:-8082}
       - MANAGEMENT_PORT=${SYSTEM_MANAGEMENT_PORT:-18082}
       # Consul
-      - CONSUL_HOST=${CONSUL_HOST:-172.27.0.155}
+      - CONSUL_HOST=${CONSUL_HOST:?必须指定 Consul 内网地址}
       - CONSUL_PORT=${CONSUL_PORT:-8500}
-      - CONSUL_DISCOVERY_ENABLED=${CONSUL_DISCOVERY_ENABLED:-true}
-      # 配置中心开关。false = 完全不读 KV，所有值回落到 application.yml 的 ${VAR:default}
-      # —— 那些默认值多指向 localhost，容器里基本连不上，仅用于排查「是不是 Consul 的锅」。
-      - CONSUL_CONFIG_ENABLED=${CONSUL_CONFIG_ENABLED:-true}
+      - CONSUL_DISCOVERY_ENABLED=true
+      - CONSUL_CONFIG_ENABLED=true
+      - "SPRING_CONFIG_IMPORT=consul:"
       # Consul ACL token（Consul ACL service token）。
       # Spring Cloud Consul 5.x 把 token 拆成 discovery / config 两处，application.yml 已同时喂给两边。
-      - CONSUL_TOKEN=${CONSUL_TOKEN:-}
-      - CONSUL_INSTANCE_IP=${CONSUL_INSTANCE_IP:-172.27.0.155}
+      - CONSUL_TOKEN=${CONSUL_TOKEN:?必须提供 Consul 服务令牌}
+      - CONSUL_INSTANCE_IP=${CONSUL_INSTANCE_IP:?必须指定本机内网地址}
       - EAGLE_SYSTEM_TO_AUTH_SECRET
       - EAGLE_OAUTH_ISSUER
       - EAGLE_OAUTH_JWK_SET_URI
       - EAGLE_OAUTH_TOKEN_URI
+      - EAGLE_STORAGE_TYPE=minio
+      - EAGLE_STORAGE_MINIO_ENDPOINT
+      - EAGLE_STORAGE_MINIO_ACCESS_KEY
+      - EAGLE_STORAGE_MINIO_SECRET_KEY
+      - EAGLE_FILE_BUCKET
       - DB_NAME=eagle_system        # 每服务固定，不进 KV
       - REDIS_DATABASE=0            # 每服务固定，不进 KV
       - JAVA_OPTS=${SYSTEM_JAVA_OPTS:--server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0 -XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=128m -XX:MaxDirectMemorySize=512m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai}
       - TZ=${TZ:-Asia/Shanghai}
       # ⚠️ 其余配置（数据源 / Redis / RabbitMQ 连接与凭据、OAuth、短信、第三方登录…）
-      #    已迁到 Consul KV，见 docs/consul-config.md，改值见 docs/consul-config.md。
+      #    已迁到 Consul KV，见 docs/consul-config.md。
       #    不要在这里加回来 —— 真实环境变量的优先级**高于** Consul，
       #    在此重复声明会静默盖掉 KV 里的值。
     volumes:
       - system-logs:/app/logs
-      - system-storage:/data/eagle/storage
     logging: *default-logging
     healthcheck:
-      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:18082/actuator/health" ]
-      interval: 30s
+      test: ["CMD-SHELL", "wget -q -T 4 -O /dev/null http://localhost:$${MANAGEMENT_PORT}/actuator/health/readiness"]
+      interval: 10s
       timeout: 10s
       retries: 3
       start_period: 90s
 
-  # 网关 — 唯一公网入口 0.0.0.0:8080,前面应该再叠一层 nginx / SLB / WAF
+  # 网关 — 仅允许前置负载均衡访问内网 8080
   gateway:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        JAR_FILE: eagle-gateway-service/build/docker/application.jar
-        SERVER_PORT: 8080
-        DEFAULT_JAVA_OPTS: >-
-          -server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0
-          -XX:InitialRAMPercentage=25.0 -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m
-          -XX:MaxDirectMemorySize=256m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200
-          -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1 -XX:+ExitOnOutOfMemoryError
-          -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump -Dfile.encoding=UTF-8
-    image: eagle-gateway:${EAGLE_IMAGE_TAG:-1.0.0}
-    pull_policy: build
+    image: "${GATEWAY_IMAGE:?请指定镜像仓库}@sha256:${GATEWAY_SHA256:?请指定镜像摘要}"
+    pull_policy: missing
+    stop_grace_period: 75s
     container_name: eagle-gateway
     # 网关侧每条客户端 WS 连接还要再开一条到 system 的上游连接，fd 需求约翻倍。
     ulimits:
@@ -275,39 +163,40 @@ services:
         hard: 65536
     restart: unless-stopped
     ports:
-      - "8080:8080"
-    expose:
-      - "18080"
+      - "${CONSUL_INSTANCE_IP:?必须指定本机内网地址}:8080:8080"
+      - "${CONSUL_INSTANCE_IP:?必须指定本机内网地址}:${GATEWAY_MANAGEMENT_PORT:-18080}:${GATEWAY_MANAGEMENT_PORT:-18080}"
     networks:
       - eagle-network
     mem_limit: 2g
     mem_reservation: 1g
     environment:
-      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-prod}
+      - SPRING_PROFILES_ACTIVE=prod
+      - EAGLE_TRACING_OTLP_ENDPOINT
+      - SERVER_PORT=8080
       - MANAGEMENT_PORT=${GATEWAY_MANAGEMENT_PORT:-18080}
-      - CONSUL_HOST=${CONSUL_HOST:-172.27.0.155}
+      - GATEWAY_TRUSTED_PROXIES=${GATEWAY_TRUSTED_PROXIES:?必须指定前置代理地址正则}
+      - CONSUL_HOST=${CONSUL_HOST:?必须指定 Consul 内网地址}
       - CONSUL_PORT=${CONSUL_PORT:-8500}
-      - CONSUL_DISCOVERY_ENABLED=${CONSUL_DISCOVERY_ENABLED:-true}
-      # 配置中心开关。false = 完全不读 KV，所有值回落到 application.yml 的 ${VAR:default}
-      # —— 那些默认值多指向 localhost，容器里基本连不上，仅用于排查「是不是 Consul 的锅」。
-      - CONSUL_CONFIG_ENABLED=${CONSUL_CONFIG_ENABLED:-true}
+      - CONSUL_DISCOVERY_ENABLED=true
+      - CONSUL_CONFIG_ENABLED=true
+      - "SPRING_CONFIG_IMPORT=consul:"
       # Consul ACL token（Consul ACL service token）。
       # Spring Cloud Consul 5.x 把 token 拆成 discovery / config 两处，application.yml 已同时喂给两边。
-      - CONSUL_TOKEN=${CONSUL_TOKEN:-}
-      - CONSUL_INSTANCE_IP=${CONSUL_INSTANCE_IP:-172.27.0.155}
+      - CONSUL_TOKEN=${CONSUL_TOKEN:?必须提供 Consul 服务令牌}
+      - CONSUL_INSTANCE_IP=${CONSUL_INSTANCE_IP:?必须指定本机内网地址}
       - REDIS_DATABASE=0            # 每服务固定，不进 KV
       - JAVA_OPTS=${GATEWAY_JAVA_OPTS:--server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0 -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m -XX:MaxDirectMemorySize=256m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai}
       - TZ=${TZ:-Asia/Shanghai}
       # ⚠️ 其余配置（数据源 / Redis / RabbitMQ 连接与凭据、OAuth、短信、第三方登录…）
-      #    已迁到 Consul KV，见 docs/consul-config.md，改值见 docs/consul-config.md。
+      #    已迁到 Consul KV，见 docs/consul-config.md。
       #    不要在这里加回来 —— 真实环境变量的优先级**高于** Consul，
       #    在此重复声明会静默盖掉 KV 里的值。
     volumes:
       - gateway-logs:/app/logs
     logging: *default-logging
     healthcheck:
-      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:18080/actuator/health" ]
-      interval: 30s
+      test: ["CMD-SHELL", "wget -q -T 4 -O /dev/null http://localhost:$${MANAGEMENT_PORT}/actuator/health/readiness"]
+      interval: 10s
       timeout: 10s
       retries: 3
       start_period: 60s

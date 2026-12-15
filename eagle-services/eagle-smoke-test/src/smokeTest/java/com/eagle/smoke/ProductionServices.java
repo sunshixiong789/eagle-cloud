@@ -1,5 +1,7 @@
 package com.eagle.smoke;
 
+import io.minio.MakeBucketArgs;
+import io.minio.MinioClient;
 import org.testcontainers.consul.ConsulContainer;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
@@ -41,7 +43,7 @@ final class ProductionServices implements AutoCloseable {
     private static final int CONSUL_PORT = 8500;
     private static final int POSTGRES_PORT = PostgreSQLContainer.POSTGRESQL_PORT;
     private static final Duration STARTUP_TIMEOUT =
-            Duration.parse(System.getProperty("eagle.smoke.startupTimeout", "PT2M"));
+            Duration.parse(System.getProperty("eagle.smoke.startupTimeout"));
 
     private final Path dockerfile = requiredPath("eagle.smoke.dockerfile");
     private final Path postgresInitScript = requiredPath("eagle.smoke.postgresInitScript");
@@ -85,8 +87,29 @@ final class ProductionServices implements AutoCloseable {
                     .forResponsePredicate(body -> body.length() > 2))
             .withStartupTimeout(Duration.ofMinutes(2));
 
+    private final GenericContainer<?> minio = new GenericContainer<>(DockerImageName.parse(
+            System.getProperty("eagle.smoke.minioImage")))
+            .withNetwork(network).withNetworkAliases("minio")
+            .withEnv("MINIO_ROOT_USER", USERNAME)
+            .withEnv("MINIO_ROOT_PASSWORD", middlewarePassword)
+            .withCommand("server", "/data")
+            .withExposedPorts(9000)
+            .waitingFor(Wait.forHttp("/minio/health/ready").forPort(9000));
+
+    private final GenericContainer<?> sms = new GenericContainer<>("eclipse-temurin:25-jre-alpine")
+            .withNetwork(network).withNetworkAliases("sms")
+            .withCopyFileToContainer(MountableFile.forClasspathResource("com/eagle/smoke/SmsWebhook.class"),
+                    "/app/com/eagle/smoke/SmsWebhook.class")
+            .withCommand("java", "-cp", "/app", "com.eagle.smoke.SmsWebhook")
+            .withExposedPorts(8080)
+            .waitingFor(Wait.forHttp("/"));
+
     private final GenericContainer<?> system = backend(
                     "system", requiredPath("eagle.smoke.systemJar"), SYSTEM_PORT, SYSTEM_MANAGEMENT_PORT)
+            .withEnv("EAGLE_FILE_BUCKET", "smoke-files")
+            .withEnv("EAGLE_STORAGE_MINIO_ENDPOINT", "http://minio:9000")
+            .withEnv("EAGLE_STORAGE_MINIO_ACCESS_KEY", USERNAME)
+            .withEnv("EAGLE_STORAGE_MINIO_SECRET_KEY", middlewarePassword)
             .withEnv("EAGLE_OAUTH_JWK_SET_URI", AUTH_ISSUER + "/oauth2/jwks");
 
     private final GenericContainer<?> auth = backend(
@@ -96,6 +119,8 @@ final class ProductionServices implements AutoCloseable {
             .withEnv("EAGLE_AUTH_TO_SYSTEM_SECRET", authToSystemSecret)
             .withEnv("EAGLE_ADMIN_USERNAME", ADMIN_USERNAME)
             .withEnv("EAGLE_ADMIN_PASSWORD", adminPassword)
+            .withEnv("EAGLE_ADMIN_PHONE", "13800138000")
+            .withEnv("SMS_WEBHOOK_URL", "http://sms:8080/")
             .withEnv("EAGLE_JWT_KEYSTORE_LOCATION", "file:/jwt.p12")
             .withEnv("EAGLE_JWT_KEYSTORE_PASSWORD", keyStorePassword)
             .withEnv("EAGLE_REMEMBER_ME_KEY", UUID.randomUUID().toString());
@@ -109,22 +134,34 @@ final class ProductionServices implements AutoCloseable {
             .withEnv("REDIS_HOST", "redis")
             .withEnv("REDIS_PASSWORD", middlewarePassword);
 
+    private final GenericContainer<?> authPeer = peer(auth, "auth-b", AUTH_PORT, AUTH_MANAGEMENT_PORT);
+    private final GenericContainer<?> systemPeer = peer(system, "system-b", SYSTEM_PORT, SYSTEM_MANAGEMENT_PORT);
+    private final GenericContainer<?> gatewayPeer = peer(gateway, "gateway-b", GATEWAY_PORT, GATEWAY_MANAGEMENT_PORT);
+
     ProductionServices() {
         this(false);
     }
 
     ProductionServices(boolean multiTenancyEnabled) {
         String tenantEnabled = Boolean.toString(multiTenancyEnabled);
-        system.withEnv("EAGLE_TENANT_ENABLED", tenantEnabled);
-        auth.withEnv("EAGLE_TENANT_ENABLED", tenantEnabled);
-        gateway.withEnv("EAGLE_TENANT_ENABLED", tenantEnabled);
+        Stream.of(system, auth, gateway, systemPeer, authPeer, gatewayPeer)
+                .forEach(container -> container.withEnv("EAGLE_TENANT_ENABLED", tenantEnabled));
     }
 
     void start(Path workDir) throws IOException, InterruptedException {
         Path keyStore = generateKeyStore(workDir);
         auth.withCopyFileToContainer(MountableFile.forHostPath(keyStore, 0644), "/jwt.p12");
 
-        Startables.deepStart(Stream.of(postgres, redis, rabbit, consul)).join();
+        authPeer.withCopyFileToContainer(MountableFile.forHostPath(keyStore, 0644), "/jwt.p12");
+        Startables.deepStart(Stream.of(postgres, redis, rabbit, consul, minio, sms)).join();
+        try (var client = MinioClient.builder().endpoint(endpoint(minio, 9000).toString())
+                .credentials(USERNAME, middlewarePassword).build()) {
+            client.makeBucket(MakeBucketArgs.builder().bucket("smoke-files").build());
+        } catch (InterruptedException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new IOException("无法初始化测试用的共享对象桶", ex);
+        }
         var result = consul.execInContainer("consul", "kv", "put", "config/gateway-server,prod/data",
                 "CORS_ALLOWED_ORIGINS: \"" + CORS_ORIGIN + "\"");
         if (result.getExitCode() != 0) {
@@ -135,6 +172,39 @@ final class ProductionServices implements AutoCloseable {
         system.start();
         auth.start();
         gateway.start();
+    }
+
+    // 只操作本测试独占的 Redis，保留已写入的在线记录，同时让新增写入明确失败。
+    void setRedisWriteLimit(boolean limited) throws IOException, InterruptedException {
+        var result = redis.execInContainer("redis-cli", "--no-auth-warning", "-a", middlewarePassword,
+                "CONFIG", "SET", "maxmemory", limited ? "1" : "0");
+        if (result.getExitCode() != 0 || !"OK".equals(result.getStdout().trim())) {
+            throw new IllegalStateException("设置测试 Redis 内存上限失败");
+        }
+    }
+
+    void startPeers() {
+        Startables.deepStart(Stream.of(authPeer, systemPeer, gatewayPeer)).join();
+    }
+
+    void stopPeers() {
+        Stream.of(gatewayPeer, authPeer, systemPeer).parallel().forEach(GenericContainer::stop);
+    }
+
+    URI authPeer() {
+        return endpoint(authPeer, AUTH_PORT);
+    }
+
+    URI systemPeer() {
+        return endpoint(systemPeer, SYSTEM_PORT);
+    }
+
+    URI gatewayPeer() {
+        return endpoint(gatewayPeer, GATEWAY_PORT);
+    }
+
+    URI sms() {
+        return endpoint(sms, 8080);
     }
 
     URI auth() {
@@ -209,14 +279,23 @@ final class ProductionServices implements AutoCloseable {
 
     @Override
     public void close() {
-        try (network; postgres; redis; rabbit; consul; system; auth; gateway) {
+        try (network; postgres; redis; rabbit; consul; minio; sms; system; auth; gateway; systemPeer; authPeer; gatewayPeer) {
             // 按启动的相反顺序关闭服务和基础设施。
         }
     }
 
+    private GenericContainer<?> peer(GenericContainer<?> source, String alias, int port, int managementPort) {
+        return new GenericContainer<>(source.getImage())
+                .withNetwork(network).withNetworkAliases(alias)
+                .withEnv(source.getEnvMap())
+                .withExposedPorts(port, managementPort)
+                .waitingFor(Wait.forHttp("/actuator/health/readiness").forPort(managementPort)
+                        .withStartupTimeout(STARTUP_TIMEOUT));
+    }
+
     private GenericContainer<?> service(
             String name, Path bootJar, int port, int managementPort, String javaOptsAppend) {
-        var image = new ImageFromDockerfile("eagle-smoke-" + name, true)
+        var image = new ImageFromDockerfile("eagle-smoke-" + name + ":" + UUID.randomUUID(), true)
                 .withFileFromPath("Dockerfile", dockerfile)
                 .withFileFromPath("app.jar", bootJar)
                 .withBuildArg("JAR_FILE", "app.jar")
@@ -230,7 +309,8 @@ final class ProductionServices implements AutoCloseable {
                 .withEnv("CONSUL_HOST", "consul")
                 .withEnv("CONSUL_CONFIG_ENABLED", "true")
                 .withEnv("CONSUL_DISCOVERY_ENABLED", "true")
-                .withEnv("JAVA_OPTS_APPEND", javaOptsAppend)
+                .withEnv("SPRING_CONFIG_IMPORT", "consul:")
+                .withEnv("JAVA_OPTS_APPEND", javaOptsAppend + " -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2")
                 .withEnv("EAGLE_TRACING_SAMPLING_PROBABILITY", "0")
                 .withExposedPorts(port, managementPort)
                 .waitingFor(new WaitAllStrategy()

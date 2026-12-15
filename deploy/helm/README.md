@@ -1,5 +1,7 @@
 # Eagle Cloud Kubernetes Helm 部署说明
 
+独立 System 使用 `prod` 时，需通过 Consul KV 或 Secret 注入 `EAGLE_STORAGE_MINIO_ENDPOINT`、`EAGLE_STORAGE_MINIO_ACCESS_KEY`、`EAGLE_STORAGE_MINIO_SECRET_KEY` 和 `EAGLE_FILE_BUCKET`。存量文件先按[部署手册](../../eagle-services/docs/production-compose.md)迁移。
+
 本目录提供面向所有 Eagle Cloud 微服务（包括基于 `scaffoldService` 生成的业务服务）的通用 Helm Chart [eagle-service](eagle-service/Chart.yaml)，内建以下生产基线约束：
 
 - **业务端口与管理端口隔离**：`/actuator/health/{liveness,readiness}` 与 Prometheus 抓取只走独立 `management` 端口，公网 Ingress 仅转发 `http` 端口。

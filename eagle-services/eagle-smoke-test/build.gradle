@@ -68,6 +68,7 @@ dependencies {
     smokeTestImplementation 'org.awaitility:awaitility'
     smokeTestImplementation 'org.flywaydb:flyway-database-postgresql'
     smokeTestImplementation 'io.micrometer:micrometer-core'
+    smokeTestImplementation 'io.minio:minio'
     smokeTestImplementation 'org.springframework.boot:spring-boot-starter-jdbc'
     smokeTestImplementation 'org.springframework.modulith:spring-modulith-starter-jdbc'
     smokeTestImplementation 'org.jspecify:jspecify'
@@ -92,7 +93,9 @@ tasks.named('smokeTest', Test) {
     smokeInputs.dockerfile.set(rootProject.layout.projectDirectory.file('eagle-services/Dockerfile'))
     smokeInputs.postgresInitScript.set(rootProject.layout.projectDirectory.file('eagle-services/postgres-init/init-databases.sql'))
     jvmArgumentProviders.add(smokeInputs)
-    systemProperty 'eagle.smoke.startupTimeout', providers.gradleProperty('eagleSmokeStartupTimeout').getOrElse('PT2M')
+    systemProperty 'eagle.smoke.minioImage', providers.gradleProperty('eagleSmokeMinioImage')
+            .getOrElse('quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z')
+    systemProperty 'eagle.smoke.startupTimeout', providers.gradleProperty('eagleSmokeStartupTimeout').getOrElse('PT5M')
     doNotTrackState('The suite verifies freshly started services and infrastructure')
     testLogging {
         events 'passed', 'skipped', 'failed'

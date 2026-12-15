@@ -1,0 +1,86 @@
+"""验证生产 Compose 渲染结果。默认使用合成变量，不访问 Docker 守护进程。"""
+import argparse
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[2] / "eagle-services"
+PORTS = {"gateway": (8080, 18080), "auth": (9090, 19090), "system": (8082, 18082)}
+
+
+def require(condition, message):
+    if not condition:
+        sys.exit(message)
+
+
+def render(env_file=None, monitoring=False):
+    env = dict(os.environ)
+    if not env_file:
+        env = {key: env[key] for key in ("PATH", "HOME", "DOCKER_CONFIG") if key in env}
+        env.update(CONSUL_INSTANCE_IP="10.20.0.11", CONSUL_HOST="10.20.0.21",
+                   CONSUL_TOKEN="fixture", GRAFANA_ADMIN_PASSWORD="fixture", JWT_KEYSTORE_FILE="/tmp/fixture.p12",
+                   GATEWAY_TRUSTED_PROXIES=r"10\.20\.0\.10", AUTH_MANAGEMENT_PORT="19191")
+        for name in PORTS:
+            env[name.upper() + "_IMAGE"] = "example.invalid/team/" + name
+            env[name.upper() + "_SHA256"] = "a" * 64
+    command = ["docker", "compose", "--env-file", env_file or os.devnull,
+               "-f", ROOT / "docker-compose.prod.yml"]
+    if monitoring:
+        command.extend(["-f", ROOT / "docker-compose.observability.yml", "--profile", "tracing"])
+    # 不向日志打印含凭据的渲染结果。
+    result = subprocess.run(command + ["config", "--format", "json"], env=env,
+                            stdout=subprocess.PIPE, check=True)
+    return json.loads(result.stdout)["services"]
+
+
+def verify(services, live_config):
+    bindings = set()
+    for name, (business_port, management_port) in PORTS.items():
+        service = services[name]
+        config = service["environment"]
+        ip = ipaddress.ip_address(config["CONSUL_INSTANCE_IP"])
+        require(any(ip in ipaddress.ip_network(cidr) for cidr in
+                    ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")), "需要 RFC1918 应用机内网地址")
+        require(not service.get("build") and re.fullmatch(r".+@sha256:[a-f0-9]{64}", service["image"]),
+                f"{name} 必须使用已发布的镜像摘要")
+        require(config["SPRING_PROFILES_ACTIVE"] == "prod", f"{name} 必须使用 prod")
+        ports = {(item["host_ip"], int(item["published"]), item["target"]) for item in service["ports"]}
+        expected = {int(config[k]) for k in ("SERVER_PORT", "MANAGEMENT_PORT")}
+        require(len(expected) == 2 and ports == {(str(ip), port, port) for port in expected},
+                f"{name} 业务和管理端口必须与注册地址匹配")
+        require(not bindings.intersection(expected), f"{name} 端口与同机服务冲突")
+        bindings.update(expected)
+        require(config.get("SPRING_CONFIG_IMPORT") == "consul:" and config.get("CONSUL_DISCOVERY_ENABLED") == "true",
+                f"{name} 需要启用生产配置与发现")
+        if not live_config:
+            require(int(config["SERVER_PORT"]) == business_port and int(config["MANAGEMENT_PORT"]) ==
+                    (19191 if name == "auth" else management_port), f"{name} 默认或自定义端口未生效")
+        probe = service["healthcheck"]["test"][-1]
+        require("MANAGEMENT_PORT" in probe and "/actuator/health/readiness" in probe, f"{name} 就绪探针不匹配")
+    if "grafana" in services:
+        for name in ("grafana", "prometheus", "tempo"):
+            require(all(port["host_ip"] == "127.0.0.1" for port in services[name]["ports"]),
+                    f"{name} 仅允许本机访问")
+    volumes = services["auth"]["volumes"]
+    mount = next(v for v in volumes if v["target"] == "/etc/eagle/jwt-keystore.p12")
+    require(mount["type"] == "bind" and mount.get("read_only") and not mount["bind"].get("create_host_path"),
+            "密钥库必须只读挂载，禁止创建空目录")
+    if live_config:
+        require(Path(mount["source"]).is_file(), "本机缺少 JWT 密钥库文件")
+    require(services["system"]["environment"]["EAGLE_STORAGE_TYPE"] == "minio", "生产必须使用共享存储")
+    require(services["gateway"]["environment"]["GATEWAY_TRUSTED_PROXIES"] not in ("", ".*", "^.*$"),
+            "必须限定可信前置代理范围")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--env-file", type=Path, help="在目标宿主机上检查真实配置及挂载文件")
+    args = parser.parse_args()
+    verify(render(args.env_file), bool(args.env_file))
+    if not args.env_file:
+        verify(render(monitoring=True), False)
+    print("生产 Compose 配置校验通过")

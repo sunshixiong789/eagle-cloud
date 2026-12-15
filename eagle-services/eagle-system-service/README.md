@@ -102,7 +102,7 @@ auth-service                         system-service
 | `eagle.resource-server.permit-paths` | 额外公开路径；默认已放行 health / swagger |
 | `eagle.websocket.endpoint` | 默认 `/ws-stomp` |
 | `eagle.amqp.consumer-group` | 默认 `system_consumer`；`local` 会加 `_local` 后缀，避免和 dev 抢队列 |
-| `eagle.storage.type` | 默认 `local`；生产应改为 minio |
+| `eagle.storage.type` | 开发默认 `local`，独立生产服务强制使用 `minio`，见[多机部署手册](../docs/production-compose.md) |
 | `spring.cloud.consul.*` | 注册名 `system`；KV：`config/system,<profile>/data` |
 
 完整字段见 `src/main/resources/application.yml` 与 `application-{profile}.yml`。凭据进 Consul KV，不要写回 compose / yml。

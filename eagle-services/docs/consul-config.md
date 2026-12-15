@@ -9,7 +9,7 @@
 | 环境 | Consul | 应用/中间件内网 IP | profile |
 |---|---|---|---|
 | dev | `http://118.24.138.189:8500` | `172.27.0.8` | `dev` |
-| prod | `http://139.155.104.132:8500` | `172.27.0.155` | `prod` |
+| prod | 内网 `CONSUL_HOST`、`CONSUL_PORT` | 每台应用机单独配置 `CONSUL_INSTANCE_IP` | `prod` |
 
 ## KV 布局
 
@@ -27,42 +27,17 @@ KV 路径按 app 名，不是 compose 服务名。
 `RABBITMQ_HOST`）一律写进各自服务层；服务层优先级高于 application 层，
 正好也绕开了 dev 环境「本仓库走容器名 `redis`，ease-mind 走宿主 IP」的取值冲突。
 
-## 留在 compose 的项（不进 KV）
+## Compose 引导参数
 
-**引导参数** —— 决定「去哪台 Consul、读哪个 profile、以什么地址注册」，放进 Consul 是鸡生蛋。
-这些**不是机密**，已固化成各 compose 的默认值：
-`SPRING_PROFILES_ACTIVE` `CONSUL_HOST` `CONSUL_PORT` `CONSUL_INSTANCE_IP`
-`CONSUL_DISCOVERY_ENABLED` `CONSUL_CONFIG_ENABLED`
+生产使用[双机部署手册](production-compose.md)中的仓库外配置文件。Compose 提供 profile、服务端口、数据库名、Redis 库号、Consul 地址、注册 IP、ACL 令牌、签名密钥挂载及镜像摘要。应用的其他配置按上表分服务写入 KV。生产启用必需的 Consul 配置导入，启动前先验证令牌权限和 KV 内容。
 
-**每服务固定值** —— 属服务身份而非环境配置：
-`SERVER_PORT` `DB_NAME`(auth=eagle_auth / system=eagle_system) `REDIS_DATABASE`
-`JAVA_OPTS` `JAVA_TOOL_OPTIONS` `TZ`
-
-## 部署：仓库里没有 .env 文件
-
-`.env.dev` / `.env.prod` 已于 2026-08-07 删除（备份在 `~/.eagle-env-backup/`）。
-除 token 外的引导参数都在 compose 默认值里，所以**不需要 `--env-file`**。
-
-唯一要外部提供的是 `CONSUL_TOKEN`。它是机密，刻意**不**写进 compose —— compose 要进 git，
-而 `.env` 本来就 gitignore；把 token 从 gitignore 的文件挪进被追踪的文件是安全倒退。
-
-行内注入即可，一次性、不落盘：
-
-```bash
-CONSUL_TOKEN=<service-token> docker compose -f docker-compose.yml up -d --build
-CONSUL_TOKEN=<service-token> docker compose -f docker-compose.prod.yml up -d --build
-```
-
-不想每条命令都贴 token，就在当前 shell 里读一次（`-s` 不回显，不进 history）：
+开发环境在 `eagle-services/` 下执行以下命令。令牌由本地输入或流水线密钥注入。
 
 ```bash
 read -rs CONSUL_TOKEN && export CONSUL_TOKEN
 docker compose -f docker-compose.yml up -d --build
 docker compose -f docker-compose.yml logs -f auth
 ```
-
-不带 token 也能起，但 ACL 开着，服务读 KV 会 403、注册也会失败。
-CI 场景把 `CONSUL_TOKEN` 配成流水线的 secret 变量即可。
 
 ## ACL 开启流程（每个环境各做一次）
 
@@ -184,7 +159,4 @@ ACL 解决的是「谁能读写 Consul」，**不解决「KV 里躺着明文凭�
 
 ## 回滚
 
-任一服务临时不走配置中心：把该服务的 `CONSUL_CONFIG_ENABLED=false`，
-所有值回落到 `application.yml` 的 `${VAR:default}`（多指向 localhost，仅用于
-判断「问题是不是出在 Consul」）。要恢复旧模式，把变量重新写回 compose 的
-environment 段即可 —— 环境变量优先级高于 KV，会直接盖掉。
+生产恢复上一版兼容的 KV 和镜像清单，按[部署手册](production-compose.md)逐机复验。保留 Consul 配置导入与服务发现，避免服务退回开发默认地址。

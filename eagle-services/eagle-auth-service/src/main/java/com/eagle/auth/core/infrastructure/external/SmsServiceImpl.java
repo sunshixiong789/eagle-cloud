@@ -17,7 +17,9 @@ public class SmsServiceImpl extends AbstractCachedSmsService {
     private final SmsProperties properties;
     private final RestClient client;
 
-    public SmsServiceImpl(SmsProperties properties, @Qualifier("smsRestClient") RestClient client) {
+    public SmsServiceImpl(SmsProperties properties, @Qualifier("smsRestClient") RestClient client,
+                          SmsCodeStore store) {
+        super(store);
         this.properties = properties;
         this.client = client;
     }

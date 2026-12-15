@@ -2,11 +2,13 @@ package com.eagle.auth.core.infrastructure.adapter;
 
 import com.eagle.auth.core.domain.port.OnlineUserInfo;
 import com.eagle.auth.core.domain.port.OnlineUserPort;
+import com.eagle.common.exception.codes.CommonErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
@@ -120,29 +122,30 @@ public class OnlineUserAdapter implements OnlineUserPort {
     @Override
     public void forceLogout(String tokenId) {
         try {
-            log.info("Force logout, tokenId: {}", tokenId);
             String onlineKey = ONLINE_KEY_PREFIX + tokenId;
-            Long ttl = redisTemplate.getExpire(onlineKey, TimeUnit.SECONDS);
+            Long ttl = redisTemplate.getExpire(onlineKey, TimeUnit.MILLISECONDS);
             String json = redisTemplate.opsForValue().get(onlineKey);
 
+            // 先确认撤销，再清理索引和在线记录。重试不能缩短已有撤销的有效期。
+            Duration remaining = ttl != null && ttl > 0
+                    ? Duration.ofMillis(ttl) : Duration.ofSeconds(DEFAULT_TTL_SECONDS);
+            Boolean created = redisTemplate.opsForValue().setIfAbsent(BLACKLIST_KEY_PREFIX + tokenId, "1", remaining);
+            if (created == null) {
+                throw new IllegalStateException("Redis 未确认会话撤销");
+            }
             if (json != null) {
                 try {
                     OnlineUserInfo info = objectMapper.readValue(json, OnlineUserInfo.class);
                     if (info.userId() != null) {
-                        redisTemplate.opsForSet()
-                                .remove(ACCOUNT_INDEX_PREFIX + info.userId(), tokenId);
+                        redisTemplate.opsForSet().remove(ACCOUNT_INDEX_PREFIX + info.userId(), tokenId);
                     }
-                } catch (Exception parseEx) {
-                    log.warn("force logout: malformed online info, jti={}", tokenId, parseEx);
+                } catch (JacksonException ex) {
+                    log.warn("会话已撤销，在线记录格式异常，账号索引等待过期");
                 }
             }
-
             redisTemplate.delete(onlineKey);
-            long blacklistTtl = (ttl != null && ttl > 0) ? ttl : DEFAULT_TTL_SECONDS;
-            redisTemplate.opsForValue().set(
-                    BLACKLIST_KEY_PREFIX + tokenId, "1", Duration.ofSeconds(blacklistTtl));
-        } catch (Exception e) {
-            log.warn("failed to force logout, redis may be unavailable: tokenId={}", tokenId, e);
+        } catch (RuntimeException ex) {
+            throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(ex);
         }
     }
 

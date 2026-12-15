@@ -1,13 +1,14 @@
 # -------- 中小规模生产可观测性栈（默认 Prometheus + Grafana；按需启用 Tempo）----------
 #
+# 默认仅采集同一应用机上的容器。集中监控时请配置所有应用机的内网管理地址。
 # 用途：与 docker-compose.prod.yml（或同网络应用）叠加，默认仅启动 Prometheus + Grafana（2 容器）。
 #       告警通知统一收敛至 Grafana Unified Alerting（Alerting -> Contact points 配置飞书/钉钉/企微/Webhook）。
 #
 # 启动（默认轻量模式：仅 Prometheus + Grafana）：
-#   docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --env-file .env.prod up -d
+#   docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --env-file /etc/eagle/runtime.env up -d
 #
-# 按需开启跨服务链路追踪（追加 --profile tracing 拉起 Tempo，并注入 EAGLE_TRACING_OTLP_ENDPOINT=http://tempo:4318/v1/traces）：
-#   docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --profile tracing --env-file .env.prod up -d
+# 按需开启跨服务链路追踪（追加 --profile tracing 拉起 Tempo，并在 runtime.env 中配置 EAGLE_TRACING_OTLP_ENDPOINT=http://tempo:4318/v1/traces）：
+#   docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --profile tracing --env-file /etc/eagle/runtime.env up -d
 #
 # 注意：
 #   - 仅通过内部网络 eagle-network 访问各服务隔离的管理端口（gateway:18080 / auth:19090 / system:18082）
@@ -16,7 +17,7 @@
 networks:
   eagle-network:
     name: eagle-network
-    external: true
+    driver: bridge
 
 volumes:
   prometheus-data:
@@ -35,7 +36,7 @@ services:
     container_name: eagle-prometheus
     restart: unless-stopped
     ports:
-      - "9091:9090"
+      - "127.0.0.1:9091:9090"
     networks:
       - eagle-network
     mem_limit: 512m
@@ -60,9 +61,9 @@ services:
     restart: unless-stopped
     command: ["-config.file=/etc/tempo.yml"]
     ports:
-      - "3200:3200"
-      - "4317:4317"
-      - "4318:4318"
+      - "127.0.0.1:3200:3200"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
     networks:
       - eagle-network
     mem_limit: 512m
@@ -77,7 +78,7 @@ services:
     container_name: eagle-grafana
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     networks:
       - eagle-network
     mem_limit: 256m
@@ -85,7 +86,7 @@ services:
     logging: *default-logging
     environment:
       - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?必须注入 Grafana 管理密码}
     volumes:
       - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro

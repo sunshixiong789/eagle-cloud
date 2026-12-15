@@ -9,6 +9,11 @@
 
 spring:
   cloud:
+    consul:
+      discovery:
+        instance-id: ${spring.application.name}-${random.value}
+        query-passing: true
+        health-check-path: /actuator/health/readiness
     gateway:
       server:
         webmvc:

@@ -35,7 +35,8 @@ class ProfileConfigurationTest {
                 .withConfiguration(AutoConfigurations.of())
                 .withPropertyValues(
                         "spring.profiles.active=" + profile,
-                        "spring.cloud.consul.config.enabled=false")
+                        "spring.cloud.consul.config.enabled=false",
+                        "EAGLE_OAUTH_JWK_SET_URI=https://auth.internal.example.com/oauth2/jwks")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertions.accept(((AssertableApplicationContext) context).getEnvironment());
@@ -121,6 +122,12 @@ class ProfileConfigurationTest {
                 assertThat(env.getProperty("management.endpoints.web.exposure.include"))
                         .isEqualTo("health,info,prometheus");
                 assertThat(env.getProperty("management.server.port")).isEqualTo("18082");
+                assertThat(env.getProperty("spring.cloud.consul.discovery.query-passing")).isEqualTo("true");
+                assertThat(env.getProperty("spring.cloud.consul.discovery.health-check-path"))
+                        .isEqualTo("/actuator/health/readiness");
+                assertThat(env.getProperty("eagle.storage.type")).isEqualTo("minio");
+                assertThat(env.getProperty("spring.security.oauth2.resourceserver.jwt.jwk-set-uri"))
+                        .isEqualTo("https://auth.internal.example.com/oauth2/jwks");
                 assertThat(env.getProperty("logging.structured.format.console")).isEqualTo("ecs");
                 assertThat(env.getProperty("spring.security.oauth2.client.registration.system-to-auth.client-secret"))
                         .isEmpty();

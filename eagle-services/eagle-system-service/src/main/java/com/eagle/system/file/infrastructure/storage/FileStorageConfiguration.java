@@ -6,6 +6,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+import org.springframework.util.Assert;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(ObjectStorageProperties.class)
@@ -15,6 +18,9 @@ class FileStorageConfiguration {
     @ConditionalOnProperty(name = "eagle.storage.type", havingValue = "minio")
     MinioClient minioClient(ObjectStorageProperties properties) {
         ObjectStorageProperties.Minio minio = properties.getMinio();
+        Assert.hasText(minio.getEndpoint(), "必须配置共享对象存储地址");
+        Assert.hasText(minio.getAccessKey(), "必须配置对象存储访问标识");
+        Assert.hasText(minio.getSecretKey(), "必须配置对象存储凭据");
         return MinioClient.builder()
                 .endpoint(minio.getEndpoint())
                 .credentials(minio.getAccessKey(), minio.getSecretKey())
@@ -29,7 +35,11 @@ class FileStorageConfiguration {
 
     @Bean
     @ConditionalOnProperty(name = "eagle.storage.type", havingValue = "local", matchIfMissing = true)
-    FileStoragePort localFileStorage(ObjectStorageProperties properties) {
+    FileStoragePort localFileStorage(ObjectStorageProperties properties, Environment environment) {
+        if (environment.acceptsProfiles(Profiles.of("prod"))
+                && !"monolith".equalsIgnoreCase(environment.getProperty("eagle.deployment.mode"))) {
+            throw new IllegalStateException("System 生产集群要求使用共享对象存储，请配置 eagle.storage.type=minio");
+        }
         return new LocalFileStorage(properties.getLocal());
     }
 }

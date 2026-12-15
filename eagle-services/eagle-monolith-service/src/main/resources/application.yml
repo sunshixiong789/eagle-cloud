@@ -24,6 +24,10 @@ server:
         strategy: framework
 
 spring:
+  session:
+    data:
+      redis:
+        namespace: ${EAGLE_SESSION_NAMESPACE:eagle:monolith:sessions}
   application:
     name: eagle-monolith
   profiles:

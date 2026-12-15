@@ -2,6 +2,7 @@ package com.eagle.auth.core.infrastructure.adapter;
 
 import com.eagle.auth.core.domain.port.OnlineUserInfo;
 import com.eagle.auth.core.domain.port.OnlineUserPort;
+import com.eagle.common.exception.codes.CommonErrorCode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
@@ -34,7 +35,7 @@ public class NoOpOnlineUserAdapter implements OnlineUserPort {
 
     @Override
     public void forceLogout(String tokenId) {
-        log.debug("Online user tracking disabled (no Redis available), skipping forceLogout for tokenId: {}", tokenId);
+        throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException();
     }
 
     @Override

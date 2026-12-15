@@ -93,13 +93,18 @@ class ProfileConfigurationTest {
                 assertThat(env.getProperty("management.endpoints.web.exposure.include"))
                         .isEqualTo("health,info,prometheus");
                 assertThat(env.getProperty("management.server.port")).isEqualTo("18080");
+                assertThat(env.getProperty("spring.cloud.consul.discovery.instance-id"))
+                        .isEqualTo("gateway-server-replica-b");
+                assertThat(env.getProperty("spring.cloud.consul.discovery.query-passing")).isEqualTo("true");
+                assertThat(env.getProperty("spring.cloud.consul.discovery.health-check-path"))
+                        .isEqualTo("/actuator/health/readiness");
                 assertThat(env.getProperty("logging.structured.format.console")).isEqualTo("ecs");
                 assertThat(env.getProperty("eagle.gateway.cors.allowed-origin-patterns"))
                         .isEqualTo("https://eagle.example.com");
                 assertThat(env.getProperty("spring.cloud.gateway.server.webmvc.websocket.allowed-origin-patterns"))
                         .isEqualTo("https://eagle.example.com");
                 assertThat(env.getProperty("server.tomcat.max-connections")).isEqualTo("20000");
-            }, "CORS_ALLOWED_ORIGINS=https://eagle.example.com");
+            }, "CORS_ALLOWED_ORIGINS=https://eagle.example.com", "random.value=replica-b");
         }
     }
 }

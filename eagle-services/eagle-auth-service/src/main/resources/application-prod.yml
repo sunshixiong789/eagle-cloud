@@ -10,6 +10,14 @@
 # ===========================================
 
 spring:
+  cloud:
+    loadbalancer:
+      cache:
+        ttl: 5s
+    consul:
+      discovery:
+        query-passing: true
+        health-check-path: /actuator/health/readiness
   security:
     oauth2:
       client:
@@ -29,6 +37,11 @@ springdoc:
   show-oauth2-endpoints: false
 
 management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db,redis
   server:
     port: ${MANAGEMENT_PORT:19090}
   endpoints:

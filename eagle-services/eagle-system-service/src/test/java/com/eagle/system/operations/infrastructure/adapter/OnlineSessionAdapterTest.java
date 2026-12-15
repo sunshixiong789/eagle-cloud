@@ -13,6 +13,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +27,14 @@ class OnlineSessionAdapterTest {
 
     @InjectMocks
     private OnlineSessionAdapter adapter;
+
+    @Test
+    @DisplayName("认证服务未确认强退时必须向运维调用方透传失败")
+    void shouldPropagateFailureWhenRevocationIsNotConfirmed() {
+        var failure = new org.springframework.web.client.ResourceAccessException("timeout");
+        doThrow(failure).when(client).forceLogout("jti");
+        assertThatThrownBy(() -> adapter.forceLogout("jti")).isSameAs(failure);
+    }
 
     @Test
     @DisplayName("listOnlineUsers 与 forceLogout 应委托 AuthOnlineUserClient")

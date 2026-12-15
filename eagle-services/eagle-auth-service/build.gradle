@@ -67,8 +67,10 @@ dependencies {
     implementation 'org.springframework.cloud:spring-cloud-starter-consul-discovery'
     implementation 'org.springframework.cloud:spring-cloud-starter-consul-config'
 
-    // 短信验证码及其限流状态使用进程内缓存，本地启动从 .env 读取配置。
+    // Caffeine 仅用于 LoadBalancer 的短时实例列表缓存。
     implementation 'com.github.ben-manes.caffeine:caffeine'
+    // 交互式登录跨实例共享 Servlet 会话。
+    implementation 'org.springframework.boot:spring-boot-starter-session-data-redis'
     runtimeOnly 'me.paulschwarz:spring-dotenv'
 
     // JDBC 登记本地事务监听器，跨服务事件使用 Modulith 的 Namastack 外发模式。

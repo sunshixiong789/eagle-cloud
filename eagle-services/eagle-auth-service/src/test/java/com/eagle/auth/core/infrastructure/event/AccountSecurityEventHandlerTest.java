@@ -16,7 +16,9 @@ import java.lang.reflect.Method;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -42,6 +44,16 @@ class AccountSecurityEventHandlerTest {
         verify(onlineUserPort).forceLogout("jti-2");
         verify(onlineUserPort).forceLogout("jti-3");
         verify(onlineUserPort, times(3)).forceLogout(anyString());
+    }
+
+    @Test
+    @DisplayName("单个会话撤销失败时仍处理后续会话并上报失败")
+    void shouldContinueRevocationWhenOneSessionFails() {
+        var failure = new IllegalStateException("redis");
+        when(onlineUserPort.listJtisByAccount(200L)).thenReturn(List.of("first", "second"));
+        doThrow(failure).when(onlineUserPort).forceLogout("first");
+        assertThatThrownBy(() -> handler.onAccountDeleted(new AccountDeletedEvent(200L))).isSameAs(failure);
+        verify(onlineUserPort).forceLogout("second");
     }
 
     @Test

@@ -70,7 +70,7 @@ public class BlacklistCacheSyncHandler {
         if (jtis.isEmpty()) {
             return;
         }
-        jtis.forEach(onlineUserPort::forceLogout);
+        AccountSecurityEventHandler.revokeSessions(onlineUserPort, jtis);
         log.info("blacklist forced logout: accountId={}, sessionCount={}, type={}, value={}",
                 accountId, jtis.size(), type, value);
     }

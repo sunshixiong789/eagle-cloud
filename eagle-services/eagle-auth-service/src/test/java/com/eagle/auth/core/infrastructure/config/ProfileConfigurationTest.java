@@ -191,6 +191,10 @@ class ProfileConfigurationTest {
                 assertThat(include).isEqualTo("health,info,prometheus");
                 assertThat(include).doesNotContain("env", "mappings", "beans");
                 assertThat(env.getProperty("management.server.port")).isEqualTo("19090");
+                assertThat(env.getProperty("spring.cloud.consul.discovery.query-passing")).isEqualTo("true");
+                assertThat(env.getProperty("spring.cloud.consul.discovery.health-check-path"))
+                        .isEqualTo("/actuator/health/readiness");
+                assertThat(env.getProperty("spring.session.data.redis.namespace")).isEqualTo("eagle:auth:sessions");
                 assertThat(env.getProperty("logging.structured.format.console")).isEqualTo("ecs");
             });
         }

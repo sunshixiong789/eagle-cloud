@@ -141,6 +141,12 @@ Token 撤销与在线态走 Redis：`token:blacklist:{jti}`、`account:online:{a
 
 短信网关返回 HTTP 2xx 表示接受请求。未配置网关时，短信发送返回错误。
 
+## 多实例运行
+
+- Auth 通过 Spring Session Redis 共享浏览器会话，默认命名空间为 `eagle:auth:sessions`。所有实例使用相同的 Redis 库、`EAGLE_SESSION_NAMESPACE`、Remember Me 密钥、issuer 和 JWT 密钥集。
+- 短信按手机号共享 60 秒发送窗口，验证码 5 分钟内仅能成功使用一次。Redis 故障时发送和校验失败，不回退到本机。
+- 按 JTI 强制下线需先确认撤销写入。Redis 操作失败时返回错误，恢复后可重试。该操作只针对目标访问令牌。首次切换与回退见[部署手册](../docs/production-compose.md)。
+
 ## Profile
 
 | Profile | 行为 |

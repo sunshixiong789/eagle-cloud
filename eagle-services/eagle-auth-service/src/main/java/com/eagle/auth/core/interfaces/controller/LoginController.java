@@ -114,6 +114,8 @@ public class LoginController {
 
         UsernamePasswordAuthenticationToken authToken =
                 new UsernamePasswordAuthenticationToken(userDetails, null, authorities);
+        // 手工登录不经过 ProviderManager，保存共享会话前先清除认证凭据。
+        authToken.eraseCredentials();
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authToken);
         SecurityContextHolder.setContext(context);

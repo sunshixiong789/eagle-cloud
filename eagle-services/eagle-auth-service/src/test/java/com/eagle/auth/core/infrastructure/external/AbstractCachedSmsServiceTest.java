@@ -23,7 +23,7 @@ class AbstractCachedSmsServiceTest {
 
     @BeforeEach
     void setUp() {
-        sms = new TestSmsService();
+        sms = new TestSmsService(new FakeSmsCodeStore());
     }
 
     @Test
@@ -64,9 +64,23 @@ class AbstractCachedSmsServiceTest {
         assertEquals(2, sms.sendCount.get());
     }
 
-    // ====================== stub ======================
+    @Test
+    @DisplayName("不同实例共享手机号频控和一次性验证码")
+    void shouldConsumeOnceWhenInstancesShareState() {
+        var store = new FakeSmsCodeStore();
+        var a = new TestSmsService(store);
+        var b = new TestSmsService(store);
+        a.sendCode("13800138000");
+        assertThrows(ServiceException.class, () -> b.sendCode("13800138000"));
+        assertTrue(b.verifyCode("13800138000", a.lastCode));
+        assertFalse(a.verifyCode("13800138000", a.lastCode));
+    }
 
     private static final class TestSmsService extends AbstractCachedSmsService {
+        TestSmsService(SmsCodeStore store) {
+            super(store);
+        }
+
         final AtomicInteger sendCount = new AtomicInteger();
         volatile String lastCode;
 

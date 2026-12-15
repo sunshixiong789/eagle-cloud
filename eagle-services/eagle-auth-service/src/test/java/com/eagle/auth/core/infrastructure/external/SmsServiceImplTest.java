@@ -40,7 +40,7 @@ class SmsServiceImplTest {
         SmsProperties properties = new SmsProperties();
         properties.setEndpoint(URI.create(ENDPOINT));
         properties.setBearerToken("test-token");
-        SmsServiceImpl service = new SmsServiceImpl(properties, clientBuilder.build());
+        SmsServiceImpl service = new SmsServiceImpl(properties, clientBuilder.build(), new FakeSmsCodeStore());
         AtomicReference<String> delivered = new AtomicReference<>();
 
         server.expect(requestTo(ENDPOINT))
@@ -67,7 +67,7 @@ class SmsServiceImplTest {
     @Test
     @DisplayName("未配置短信网关时发送失败，固定验证码无法验证")
     void shouldRejectDeliveryWithoutConfiguredEndpoint() {
-        SmsServiceImpl service = new SmsServiceImpl(new SmsProperties(), clientBuilder.build());
+        SmsServiceImpl service = new SmsServiceImpl(new SmsProperties(), clientBuilder.build(), new FakeSmsCodeStore());
 
         assertSendFailed(service);
         assertThat(service.verifyCode(PHONE, "123456")).isFalse();
@@ -79,7 +79,7 @@ class SmsServiceImplTest {
     void shouldAllowRetryAfterGatewayFailure() {
         SmsProperties properties = new SmsProperties();
         properties.setEndpoint(URI.create(ENDPOINT));
-        SmsServiceImpl service = new SmsServiceImpl(properties, clientBuilder.build());
+        SmsServiceImpl service = new SmsServiceImpl(properties, clientBuilder.build(), new FakeSmsCodeStore());
         server.expect(requestTo(ENDPOINT)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
         server.expect(requestTo(ENDPOINT)).andRespond(withStatus(HttpStatus.NO_CONTENT));
 

@@ -1,6 +1,7 @@
 package com.eagle.auth.core.infrastructure.adapter;
 
 import com.eagle.auth.core.domain.port.OnlineUserInfo;
+import com.eagle.common.exception.ServiceException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -130,31 +132,46 @@ class OnlineUserAdapterTest {
     @DisplayName("forceLogout")
     class ForceLogout {
         @Test
-        @DisplayName("应Use已有TTL")
-        void shouldUseExistingTtl() {
-            when(redisTemplate.getExpire("online:users:" + JTI, TimeUnit.SECONDS)).thenReturn(120L);
+        @DisplayName("强退按会话剩余毫秒数撤销，再删除在线记录")
+        void shouldRevokeBeforeCleanupWhenSessionExists() {
+            when(redisTemplate.getExpire("online:users:" + JTI, TimeUnit.MILLISECONDS)).thenReturn(120001L);
             when(redisTemplate.opsForValue()).thenReturn(valueOps);
+            when(valueOps.setIfAbsent(any(), any(), any(Duration.class))).thenReturn(true);
             adapter.forceLogout(JTI);
+            var order = org.mockito.Mockito.inOrder(valueOps, redisTemplate);
+            order.verify(valueOps).setIfAbsent("token:blacklist:" + JTI, "1", Duration.ofMillis(120001));
+            order.verify(redisTemplate).delete("online:users:" + JTI);
+        }
+
+        @Test
+        @DisplayName("重试强退不覆盖已有撤销期限，缺失在线记录时使用默认期限")
+        void shouldPreserveRevocationWhenRetried() {
+            when(redisTemplate.getExpire("online:users:" + JTI, TimeUnit.MILLISECONDS)).thenReturn(-1L);
+            when(redisTemplate.opsForValue()).thenReturn(valueOps);
+            when(valueOps.setIfAbsent(any(), any(), any(Duration.class))).thenReturn(false);
+            adapter.forceLogout(JTI);
+            verify(valueOps).setIfAbsent(any(), any(), eq(Duration.ofSeconds(3600L)));
             verify(redisTemplate).delete("online:users:" + JTI);
-            verify(valueOps).set(eq("token:blacklist:" + JTI), eq("1"),
-                    eq(Duration.ofSeconds(120L)));
         }
 
         @Test
-        @DisplayName("应Use默认TTL")
-        void shouldUseDefaultTtl() {
-            when(redisTemplate.getExpire("online:users:" + JTI, TimeUnit.SECONDS)).thenReturn(-1L);
-            when(redisTemplate.opsForValue()).thenReturn(valueOps);
-            adapter.forceLogout(JTI);
-            verify(valueOps).set(any(), any(), eq(Duration.ofSeconds(3600L)));
-        }
-
-        @Test
-        @DisplayName("应吞掉异常")
-        void shouldSwallowException() {
+        @DisplayName("Redis 不可用时强退明确失败")
+        void shouldRejectLogoutWhenRedisIsDown() {
             when(redisTemplate.getExpire(any(), any()))
                     .thenThrow(new RedisConnectionFailureException("redis down"));
-            assertDoesNotThrow(() -> adapter.forceLogout(JTI));
+            assertThrows(ServiceException.class, () -> adapter.forceLogout(JTI));
+            assertThrows(ServiceException.class, () -> new NoOpOnlineUserAdapter().forceLogout(JTI));
+            verify(redisTemplate, never()).delete((String) any());
+        }
+
+        @Test
+        @DisplayName("写黑名单失败或结果不明时保留在线记录供重试")
+        void shouldRetainSessionWhenRevocationIsUnconfirmed() {
+            when(redisTemplate.opsForValue()).thenReturn(valueOps);
+            when(valueOps.setIfAbsent(any(), any(), any(Duration.class)))
+                    .thenThrow(new RedisConnectionFailureException("redis down")).thenReturn(null);
+            assertThrows(ServiceException.class, () -> adapter.forceLogout(JTI));
+            assertThrows(ServiceException.class, () -> adapter.forceLogout(JTI));
             verify(redisTemplate, never()).delete((String) any());
         }
     }

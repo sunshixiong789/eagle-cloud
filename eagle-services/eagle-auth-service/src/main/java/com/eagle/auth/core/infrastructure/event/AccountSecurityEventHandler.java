@@ -43,9 +43,7 @@ public class AccountSecurityEventHandler {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAccountFrozen(AccountFrozenEvent event) {
         List<String> jtis = onlineUserPort.listJtisByAccount(event.accountId());
-        for (String jti : jtis) {
-            onlineUserPort.forceLogout(jti);
-        }
+        revokeSessions(onlineUserPort, jtis);
         log.info("[{}] action=ACCOUNT_FROZEN, accountId={}, username={}, reason={}, operatorId={}, jtiCount={}",
                 AUDIT_MARKER, event.accountId(), event.username(),
                 event.reason(), event.operatorId(), jtis.size());
@@ -63,10 +61,27 @@ public class AccountSecurityEventHandler {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAccountDeleted(AccountDeletedEvent event) {
         List<String> jtis = onlineUserPort.listJtisByAccount(event.accountId());
-        for (String jti : jtis) {
-            onlineUserPort.forceLogout(jti);
-        }
+        revokeSessions(onlineUserPort, jtis);
         log.info("[{}] action=ACCOUNT_DELETED, accountId={}, jtiCount={}",
                 AUDIT_MARKER, event.accountId(), jtis.size());
+    }
+
+    // 单个会话写入失败时继续撤销其余会话，最后将失败交给异步异常处理器。
+    static void revokeSessions(OnlineUserPort sessions, List<String> jtis) {
+        RuntimeException failure = null;
+        for (String jti : jtis) {
+            try {
+                sessions.forceLogout(jti);
+            } catch (RuntimeException ex) {
+                if (failure == null) {
+                    failure = ex;
+                } else if (failure != ex) {
+                    failure.addSuppressed(ex);
+                }
+            }
+        }
+        if (failure != null) {
+            throw failure;
+        }
     }
 }

@@ -28,6 +28,7 @@ public interface OnlineUserPort {
      * 强制下线：删除 Redis 在线记录并将 JTI 写入黑名单。
      *
      * @param tokenId JWT JTI
+     * @throws com.eagle.common.exception.ServiceException 无法确认撤销时抛出，允许重试
      */
     void forceLogout(String tokenId);
 

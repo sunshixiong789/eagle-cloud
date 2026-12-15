@@ -15,6 +15,10 @@ server:
       tracking-modes: cookie
 
 spring:
+  session:
+    data:
+      redis:
+        namespace: ${EAGLE_SESSION_NAMESPACE:eagle:auth:sessions}
   security:
     oauth2:
       client:

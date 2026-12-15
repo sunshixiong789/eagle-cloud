@@ -3,7 +3,10 @@ package com.eagle.smoke;
 import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -40,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 @DisplayName("生产配置下的跨服务冒烟测试")
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ProductionSmokeTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -502,13 +506,17 @@ class ProductionSmokeTest {
 
     private static void assertRegistrationResult(Statement statement, String eventId) throws SQLException {
         try (var rows = statement.executeQuery("""
-                SELECT u.username, u.version, r.role_code
-                FROM sys_user u LEFT JOIN sys_user_role ur ON ur.user_id = u.id
-                LEFT JOIN sys_role r ON r.id = ur.role_id WHERE u.account_id = %d
+                SELECT u.username, u.version, m.status, r.role_code, r.tenant_id
+                FROM sys_user u
+                LEFT JOIN sys_tenant_member m ON m.account_id = u.account_id AND m.tenant_id = '0'
+                LEFT JOIN sys_tenant_member_role mr ON mr.member_id = m.id
+                LEFT JOIN sys_role r ON r.id = mr.role_id WHERE u.account_id = %d
                 """.formatted(RETRY_ACCOUNT_ID))) {
             assertThat(rows.next()).as("注册消息已创建用户").isTrue();
             assertThat(rows.getString("username")).isEqualTo("smoke-retry-user");
             assertThat(rows.getLong("version")).as("重复投递没有更新用户").isZero();
+            assertThat(rows.getString("status")).isEqualTo("ACTIVE");
+            assertThat(rows.getString("tenant_id")).isEqualTo("0");
             assertThat(rows.getString("role_code")).isEqualTo("user");
             assertThat(rows.next()).as("只有一条用户及默认角色关联").isFalse();
         }
@@ -550,6 +558,92 @@ class ProductionSmokeTest {
                 .header("Authorization", SERVICES.rabbitManagementAuthorization());
     }
 
+    @Test
+    @DisplayName("Redis 拒绝写入时强退明确失败，恢复后同一会话可重试撤销")
+    void shouldAllowRetryWhenRedisRejectsRevocation() throws Exception {
+        awaitAdminAuthorization();
+        String target = userToken(SERVICES.gateway());
+        String jti = JSON.readTree(Base64.getUrlDecoder().decode(target.split("[.]")[1])).path("jti").asString();
+        String machine = serviceToken("system-to-auth", "sessions.revoke", SERVICES.systemToAuthSecret());
+        String path = "/internal/online-users/" + jti;
+        String monitor = "/system/monitor/online-users";
+        assertThat(onlineTokenIds(target, monitor)).contains(jti);
+        try {
+            SERVICES.setRedisWriteLimit(true);
+            var failure = send(HTTP, authorized(SERVICES.auth(), path, machine).DELETE(), 500);
+            assertThat(json(failure).path("errorCode").asInt()).isEqualTo(503);
+        } finally {
+            SERVICES.setRedisWriteLimit(false);
+        }
+        assertThat(onlineTokenIds(target, monitor)).contains(jti);
+        String admin = userToken(SERVICES.gateway());
+        send(HTTP, authorized(SERVICES.gateway(), monitor + "/" + jti, admin).DELETE(), 204);
+        send(HTTP, authorized(SERVICES.gateway(), monitor, target), 401);
+    }
+
+    @Test
+    @Order(Integer.MAX_VALUE)
+    @DisplayName("两组三服务跨实例登录、短信、文件和撤销一致，撤掉一组后仍可服务")
+    void shouldContinueServingWhenOneReplicaGroupStops() throws Exception {
+        awaitAdminAuthorization();
+        SERVICES.startPeers();
+        String token;
+        String download;
+        try {
+            awaitPassingInstances(2);
+            token = userToken(SERVICES.auth(), SERVICES.authPeer());
+            send(HTTP, authorized(SERVICES.gatewayPeer(), "/system/users/me", token), 200);
+            verifySmsAcrossInstances();
+            String boundary = "eagle-peer-file";
+            String multipart = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; "
+                    + "filename=\"shared.txt\"\r\nContent-Type: text/plain\r\n\r\nshared-content\r\n--" + boundary + "--\r\n";
+            var uploaded = send(HTTP, authorized(SERVICES.systemPeer(), "/api/files", token)
+                    .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                    .POST(HttpRequest.BodyPublishers.ofString(multipart)), 201);
+            download = "/api/files/" + json(uploaded).path("id").asLong();
+            assertThat(send(HTTP, authorized(SERVICES.system(), download, token), 200).body()).isEqualTo("shared-content");
+
+            String target = userToken(SERVICES.gateway());
+            String jti = JSON.readTree(Base64.getUrlDecoder().decode(target.split("\\.")[1])).path("jti").asString();
+            String monitor = "/monitor/online-users";
+            send(HTTP, authorized(SERVICES.systemPeer(), monitor + "/" + jti, token).DELETE(), 204);
+            send(HTTP, authorized(SERVICES.system(), monitor, target), 401);
+        } finally {
+            SERVICES.stopPeers();
+        }
+        awaitPassingInstances(1);
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() ->
+                assertThat(send(HTTP, authorized(SERVICES.gateway(), "/system" + download, token), 200).body())
+                        .isEqualTo("shared-content"));
+        assertThat(userToken(SERVICES.gateway())).isNotBlank();
+    }
+
+    private static void awaitPassingInstances(int count) {
+        await().atMost(Duration.ofSeconds(45)).untilAsserted(() -> {
+            for (String service : List.of("auth", "system", "gateway-server")) {
+                var instances = getJson(SERVICES.consul(), "/v1/health/service/" + service + "?passing=true");
+                assertThat(instances.size()).as("%s 的健康实例数", service).isEqualTo(count);
+                assertThat(instances.valueStream().map(node -> node.path("Service").path("Address").asString()))
+                        .as("%s 的健康注册地址", service).doesNotContain("").doesNotHaveDuplicates();
+            }
+        });
+    }
+
+    private static void verifySmsAcrossInstances() throws Exception {
+        String number = "13800138000";
+        var phone = Map.of("phone", number);
+        send(HTTP, postForm(request(SERVICES.auth(), "/sms/code"), phone), 200);
+        String code = getJson(SERVICES.sms(), "/").path("code").asString();
+        assertThat(code).matches("[0-9]{6}");
+        var limited = send(HTTP, postForm(request(SERVICES.authPeer(), "/sms/code"), phone), 500);
+        assertThat(json(limited).path("errorCode").asInt()).isEqualTo(11012);
+        var form = Map.of("phone", number, "code", code);
+        URI accepted = redirect(HTTP, postForm(request(SERVICES.authPeer(), "/login/sms"), form));
+        assertThat(accepted.getPath()).isEqualTo("/");
+        URI repeated = redirect(HTTP, postForm(request(SERVICES.auth(), "/login/sms"), form));
+        assertThat(repeated.getQuery()).isEqualTo("error&sms");
+    }
+
     private static List<String> onlineTokenIds(String admin, String path) throws IOException, InterruptedException {
         return json(send(HTTP, authorized(SERVICES.gateway(), path, admin), 200))
                 .path("users").valueStream().map(user -> user.path("tokenId").asString()).toList();
@@ -577,6 +671,11 @@ class ProductionSmokeTest {
     }
 
     private static String userToken(URI gateway) throws IOException, InterruptedException, NoSuchAlgorithmException {
+        return userToken(gateway, gateway);
+    }
+
+    private static String userToken(URI gateway, URI loginNode)
+            throws IOException, InterruptedException, NoSuchAlgorithmException {
         byte[] random = new byte[48];
         new SecureRandom().nextBytes(random);
         var base64url = Base64.getUrlEncoder().withoutPadding();
@@ -594,8 +693,8 @@ class ProductionSmokeTest {
                 .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build()) {
             URI loginRedirect = redirect(client, request(gateway, authorize).header("Accept", "text/html"));
             assertThat(loginRedirect).isEqualTo(gateway.resolve("/login"));
-            send(client, request(gateway, "/login"), 200);
-            var login = postForm(request(gateway, "/login"),
+            send(client, request(loginNode, "/login"), 200);
+            var login = postForm(request(loginNode, "/login"),
                     Map.of("username", ProductionServices.ADMIN_USERNAME, "password", SERVICES.adminPassword()));
             URI resumed = redirect(client, login);
             assertThat(resumed.getScheme()).isEqualTo(gateway.getScheme());
