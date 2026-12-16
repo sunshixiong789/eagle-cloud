@@ -99,6 +99,35 @@ class AuthorizationQueryTenantTest {
     class AuthorizationResolution {
 
         @Test
+        @DisplayName("旧令牌只在原租户保留全部已签发角色时有效，复核不会改写最近活跃租户")
+        void shouldCheckOnlyOriginalTenantAndRolesWhenValidatingGrant() {
+            enableMultiTenancy();
+            when(userRepository.findByAccountId(42L)).thenReturn(Optional.of(User.create(42L, "alice", null, null)));
+            when(tenantMembershipQuery.resolveAuthorization(42L, "t_acme", false))
+                    .thenReturn(Optional.of(new TenantAuthorizationSnapshot("t_acme", Set.of(20L), true)));
+            when(roleRepository.findAllById(Set.of(20L))).thenReturn(List.of(Role.create("Editor", "editor", null, 1)));
+
+            assertThat(authQueryService.isGrantCurrent(42L, "t_acme", List.of("editor"))).isTrue();
+            assertThat(authQueryService.isGrantCurrent(42L, "t_acme", List.of("editor", "admin"))).isFalse();
+            assertThat(authQueryService.isGrantCurrent(42L, null, List.of("editor"))).isFalse();
+            verify(tenantMembershipQuery, never()).resolveAuthorization(42L, null, false);
+            verifyNoInteractions(tenantMembershipCommand);
+        }
+
+        @Test
+        @DisplayName("单租户复核默认成员角色时拒绝已被撤回的平台管理员权限")
+        void shouldRejectStaleAdminWhenDefaultMembershipChanged() {
+            when(userRepository.findByAccountId(42L)).thenReturn(Optional.of(User.create(42L, "alice", null, null)));
+            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(42L)))
+                    .thenReturn(Map.of(42L, Set.of(10L)));
+            when(roleRepository.findAllById(Set.of(10L))).thenReturn(List.of(Role.create("User", "user", null, 1)));
+
+            assertThat(authQueryService.isGrantCurrent(42L, null, List.of("super_admin"))).isFalse();
+            assertThat(authQueryService.isGrantCurrent(42L, null, List.of("user"))).isTrue();
+            verifyNoInteractions(tenantMembershipCommand);
+        }
+
+        @Test
         @DisplayName("enabled=false 时从默认租户权威成员关系读取角色，且返回 tenantId 为 null")
         void shouldReadDefaultTenantMemberRolesWhenDisabled() {
             User user = User.create(42L, "alice", null,

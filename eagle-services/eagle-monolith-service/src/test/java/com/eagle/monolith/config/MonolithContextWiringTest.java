@@ -7,6 +7,7 @@ import com.eagle.auth.core.infrastructure.config.AuthWebSecurityConfig;
 import com.eagle.auth.core.infrastructure.config.RememberMeProperties;
 import com.eagle.auth.core.infrastructure.security.BlacklistAwareJwtDecoder;
 import com.eagle.auth.core.infrastructure.security.LoginRateLimitFilter;
+import com.eagle.common.constant.SecurityConstants;
 import com.eagle.common.monolith.MonolithWebAutoConfiguration;
 import com.eagle.datajpa.flyway.MonolithFlywayAutoConfiguration;
 import com.eagle.http.client.config.EagleOAuth2RestClientAutoConfiguration;
@@ -17,6 +18,8 @@ import com.eagle.resource.server.config.ResourceServerAutoConfiguration;
 import com.eagle.system.base.infrastructure.config.SystemSecurityConfig;
 import com.eagle.system.operations.domain.port.ServiceDiscoveryProbePort;
 import com.eagle.system.operations.infrastructure.adapter.LocalRuntimeProbeAdapter;
+import com.eagle.system.userrole.application.service.AuthorizationQueryApplicationService;
+import com.eagle.system.userrole.infrastructure.adapter.SystemJwtAuthenticationConverter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -35,14 +38,18 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @DisplayName("单体上下文与通用 Starter 协同装配")
 class MonolithContextWiringTest {
@@ -65,6 +72,13 @@ class MonolithContextWiringTest {
 
         RememberMeProperties rememberMeProperties = new RememberMeProperties();
         rememberMeProperties.setKey("monolith-test-remember-me-key");
+        var authorization = mock(AuthorizationQueryApplicationService.class);
+        var decoder = mock(BlacklistAwareJwtDecoder.class);
+        var jwt = Jwt.withTokenValue("original").header("alg", "RS256").subject("alice")
+                .claim(SecurityConstants.DETAILS_USER_ID, 42L)
+                .claim(SecurityConstants.DETAILS_ROLES, List.of("admin")).build();
+        when(decoder.decode("original")).thenReturn(jwt);
+        when(authorization.isGrantCurrent(42L, null, List.of("admin"))).thenReturn(true, false);
 
         new WebApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(
@@ -82,10 +96,12 @@ class MonolithContextWiringTest {
                         AuthInternalSecurityConfig.class,
                         AuthWebSecurityConfig.class,
                         SystemSecurityConfig.class,
+                        SystemJwtAuthenticationConverter.class,
                         LocalRuntimeProbeAdapter.class)
                 .withBean(LoginRateLimitFilter.class, () -> rateLimitFilter)
                 .withBean(SecurityContextRepository.class, HttpSessionSecurityContextRepository::new)
-                .withBean(BlacklistAwareJwtDecoder.class, () -> mock(BlacklistAwareJwtDecoder.class))
+                .withBean(BlacklistAwareJwtDecoder.class, () -> decoder)
+                .withBean(AuthorizationQueryApplicationService.class, () -> authorization)
                 .withBean(UserDetailsService.class, () -> mock(UserDetailsService.class))
                 .withBean(RememberMeProperties.class, () -> rememberMeProperties)
                 .withPropertyValues(
@@ -115,6 +131,8 @@ class MonolithContextWiringTest {
                     assertThat(status(chain, "/login", false)).isEqualTo(204);
                     assertThat(status(chain, "/users", false)).isEqualTo(401);
                     assertThat(status(chain, "/users", true)).isEqualTo(204);
+                    assertThat(bearerStatus(chain)).isEqualTo(204);
+                    assertThat(bearerStatus(chain)).isEqualTo(401);
                 });
     }
 
@@ -130,6 +148,14 @@ class MonolithContextWiringTest {
                 .withProperty("server.port", "18080")
                 .withProperty("server.servlet.context-path", "/very-long-monolith-context-path-for-padding");
         new EagleMonolithApplication(longEnv).onApplicationReady();
+    }
+
+    private static int bearerStatus(FilterChainProxy chain) throws Exception {
+        var request = new MockHttpServletRequest("GET", "/users");
+        request.addHeader("Authorization", "Bearer original");
+        var response = new MockHttpServletResponse();
+        chain.doFilter(request, response, (req, res) -> response.setStatus(204));
+        return response.getStatus();
     }
 
     private static int status(FilterChainProxy chain, String path, boolean authenticated) throws Exception {

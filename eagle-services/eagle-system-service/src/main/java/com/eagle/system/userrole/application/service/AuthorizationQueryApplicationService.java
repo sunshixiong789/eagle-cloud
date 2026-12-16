@@ -21,6 +21,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -77,6 +78,25 @@ public class AuthorizationQueryApplicationService {
      * @return 授权结果（用户缺失时为空）
      */
     public Optional<AuthorizationResult> findByAccountId(Long accountId, @Nullable String requestedTenantId) {
+        return resolve(accountId, requestedTenantId, true);
+    }
+
+    /**
+     * 复核已签发的租户和角色。只读取本地授权，不更新活跃时间，也不为令牌自动选择其他租户。
+     * 显式租户不可用或成员已被移除时沿用租户查询的拒绝异常。
+     */
+    public boolean isGrantCurrent(Long accountId, @Nullable String tenantId, Collection<String> roles) {
+        if (TenantRuntime.isEnabled() && tenantId == null) {
+            return false;
+        }
+        return resolve(accountId, tenantId, false)
+                .filter(current -> Objects.equals(current.tenantId(), tenantId))
+                .filter(current -> current.roleCodes().containsAll(roles))
+                .isPresent();
+    }
+
+    private Optional<AuthorizationResult> resolve(
+            Long accountId, @Nullable String requestedTenantId, boolean touchLastActive) {
         Optional<UserProfileSnapshot> profileOpt = executeReadOnly(() ->
                 userRepository.findByAccountId(accountId).map(AuthorizationQueryApplicationService::extractProfile));
         if (profileOpt.isEmpty()) {
@@ -103,7 +123,7 @@ public class AuthorizationQueryApplicationService {
         }
 
         TenantAuthorizationSnapshot snapshot = snapshotOpt.get();
-        if (snapshot.member()) {
+        if (touchLastActive && snapshot.member()) {
             tenantMembershipCommand.touchLastActive(snapshot.tenantId(), accountId);
         }
         Set<String> roleCodes = new LinkedHashSet<>();

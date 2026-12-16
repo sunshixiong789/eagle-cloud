@@ -31,6 +31,8 @@
 
 手动加人、补建默认租户成员、指定初始 Owner 均在本地事务中先锁账号生命周期行，再操作租户。注销事件先锁同一账号并标记删除，随后按租户编码升序锁定租户、清理成员。System 已确认注销的账号返回 HTTP 404（`10001`），尚未同步注册资料的账号沿用原有规则。角色校验和账号生命周期端口均为成员服务的必需依赖。
 
+System 与单体的用户 JWT 认证使用 `SystemJwtAuthenticationConverter`。令牌绑定了租户或携带角色时，`AuthorizationQueryApplicationService.isGrantCurrent` 从本地数据库核对签发时的租户与角色，不更新成员活跃时间。原租户不可用、成员失去资格或任一原有角色被收回时返回 HTTP 401。新授予的角色需要重新签发令牌才会生效。尚未绑定租户且无角色的登录令牌保留原有自助入口。独立 Auth 的用户请求、已建立的长连接以及已登录的浏览器会话须分别验证。
+
 ## 三、`eagle-auth-service` 模块与跨服务契约
 
 - **单一有界上下文**：业务代码全部位于 `com.eagle.auth.core`（`allowedDependencies = {}`），应用根包 `com.eagle.auth` 仅放 `EagleAuthApplication` 与 `@Modulithic` 声明，避免 `ApplicationModules.verify()` 将 DDD 四层误判为模块循环依赖。

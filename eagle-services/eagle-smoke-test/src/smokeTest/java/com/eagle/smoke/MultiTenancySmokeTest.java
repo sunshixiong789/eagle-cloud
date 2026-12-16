@@ -187,6 +187,24 @@ class MultiTenancySmokeTest {
                 "tenant_id", tenantBeta));
         HttpResponse<String> deniedResp = HTTP.send(suspendedSwitch.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(deniedResp.statusCode()).isBetween(400, 499);
+
+        // 保留已签发的令牌，逐个验证停租、移除成员和撤回管理员角色。
+        send(HTTP, authorized(gateway, "/system/roles?size=5", aliceBetaToken), 401);
+        send(HTTP, authorized(gateway, "/system/api/tenant/members", aliceAlphaToken), 200);
+        send(HTTP, authorized(gateway, "/system/api/tenants/" + tenantBeta + "/activate", adminToken)
+                .POST(HttpRequest.BodyPublishers.noBody()), 204);
+        String renewedBeta = switchTenant(gateway, aliceAlphaToken, tenantBeta);
+        send(HTTP, authorized(gateway, "/system/roles?size=5", renewedBeta), 200);
+        send(HTTP, authorized(gateway, "/system/api/tenant/members/" + aliceAccountId, adminToken)
+                .header("X-Tenant-Id", tenantBeta).DELETE(), 204);
+        send(HTTP, authorized(gateway, "/system/roles?size=5", renewedBeta), 401);
+        send(HTTP, authorized(gateway, "/system/api/tenant/members", aliceAlphaToken), 200);
+
+        Long alphaUserRoleId = findTenantRoleId(gateway, adminToken, tenantAlpha, "user");
+        send(HTTP, putJson(authorized(gateway, "/system/api/tenant/members/" + aliceAccountId + "/roles", adminToken)
+                        .header("X-Tenant-Id", tenantAlpha),
+                Map.of("roleIds", List.of(alphaUserRoleId), "owner", true)), 200);
+        send(HTTP, authorized(gateway, "/system/api/tenant/members", aliceAlphaToken), 401);
     }
 
     @Test
