@@ -10,7 +10,7 @@
 |---|---|---|
 | BOM 与构建约定 | `eagle-bom`、`build-logic` | 统一版本对齐与 4 个约定插件：`eagle.java-conventions`、`eagle.service-conventions`、`eagle.starter-conventions`、`eagle.publishing-conventions` |
 | 业务与基础设施服务 | `eagle-system-service`、`eagle-auth-service`、`eagle-gateway-service`、`eagle-monolith-service` | 系统域单体模块化服务、认证授权核心服务、WebMVC 网关服务、**无 Gateway/RabbitMQ/Consul 单体聚合启动壳** |
-| 端到端冒烟测试 | `eagle-smoke-test` | `JvmTestSuite`（`smokeTest`），消费三服务 `bootJar` 产物配合 Testcontainers 验证 PostgreSQL / RabbitMQ / Consul |
+| 端到端冒烟测试 | `eagle-smoke-test` | `smokeTest` 验证三服务，`monolithSmokeTest` 用单体 `bootJar` 复用租户端到端场景 |
 | 现役 Starter（15 个） | `common`、`data-jpa`、`restclient`、`openapi`、`redis`、`resource-server`、`tracing`、`amqp`、`outbox`、`scheduler`、`resilience`、`encrypt`、`audit-log`、`idempotency`、`id-generator` | 均以 `eagle-{name}-starter` 命名，职责与用法见 [Starter 集中索引](../../docs/EagleStarter集中索引.md) |
 
 ## 二、`eagle-system-service` Spring Modulith 9 模块地图
@@ -48,7 +48,7 @@ System 与单体的用户 JWT 认证使用 `SystemJwtAuthenticationConverter`。
   - 入口与安全接管：`MonolithWebAutoConfiguration`（CORS、`MonolithInternalPathBlockingFilter`、`MonolithPrefixStripFilter` 自动剥离 `/auth`、`/system` 前缀）接管网关入口职责；`AuthWebSecurityConfig` 统一接管安全链（停用 `AuthInternalSecurityConfig` 与 `SystemSecurityConfig`）。
   - 进程内调用与事件：`eagle.http-client.in-process-all=true` 通过 `InProcessClientHttpRequestFactory` 直调本进程 `DispatcherServlet` 并跳过 OAuth2 取票；`eagle.amqp.transport=in-memory` 启用 `InMemoryDomainEventPublisher` 并排除 `RabbitAutoConfiguration`；Consul Config/Discovery 全部关闭（由 `LocalRuntimeProbeAdapter` 接管探测），`eagle.xxl-job.mode=local` 由本地调度器接管 `@XxlJob`。
   - 多模块 Flyway 与 i18n 自动发现：`MonolithFlywayAutoConfiguration` 扫描 `classpath*:db/migration/*/*.sql`（`auth` 优先，独立历史表 `flyway_schema_history_<module>`）并通过 `IdempotentSharedTableResourceProvider` 自动幂等处理 5 张共享表（`eagle_audit_log`、`event_publication`、`outbox_record`、`outbox_instance`、`outbox_partition`）；`MonolithDefaultsEnvironmentPostProcessor` 自动汇总 `messages` 与 `classpath*:i18n/*-messages*.properties`。
-- **端到端冒烟测试**：`:eagle-services:eagle-smoke-test:smokeTest` 使用 Testcontainers 拉起 PostgreSQL、RabbitMQ、Consul 并加载三服务 `bootJar` 验证完整链路，不进入默认 `test` / `check`。
+- **端到端冒烟测试**：`:eagle-services:eagle-smoke-test:smokeTest` 使用 Testcontainers 拉起 PostgreSQL、RabbitMQ、Consul 并加载三服务 `bootJar` 验证完整链路。`monolithSmokeTest` 使用单体、PostgreSQL 与 Redis 验证同组租户用例。二者均需显式运行。
 
 ## 五、工程质量门禁与常用验证命令
 
@@ -67,7 +67,8 @@ System 与单体的用户 JWT 认证使用 `SystemJwtAuthenticationConverter`。
 ./gradlew :eagle-services:eagle-auth-service:test --tests "*ModulithArchitectureTest"
 ./gradlew :eagle-services:eagle-auth-service:updateEventContracts         # 同步跨服务集成事件契约
 ./gradlew build jacocoTestCoverageVerification                            # 公共契约 / Starter / Gradle 变更全检
-./gradlew :eagle-services:eagle-smoke-test:smokeTest                      # 显式端到端冒烟测试
+./gradlew :eagle-services:eagle-smoke-test:smokeTest                      # 三服务端到端冒烟测试
+./gradlew :eagle-services:eagle-smoke-test:monolithSmokeTest              # 单体租户端到端冒烟测试
 ./gradlew -p build-logic test verifyServiceTemplate                       # 脚手架生成器单测与防腐蚀端到端校验
 ./gradlew publishPluginsToMavenLocal                                      # 发布 com.eagle.{service,java,starter} 插件到本机 Maven
 ./gradlew publishPluginsToNexus                                           # 发布约定插件（含内置 checkstyle.xml）到 Nexus

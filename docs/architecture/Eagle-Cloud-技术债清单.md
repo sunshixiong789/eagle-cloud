@@ -2,7 +2,7 @@
 
 [评审证据](Eagle-Cloud-架构评审报告.md) · [执行顺序](Eagle-Cloud-架构演进路线图.md) · [生产验收](Eagle-Cloud-生产验收标准.md)
 
-2026-12-15 首次登记。P0 共 14 项、P1 共 14 项、P2 共 11 项，另有 9 个 P3 方向。首轮没有关闭整改项。状态针对该项的交付结果，不代表整个模块缺失。已实现但待验证的任务先补证据，若失败再修正实现。未提交改动须先核实最新基线。
+2026-12-15 首次登记。P0 共 14 项、P1 共 14 项、P2 共 11 项，另有 9 个 P3 方向。截至 2026-12-16，P0 中 6 项已实现并验证，8 项继续阻断发布。状态针对该项的交付结果，不代表整个模块缺失。已实现但待验证的任务先补证据，若失败再修正实现。未提交改动须先核实最新基线。
 
 **关闭规则**　使用[四种状态](README.md)，按 ID 记录修复提交、测试或演练报告、适用模式、执行日期和遗留风险。通过后把对应行改为“已实现并验证”，在表末的验收记录中关联证据。不得仅凭计划、原始问题复现或检查配置关闭行为缺陷。
 
@@ -10,20 +10,20 @@
 
 | ID | 影响范围与依据 | 状态 | 最小关闭条件 |
 |---|---|---|---|
-| P0-01 | 账号终态、成员与初始 Owner。[成员入口](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/tenant/application/service/TenantMemberApplicationService.java#L67) | 已决策待实施 | 注销已提交后重试添加、指定初始 Owner 及并发注销均无残留成员、配额或无效 Owner。缺必需验证端口要显式失败 |
+| P0-01 | 账号终态、成员与初始 Owner。[成员入口](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/tenant/application/service/TenantMemberApplicationService.java#L58) | 已实现并验证 | 注销已提交后重试添加、指定初始 Owner 及并发注销均无残留成员、配额或无效 Owner。缺必需验证端口要显式失败 |
 | P0-02 | Auth、资源服务器、租户与角色。[授权转换](../../eagle-starter/eagle-resource-server-starter/src/main/java/com/eagle/resource/server/config/EagleJwtAuthenticationConverter.java#L41) | 已实现但待验证 | 用旧令牌及刷新路径在多个实例测量撤权窗口，全部达到验收表，另一租户不受误伤 |
-| P0-03 | 共享字典。[默认范围](../../eagle-starter/eagle-common-starter/src/main/java/com/eagle/common/tenant/TenantProperties.java#L40) | 已决策待实施 | A、B 各预热单查与批查，平台更新和删除后两边均可见，普通租户私有键仍隔离。覆盖滚动升级旧键 |
-| P0-04 | 字典创建与批量快照。[创建方法](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/dictionary/application/service/DictApplicationService.java#L47) | 已决策待实施 | 预热只返回 A 的 A/B 批查，创建 B 并提交后原查询包含 B，回滚时不出现 B |
-| P0-05 | 公告已读精度。[游标编码](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/message/announcement/infrastructure/cache/AnnouncementCache.java#L85) | 已决策待实施 | 微秒时间往返与历史缓存兼容，已读后列表和计数均正确，同一毫秒稍晚的公告仍未读 |
-| P0-06 | 公告游标事务。[标记已读](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/message/announcement/application/service/AnnouncementQueryApplicationService.java#L64) | 已决策待实施 | 强制提交失败不得污染缓存，提交后可读，并发旧值回填不导致游标倒退 |
-| P0-07 | E1 投递。[空目标分支](../../eagle-starter/eagle-amqp-starter/src/main/java/com/eagle/amqp/publisher/InMemoryDomainEventPublisher.java#L74) | 已决策待实施 | 必达路由缺失时产生可恢复失败，恢复后业务只生效一次。允许无订阅的 E3 不受影响 |
-| P0-08 | 账号消息。[缺字段处理](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/userrole/application/service/AccountEventApplicationService.java#L67) | 已决策待实施 | 注册缺用户名、注销缺账号均有可审计隔离记录，无假成功或无限重试。纠正后受控重放 |
+| P0-03 | 共享字典。[默认范围](../../eagle-starter/eagle-common-starter/src/main/java/com/eagle/common/tenant/TenantProperties.java#L40) | 已实现并验证 | A、B 各预热单查与批查，平台更新和删除后两边均可见，普通租户私有键仍隔离。覆盖滚动升级旧键 |
+| P0-04 | 字典创建与批量快照。[创建方法](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/dictionary/application/service/DictApplicationService.java#L47) | 已实现并验证 | 预热只返回 A 的 A/B 批查，创建 B 并提交后原查询包含 B，回滚时不出现 B |
+| P0-05 | 公告已读精度。[游标编码](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/message/announcement/infrastructure/cache/AnnouncementCache.java#L85) | 已实现并验证 | 微秒时间往返与历史缓存兼容，已读后列表和计数均正确，同一毫秒稍晚的公告仍未读 |
+| P0-06 | 公告游标事务。[标记已读](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/message/announcement/application/service/AnnouncementQueryApplicationService.java#L64) | 已实现并验证 | 强制提交失败不得污染缓存，提交后可读，并发旧值回填不导致游标倒退 |
+| P0-07 | E1 投递。[空目标分支](../../eagle-starter/eagle-amqp-starter/src/main/java/com/eagle/amqp/publisher/InMemoryDomainEventPublisher.java#L74) | 已实现但待验证 | 必达路由缺失时产生可恢复失败，恢复后业务只生效一次。允许无订阅的 E3 不受影响 |
+| P0-08 | 账号消息。[缺字段处理](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/userrole/application/service/AccountEventApplicationService.java#L67) | 已实现但待验证 | 注册缺用户名、注销缺账号均有可审计隔离记录，无假成功或无限重试。纠正后受控重放 |
 | P0-09 | Redis 故障、会话与关键状态。[生产冒烟](../../eagle-services/eagle-smoke-test/src/smokeTest/java/com/eagle/smoke/ProductionSmokeTest.java) | 已实现但待验证 | 模拟拒写、超时、重启。验证码、撤销、幂等和互斥不静默放行，恢复后重试无重复副作用 |
-| P0-10 | 单体打包运行。[当前输入](../../eagle-services/eagle-smoke-test/build.gradle#L13) | 已决策待实施 | 用单体正式候选启动 PostgreSQL 和 Redis，验证迁移、进程内注册、登录、隔离、撤权和文件，输出独立报告 |
+| P0-10 | 单体打包运行。[当前输入](../../eagle-services/eagle-smoke-test/build.gradle#L13) | 已实现但待验证 | 用单体正式候选启动 PostgreSQL 和 Redis，验证迁移、进程内注册、登录、隔离、撤权和文件，输出独立报告 |
 | P0-11 | 单体交付。[发布矩阵](../../.github/workflows/release.yml#L102) | 已决策待实施 | 发布清单包含可独立拉取的单体候选摘要，验证版本与运行摘要一致 |
 | P0-12 | 候选产物与发布。[验证任务](../../.github/workflows/release.yml#L47) | 已决策待实施 | 任一模式缺少同一提交及摘要的有效报告时阻断发布，已验产物按摘要推广，无二次构建 |
 | P0-13 | 文件可用性。[存储装配](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/file/infrastructure/storage/FileStorageConfiguration.java) | 已决策待实施 | 精简单体持久卷重启后可读。多实例两模式在 A 写、B 读、A 下线后内容一致，不接受仅单机可见的存储 |
-| P0-14 | Auth、单体及公共日志。[单体基线](../../eagle-services/eagle-monolith-service/src/main/resources/application.yml) | 已实现但待验证 | 检查最终生产 Logger 层级与实际输出，OAuth2 子 Logger 不处于 TRACE。成功和异常样例均不含模拟敏感值 |
+| P0-14 | Auth、单体及公共日志。[单体基线](../../eagle-services/eagle-monolith-service/src/main/resources/application.yml) | 已实现并验证 | 检查最终生产 Logger 层级与实际输出，OAuth2 子 Logger 不处于 TRACE。成功和异常样例均不含模拟敏感值 |
 
 ## P1 生产可靠性
 
@@ -76,7 +76,94 @@
 
 ## 验收记录
 
-每次追加一行，测试报告应能回溯到对应版本。当前无关闭记录。
+每次追加一行，测试报告应能回溯到对应版本。正式发布仍须在同一候选产物上复验。
 
 | ID | 提交与日期 | 部署规格 | 测试或演练报告 | 遗留限制 |
 |---|---|---|---|---|
+| P0-01 | `1c169c0f`、`60f484e9` · 2026-12-15 至 16 | 单体、三服务 | [成员与注销回归](#p0-01-成员与注销回归) | 保护起点为 System 落库，跨服务传播窗口另验 |
+| P0-02 | `7fd416f7`、`9fe64353`、`60f484e9` · 2026-12-16 | 单体、三服务 | [撤权实测](#p0-02-撤权实测) | 尚缺完整撤权矩阵和故障验证 |
+| P0-03、04 | `d34fba81` · 2026-12-16 | 单体、三服务 | [共享字典](#p0-03-及-04-共享字典) | 自定义全局缓存清单和版本切换需要部署配合 |
+| P0-05、06 | `f379a2d2` · 2026-12-16 | 单体、三服务 | [公告游标](#p0-05-及-06-公告游标) | Redis 故障期间的一致性归 P0-09 |
+| P0-07 | `c947ff32` · 2026-12-16 | 单体进程内分发、Auth 发布契约 | [必达事件](#p0-07-必达事件) | 仍需按真实 Outbox 验证无路由、重启、恢复及重复重放 |
+| P0-08 | `d7d17205` · 2026-12-16 | 共享消费逻辑、三服务 | [坏消息](#p0-08-坏消息) | 单体失败记录、授权重放和审计仍待验收 |
+| P0-09 | `d7d17205` 工作区复验 · 2026-12-16 | 三服务 | [依赖与副本](#依赖与副本) | 已测强退拒写，未覆盖所有关键状态与故障 |
+| P0-10 | `60f484e9` · 2026-12-16 | 单体 | [打包运行](#p0-10-打包运行) | 待正式候选摘要和报告绑定 |
+| P0-13 | `d7d17205` 工作区复验 · 2026-12-16 | 三服务 | [依赖与副本](#依赖与副本) | 单体持久卷、多主机与恢复演练待验 |
+| P0-14 | `17a7681c` · 2026-12-16 | 单体、三服务双副本 | [生产日志](#p0-14-生产日志) | 仅覆盖本次生产配置和模拟凭据样本 |
+
+### 运行范围
+
+2026-12-16 在 JDK 25、Gradle 9.9.2 和本地 Docker 上按工作区代码执行。变更分批提交，最终业务代码对应 `d7d17205`。未推送或生成正式候选。以下是实际执行的主要命令，省略日志重定向。
+
+```bash
+./gradlew --offline build jacocoTestCoverageVerification :eagle-services:eagle-smoke-test:check --continue --max-workers=2
+./gradlew --offline :eagle-services:eagle-smoke-test:check :eagle-services:eagle-smoke-test:monolithSmokeTest -PeagleSmokeMinioImage=coollabsio/minio:RELEASE.2025-04-22T22-12-26Z :eagle-services:eagle-smoke-test:smokeTest --continue --max-workers=1
+./gradlew --offline :eagle-services:eagle-smoke-test:check -PeagleSmokeMinioImage=coollabsio/minio:RELEASE.2025-04-22T22-12-26Z :eagle-services:eagle-smoke-test:smokeTest --tests '*ProductionSmokeTest*' --max-workers=1
+```
+
+[按类汇总的 JUnit 明细](verification/2026-12-16-smoke.csv) 保留套件起始时间和每例耗时。全仓构建、静态检查和覆盖率通过。本次完整容器任务中，单体 3 项、三服务多租户 3 项、历史库升级 4 项、Outbox 数据库 2 项通过。生产配置组第一次 14/15 通过，新增死信测试首次向 RabbitMQ 管理端口发 POST 时 HTTP/2 连接提前关闭。仅把测试管理请求固定为 HTTP/1.1，重跑该组 15/15 通过。CSV 采用复跑的完整生产配置组，合计 27 项，来自两次执行。仓库不收录原始容器输出。
+
+Outbox 独立测试仅准备 Outbox 表，PostgreSQL 16 和 MySQL 8.4 的事务回滚、重试及维护断言通过。两次关闭测试上下文时均有 `eventPublicationRegistry` 查询 `EVENT_PUBLICATION` 的 SQL 警告，后续应核对独立夹具的 Modulith 装配。不能据此认定真实业务库也存在该问题。
+
+### P0-01 成员与注销回归
+
+- **复现**　旧实现已消费注销事件并清空成员后，重放加人请求返回 201，恢复了活跃 Owner。另一用例中，加人也未等待尚未提交的注销标记。
+- **修复**　手动加人、默认租户补建、指定初始 Owner 经 `tenant::port` 先锁账号。注销先在同一行标记终态，再按租户编码升序清理。已有删除标记返回 404 和业务码 `10001`，注册事件尚未到达时维持原行为。没有新增表或事件。回退应用会重新引入竞争，回退期间应暂停这三类写入并核对成员关系。
+- **离线门禁**　System 的 `check` 和 `jacocoTestCoverageVerification`、单体与冒烟测试模块的 `check` 通过。System 408 项、单体 4 项测试通过，含缺少任一验证端口时拒绝装配以及[角色预置失败时整体回滚](../../eagle-services/eagle-system-service/src/test/java/com/eagle/system/tenant/application/service/TenantProvisioningTransactionTest.java)。
+- **容器复验**　[MultiTenancySmokeTest](../../eagle-services/eagle-smoke-test/src/smokeTest/java/com/eagle/smoke/MultiTenancySmokeTest.java) 三项通过。在 PostgreSQL 16 上用事务行锁控制提交顺序。先加后删经 Auth、Outbox、RabbitMQ、System 清理，重放失败。先写注销标记时加人阻塞，提交后拒绝，其他账号可使用唯一名额。指定无效 Owner 后无租户、成员和角色残留。两个账号并发注销后成员清空，数据库死锁计数为零。
+- **双模式补验**　12 月 16 日用同一组 3 项用例分别运行单体与三服务，均通过。单体使用进程内分发，三服务经 RabbitMQ，后者使用本机缓存的 `coollabsio/minio:RELEASE.2025-04-22T22-12-26Z`。此处只关闭 System 已记录终态后的保护，Auth 到 System 的传播时延另见 P0-02。
+
+### P0-02 撤权实测
+
+- **问题**　修复前，三服务停租和管理员降权后，两个 System 实例在 6 秒后仍接受原令牌。早期原始日志未保留，以下数据仅取自修复后的同轮双模式回归。
+- **做法**　System 对携带租户或角色的用户令牌复核本地当前授权，Auth 拒绝为不可用账号重新签发令牌。上线前需测量复核增加的数据库负荷。回退应用会重新放行部分未过期的旧令牌。
+- **采样**　[原始时序 CSV](verification/2026-12-16-P0-02.csv) 来自 `MultiTenancySmokeTest`。从管理操作成功返回后开始计时，串行直连单体或两个 System 实例。每组首轮接收均在 5 秒内，窗口结束后再测一轮。共 115 次均返回 401。下表为每组首轮的响应完成时间，含串行等待，不能推断精确的生效时刻。
+
+| 操作 | 单体（毫秒） | System 1（毫秒） | System 2（毫秒） |
+|---|---:|---:|---:|
+| 停租 | 27 | 30 | 102 |
+| 移除成员 | 14 | 23 | 75 |
+| 管理员降权 | 17 | 40 | 87 |
+
+- **其他路径**　冻结后的独立轮询首次观测到全部拒绝分别用时 164、236 毫秒，未计入 CSV。另测刷新后不恢复被收回的权限、另一租户仍可访问以及 WebSocket 重连被拒绝。
+- **待验**　普通角色变更、单体强制登出、注销传播、独立 Auth 资源接口、浏览器会话、存量长连接及依赖故障。单体仅测一个实例。不能据此声明全链路达到撤权时限。
+
+- **复跑记录**　一次三服务回归在停租后请求切换租户时超过 10 秒，主机同时处于高负载，不能确定唯一原因。未修改超时和撤权阈值。拆开构建与容器回归后，[复测 122 次](verification/2026-12-16-P0-02-recheck.csv) 全部返回 401，首轮最晚 73 毫秒，冻结轮询分别用时 168、177 毫秒。前后两份 CSV 各自对应一次完整通过的运行。高负载下的表现仍归 P1-13 验收。
+
+### P0-03 及 04 共享字典
+
+- **复现**　字典表全局共享，旧缓存按租户建键，平台更新无法清理其他租户的快照。批查 A、B 仅返回 A 时，旧创建逻辑在新增 B 后仍返回一条。
+- **验证**　[Redis 键回归](../../eagle-starter/eagle-redis-starter/src/test/java/com/eagle/redis/util/TenantRedisKeyResolverTest.java) 检查两个租户字典同键、私有缓存不同键。[字典事务测试](../../eagle-services/eagle-system-service/src/test/java/com/eagle/system/dictionary/application/service/DictApplicationServiceTest.java) 验证跳过 v4 等历史快照、回滚保留原批查、提交后批查包含新增项。双模式均用真实 Redis 和 PostgreSQL，两个租户预热部分批查，平台新增后分别读取单查和批查，再修改、删除，两侧结果均正确。
+- **发布与回退**　显式覆盖 `eagle.tenant.global-cache-names` 时纳入 `DICT_TYPE` 与 `DICT_TYPES`。新版使用 v5，旧键按原 TTL 过期。混跑期暂停字典写入，回退前仅清理旧版字典快照。未演练新旧进程同时写入。
+
+### P0-05 及 06 公告游标
+
+- **复现**　旧键丢失毫秒以下精度，事务回滚后仍可能留下提前推进的游标。v2 按固定宽度保存本地时间，忽略 v1 并从数据库重建。捕获原租户键，在提交后原子比较并推进。
+- **验证**　两种模式均插入相差 1 微秒的公告，冷读未读数为 1，热读按发布时间倒序为未读、已读，另一租户未读数为 0。PostgreSQL 延迟约束触发器在提交时抛错，序列记录已触发，列表与计数不变。移除触发器后重试，两条均已读且未读数为 0。[事务回调单测](../../eagle-services/eagle-system-service/src/test/java/com/eagle/system/message/announcement/infrastructure/cache/AnnouncementCacheTenantTest.java) 检查租户切换与回滚。
+- **乱序与回退**　隔离的 Redis 8.6.1 执行源码脚本，4 路并发写入，最后重放较旧值。最大值 `.123471000` 保留，剩余 TTL 为 2591999 秒。回退前清除相应版本的游标快照并回源。若数据库已提交而缓存写失败，旧值可能残留，仍需 Redis 故障恢复验证。
+
+### P0-07 必达事件
+
+- **复现与修复**　原实现查不到主消费者时正常返回。现在注册与注销集成事件实现 [RequiresSubscriber](../../eagle-starter/eagle-amqp-starter/src/main/java/com/eagle/amqp/publisher/RequiresSubscriber.java)，进程内分发只计算匹配主题与路由的主消费者。没有匹配时返回发布失败，Outbox 可保留记录并重试。事件 JSON 不变，普通事件允许无订阅。
+- **验证**　[进程内分发测试](../../eagle-starter/eagle-amqp-starter/src/test/java/com/eagle/amqp/publisher/InMemoryDomainEventPublisherTest.java) 覆盖错误主题、错误路由、仅有死信监听器和恢复主路由后重投。相同事件 ID 在恢复后收到一次。Auth 两个发布契约和失败重抛测试通过。
+- **边界**　至少有一个匹配的主消费者不保证指定订阅方完成业务。RabbitMQ 模式保留 mandatory 与发布确认。回退前要核对实际绑定与未完成的 Outbox 记录，否则可能重新出现空投递成功。
+
+### P0-08 坏消息
+
+- **原行为**　注册缺账号或用户名、注销缺账号时仅告警并返回，消息可能被当成消费成功。现由共享应用服务在任何业务写入前抛出领域异常。内部注册补偿接口缺账号返回 400 和 `10015`，缺用户名或全空白返回 400 和 `10007`。正常幂等请求保持原行为。
+- **验证**　[消费单测](../../eagle-services/eagle-system-service/src/test/java/com/eagle/system/userrole/application/service/AccountEventApplicationServiceTest.java) 验证坏载荷无写入，修正后可重放。[生产配置测试](../../eagle-services/eagle-smoke-test/src/smokeTest/java/com/eagle/smoke/ProductionSmokeTest.java) 在 RabbitMQ 注入缺用户名的注册和缺账号的注销。PostgreSQL 中对应事件各有一条 PENDING 死信，记录 4 次尝试。用相同 ID 补齐字段，重复注册后一个用户，注销后零个用户。
+- **限制**　重投通过隔离测试环境的管理接口完成，未验证运维端授权、重放审计、原记录处置或单体 Outbox 重启后恢复。回退前暂停坏消息重放，保留原始失败记录。
+
+### 依赖与副本
+
+三服务在 Redis 拒写时强退明确失败，恢复写入后重试成功，原令牌被拒绝。双副本间验证登录、短信、文件读写和强退，撤掉一组后原文件仍可读且可重新登录。尚缺单体对应故障、Redis 超时与重启、验证码消费及幂等性、跨主机存储、核心写入对账和恢复计时。不能判定 5 分钟恢复、已确认核心写入零丢失达标。
+
+### P0-10 打包运行
+
+- **范围**　[单体容器](../../eagle-services/eagle-smoke-test/src/smokeTest/java/com/eagle/smoke/MonolithServices.java) 使用本地打包的单体应用、生产配置、PostgreSQL 16 与 Redis 8.6.1，覆盖空库迁移、进程内注册、登录、租户隔离、撤权及文件读写。独立任务 `monolithSmokeTest` 输出 `eagle-services/eagle-smoke-test/build/reports/tests/monolithSmokeTest/index.html`。
+- **待验**　正式候选、历史库升级及回退、文件重启持久性与多副本故障演练分别关联 P0-11 至 13、P1-07 和 P1-11。
+
+### P0-14 生产日志
+
+- **修复**　原 Auth 和单体配置合并后，授权服务器子级仍为 TRACE。生产配置对父级及子级均显式指定 WARN。回退应用时也要保留这两个生产覆盖项。
+- **验证**　两个 profile 配置测试均通过。双模式执行登录、刷新和冻结后拒绝刷新，逐一读取单体及两组 Gateway、Auth、System 的容器输出。各实例均有结构化日志，未检测到授权服务器 TRACE 或被采样的密码、访问令牌及刷新令牌原文。失败报告只断言布尔值。该样本不能覆盖外部配置覆盖、日志转发与全部业务审计。
