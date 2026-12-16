@@ -23,6 +23,36 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("进程内 AMQP 领域事件发布器")
 class InMemoryDomainEventPublisherTest {
 
+    static class RequiredAccountEvent extends ProducerAccountEvent implements RequiresSubscriber {
+    }
+
+    @Test
+    @DisplayName("必达事件仅匹配死信或其他主题时发布失败，恢复主路由后可重投同一事件")
+    void shouldRetryRequiredEventWhenMatchingSubscriberReturns() {
+        new ApplicationContextRunner()
+                .withBean(ObjectMapper.class, ObjectMapper::new)
+                .withBean("otherTopicConsumer", OtherTopicConsumer.class)
+                .withBean("dlqConsumer", SampleDlqConsumer.class)
+                .withConfiguration(AutoConfigurations.of(EagleAmqpAutoConfiguration.class))
+                .withPropertyValues("eagle.amqp.transport=in-memory")
+                .run(context -> {
+                    DomainEventPublisher publisher = context.getBean(DomainEventPublisher.class);
+                    var event = new RequiredAccountEvent();
+                    event.setEventId("evt-retry");
+                    assertThatThrownBy(() -> publisher.publish("eagle_auth_events", "account.registered", event))
+                            .isInstanceOf(ServiceException.class);
+                    publisher.publish("eagle_auth_events", "optional", new ProducerAccountEvent());
+
+                    var consumer = new SampleAccountConsumer(context.getBean(AmqpProperties.class));
+                    context.getBeanFactory().registerSingleton("restoredConsumer", consumer);
+                    assertThatThrownBy(() -> publisher.publish("eagle_auth_events", "account.deleted", event))
+                            .isInstanceOf(ServiceException.class);
+                    publisher.publish("eagle_auth_events", "account.registered", event);
+                    assertThat(consumer.getReceived()).extracting(BaseEvent::getEventId).containsExactly("evt-retry");
+                    assertThat(context.getBean(SampleDlqConsumer.class).getCount().get()).isZero();
+                });
+    }
+
     @Test
     @DisplayName("transport=in-memory 时无需 Rabbit ConnectionFactory 即可装配并路由事件")
     void shouldWireInMemoryPublisherWithoutRabbitConnectionFactory() {

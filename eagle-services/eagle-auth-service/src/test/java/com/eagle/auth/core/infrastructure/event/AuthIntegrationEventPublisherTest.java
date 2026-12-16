@@ -2,6 +2,7 @@ package com.eagle.auth.core.infrastructure.event;
 
 import com.eagle.amqp.exception.AmqpErrorCode;
 import com.eagle.amqp.publisher.DomainEventPublisher;
+import com.eagle.amqp.publisher.RequiresSubscriber;
 import com.eagle.auth.core.domain.event.AccountDeletedEvent;
 import com.eagle.auth.core.domain.event.AccountPhoneChangedEvent;
 import com.eagle.auth.core.domain.event.AccountRegisteredEvent;
@@ -44,6 +45,7 @@ class AuthIntegrationEventPublisherTest {
 
         var captor = ArgumentCaptor.forClass(AccountRegisteredIntegrationEvent.class);
         verify(publisher).publish(eq("eagle_auth_events"), eq("account.registered"), captor.capture());
+        assertThat(captor.getValue()).isInstanceOf(RequiresSubscriber.class);
         assertThat(captor.getValue().getAccountId()).isEqualTo(88L);
         assertThat(captor.getValue().getEventId()).isEqualTo(event.identity().eventId());
         assertThat(captor.getValue().getOccurredOn()).isEqualTo(event.identity().occurredOn());
@@ -57,6 +59,7 @@ class AuthIntegrationEventPublisherTest {
 
         var captor = ArgumentCaptor.forClass(AccountDeletedIntegrationEvent.class);
         verify(publisher).publish(eq("eagle_auth_events"), eq("account.deleted"), captor.capture());
+        assertThat(captor.getValue()).isInstanceOf(RequiresSubscriber.class);
         assertThat(captor.getValue().getAccountId()).isEqualTo(88L);
         assertThat(captor.getValue().getEventId()).isEqualTo(event.identity().eventId());
         assertThat(captor.getValue().getOccurredOn()).isEqualTo(event.identity().occurredOn());

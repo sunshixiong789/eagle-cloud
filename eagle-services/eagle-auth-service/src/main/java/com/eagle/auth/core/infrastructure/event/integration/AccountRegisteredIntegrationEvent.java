@@ -1,5 +1,6 @@
 package com.eagle.auth.core.infrastructure.event.integration;
 
+import com.eagle.amqp.publisher.RequiresSubscriber;
 import com.eagle.common.event.BaseEvent;
 import lombok.Getter;
 import org.jspecify.annotations.Nullable;
@@ -17,7 +18,7 @@ import org.jspecify.annotations.Nullable;
  * @author sunshixiong
  */
 @Getter
-public class AccountRegisteredIntegrationEvent extends BaseEvent {
+public class AccountRegisteredIntegrationEvent extends BaseEvent implements RequiresSubscriber {
 
     /** 事件协议版本,破坏性变更时升此值。 */
     public static final String EVENT_VERSION = "1.0";

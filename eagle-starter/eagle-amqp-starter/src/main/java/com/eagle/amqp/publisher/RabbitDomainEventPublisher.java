@@ -115,7 +115,7 @@ public class RabbitDomainEventPublisher implements DomainEventPublisher {
 
     /**
      * 等 broker confirm。return 保证在 future 完成前填好（Spring AMQP {@link CorrelationData}）。
-     * nack / 不可路由 / 超时都抛 {@code PUBLISH_FAILED}，让调用方走 HTTP 降级。
+     * nack / 不可路由 / 超时都抛 {@code PUBLISH_FAILED}，由 Outbox 调用方保留记录并退避重试。
      */
     private void awaitBrokerAccepted(CorrelationData correlation, String exchange,
                                      String routingKey, String eventId) {

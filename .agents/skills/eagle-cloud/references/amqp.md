@@ -44,6 +44,7 @@ eagle:
 
 | 类 / 接口 | 用途 |
 |---|---|
+| `RequiresSubscriber` | 注册、注销等 E1 集成事件在生产方实现此标记。单体没有匹配的主消费者时抛出 `PUBLISH_FAILED`，交由 Outbox 重试。死信监听器不计入匹配。RabbitMQ 继续使用 mandatory 和 confirm，最终业务效果需单独核对 |
 | `DomainEventPublisher` | 发布抽象，只有两个重载：`publish(topic, event)` 与 `publish(topic, routingKey, event)` |
 | `RabbitDomainEventPublisher` | 默认实现，直接用 Jackson 3 的 `tools.jackson.databind.ObjectMapper` 序列化为 JSON bytes 发送并等待 broker confirm |
 | `AmqpMessageDispatcher` | 消费侧消息反序列化与分发器，供注册的监听器端点调用 |

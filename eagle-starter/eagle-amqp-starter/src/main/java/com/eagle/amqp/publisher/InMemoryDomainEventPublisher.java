@@ -72,6 +72,11 @@ public class InMemoryDomainEventPublisher implements DomainEventPublisher {
                 .toList();
 
         if (targets.isEmpty()) {
+            if (event instanceof RequiresSubscriber) {
+                log.error("[IN-MEMORY AMQP] missing required subscriber: exchange={}, routingKey={}, eventId={}",
+                        exchange, key, event.getEventId());
+                throw AmqpErrorCode.PUBLISH_FAILED.toServiceException();
+            }
             log.debug("[IN-MEMORY AMQP] no matching listener: exchange={}, routingKey={}, eventId={}",
                     exchange, key, event.getEventId());
             return;
