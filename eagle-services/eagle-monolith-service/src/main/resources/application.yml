@@ -24,6 +24,10 @@ server:
         strategy: framework
 
 spring:
+  # 启动期管理员同步会在首个外部请求之前通过 DispatcherServlet 发起进程内调用。
+  mvc:
+    servlet:
+      load-on-startup: 1
   session:
     data:
       redis:

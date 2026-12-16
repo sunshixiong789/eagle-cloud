@@ -70,6 +70,13 @@ class MonolithProfileConfigurationTest {
     class Prod {
 
         @Test
+        @DisplayName("单体在启动期同步管理员之前应初始化 DispatcherServlet")
+        void shouldInitializeDispatcherWhenInProcessCallsRunAtStartup() {
+            withProfile("prod", env -> assertThat(env.getRequiredProperty(
+                    "spring.mvc.servlet.load-on-startup", Integer.class)).isPositive());
+        }
+
+        @Test
         @DisplayName("关闭 Swagger、隔离管理端口并保留必填密钥 fail-fast")
         void shouldEnforceProdHardening() {
             withProfile("prod", env -> {

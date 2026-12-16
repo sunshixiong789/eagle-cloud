@@ -50,7 +50,8 @@ class MultiTenancySmokeTest {
     private static final String REDIRECT_URI = "http://localhost:8080/auth/oauth2/callback";
 
     @AutoClose
-    private static final ProductionServices SERVICES = new ProductionServices(true);
+    private static final TenantSmokeEnvironment SERVICES = System.getProperty("eagle.smoke.monolithJar") == null
+            ? new ProductionServices(true) : new MonolithServices();
 
     @AutoClose
     private static final HttpClient HTTP = HttpClient.newBuilder()
@@ -133,7 +134,8 @@ class MultiTenancySmokeTest {
         assertThat(myTenants.valueStream().map(node -> node.path("tenantId").asString()))
                 .contains(tenantAlpha, tenantBeta);
 
-        String aliceAlphaToken = switchTenant(gateway, aliceInitialToken, tenantAlpha);
+        var alphaGrant = switchTenant(gateway, aliceInitialToken, tenantAlpha);
+        String aliceAlphaToken = accessToken(alphaGrant);
         JsonNode alphaClaims = jwtPayload(aliceAlphaToken);
         assertThat(alphaClaims.path("tenant_id").asString()).isEqualTo(tenantAlpha);
         assertThat(alphaClaims.path("roles").valueStream().map(JsonNode::asString)).contains("admin");
@@ -154,7 +156,8 @@ class MultiTenancySmokeTest {
         send(HTTP, authorized(gateway, "/system/roles", aliceAlphaToken).header("X-Tenant-Id", tenantBeta), 403);
 
         // 4.3 切换至 t-beta：角色变为仅 user，且可见 t-beta 下的 beta_editor 与同一份共享字典
-        String aliceBetaToken = switchTenant(gateway, aliceAlphaToken, tenantBeta);
+        var betaGrant = switchTenant(gateway, aliceAlphaToken, tenantBeta);
+        String aliceBetaToken = accessToken(betaGrant);
         JsonNode betaClaims = jwtPayload(aliceBetaToken);
         assertThat(betaClaims.path("tenant_id").asString()).isEqualTo(tenantBeta);
         assertThat(betaClaims.path("roles").valueStream().map(JsonNode::asString))
@@ -176,10 +179,35 @@ class MultiTenancySmokeTest {
 
         // 5. STOMP WebSocket 真实通道验证：t-alpha 令牌允许连接，但跨租户订阅 /topic/tenants/t-beta/... 被 STOMP ERROR 拒绝
         verifyStompTenantSubscriptionIsolation(gateway, aliceAlphaToken, tenantAlpha, tenantBeta);
+        verifyFileRoundTrip(gateway, aliceAlphaToken);
+
+        // 预先验证每个目标实例与刷新客户端，防止把路由或客户端认证失败误判成撤权成功。
+        List<URI> systems;
+        URI refreshEndpoint;
+        if (SERVICES instanceof ProductionServices cluster) {
+            cluster.startPeers();
+            systems = List.of(cluster.system(), cluster.systemPeer());
+            refreshEndpoint = cluster.authPeer();
+        } else {
+            systems = List.of(gateway);
+            refreshEndpoint = gateway;
+        }
+        String roles = "/roles?size=5";
+        String members = "/api/tenant/members";
+        for (URI system : systems) {
+            send(HTTP, authorized(system, roles, aliceBetaToken), 200);
+            send(HTTP, authorized(system, members, aliceAlphaToken), 200);
+        }
+        var control = switchTenant(gateway, aliceAlphaToken, tenantBeta);
+        var refreshed = refresh(refreshEndpoint, control, 200);
+        assertThat(jwtPayload(accessToken(refreshed)).path("tenant_id").asString()).isEqualTo(tenantBeta);
 
         // 6. 停用 t-beta 后禁止继续向 t-beta 执行 tenant_switch
         send(HTTP, authorized(gateway, "/system/api/tenants/" + tenantBeta + "/suspend", adminToken)
                 .POST(HttpRequest.BodyPublishers.noBody()), 204);
+        assertRevoked(systems, "suspend", roles, aliceBetaToken);
+        verifyStompRejected(gateway, aliceBetaToken);
+        refresh(refreshEndpoint, betaGrant, 401);
         var suspendedSwitch = postForm(request(gateway, "/oauth2/token"), Map.of(
                 "grant_type", "tenant_switch",
                 "client_id", "eagleWeb",
@@ -190,13 +218,22 @@ class MultiTenancySmokeTest {
 
         // 保留已签发的令牌，逐个验证停租、移除成员和撤回管理员角色。
         send(HTTP, authorized(gateway, "/system/roles?size=5", aliceBetaToken), 401);
+        for (URI system : systems) {
+            send(HTTP, authorized(system, members, aliceAlphaToken), 200);
+        }
         send(HTTP, authorized(gateway, "/system/api/tenant/members", aliceAlphaToken), 200);
         send(HTTP, authorized(gateway, "/system/api/tenants/" + tenantBeta + "/activate", adminToken)
                 .POST(HttpRequest.BodyPublishers.noBody()), 204);
-        String renewedBeta = switchTenant(gateway, aliceAlphaToken, tenantBeta);
+        var renewedGrant = switchTenant(gateway, aliceAlphaToken, tenantBeta);
+        String renewedBeta = accessToken(renewedGrant);
+        for (URI system : systems) {
+            send(HTTP, authorized(system, roles, renewedBeta), 200);
+        }
         send(HTTP, authorized(gateway, "/system/roles?size=5", renewedBeta), 200);
         send(HTTP, authorized(gateway, "/system/api/tenant/members/" + aliceAccountId, adminToken)
                 .header("X-Tenant-Id", tenantBeta).DELETE(), 204);
+        assertRevoked(systems, "remove", roles, renewedBeta);
+        refresh(refreshEndpoint, renewedGrant, 401);
         send(HTTP, authorized(gateway, "/system/roles?size=5", renewedBeta), 401);
         send(HTTP, authorized(gateway, "/system/api/tenant/members", aliceAlphaToken), 200);
 
@@ -204,7 +241,24 @@ class MultiTenancySmokeTest {
         send(HTTP, putJson(authorized(gateway, "/system/api/tenant/members/" + aliceAccountId + "/roles", adminToken)
                         .header("X-Tenant-Id", tenantAlpha),
                 Map.of("roleIds", List.of(alphaUserRoleId), "owner", true)), 200);
+        assertRevoked(systems, "demote", members, aliceAlphaToken);
         send(HTTP, authorized(gateway, "/system/api/tenant/members", aliceAlphaToken), 401);
+        var reducedGrant = refresh(refreshEndpoint, alphaGrant, 200);
+        var reducedToken = accessToken(reducedGrant);
+        var reduced = jwtPayload(reducedToken);
+        assertThat(reduced.path("tenant_id").asString()).isEqualTo(tenantAlpha);
+        assertThat(reduced.path("roles").valueStream().map(JsonNode::asString)).containsExactly("user");
+        send(HTTP, authorized(gateway, "/system/api/tenant/members", reducedToken), 403);
+        send(HTTP, authorized(gateway, "/system/roles?size=5", reducedToken), 200);
+        for (URI system : systems) {
+            send(HTTP, authorized(system, roles, reducedToken), 200);
+        }
+        send(HTTP, authorized(gateway, "/accounts/" + aliceAccountId + "/freeze", adminToken)
+                .header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(Map.of("reason", "ADMIN")))), 204);
+        awaitRevoked(systems, "freeze", roles, reducedToken);
+        var rejected = refresh(refreshEndpoint, reducedGrant, 400);
+        assertThat(json(rejected).path("error").asString()).isEqualTo("invalid_grant");
     }
 
     @Test
@@ -489,10 +543,21 @@ class MultiTenancySmokeTest {
                 .orElseThrow(() -> new AssertionError("未找到租户 " + tenantId + " 的角色 " + roleCode));
     }
 
-    private static void verifyStompTenantSubscriptionIsolation(
-            URI gateway, String alphaToken, String allowedTenant, String forbiddenTenant) throws Exception {
+    private static void verifyFileRoundTrip(URI gateway, String token) throws Exception {
+        String boundary = "tenant-file";
+        String multipart = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; "
+                + "filename=\"tenant.txt\"\r\nContent-Type: text/plain\r\n\r\ntenant-content\r\n--" + boundary + "--\r\n";
+        var upload = send(HTTP, authorized(gateway, "/system/api/files", token)
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofString(multipart)), 201);
+        long id = json(upload).path("id").asLong();
+        assertThat(id).isPositive();
+        assertThat(send(HTTP, authorized(gateway, "/system/api/files/" + id, token), 200).body())
+                .isEqualTo("tenant-content");
+    }
+
+    private static WebSocket connectStomp(URI gateway, String token, List<String> frames) throws Exception {
         URI wsUri = URI.create("ws://" + gateway.getAuthority() + "/system/ws-stomp");
-        List<String> frames = new CopyOnWriteArrayList<>();
         WebSocket.Listener listener = new WebSocket.Listener() {
             private final StringBuilder buffer = new StringBuilder();
 
@@ -512,8 +577,26 @@ class MultiTenancySmokeTest {
                 .buildAsync(wsUri, listener)
                 .get(10, TimeUnit.SECONDS);
 
-        ws.sendText("CONNECT\naccept-version:1.2\nheart-beat:0,0\nAuthorization:Bearer " + alphaToken + "\n\n\u0000", true)
+        ws.sendText("CONNECT\naccept-version:1.2\nheart-beat:0,0\nAuthorization:Bearer " + token + "\n\n\u0000", true)
                 .get(5, TimeUnit.SECONDS);
+        return ws;
+    }
+
+    private static void verifyStompRejected(URI gateway, String token) throws Exception {
+        List<String> frames = new CopyOnWriteArrayList<>();
+        WebSocket ws = connectStomp(gateway, token, frames);
+        try {
+            await().atMost(Duration.ofSeconds(10)).until(() -> frames.stream().anyMatch(f -> f.startsWith("ERROR")));
+            assertThat(frames.stream().noneMatch(f -> f.startsWith("CONNECTED"))).isTrue();
+        } finally {
+            ws.abort();
+        }
+    }
+
+    private static void verifyStompTenantSubscriptionIsolation(
+            URI gateway, String alphaToken, String allowedTenant, String forbiddenTenant) throws Exception {
+        List<String> frames = new CopyOnWriteArrayList<>();
+        WebSocket ws = connectStomp(gateway, alphaToken, frames);
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 assertThat(frames.stream().anyMatch(f -> f.startsWith("CONNECTED"))).isTrue());
 
@@ -526,33 +609,99 @@ class MultiTenancySmokeTest {
                 assertThat(frames.stream().anyMatch(f -> f.startsWith("ERROR"))).isTrue());
     }
 
-    private static String switchTenant(URI gateway, String subjectToken, String targetTenantId)
+    private static void awaitRevoked(List<URI> systems, String operation, String path, String token) {
+        long start = System.nanoTime();
+        await().pollInterval(Duration.ofMillis(150)).atMost(Duration.ofSeconds(5)).until(() -> {
+            for (URI system : systems) {
+                var response = HTTP.send(authorized(system, path, token).build(), HttpResponse.BodyHandlers.discarding());
+                assertThat(response.statusCode()).isIn(200, 401);
+                if (response.statusCode() == 200) {
+                    return false;
+                }
+            }
+            return true;
+        });
+        System.out.printf("A05 %s allRejectedMs=%d%n", operation, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+    }
+
+    private static void assertRevoked(List<URI> systems, String operation, String path, String token)
+            throws IOException, InterruptedException {
+        long start = System.nanoTime();
+        // 第一次拒绝必须落在 5 秒内，且超过窗口后再检查一轮，捕获重新放行。
+        boolean first = true;
+        while (true) {
+            boolean finalRound = System.nanoTime() - start >= Duration.ofSeconds(5).toNanos();
+            for (int i = 0; i < systems.size(); i++) {
+                long sent = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+                var request = authorized(systems.get(i), path, token).build();
+                var response = HTTP.send(request, HttpResponse.BodyHandlers.discarding());
+                long received = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+                System.out.printf("A05 %s instance=%d sentMs=%d receivedMs=%d status=%d%n",
+                        operation, i + 1, sent, received, response.statusCode());
+                assertThat(response.statusCode()).isEqualTo(401);
+                if (first) {
+                    assertThat(received).isLessThanOrEqualTo(5000);
+                }
+            }
+            if (finalRound) {
+                return;
+            }
+            first = false;
+            TimeUnit.MILLISECONDS.sleep(350);
+        }
+    }
+
+    private static HttpResponse<String> refresh(URI auth, HttpResponse<String> grant, int expected)
+            throws IOException, InterruptedException {
+        String refreshToken = json(grant).path("refresh_token").asString("");
+        assertThat(refreshToken.isBlank()).isFalse();
+        var request = postForm(request(auth, "/oauth2/token"), Map.of(
+                "grant_type", "refresh_token", "client_id", "eagleWeb", "refresh_token", refreshToken));
+        var response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as("refresh_token").isEqualTo(expected);
+        return response;
+    }
+
+    private static HttpResponse<String> switchTenant(URI gateway, String subjectToken, String targetTenantId)
             throws IOException, InterruptedException {
         var req = postForm(request(gateway, "/oauth2/token"), Map.of(
                 "grant_type", "tenant_switch",
                 "client_id", "eagleWeb",
                 "subject_token", subjectToken,
                 "tenant_id", targetTenantId));
-        return accessToken(send(HTTP, req, 200));
+        return send(HTTP, req, 200);
     }
 
     private static void awaitAdminAuthorization() throws IOException, InterruptedException {
-        String toAuth = serviceToken("system-to-auth", "accounts.read", SERVICES.systemToAuthSecret());
-        var admin = json(send(HTTP, authorized(SERVICES.auth(), "/internal/accounts/by-username/" + ProductionServices.ADMIN_USERNAME, toAuth), 200));
+        if (!(SERVICES instanceof ProductionServices services)) {
+            // 单体不开放内部 HTTP 接口。先等待本地管理员投影，再通过 PKCE 校验实际权限。
+            await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+                try (var conn = SERVICES.systemDatabase();
+                     var ps = conn.prepareStatement("SELECT account_id FROM sys_user WHERE username = ?")) {
+                    ps.setString(1, ProductionServices.ADMIN_USERNAME);
+                    try (var rows = ps.executeQuery()) {
+                        assertThat(rows.next()).isTrue();
+                    }
+                }
+            });
+            return;
+        }
+        String toAuth = serviceToken(services, "system-to-auth", "accounts.read", services.systemToAuthSecret());
+        var admin = json(send(HTTP, authorized(services.auth(), "/internal/accounts/by-username/" + ProductionServices.ADMIN_USERNAME, toAuth), 200));
         long adminId = admin.path("accountId").asLong();
         assertThat(adminId).isPositive();
-        String toSystem = serviceToken("auth-to-system", "authorization.read", SERVICES.authToSystemSecret());
+        String toSystem = serviceToken(services, "auth-to-system", "authorization.read", services.authToSystemSecret());
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-            var authorization = json(send(HTTP, authorized(SERVICES.system(), "/internal/authorization/" + adminId, toSystem), 200));
+            var authorization = json(send(HTTP, authorized(services.system(), "/internal/authorization/" + adminId, toSystem), 200));
             assertThat(authorization.path("roleCodes").valueStream().map(JsonNode::asString))
                     .contains("super_admin", "admin");
         });
     }
 
-    private static String serviceToken(String clientId, String scope, String secret)
+    private static String serviceToken(ProductionServices services, String clientId, String scope, String secret)
             throws IOException, InterruptedException {
         String basic = Base64.getEncoder().encodeToString((clientId + ":" + secret).getBytes(StandardCharsets.UTF_8));
-        var token = postForm(request(SERVICES.auth(), "/oauth2/token").header("Authorization", "Basic " + basic),
+        var token = postForm(request(services.auth(), "/oauth2/token").header("Authorization", "Basic " + basic),
                 Map.of("grant_type", "client_credentials", "scope", scope));
         return accessToken(send(HTTP, token, 200));
     }

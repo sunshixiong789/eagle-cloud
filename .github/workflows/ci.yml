@@ -51,7 +51,7 @@ jobs:
   build-and-smoke:
     if: ${{ github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v6.0.2
@@ -68,7 +68,9 @@ jobs:
           ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" verifyServiceTemplate
       - name: Build, verify coverage and stage Docker artifacts
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" build jacocoTestCoverageVerification stageBootJar
-      - name: Run production smoke test suite
+      - name: Run monolith production smoke tests
+        run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" :eagle-services:eagle-smoke-test:monolithSmokeTest
+      - name: Run distributed production smoke tests
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" :eagle-services:eagle-smoke-test:smokeTest
       - name: Upload test reports on failure
         if: failure()

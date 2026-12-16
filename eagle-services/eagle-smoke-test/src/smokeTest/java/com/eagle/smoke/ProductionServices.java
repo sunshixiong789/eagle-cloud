@@ -25,10 +25,9 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
-final class ProductionServices implements AutoCloseable {
+final class ProductionServices extends TenantSmokeEnvironment {
 
     static final String AUTH_ISSUER = "http://auth:9090";
     static final String CORS_ORIGIN = "https://consul-smoke.example.com";
@@ -49,8 +48,6 @@ final class ProductionServices implements AutoCloseable {
     private final Path postgresInitScript = requiredPath("eagle.smoke.postgresInitScript");
     private final Network network = Network.newNetwork();
     private final String middlewarePassword = UUID.randomUUID().toString();
-    private final String keyStorePassword = UUID.randomUUID().toString();
-    private final String adminPassword = UUID.randomUUID().toString();
     private final String authToSystemSecret = UUID.randomUUID().toString();
     private final String systemToAuthSecret = UUID.randomUUID().toString();
 
@@ -253,10 +250,6 @@ final class ProductionServices implements AutoCloseable {
         return DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
     }
 
-    String adminPassword() {
-        return adminPassword;
-    }
-
     String authToSystemSecret() {
         return authToSystemSecret;
     }
@@ -334,38 +327,5 @@ final class ProductionServices implements AutoCloseable {
                         Map.entry("EAGLE_SYSTEM_TO_AUTH_SECRET", systemToAuthSecret),
                         Map.entry("EAGLE_OAUTH_ISSUER", AUTH_ISSUER),
                         Map.entry("EAGLE_OAUTH_TOKEN_URI", AUTH_ISSUER + "/oauth2/token")));
-    }
-
-    private Path generateKeyStore(Path workDir) throws IOException, InterruptedException {
-        Path keyStore = workDir.resolve("jwt.p12");
-        Path keytool = Path.of(System.getProperty("java.home"), "bin", "keytool");
-        var command = new ProcessBuilder(keytool.toString(), "-genkeypair", "-alias", "eagle-jwt",
-                "-keyalg", "RSA", "-keysize", "2048", "-validity", "1", "-storetype", "PKCS12",
-                "-keystore", keyStore.toString(), "-storepass:env", "SMOKE_KEYSTORE_PASSWORD", "-dname", "CN=Eagle CI", "-noprompt");
-        command.environment().put("SMOKE_KEYSTORE_PASSWORD", keyStorePassword);
-        command.inheritIO();
-        var process = command.start();
-        try {
-            if (!process.waitFor(20, TimeUnit.SECONDS) || process.exitValue() != 0) {
-                throw new IllegalStateException("创建冒烟测试的签名密钥失败");
-            }
-        } finally {
-            if (process.isAlive()) {
-                process.destroyForcibly();
-            }
-        }
-        return keyStore;
-    }
-
-    private static Path requiredPath(String property) {
-        String value = System.getProperty(property);
-        if (value == null || value.isBlank()) {
-            throw new IllegalStateException("缺少冒烟测试系统属性: " + property);
-        }
-        return Path.of(value);
-    }
-
-    private static URI endpoint(GenericContainer<?> container, int port) {
-        return URI.create("http://" + container.getHost() + ":" + container.getMappedPort(port));
     }
 }

@@ -18,7 +18,7 @@
 2. **基于底座开新项目或新模块**：完整操作见 [docs/新建项目与模块指南.md](docs/新建项目与模块指南.md) —— 整仓换标导出独立新项目用 [`exportProjectTemplate`](#作为独立项目模板导出整仓换标-exportprojecttemplate)，新增业务微服务用 [`scaffoldService`](#新建业务微服务脚手架-scaffoldservice)，已有服务内加有界上下文按 [新增业务模块](#新增业务模块) 操作。
 3. **按需拼装可复用 Starter**：查阅 [`docs/EagleStarter集中索引.md`](docs/EagleStarter集中索引.md) 挑选 Starter（幂等、分布式 ID、分布式锁、限流熔断、Outbox、加密、审计等），开发规范与 AI 协作规则统一以 [`AGENTS.md`](AGENTS.md) 为入口。
 4. **验收、压测、监控与上线**：
-   - 运行 `./gradlew build jacocoTestCoverageVerification` 与 `:eagle-services:eagle-smoke-test:smokeTest` 做完整单测 + 容器端到端验收；
+   - 运行 `./gradlew build jacocoTestCoverageVerification`，再执行下方单体和三服务两组容器验收。
    - 使用 [`perf/k6/`](#压测基线脚本perfk6) 对网关做基线、灰度与限流 429 压测；
    - 生产可通过 [`docker-compose.observability.yml`](#可观测性与链路追踪prometheus--grafana按需启用-tempo) 查看 Prometheus + Grafana 全景看板（可选 `--profile tracing` 启用 Tempo 链路追踪），或使用 [`deploy/helm/`](#kubernetes-部署deployhelm) 部署到 K8s 集群。
 
@@ -368,7 +368,16 @@ k6 run perf/k6/gateway-baseline.js
 ./gradlew -Peagle.native=true :eagle-services:eagle-auth-service:nativeCompile
 ```
 
-[CI 工作流](.github/workflows/ci.yml) 在全量构建与覆盖率校验后执行 `:eagle-services:eagle-smoke-test:smokeTest`。套件在 CI 运行器上构建测试镜像，使用 Testcontainers 启动 PostgreSQL、Redis、RabbitMQ、Consul、MinIO、模拟短信网关和两组三服务容器，验证 PKCE 跨实例登录、短信单次消费、共享文件、会话撤销、故障摘除、账号注册消息重试与重复投递。历史库用例以提交 `2dbaba17` 为基线，验证 Auth V2 升级后保留账号和 OAuth2 会话，校验 System V1 历史与用户角色关联。
+[CI 工作流](.github/workflows/ci.yml) 在全量构建与覆盖率校验后分别执行以下任务。两种模式使用独立数据库，复用同一组多租户用例。默认 `check` 只编译和静态检查冒烟测试。
+
+```bash
+./gradlew :eagle-services:eagle-smoke-test:monolithSmokeTest
+./gradlew :eagle-services:eagle-smoke-test:smokeTest
+```
+
+单体任务使用打包后的单体应用、PostgreSQL 和 Redis。三服务任务还启动 RabbitMQ、Consul、MinIO、模拟短信网关和两组三服务容器，验证 PKCE 跨实例登录、短信单次消费、共享文件、会话撤销、故障摘除、账号注册消息重试与重复投递。历史库用例以提交 `2dbaba17` 为基线，验证 Auth V2 升级后保留账号和 OAuth2 会话，校验 System V1 历史与用户角色关联。
+
+两组报告位于 `eagle-services/eagle-smoke-test/build/reports/tests/` 下各自的任务目录。多租户用例在输出中记录 A05 采样，`sentMs` 和 `receivedMs` 分别是从管理操作成功到发出探测请求、收到响应的毫秒数。三服务直接逐个检查 System 实例，避免网关负载均衡掩盖副本差异。
 
 ### 发布验收
 
@@ -546,7 +555,7 @@ helm upgrade --install eagle-system ./deploy/helm/eagle-service \
 ## CI / CD 流水线
 
 - **持续集成（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）**：
-  - `build-and-smoke`：验证 `build-logic` 与 `verifyServiceTemplate` → 全仓 `./gradlew build jacocoTestCoverageVerification stageBootJar` → 基于 Testcontainers 执行 `:eagle-services:eagle-smoke-test:smokeTest`（真 PG / Redis / RabbitMQ / Consul 容器端到端验证）；
+  - `build-and-smoke` 依次验证构建逻辑、服务模板、全仓构建、覆盖率以及单体和三服务的生产配置冒烟测试。
   - `security-scan`：运行 Trivy 扫描仓库依赖漏洞（`vuln`）、误提交凭据（`secret`）与配置缺陷（`misconfig`）。
 - **版本发布（[`.github/workflows/release.yml`](.github/workflows/release.yml)）**：
   - 推送 `v*.*.*` Tag 或手动触发时，自动执行 `build-logic` 与 BOM/Starter 的 Nexus 发布（配置对应 Secrets 时激活），并阶段构建打包三服务镜像推送至 GHCR。

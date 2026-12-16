@@ -10,8 +10,8 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
 }
 
-// 通过官方 dependencyScope / resolvable 角色分离解析三服务的 bootJar 产物，避免跨项目穿透 build/。
-def serviceJars = ['auth', 'system', 'gateway'].collectEntries { service ->
+// 通过官方 dependencyScope / resolvable 角色分离解析单体和三服务的 bootJar 产物，避免跨项目穿透 build/。
+def serviceJars = ['auth', 'system', 'gateway', 'monolith'].collectEntries { service ->
     def scope = configurations.dependencyScope("${service}BootJar")
     def files = configurations.resolvable("${service}BootJarFiles") {
         extendsFrom(scope.get())
@@ -102,6 +102,44 @@ tasks.named('smokeTest', Test) {
         showStandardStreams = true
     }
     timeout = Duration.ofMinutes(20)
+}
+
+abstract class MonolithSmokeInputs implements CommandLineArgumentProvider {
+    @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
+    abstract ConfigurableFileCollection getMonolithJar()
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getDockerfile()
+
+    @Override
+    Iterable<String> asArguments() {
+        [
+                "-Deagle.smoke.monolithJar=${monolithJar.singleFile.absolutePath}",
+                "-Deagle.smoke.dockerfile=${dockerfile.get().asFile.absolutePath}",
+        ]
+    }
+}
+
+tasks.register('monolithSmokeTest', Test) {
+    group = 'verification'
+    description = 'Runs the tenant contract against the packaged monolith with PostgreSQL and Redis.'
+    testClassesDirs = sourceSets.smokeTest.output.classesDirs
+    classpath = sourceSets.smokeTest.runtimeClasspath
+    useJUnitPlatform()
+    filter { includeTestsMatching('com.eagle.smoke.MultiTenancySmokeTest') }
+    def smokeInputs = objects.newInstance(MonolithSmokeInputs)
+    smokeInputs.monolithJar.from(serviceJars.monolith)
+    smokeInputs.dockerfile.set(rootProject.layout.projectDirectory.file('eagle-services/Dockerfile'))
+    jvmArgumentProviders.add(smokeInputs)
+    systemProperty 'eagle.smoke.startupTimeout', providers.gradleProperty('eagleSmokeStartupTimeout').getOrElse('PT5M')
+    doNotTrackState('Run against a new isolated database on every invocation')
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        showStandardStreams = true
+    }
+    timeout = Duration.ofMinutes(15)
 }
 
 tasks.named('compileSmokeTestJava', JavaCompile) {
