@@ -64,6 +64,12 @@ class MultiTenancySmokeTest {
     }
 
     @Test
+    @DisplayName("账号事件缺字段时保留失败记录，按原始账号纠正后重投并留痕")
+    void shouldAuditReplayWhenAccountEventIsIncomplete() throws Exception {
+        AccountReplayProbe.run(SERVICES);
+    }
+
+    @Test
     @DisplayName("多租户全链路：租户创建、成员授权、tenant_switch、PostgreSQL @TenantId 隔离、共享字典、防伪造与 WebSocket 订阅隔离")
     void shouldEnforceEndToEndMultiTenancyAcrossContainers()
             throws Exception {
@@ -190,6 +196,9 @@ class MultiTenancySmokeTest {
             cluster.startPeers();
             systems = List.of(cluster.system(), cluster.systemPeer());
             refreshEndpoint = cluster.authPeer();
+        } else if (SERVICES instanceof MonolithServices mono && mono.clustered()) {
+            refreshEndpoint = mono.startPeer();
+            systems = List.of(gateway, refreshEndpoint);
         } else {
             systems = List.of(gateway);
             refreshEndpoint = gateway;
@@ -199,6 +208,23 @@ class MultiTenancySmokeTest {
         for (URI system : systems) {
             send(HTTP, authorized(system, roles, aliceBetaToken), 200);
             send(HTTP, authorized(system, members, aliceAlphaToken), 200);
+        }
+        for (String operation : List.of("logout", "force")) {
+            var grant = switchTenant(gateway, aliceAlphaToken, tenantBeta);
+            String original = accessToken(grant);
+            for (URI system : systems) {
+                send(HTTP, authorized(system, roles, original), 200);
+            }
+            if ("logout".equals(operation)) {
+                send(HTTP, postForm(request(gateway, "/oauth2/revoke"), Map.of("client_id", "eagleWeb",
+                        "token_type_hint", "refresh_token", "token", json(grant).path("refresh_token").asString())), 200);
+            } else {
+                String jti = jwtPayload(original).path("jti").asString();
+                send(HTTP, authorized(gateway, "/system/monitor/online-users/" + jti, adminToken).DELETE(), 204);
+            }
+            assertRevoked(systems, operation, roles, original);
+            refresh(refreshEndpoint, grant, 400);
+            send(HTTP, authorized(gateway, "/system/api/tenant/members", aliceAlphaToken), 200);
         }
         var control = switchTenant(gateway, aliceAlphaToken, tenantBeta);
         var refreshed = refresh(refreshEndpoint, control, 200);
@@ -226,6 +252,16 @@ class MultiTenancySmokeTest {
         send(HTTP, authorized(gateway, "/system/api/tenant/members", aliceAlphaToken), 200);
         send(HTTP, authorized(gateway, "/system/api/tenants/" + tenantBeta + "/activate", adminToken)
                 .POST(HttpRequest.BodyPublishers.noBody()), 204);
+        var ordinary = switchTenant(gateway, aliceAlphaToken, tenantBeta);
+        String assignment = "/system/api/tenant/members/" + aliceAccountId + "/roles";
+        Long editor = findTenantRoleId(gateway, adminToken, tenantBeta, "beta_editor");
+        send(HTTP, putJson(authorized(gateway, assignment, adminToken).header("X-Tenant-Id", tenantBeta),
+                Map.of("roleIds", List.of(editor), "owner", false)), 200);
+        assertRevoked(systems, "ordinary", roles, accessToken(ordinary));
+        String editorToken = accessToken(refresh(refreshEndpoint, ordinary, 200));
+        assertThat(jwtPayload(editorToken).path("roles").valueStream().map(JsonNode::asString))
+                .containsExactly("beta_editor");
+        send(HTTP, authorized(gateway, "/system/api/tenant/members", aliceAlphaToken), 200);
         var renewedGrant = switchTenant(gateway, aliceAlphaToken, tenantBeta);
         String renewedBeta = accessToken(renewedGrant);
         for (URI system : systems) {
@@ -258,11 +294,35 @@ class MultiTenancySmokeTest {
         send(HTTP, authorized(gateway, "/accounts/" + aliceAccountId + "/freeze", adminToken)
                 .header("Content-Type", "application/json")
                 .method("PATCH", HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(Map.of("reason", "ADMIN")))), 204);
-        awaitRevoked(systems, "freeze", roles, reducedToken);
+        assertRevoked(systems, "freeze", roles, reducedToken, true);
         var rejected = refresh(refreshEndpoint, reducedGrant, 400);
         assertThat(json(rejected).path("error").asString()).isEqualTo("invalid_grant");
+        send(HTTP, authorized(gateway, "/accounts/" + aliceAccountId + "/unfreeze", adminToken)
+                .method("PATCH", HttpRequest.BodyPublishers.noBody()), 204);
+        String restored = loginPkce(gateway, aliceUsername, alicePassword);
+        var finalGrant = switchTenant(gateway, restored, tenantAlpha);
+        String finalToken = accessToken(finalGrant);
+        for (URI system : systems) {
+            send(HTTP, authorized(system, roles, finalToken), 200);
+        }
+        send(HTTP, authorized(gateway, "/accounts/" + aliceAccountId, adminToken).DELETE(), 204);
+        assertRevoked(systems, "delete", roles, finalToken, true);
+        refresh(refreshEndpoint, finalGrant, 400);
         verifyProductionLogs(List.of(SERVICES.adminPassword(), alicePassword, adminToken, aliceAlphaToken,
                 aliceBetaToken, reducedToken, json(reducedGrant).path("refresh_token").asString()));
+        if (SERVICES instanceof MonolithServices mono) {
+            URI writer = systems.getLast();
+            long id = verifyFileRoundTrip(writer, adminToken);
+            String path = "/system/api/files/" + id;
+            assertThat(send(HTTP, authorized(gateway, path, adminToken), 200).body()).isEqualTo("tenant-content");
+            long start = System.nanoTime();
+            mono.stopWriter();
+            assertThat(send(HTTP, authorized(mono.gateway(), path, adminToken), 200).body()).isEqualTo("tenant-content");
+            verifyFileRoundTrip(mono.gateway(), adminToken);
+            long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+            assertThat(elapsed).isLessThanOrEqualTo(300_000L);
+            System.out.printf("A08 clustered=%s fileRecoveryMs=%d%n", mono.clustered(), elapsed);
+        }
     }
 
     private static void verifyProductionLogs(List<String> sensitiveValues) {
@@ -654,7 +714,7 @@ class MultiTenancySmokeTest {
         }
     }
 
-    private static void verifyFileRoundTrip(URI gateway, String token) throws Exception {
+    private static long verifyFileRoundTrip(URI gateway, String token) throws Exception {
         String boundary = "tenant-file";
         String multipart = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; "
                 + "filename=\"tenant.txt\"\r\nContent-Type: text/plain\r\n\r\ntenant-content\r\n--" + boundary + "--\r\n";
@@ -665,6 +725,7 @@ class MultiTenancySmokeTest {
         assertThat(id).isPositive();
         assertThat(send(HTTP, authorized(gateway, "/system/api/files/" + id, token), 200).body())
                 .isEqualTo("tenant-content");
+        return id;
     }
 
     private static WebSocket connectStomp(URI gateway, String token, List<String> frames) throws Exception {
@@ -720,26 +781,16 @@ class MultiTenancySmokeTest {
                 assertThat(frames.stream().anyMatch(f -> f.startsWith("ERROR"))).isTrue());
     }
 
-    private static void awaitRevoked(List<URI> systems, String operation, String path, String token) {
-        long start = System.nanoTime();
-        await().pollInterval(Duration.ofMillis(150)).atMost(Duration.ofSeconds(5)).until(() -> {
-            for (URI system : systems) {
-                var response = HTTP.send(authorized(system, path, token).build(), HttpResponse.BodyHandlers.discarding());
-                assertThat(response.statusCode()).isIn(200, 401);
-                if (response.statusCode() == 200) {
-                    return false;
-                }
-            }
-            return true;
-        });
-        System.out.printf("A05 %s allRejectedMs=%d%n", operation, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
-    }
-
     private static void assertRevoked(List<URI> systems, String operation, String path, String token)
             throws IOException, InterruptedException {
+        assertRevoked(systems, operation, path, token, false);
+    }
+
+    private static void assertRevoked(List<URI> systems, String operation, String path, String token, boolean async)
+            throws IOException, InterruptedException {
         long start = System.nanoTime();
-        // 第一次拒绝必须落在 5 秒内，且超过窗口后再检查一轮，捕获重新放行。
-        boolean first = true;
+        // 冻结和注销允许事件传播。每个副本首次拒绝后不得再放行，窗口结束后再测一轮。
+        boolean[] denied = new boolean[systems.size()];
         while (true) {
             boolean finalRound = System.nanoTime() - start >= Duration.ofSeconds(5).toNanos();
             for (int i = 0; i < systems.size(); i++) {
@@ -749,16 +800,19 @@ class MultiTenancySmokeTest {
                 long received = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
                 System.out.printf("A05 %s instance=%d sentMs=%d receivedMs=%d status=%d%n",
                         operation, i + 1, sent, received, response.statusCode());
-                assertThat(response.statusCode()).isEqualTo(401);
-                if (first) {
+                if (!denied[i]) {
                     assertThat(received).isLessThanOrEqualTo(5000);
+                    if (async && !finalRound && response.statusCode() == 200) {
+                        continue;
+                    }
                 }
+                assertThat(response.statusCode()).isEqualTo(401);
+                denied[i] = true;
             }
             if (finalRound) {
                 return;
             }
-            first = false;
-            TimeUnit.MILLISECONDS.sleep(350);
+            TimeUnit.MILLISECONDS.sleep(async ? 150 : 350);
         }
     }
 

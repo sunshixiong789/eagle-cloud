@@ -68,8 +68,14 @@ jobs:
           ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" verifyServiceTemplate
       - name: Build, verify coverage and stage Docker artifacts
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" build jacocoTestCoverageVerification stageBootJar
+      - name: Verify release gate
+        run: python3 -B -m unittest discover -s deploy/release
+      - name: Run Redis failure smoke tests
+        run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" :eagle-services:eagle-smoke-test:failureSmokeTest
       - name: Run monolith production smoke tests
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" :eagle-services:eagle-smoke-test:monolithSmokeTest
+      - name: Run replicated monolith smoke tests
+        run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" :eagle-services:eagle-smoke-test:monolithHaSmokeTest
       - name: Run distributed production smoke tests
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" :eagle-services:eagle-smoke-test:smokeTest
       - name: Upload test reports on failure

@@ -1,5 +1,6 @@
 package com.eagle.auth.core.infrastructure.config;
 
+import com.eagle.auth.core.domain.port.OnlineUserPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -40,7 +41,8 @@ public class OAuth2AuthorizationPersistenceConfig {
     @Bean
     public OAuth2AuthorizationService authorizationService(
             JdbcOperations jdbcOperations,
-            RegisteredClientRepository registeredClientRepository) {
+            RegisteredClientRepository registeredClientRepository,
+            OnlineUserPort sessions) {
         JsonMapper jsonMapper = buildAuthorizationJsonMapper();
         JdbcOAuth2AuthorizationService service =
                 new JdbcOAuth2AuthorizationService(jdbcOperations, registeredClientRepository);
@@ -49,7 +51,7 @@ public class OAuth2AuthorizationPersistenceConfig {
                         registeredClientRepository, jsonMapper));
         service.setAuthorizationParametersMapper(
                 new JdbcOAuth2AuthorizationService.JsonMapperOAuth2AuthorizationParametersMapper(jsonMapper));
-        return service;
+        return new RevocableAuthorizationService(service, jdbcOperations, sessions);
     }
 
     /**

@@ -38,6 +38,9 @@ logging:
     org.springframework.security.oauth2.server.authorization: WARN
 
 eagle:
+  resource-server:
+    token-blacklist:
+      fail-open: false
   monolith:
     cors:
       # 生产强制注入具体允许源，禁止回落 '*'

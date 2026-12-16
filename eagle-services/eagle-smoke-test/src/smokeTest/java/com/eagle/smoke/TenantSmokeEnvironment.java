@@ -1,6 +1,7 @@
 package com.eagle.smoke;
 
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.images.builder.ImageFromDockerfile;
 
 import java.io.IOException;
 import java.net.URI;
@@ -8,6 +9,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -17,11 +19,46 @@ abstract class TenantSmokeEnvironment implements AutoCloseable {
     final String keyStorePassword = UUID.randomUUID().toString();
     final String adminPassword = UUID.randomUUID().toString();
 
+    static GenericContainer<?> serviceImage(String name, Path bootJar, int port) {
+        if (System.getenv("EAGLE_CANDIDATE_SHA") != null) {
+            String ref = System.getenv("EAGLE_IMAGE_" + name.toUpperCase(Locale.ROOT));
+            if (ref == null || !ref.matches(".+@sha256:[0-9a-f]{64}")) {
+                throw new IllegalStateException("缺少候选镜像摘要 " + name);
+            }
+            return new GenericContainer<>(ref);
+        }
+        var built = new ImageFromDockerfile("eagle-smoke-" + name + ":" + UUID.randomUUID(), true)
+                .withFileFromPath("Dockerfile", requiredPath("eagle.smoke.dockerfile"))
+                .withFileFromPath("app.jar", bootJar)
+                .withBuildArg("JAR_FILE", "app.jar")
+                .withBuildArg("SERVER_PORT", Integer.toString(port));
+        return new GenericContainer<>(built);
+    }
+
+    static void verifyImage(String name, GenericContainer<?> container) {
+        String sha = System.getenv("EAGLE_CANDIDATE_SHA");
+        if (sha == null) {
+            return;
+        }
+        String key = name.toUpperCase(Locale.ROOT);
+        String id = container.getCurrentContainerInfo().getImageId();
+        String ref = System.getenv("EAGLE_IMAGE_" + key);
+        if (!id.equals(System.getenv("EAGLE_ID_" + key))) {
+            throw new IllegalStateException("运行镜像与候选清单不符 " + name);
+        }
+        System.out.printf("EAGLE_CANDIDATE %s %s %s %s %s %s%n", sha, name, ref, id,
+                System.getenv("EAGLE_CANDIDATE_RUN"), System.getProperty("eagle.smoke.task"));
+    }
+
     abstract void start(Path workDir) throws IOException, InterruptedException;
 
     abstract URI gateway();
 
     abstract List<String> applicationLogs();
+
+    Connection authDatabase() throws SQLException {
+        return systemDatabase();
+    }
 
     abstract Connection systemDatabase() throws SQLException;
 

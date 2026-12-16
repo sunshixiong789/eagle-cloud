@@ -42,6 +42,7 @@ public class OnlineUserAdapter implements OnlineUserPort {
 
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
+    private final org.springframework.jdbc.core.JdbcOperations jdbc;
 
     @Override
     public void trackLogin(OnlineUserInfo info) {
@@ -55,8 +56,7 @@ public class OnlineUserAdapter implements OnlineUserPort {
                 redisTemplate.expire(indexKey, ttl);
             }
         } catch (Exception e) {
-            log.warn("failed to track online user, redis may be unavailable: tokenId={}",
-                    info.tokenId(), e);
+            throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(e);
         }
     }
 
@@ -133,6 +133,8 @@ public class OnlineUserAdapter implements OnlineUserPort {
             if (created == null) {
                 throw new IllegalStateException("Redis 未确认会话撤销");
             }
+            // 黑名单只覆盖访问令牌的剩余寿命，强退还需令持久化的刷新凭据失效。
+            jdbc.update("DELETE FROM oauth2_authorization WHERE eagle_access_jti = ?", tokenId);
             if (json != null) {
                 try {
                     OnlineUserInfo info = objectMapper.readValue(json, OnlineUserInfo.class);
@@ -154,8 +156,7 @@ public class OnlineUserAdapter implements OnlineUserPort {
         try {
             return Boolean.TRUE.equals(redisTemplate.hasKey(BLACKLIST_KEY_PREFIX + jti));
         } catch (Exception e) {
-            log.warn("failed to check blacklist, defaulting to not-blacklisted: jti={}", jti, e);
-            return false;
+            throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(e);
         }
     }
 }

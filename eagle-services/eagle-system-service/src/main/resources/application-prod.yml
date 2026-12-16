@@ -66,6 +66,9 @@ logging:
     org.springframework.security: WARN
 
 eagle:
+  resource-server:
+    token-blacklist:
+      fail-open: false
   storage:
     type: ${EAGLE_STORAGE_TYPE:minio}
     minio:

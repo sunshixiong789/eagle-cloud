@@ -7,7 +7,6 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.containers.wait.strategy.WaitAllStrategy;
-import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
@@ -45,7 +44,6 @@ final class ProductionServices extends TenantSmokeEnvironment {
     private static final Duration STARTUP_TIMEOUT =
             Duration.parse(System.getProperty("eagle.smoke.startupTimeout"));
 
-    private final Path dockerfile = requiredPath("eagle.smoke.dockerfile");
     private final Path postgresInitScript = requiredPath("eagle.smoke.postgresInitScript");
     private final Network network = Network.newNetwork();
     private final String middlewarePassword = UUID.randomUUID().toString();
@@ -66,7 +64,8 @@ final class ProductionServices extends TenantSmokeEnvironment {
     private final GenericContainer<?> redis = new GenericContainer<>(DockerImageName.parse("redis:8.6.1-alpine"))
             .withNetwork(network)
             .withNetworkAliases("redis")
-            .withCommand("redis-server", "--requirepass", middlewarePassword)
+            .withCommand("redis-server", "--appendonly", "yes", "--appendfsync", "always",
+                    "--maxmemory-policy", "noeviction", "--requirepass", middlewarePassword)
             .waitingFor(Wait.forLogMessage(".*Ready to accept connections.*\\n", 1))
             .withStartupTimeout(Duration.ofMinutes(2));
 
@@ -170,6 +169,9 @@ final class ProductionServices extends TenantSmokeEnvironment {
         system.start();
         auth.start();
         gateway.start();
+        verifyImage("system", system);
+        verifyImage("auth", auth);
+        verifyImage("gateway", gateway);
     }
 
     // 只操作本测试独占的 Redis，保留已写入的在线记录，同时让新增写入明确失败。
@@ -183,6 +185,9 @@ final class ProductionServices extends TenantSmokeEnvironment {
 
     void startPeers() {
         Startables.deepStart(Stream.of(authPeer, systemPeer, gatewayPeer)).join();
+        verifyImage("system", systemPeer);
+        verifyImage("auth", authPeer);
+        verifyImage("gateway", gatewayPeer);
     }
 
     void stopPeers() {
@@ -242,6 +247,7 @@ final class ProductionServices extends TenantSmokeEnvironment {
                 (USERNAME + ":" + middlewarePassword).getBytes(StandardCharsets.UTF_8));
     }
 
+    @Override
     Connection authDatabase() throws SQLException {
         return DriverManager.getConnection("jdbc:postgresql://%s:%d/eagle_auth"
                 .formatted(postgres.getHost(), postgres.getMappedPort(POSTGRES_PORT)), USERNAME, middlewarePassword);
@@ -295,12 +301,7 @@ final class ProductionServices extends TenantSmokeEnvironment {
 
     private GenericContainer<?> service(
             String name, Path bootJar, int port, int managementPort, String javaOptsAppend) {
-        var image = new ImageFromDockerfile("eagle-smoke-" + name + ":" + UUID.randomUUID(), true)
-                .withFileFromPath("Dockerfile", dockerfile)
-                .withFileFromPath("app.jar", bootJar)
-                .withBuildArg("JAR_FILE", "app.jar")
-                .withBuildArg("SERVER_PORT", Integer.toString(port));
-        return new GenericContainer<>(image)
+        return serviceImage(name, bootJar, port)
                 .withNetwork(network)
                 .withNetworkAliases(name)
                 .withEnv("SPRING_PROFILES_ACTIVE", "prod")

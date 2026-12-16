@@ -1,0 +1,125 @@
+package com.eagle.smoke;
+
+import tools.jackson.databind.json.JsonMapper;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+/** 只使用容器测试库，按最后一次重试注入缺字段事件，复核持久化失败、纠正、审计及业务结果。 */
+final class AccountReplayProbe {
+
+    private static final long ACCOUNT = 920005L;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private AccountReplayProbe() {}
+
+    static void run(TenantSmokeEnvironment environment) throws Exception {
+        try (Connection auth = environment.authDatabase(); Connection system = environment.systemDatabase();
+             var stmt = auth.createStatement()) {
+            stmt.executeUpdate("""
+                    INSERT INTO auth_account (id, create_time, version, status, username, password)
+                    VALUES (920005, now(), 0, 'ACTIVE', 'smoke-replay', 'test-fixture')
+                    """);
+            verify(auth, system, true, environment instanceof MonolithServices);
+            assertThat(stmt.executeUpdate("DELETE FROM auth_account WHERE id=920005")).isOne();
+            verify(auth, system, false, environment instanceof MonolithServices);
+        }
+    }
+
+    private static void verify(Connection auth, Connection system, boolean register, boolean local) throws Exception {
+        String id = UUID.randomUUID().toString();
+        String event = UUID.randomUUID().toString();
+        String action = register ? "registered" : "deleted";
+        var body = new HashMap<String, Object>();
+        body.put("identity", Map.of("eventId", event, "occurredOn", "2026-12-16T01:00:00"));
+        if (register) {
+            body.put("accountId", ACCOUNT);
+        }
+        try (var insert = auth.prepareStatement("""
+                INSERT INTO outbox_record (id, status, record_key, record_type, payload, created_at,
+                    next_retry_at, failure_count, partition_no, handler_id)
+                VALUES (?, 'NEW', 'account-920005', ?, ?, now(), now(), ?, (SELECT min(partition_number)
+                    FROM outbox_partition), ?)
+                """)) {
+            insert.setString(1, id);
+            insert.setString(2, "com.eagle.auth.core.domain.event.Account" + (register ? "Registered" : "Deleted") + "Event");
+            insert.setString(3, JSON.writeValueAsString(body));
+            insert.setInt(4, local ? 8 : 0);
+            insert.setString(5, "auth.account." + action);
+            assertThat(insert.executeUpdate()).isOne();
+        }
+        String before = local ? "FAILED" : "COMPLETED";
+        await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> {
+            assertThat(status(auth, id)).isEqualTo(before);
+            if (!local) {
+                try (var dead = system.prepareStatement("SELECT status FROM sys_dead_letter WHERE event_id=?")) {
+                    dead.setString(1, event);
+                    try (var row = dead.executeQuery()) {
+                        assertThat(row.next()).isTrue();
+                        assertThat(row.getString(1)).isEqualTo("PENDING");
+                    }
+                }
+            }
+        });
+        checkUsers(system, register ? 0 : 1);
+        UUID operation = UUID.randomUUID();
+        assertThat(replay(auth, operation, id, "wrong-event")).isFalse();
+        assertThat(replay(auth, operation, id, event)).isTrue();
+        await().atMost(Duration.ofSeconds(45)).untilAsserted(() -> {
+            assertThat(status(auth, id)).isEqualTo("COMPLETED");
+            checkUsers(system, register ? 1 : 0);
+        });
+        assertThat(replay(auth, operation, id, event)).isFalse();
+        try (var audit = auth.prepareStatement("""
+                SELECT previous_status, operator_name = session_user, length(previous_payload_sha256)
+                FROM eagle_account_event_replay WHERE record_id = ? AND event_id = ?
+                """)) {
+            audit.setString(1, id);
+            audit.setString(2, event);
+            try (var row = audit.executeQuery()) {
+                assertThat(row.next()).isTrue();
+                assertThat(row.getString(1)).isEqualTo(before);
+                assertThat(row.getBoolean(2)).isTrue();
+                assertThat(row.getInt(3)).isEqualTo(64);
+                assertThat(row.next()).isFalse();
+            }
+        }
+    }
+
+    private static void checkUsers(Connection system, int expected) throws SQLException {
+        try (var stmt = system.createStatement();
+             var row = stmt.executeQuery("SELECT count(*) FROM sys_user WHERE account_id=920005")) {
+            assertThat(row.next()).isTrue();
+            assertThat(row.getInt(1)).isEqualTo(expected);
+        }
+    }
+
+    private static String status(Connection auth, String id) throws SQLException {
+        try (var query = auth.prepareStatement("SELECT status FROM outbox_record WHERE id = ?")) {
+            query.setString(1, id);
+            try (var rows = query.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                return rows.getString(1);
+            }
+        }
+    }
+
+    static boolean replay(Connection auth, UUID operation, String id, String event) throws SQLException {
+        try (var query = auth.prepareStatement("SELECT eagle_replay_account_event(?, ?, ?, 'smoke repair')")) {
+            query.setObject(1, operation);
+            query.setString(2, id);
+            query.setString(3, event);
+            try (var row = query.executeQuery()) {
+                assertThat(row.next()).isTrue();
+                return row.getBoolean(1);
+            }
+        }
+    }
+}

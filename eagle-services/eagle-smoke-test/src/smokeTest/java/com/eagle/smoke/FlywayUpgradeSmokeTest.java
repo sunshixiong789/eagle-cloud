@@ -34,6 +34,8 @@ class FlywayUpgradeSmokeTest {
     @BeforeAll
     static void startPostgres() {
         POSTGRES.start();
+        System.out.printf("EAGLE_PROBE %s %s%n", System.getenv("EAGLE_CANDIDATE_SHA"),
+                System.getenv("EAGLE_CANDIDATE_RUN"));
     }
 
     @Test
@@ -104,7 +106,7 @@ class FlywayUpgradeSmokeTest {
                     SELECT registered_client_id || ':' || principal_name || ':' || authorization_grant_type
                            || ':' || access_token_value || ':' || refresh_token_value
                     FROM oauth2_authorization
-                    WHERE id = 'historical-session'
+                    WHERE id = 'historical-session' AND eagle_access_jti = 'historical-jti'
                       AND access_token_expires_at = timestamptz '2026-12-01 12:00:00Z'
                       AND refresh_token_expires_at = timestamptz '2026-12-02 12:00:00Z'
                     """)).containsExactly("7101:historical-user:authorization_code:fixture-access:fixture-refresh");
@@ -206,10 +208,10 @@ class FlywayUpgradeSmokeTest {
                     """);
             statement.executeUpdate("""
                     INSERT INTO oauth2_authorization (id, registered_client_id, principal_name, authorization_grant_type,
-                                                     access_token_value, access_token_expires_at,
+                                                     access_token_value, access_token_expires_at, access_token_metadata,
                                                      refresh_token_value, refresh_token_expires_at)
                     VALUES ('historical-session', '7101', 'historical-user', 'authorization_code',
-                            'fixture-access', timestamptz '2026-12-01 12:00:00Z',
+                            'fixture-access', timestamptz '2026-12-01 12:00:00Z', '{"claims":{"jti":"historical-jti"}}',
                             'fixture-refresh', timestamptz '2026-12-02 12:00:00Z')
                     """);
         }

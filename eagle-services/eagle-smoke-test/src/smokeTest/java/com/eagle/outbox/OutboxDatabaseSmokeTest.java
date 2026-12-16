@@ -1,5 +1,10 @@
 package com.eagle.outbox;
 
+import com.eagle.amqp.listener.AbstractAmqpListener;
+import com.eagle.amqp.properties.AmqpProperties;
+import com.eagle.amqp.publisher.DomainEventPublisher;
+import com.eagle.amqp.publisher.RequiresSubscriber;
+import com.eagle.common.event.BaseEvent;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.namastack.outbox.Outbox;
 import io.namastack.outbox.annotation.OutboxHandler;
@@ -33,6 +38,12 @@ import static org.awaitility.Awaitility.await;
 
 class OutboxDatabaseSmokeTest {
 
+    @org.junit.jupiter.api.BeforeAll
+    static void identifyRun() {
+        System.out.printf("EAGLE_PROBE %s %s%n", System.getenv("EAGLE_CANDIDATE_SHA"),
+                System.getenv("EAGLE_CANDIDATE_RUN"));
+    }
+
     @Test
     void verifiesOutboxOnPostgreSql16() throws IOException {
         try (var database = new PostgreSQLContainer("postgres:16-alpine")) {
@@ -58,9 +69,15 @@ class OutboxDatabaseSmokeTest {
         var flyway = Flyway.configure().dataSource(url, username, password).locations(migrations).load();
         assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
         flyway.validate();
+        // 此隔离上下文不运行服务迁移，按数据库类型装配 Modulith 的真实事件表。
+        String dialect = url.startsWith("jdbc:postgresql:") ? "postgresql" : "mysql";
+        var schema = new ClassPathResource("org/springframework/modulith/events/jdbc/schemas/v2/schema-" + dialect + ".sql");
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(schema)
+                .execute(flyway.getConfiguration().getDataSource());
 
         try (var application = new SpringApplicationBuilder(TestApp.class).web(WebApplicationType.NONE)
                 .properties(Map.of(
+                        "eagle.amqp.transport", "in-memory",
                         "spring.datasource.url", url,
                         "spring.datasource.username", username,
                         "spring.datasource.password", password,
@@ -95,6 +112,17 @@ class OutboxDatabaseSmokeTest {
 
             verifyMaintenance(jdbc, transaction, maintenance);
             verifyManualRetry(jdbc, transaction);
+
+            // 真实 Outbox 先经历空路由，失败落库后才恢复主订阅。
+            transaction.executeWithoutResult(status -> outbox.schedule(new RequiredMessage(), "required"));
+            await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
+                    assertThat(jdbc.sql("SELECT failure_count FROM outbox_record WHERE record_key='required'")
+                            .query(Integer.class).single()).isPositive());
+            var target = new RestoredConsumer(application.getBean(AmqpProperties.class));
+            application.getBeanFactory().registerSingleton("restoredConsumer", target);
+            await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
+                    assertThat(statusOf(jdbc, "required")).isEqualTo("COMPLETED"));
+            assertThat(target.calls.get()).isOne();
         }
     }
 
@@ -169,15 +197,65 @@ class OutboxDatabaseSmokeTest {
     static class TestApp {
 
         @Bean
-        TestHandler testHandler() {
-            return new TestHandler();
+        SimpleMeterRegistry meterRegistry() {
+            return new SimpleMeterRegistry();
+        }
+
+        @Bean
+        tools.jackson.databind.ObjectMapper objectMapper() {
+            return tools.jackson.databind.json.JsonMapper.builder().build();
+        }
+
+        @Bean
+        TestHandler testHandler(DomainEventPublisher publisher) {
+            return new TestHandler(publisher);
         }
     }
 
     public record TestEvent(String value) {
     }
 
+    public static class RequiredMessage extends BaseEvent implements RequiresSubscriber {}
+
+    static class RestoredConsumer extends AbstractAmqpListener<RequiredMessage> {
+        private final AtomicInteger calls = new AtomicInteger();
+
+        RestoredConsumer(AmqpProperties properties) {
+            super(properties);
+        }
+
+        @Override
+        protected String getTopic() {
+            return "smoke";
+        }
+
+        @Override
+        protected String getConsumerGroup() {
+            return "restored";
+        }
+
+        @Override
+        protected Class<RequiredMessage> getEventClass() {
+            return RequiredMessage.class;
+        }
+
+        @Override
+        protected void handle(RequiredMessage event) {
+            calls.incrementAndGet();
+        }
+    }
+
     public static class TestHandler {
+        private final DomainEventPublisher publisher;
+
+        TestHandler(DomainEventPublisher publisher) {
+            this.publisher = publisher;
+        }
+
+        @OutboxHandler(id = "required")
+        public void deliver(RequiredMessage event) {
+            publisher.publish("smoke", "account.created", event);
+        }
 
         private final AtomicInteger attempts = new AtomicInteger();
 

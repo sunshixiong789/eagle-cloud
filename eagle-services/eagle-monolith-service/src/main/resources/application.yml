@@ -141,6 +141,7 @@ namastack:
 eagle:
   deployment:
     mode: monolith
+    replicas: ${EAGLE_DEPLOYMENT_REPLICAS:1}
   http-client:
     in-process-all: true
   authorization:

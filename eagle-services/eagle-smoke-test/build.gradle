@@ -57,12 +57,32 @@ abstract class SmokeTestInputs implements CommandLineArgumentProvider {
 }
 
 testing.suites.register('smokeTest', JvmTestSuite)
+testing.suites.register('failureSmokeTest', JvmTestSuite)
+
+tasks.named('failureSmokeTest', Test) {
+    group = 'verification'
+    description = 'Exercise critical operations against a disposable Redis during outages.'
+    doNotTrackState('Each run creates an isolated Redis instance')
+    testLogging { events 'passed', 'skipped', 'failed' }
+}
 
 dependencies {
     errorprone "com.google.errorprone:error_prone_core:${libs.versions.errorProne.get()}"
     errorprone "com.uber.nullaway:nullaway:${libs.versions.nullAway.get()}"
 
+    failureSmokeTestImplementation platform(project(':eagle-bom'))
+    failureSmokeTestImplementation project(':eagle-services:eagle-auth-service')
+    failureSmokeTestImplementation project(':eagle-starter:eagle-idempotency-starter')
+    failureSmokeTestImplementation 'org.springframework:spring-jdbc'
+    failureSmokeTestImplementation 'org.assertj:assertj-core'
+    failureSmokeTestImplementation 'org.awaitility:awaitility'
+    failureSmokeTestImplementation 'org.testcontainers:testcontainers'
+    failureSmokeTestImplementation 'org.testcontainers:testcontainers-postgresql'
+    failureSmokeTestRuntimeOnly 'org.postgresql:postgresql'
+    failureSmokeTestImplementation 'tools.jackson.core:jackson-databind'
+
     smokeTestImplementation platform(project(':eagle-bom'))
+    smokeTestImplementation project(':eagle-starter:eagle-amqp-starter')
     smokeTestImplementation project(':eagle-starter:eagle-outbox-starter')
     smokeTestImplementation 'org.assertj:assertj-core'
     smokeTestImplementation 'org.awaitility:awaitility'
@@ -85,6 +105,7 @@ dependencies {
 }
 
 tasks.named('smokeTest', Test) {
+    systemProperty 'eagle.smoke.task', name
     description = 'Tests the packaged services with the production profile and disposable containers.'
     def smokeInputs = objects.newInstance(SmokeTestInputs)
     smokeInputs.authJar.from(serviceJars.auth)
@@ -122,27 +143,37 @@ abstract class MonolithSmokeInputs implements CommandLineArgumentProvider {
     }
 }
 
-tasks.register('monolithSmokeTest', Test) {
-    group = 'verification'
-    description = 'Runs the tenant contract against the packaged monolith with PostgreSQL and Redis.'
-    testClassesDirs = sourceSets.smokeTest.output.classesDirs
-    classpath = sourceSets.smokeTest.runtimeClasspath
-    useJUnitPlatform()
-    filter { includeTestsMatching('com.eagle.smoke.MultiTenancySmokeTest') }
-    def smokeInputs = objects.newInstance(MonolithSmokeInputs)
-    smokeInputs.monolithJar.from(serviceJars.monolith)
-    smokeInputs.dockerfile.set(rootProject.layout.projectDirectory.file('eagle-services/Dockerfile'))
-    jvmArgumentProviders.add(smokeInputs)
-    systemProperty 'eagle.smoke.startupTimeout', providers.gradleProperty('eagleSmokeStartupTimeout').getOrElse('PT5M')
-    doNotTrackState('Run against a new isolated database on every invocation')
-    testLogging {
-        events 'passed', 'skipped', 'failed'
-        showStandardStreams = true
+def registerMonolithSmoke = { String taskName, boolean ha ->
+    tasks.register(taskName, Test) {
+        systemProperty 'eagle.smoke.task', taskName
+        systemProperty 'eagle.smoke.monolithHa', ha.toString()
+        systemProperty 'eagle.smoke.minioImage', providers.gradleProperty('eagleSmokeMinioImage')
+                .getOrElse('quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z')
+        group = 'verification'
+        description = 'Runs the tenant contract against the packaged monolith with PostgreSQL and Redis.'
+        testClassesDirs = sourceSets.smokeTest.output.classesDirs
+        classpath = sourceSets.smokeTest.runtimeClasspath
+        useJUnitPlatform()
+        filter { includeTestsMatching('com.eagle.smoke.MultiTenancySmokeTest') }
+        def smokeInputs = objects.newInstance(MonolithSmokeInputs)
+        smokeInputs.monolithJar.from(serviceJars.monolith)
+        smokeInputs.dockerfile.set(rootProject.layout.projectDirectory.file('eagle-services/Dockerfile'))
+        jvmArgumentProviders.add(smokeInputs)
+        systemProperty 'eagle.smoke.startupTimeout', providers.gradleProperty('eagleSmokeStartupTimeout').getOrElse('PT5M')
+        doNotTrackState('Run against a new isolated database on every invocation')
+        testLogging {
+            events 'passed', 'skipped', 'failed'
+            showStandardStreams = true
+        }
+        timeout = Duration.ofMinutes(15)
     }
-    timeout = Duration.ofMinutes(15)
 }
+registerMonolithSmoke('monolithSmokeTest', false)
+registerMonolithSmoke('monolithHaSmokeTest', true)
 
-tasks.named('compileSmokeTestJava', JavaCompile) {
+tasks.withType(JavaCompile).matching {
+    it.name in ['compileSmokeTestJava', 'compileFailureSmokeTestJava']
+}.configureEach {
     options.compilerArgs += ['-parameters', '-Xlint:all,-processing']
     options.errorprone {
         enabled = true
@@ -157,9 +188,10 @@ tasks.named('compileSmokeTestJava', JavaCompile) {
 checkstyle {
     toolVersion = libs.versions.checkstyle.get()
     configDirectory = rootProject.layout.projectDirectory.dir('config/checkstyle')
-    sourceSets = [sourceSets.smokeTest]
+    sourceSets = [sourceSets.smokeTest, sourceSets.failureSmokeTest]
 }
 
 tasks.named('check') {
+    dependsOn tasks.named('compileFailureSmokeTestJava'), tasks.named('checkstyleFailureSmokeTest')
     dependsOn tasks.named('compileSmokeTestJava'), tasks.named('checkstyleSmokeTest')
 }

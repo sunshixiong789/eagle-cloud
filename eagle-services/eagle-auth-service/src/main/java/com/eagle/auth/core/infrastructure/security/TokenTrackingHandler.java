@@ -72,14 +72,15 @@ public class TokenTrackingHandler implements AuthenticationSuccessHandler {
         if (tokenAuth.getRefreshToken() != null) {
             responseBuilder.refreshToken(tokenAuth.getRefreshToken().getTokenValue());
         }
-        tokenResponseConverter.write(responseBuilder.build(), MediaType.APPLICATION_JSON,
-                new ServletServerHttpResponse(response));
-
         try {
             trackOnlineUser(request, tokenAuth);
-        } catch (Exception e) {
-            log.warn("failed to track online user, skipping", e);
+        } catch (RuntimeException ex) {
+            log.error("无法确认会话登记，拒绝返回凭据", ex);
+            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            return;
         }
+        tokenResponseConverter.write(responseBuilder.build(), MediaType.APPLICATION_JSON,
+                new ServletServerHttpResponse(response));
     }
 
     private void trackOnlineUser(HttpServletRequest request,
@@ -112,7 +113,7 @@ public class TokenTrackingHandler implements AuthenticationSuccessHandler {
         String sub = authorization.getPrincipalName();
         Instant expiresAt = accessToken.getExpiresAt();
         long expiresIn = expiresAt != null
-                ? Math.max(Duration.between(Instant.now(), expiresAt).getSeconds(), 0L)
+                ? Math.max(Duration.between(Instant.now(), expiresAt).getSeconds() + 1, 1L)
                 : 3600L;
 
         String tenantId = claims.get(SecurityConstants.DETAILS_TENANT_ID) instanceof String s && !s.isBlank()

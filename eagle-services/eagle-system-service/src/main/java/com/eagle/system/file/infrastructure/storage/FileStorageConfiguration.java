@@ -37,7 +37,8 @@ class FileStorageConfiguration {
     @ConditionalOnProperty(name = "eagle.storage.type", havingValue = "local", matchIfMissing = true)
     FileStoragePort localFileStorage(ObjectStorageProperties properties, Environment environment) {
         if (environment.acceptsProfiles(Profiles.of("prod"))
-                && !"monolith".equalsIgnoreCase(environment.getProperty("eagle.deployment.mode"))) {
+                && (!"monolith".equalsIgnoreCase(environment.getProperty("eagle.deployment.mode"))
+                || environment.getProperty("eagle.deployment.replicas", Integer.class, 1) != 1)) {
             throw new IllegalStateException("System 生产集群要求使用共享对象存储，请配置 eagle.storage.type=minio");
         }
         return new LocalFileStorage(properties.getLocal());

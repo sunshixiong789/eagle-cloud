@@ -1,9 +1,12 @@
 package com.eagle.smoke;
 
+import com.github.dockerjava.api.model.Bind;
+import com.github.dockerjava.api.model.Volume;
+import io.minio.MakeBucketArgs;
+import io.minio.MinioClient;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -29,13 +32,19 @@ final class MonolithServices extends TenantSmokeEnvironment {
             .withDatabaseName("eagle_monolith").withUsername("eagle").withPassword(password);
     private final GenericContainer<?> redis = new GenericContainer<>(DockerImageName.parse("redis:8.6.1-alpine"))
             .withNetwork(network).withNetworkAliases("redis")
-            .withCommand("redis-server", "--requirepass", password)
+            .withCommand("redis-server", "--appendonly", "yes", "--appendfsync", "always",
+                    "--maxmemory-policy", "noeviction", "--requirepass", password)
             .waitingFor(Wait.forLogMessage(".*Ready to accept connections.*\\n", 1));
-    private final GenericContainer<?> app = new GenericContainer<>(
-            new ImageFromDockerfile("eagle-smoke-monolith:" + UUID.randomUUID(), true)
-                    .withFileFromPath("Dockerfile", requiredPath("eagle.smoke.dockerfile"))
-                    .withFileFromPath("app.jar", requiredPath("eagle.smoke.monolithJar"))
-                    .withBuildArg("JAR_FILE", "app.jar"))
+    private final boolean clustered = Boolean.getBoolean("eagle.smoke.monolithHa");
+    private final String volume = "eagle-smoke-files-" + UUID.randomUUID();
+    private final GenericContainer<?> minio = new GenericContainer<>(DockerImageName.parse(
+            System.getProperty("eagle.smoke.minioImage")))
+            .withNetwork(network).withNetworkAliases("minio")
+            .withEnv("MINIO_ROOT_USER", "eagle").withEnv("MINIO_ROOT_PASSWORD", password)
+            .withCommand("server", "/data").withExposedPorts(9000)
+            .waitingFor(Wait.forHttp("/minio/health/ready").forPort(9000));
+
+    private final GenericContainer<?> app = serviceImage("monolith", requiredPath("eagle.smoke.monolithJar"), 8080)
             .withNetwork(network).withNetworkAliases("monolith")
             .withExposedPorts(8080, 18080)
             .withEnv("SPRING_PROFILES_ACTIVE", "prod")
@@ -55,14 +64,62 @@ final class MonolithServices extends TenantSmokeEnvironment {
             .waitingFor(Wait.forHttp("/actuator/health/readiness").forPort(18080)
                     .withStartupTimeout(Duration.parse(System.getProperty("eagle.smoke.startupTimeout"))));
 
+    private final GenericContainer<?> peer = new GenericContainer<>(app.getImage())
+            .withNetwork(network).withNetworkAliases("monolith-b")
+            .withExposedPorts(8080, 18080)
+            .waitingFor(Wait.forHttp("/actuator/health/readiness").forPort(18080)
+                    .withStartupTimeout(Duration.parse(System.getProperty("eagle.smoke.startupTimeout"))));
+
     @Override
     void start(Path workDir) throws IOException, InterruptedException {
         var keyStore = generateKeyStore(workDir);
         Startables.deepStart(Stream.of(postgres, redis)).join();
         app.withCopyFileToContainer(MountableFile.forHostPath(keyStore, 0644), "/jwt.p12");
+        if (clustered) {
+            minio.start();
+            try (var client = MinioClient.builder().endpoint(endpoint(minio, 9000).toString())
+                    .credentials("eagle", password).build()) {
+                client.makeBucket(MakeBucketArgs.builder().bucket("shared-files").build());
+            } catch (InterruptedException ex) {
+                throw ex;
+            } catch (Exception ex) {
+                throw new IOException("初始化单体共享存储失败", ex);
+            }
+            app.withEnv("EAGLE_DEPLOYMENT_REPLICAS", "2").withEnv("EAGLE_STORAGE_TYPE", "minio")
+                    .withEnv("EAGLE_FILE_BUCKET", "shared-files")
+                    .withEnv("EAGLE_STORAGE_MINIO_ENDPOINT", "http://minio:9000")
+                    .withEnv("EAGLE_STORAGE_MINIO_ACCESS_KEY", "eagle")
+                    .withEnv("EAGLE_STORAGE_MINIO_SECRET_KEY", password);
+            peer.withEnv(app.getEnvMap()).withCopyFileToContainer(MountableFile.forHostPath(keyStore, 0644), "/jwt.p12");
+        } else {
+            postgres.getDockerClient().createVolumeCmd().withName(volume).exec();
+            app.withCreateContainerCmdModifier(command -> java.util.Objects.requireNonNull(command.getHostConfig())
+                    .withBinds(new Bind(volume, new Volume("/data/eagle/storage"))));
+        }
         app.start();
+        verifyImage("monolith", app);
         if (app.getLogs().contains("启动期 HTTP 拉取 admin Account 失败")) {
             throw new IllegalStateException("单体管理员启动期进程内同步失败");
+        }
+    }
+
+    boolean clustered() {
+        return clustered;
+    }
+
+    URI startPeer() {
+        peer.start();
+        verifyImage("monolith", peer);
+        return endpoint(peer, 8080);
+    }
+
+    void stopWriter() {
+        if (clustered) {
+            peer.stop();
+        } else {
+            app.stop();
+            app.start();
+            verifyImage("monolith", app);
         }
     }
 
@@ -78,13 +135,18 @@ final class MonolithServices extends TenantSmokeEnvironment {
 
     @Override
     List<String> applicationLogs() {
-        return List.of(app.getLogs());
+        return peer.isRunning() ? List.of(app.getLogs(), peer.getLogs()) : List.of(app.getLogs());
     }
 
     @Override
     public void close() {
-        try (network; postgres; redis; app) {
+        try (network; postgres; redis; minio; app; peer) {
             // 先关闭应用，再释放单体独占的存储和网络。
+        } finally {
+            if (!clustered && postgres.getDockerClient().listVolumesCmd().exec().getVolumes().stream()
+                    .anyMatch(item -> volume.equals(item.getName()))) {
+                postgres.getDockerClient().removeVolumeCmd(volume).exec();
+            }
         }
     }
 }

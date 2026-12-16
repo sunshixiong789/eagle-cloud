@@ -22,7 +22,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v6.0.2
         with:
@@ -34,20 +34,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6.0.0
       - name: Extract release version
         id: meta
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
         run: |
-          TAG="${{ inputs.tag }}"
-          if [ -z "$TAG" ]; then
-            TAG="${GITHUB_REF_NAME#v}"
-          fi
-          if [ -z "$TAG" ]; then
-            echo "Unable to resolve release version" >&2
-            exit 1
-          fi
-          echo "version=${TAG}" >> "$GITHUB_OUTPUT"
+          TAG="${REQUESTED_TAG:-${GITHUB_REF_NAME#v}}"
+          PYTHONPATH=deploy/release python3 -B -c 'import candidate,sys; candidate.validate_version(sys.argv[1])' "$TAG"
+          echo "version=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Verify candidate gate
+        run: python3 -B -m unittest discover -s deploy/release
       - name: Verify build-logic, template and coverage gates
         run: |
           ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" "-PeagleVersion=${{ steps.meta.outputs.version }}" -p build-logic test
-          ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" "-PeagleVersion=${{ steps.meta.outputs.version }}" verifyServiceTemplate
+          ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" "-PeagleVersion=${{ steps.meta.outputs.version }}" verifyServiceTemplate verifyProjectTemplate
           ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" "-PeagleVersion=${{ steps.meta.outputs.version }}" check jacocoTestCoverageVerification
       - name: Upload test reports on failure
         if: failure()
@@ -63,9 +61,9 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
 
   publish-maven:
-    needs: verify
+    needs: [verify, candidates]
     # 通过仓库变量 NEXUS_PUBLISH_ENABLED=true 开关控制发布；GitHub Actions 不允许在 job 级 if 中引用 secrets。
-    if: ${{ vars.NEXUS_PUBLISH_ENABLED == 'true' }}
+    if: ${{ github.event_name == 'push' && vars.NEXUS_PUBLISH_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -95,20 +93,10 @@ jobs:
             "-PnexusUsername=$NEXUS_USERNAME" \
             "-PnexusPassword=$NEXUS_PASSWORD"
 
-  publish-images:
+  candidates:
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - service: eagle-gateway-service
-            port: 8080
-          - service: eagle-auth-service
-            port: 9090
-          - service: eagle-system-service
-            port: 8082
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6.0.2
         with:
@@ -118,25 +106,29 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6.0.0
-      - name: Stage Boot JAR for ${{ matrix.service }}
-        run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" "-PeagleVersion=${{ needs.verify.outputs.version }}" ":eagle-services:${{ matrix.service }}:stageBootJar"
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4.4.1
-      - name: Log in to GitHub Container Registry
+      - name: Log in for tag releases
+        if: github.event_name == 'push'
         uses: docker/login-action@v3.4.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build & push Docker image
-        uses: docker/build-push-action@v6.15.0
+      - name: Verify immutable candidates and promote only on tag push
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            python3 -B deploy/release/candidate.py "$VERSION" "ghcr.io/$GITHUB_REPOSITORY_OWNER" --promote
+          else
+            registry=$(docker run --rm -d -p 127.0.0.1:5050:5000 registry:2)
+            trap 'docker stop "$registry"' EXIT
+            python3 -B deploy/release/candidate.py "$VERSION" 127.0.0.1:5050
+          fi
+      - name: Archive image digests and per-mode evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
         with:
-          context: eagle-services
-          file: eagle-services/Dockerfile
-          push: ${{ github.event_name == 'push' }}
-          cache-from: type=gha,scope=${{ matrix.service }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
-          build-args: |
-            JAR_FILE=${{ matrix.service }}/build/docker/application.jar
-            SERVER_PORT=${{ matrix.port }}
-          tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.service }}:${{ needs.verify.outputs.version }}
+          name: candidate-evidence-${{ github.sha }}
+          path: build/candidate/
+          if-no-files-found: error
+          retention-days: 30

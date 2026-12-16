@@ -548,6 +548,51 @@ class ProductionSmokeTest {
     }
 
     @Test
+    @DisplayName("注销必达路由缺失时 Outbox 失败，恢复绑定后原事件可重放且清理一次")
+    void shouldRecoverDeletionWhenRequiredRouteReturns() throws Exception {
+        long account = 900006L;
+        String registration = UUID.randomUUID().toString();
+        String event = UUID.randomUUID().toString();
+        String record = UUID.randomUUID().toString();
+        String bindings = "/api/bindings/%2F/e/" + AUTH_EXCHANGE + "/q/" + AUTH_EXCHANGE
+                + ".system_account_deleted";
+        publishRegistration(registration, JSON.writeValueAsString(Map.of("eventId", registration,
+                "accountId", account, "username", "smoke-required-route")));
+        try (var system = SERVICES.systemDatabase(); var auth = SERVICES.authDatabase();
+             var users = system.prepareStatement("SELECT count(*) FROM sys_user WHERE account_id = ?")) {
+            users.setLong(1, account);
+            await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertUserCount(users, 1));
+            var binding = json(send(HTTP, rabbitRequest(bindings), 200)).valueStream()
+                    .filter(row -> "account.deleted".equals(row.path("routing_key").asString())).findFirst().orElseThrow();
+            String key = binding.path("properties_key").asString();
+            send(HTTP, rabbitRequest(bindings + "/" + key).DELETE(), 204);
+            try (var insert = auth.prepareStatement("""
+                    INSERT INTO outbox_record (id, status, record_key, record_type, payload, created_at,
+                        next_retry_at, failure_count, partition_no, handler_id)
+                    VALUES (?, 'NEW', 'account-900006', 'com.eagle.auth.core.domain.event.AccountDeletedEvent',
+                        ?, now(), now(), 8, (SELECT min(partition_number) FROM outbox_partition), 'auth.account.deleted')
+                    """)) {
+                insert.setString(1, record);
+                insert.setString(2, JSON.writeValueAsString(Map.of("accountId", account,
+                        "identity", Map.of("eventId", event, "occurredOn", "2026-12-16T01:00:00"))));
+                assertThat(insert.executeUpdate()).isOne();
+                await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertThat(outboxStatus(record)).isEqualTo("FAILED"));
+                assertUserCount(users, 1);
+            } finally {
+                send(HTTP, postJson(rabbitRequest(bindings),
+                        Map.of("routing_key", "account.deleted", "arguments", Map.of())), 201);
+            }
+            UUID operation = UUID.randomUUID();
+            assertThat(AccountReplayProbe.replay(auth, operation, record, event)).isTrue();
+            await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+                assertThat(outboxStatus(record)).isEqualTo("COMPLETED");
+                assertUserCount(users, 0);
+            });
+            assertThat(AccountReplayProbe.replay(auth, operation, record, event)).isFalse();
+        }
+    }
+
+    @Test
     @DisplayName("注册缺用户名、注销缺账号时进入待处理死信，修正同一事件后重投可收敛")
     void shouldQuarantineInvalidAccountEventsAndAcceptCorrectedPayloadsWhenReplayed() throws Exception {
         long account = 900005L;

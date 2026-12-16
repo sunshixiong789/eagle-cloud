@@ -190,8 +190,8 @@ class TokenTrackingHandlerTest {
         }
 
         @Test
-        @DisplayName("应吞掉Tracking失败")
-        void shouldSwallowTrackingFailure() throws Exception {
+        @DisplayName("会话登记失败时不得写出令牌")
+        void shouldRejectIssuanceWhenTrackingFails() throws Exception {
             OAuth2AccessTokenAuthenticationToken tokenAuth = buildTokenAuth(
                     "h.p.s", "u", Map.of("jti", "jti-x", "sub", "u"),
                     Instant.now().plusSeconds(60));
@@ -200,7 +200,8 @@ class TokenTrackingHandlerTest {
             MockHttpServletResponse response = new MockHttpServletResponse();
             assertDoesNotThrow(() -> handler.onAuthenticationSuccess(
                     new MockHttpServletRequest(), response, tokenAuth));
-            assertTrue(response.getContentAsString().contains("access_token"));
+            assertEquals(503, response.getStatus());
+            assertTrue(response.getContentAsString().isEmpty());
         }
 
         @Test

@@ -52,7 +52,7 @@ services:
     volumes:
       - redis-data:/data
     # maxmemory 2g + LRU；mem_limit 留出 AOF rewrite / fork COW 头部空间
-    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redis123456} --maxmemory ${REDIS_MAXMEMORY:-2gb} --maxmemory-policy allkeys-lru
+    command: redis-server --appendonly yes --appendfsync always --requirepass ${REDIS_PASSWORD:-redis123456} --maxmemory ${REDIS_MAXMEMORY:-2gb} --maxmemory-policy noeviction
     mem_limit: 3072m
     mem_reservation: 1024m
     healthcheck:

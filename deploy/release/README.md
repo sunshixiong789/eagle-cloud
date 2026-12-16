@@ -1,0 +1,42 @@
+# Eagle Cloud 候选构建与验收
+
+在仓库根目录使用 JDK 25、Python 3、Docker 和干净的 Git 工作区。按客户规模在安装时选定一种部署模式。发布流水线对精简单体、高可用单体和三服务分别运行生产配置，三组环境互相独立。
+
+## 本机演练
+
+下例在 Docker 引擎所在主机的回环地址启动临时仓库。确认端口空闲，且本机已有所需镜像或能访问镜像源。执行前在独立终端中确认没有其他任务正在写本仓库的 Gradle 报告。
+
+```bash
+python3 -B -m unittest discover -s deploy/release
+registry=$(docker run --rm -d --network host -e REGISTRY_HTTP_ADDR=127.0.0.1:55167 registry:2)
+trap 'docker stop "$registry"' EXIT
+python3 -B deploy/release/candidate.py 2.0.0-RC1 127.0.0.1:55167 --promote
+```
+
+仓库关闭后本地临时地址失效。仅验证时省略 `--promote`，仍会推送随机标识的候选镜像到指定仓库。`--offline` 只作用于 Gradle。可以用 `EAGLE_SMOKE_MINIO_IMAGE` 指定已有的兼容测试镜像，在验收记录中保留具体版本。
+
+## 发布检查
+
+1. [Release 工作流](../../.github/workflows/release.yml) 先检查构建逻辑、模板及覆盖率。手动触发时指定版本，例如 `2.0.0-RC1`，使用隔离仓库。推送版本标签时才向 GHCR 推广并按开关发布 Maven 产物。
+2. [候选脚本](candidate.py) 核对四个 JAR 的服务名和版本，将版本和提交写入镜像，保存 JAR 哈希，按推送所得摘要重新拉取并检查标签。部署时从清单选择 `monolith`，或同时选择 `gateway`、`auth`、`system`。
+3. Redis 故障组使用本次提交的组件。另三组按摘要启动容器，核对运行 ID，精简单体销毁重建，高可用单体和三服务各启动第二组副本。检查各组 JUnit 用例、运行标识和 XML 摘要。失败、跳过、缺失、工作区变化或镜像不匹配均中止。
+4. 在 `build/candidate/<运行标识>/` 保存 `manifest.json` 和各组 JSON。只有全部通过才允许按原摘要打版本标签，逐一核对推送结果，最后写入 `verified.json`。只有此文件的 `promoted` 为真且目标仓库中四个摘要匹配时才可按该清单部署。多镜像标签更新没有跨仓库原子性。中途失败时保留旧清单，禁止根据部分更新的标签部署。
+5. 仅归档脱敏报告。保留旧镜像清单和数据库恢复点，回退时先核对迁移兼容性并停用重放操作。生产签收仍需完成[全部适用场景](../../docs/architecture/Eagle-Cloud-生产验收标准.md)。
+
+## 运行要求
+
+- 精简单体将命名卷挂到 `/data/eagle/storage`，保留持久化数据库、Redis 和签名密钥。多副本单体显式设置 `EAGLE_DEPLOYMENT_REPLICAS` 为副本数，自动扩缩时填上限。配置默认值 1 只适用于单副本，应用无法自行发现未声明的副本。多副本单体和独立 System 的生产配置都须选择 `EAGLE_STORAGE_TYPE=minio` 并共享桶、端点与凭据。
+- 关键状态使用持久化 Redis，配置 `noeviction`、`appendonly yes`、`appendfsync always`。监控可用内存、拒写、磁盘延迟和 AOF 错误。容量不足时扩容或分离缓存，避免淘汰撤销和幂等记录。不同持久化策略须重新验收。Redis 无法确认时，关键操作失败，调用方需保留业务键并核对结果后重试。
+- Auth 与单体运行 PostgreSQL 16 迁移。新增 `oauth2_authorization.eagle_access_jti` 关联当前访问令牌和授权记录。升级前核对历史会话的令牌元数据，缺失有效标识的旧会话需单独复核并安排重新登录。回退旧应用期间不能假定新撤权语义仍然成立。
+
+## 账号事件纠正与重放
+
+1. 在事件源的 Auth 库或单体库查明记录 ID、事件 ID 和账号键。核对失败原因、必要路由、源账号状态和目标用户。微服务还需核对 System 的待处理死信，发送端的 `COMPLETED` 只代表已发送。保留失败现场，禁止把载荷或联系方式填入工单原因。
+2. 仅授权的数据库操作员在独立会话调用[重放函数](../../eagle-services/eagle-auth-service/src/main/resources/db/migration/auth/V202612160002__account_event_replay.sql)。函数已撤销 PUBLIC 执行权限，使用调用方权限。由数据库管理员按职责分配执行和必要的表权限。下列参数使用 psql 安全引用，工单复试沿用同一操作 UUID。
+
+```sql
+SELECT eagle_replay_account_event(:'operation_id'::uuid, :'record_id', :'event_id', :'reason');
+```
+
+3. 返回真表示已在同一事务登记审计并重新排队。函数仅接受匹配的注册和注销事件，从稳定账号键和权威账号记录补齐字段，拒绝身份冲突和重复操作。返回假或执行失败时停止并复核，避免更换操作 ID 绕过重复检查。
+4. 用 `eagle_account_event_replay` 核对操作员、原因、原状态及原载荷摘要。检查原 Outbox 完成，注册后目标用户恰好一个，注销后为零。微服务按原事件 ID 人工复核下游死信并按制度结案，源库函数不会清除下游记录。

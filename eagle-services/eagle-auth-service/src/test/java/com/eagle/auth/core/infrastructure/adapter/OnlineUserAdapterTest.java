@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -49,6 +48,8 @@ class OnlineUserAdapterTest {
     ValueOperations<String, String> valueOps;
     @Mock
     SetOperations<String, String> setOps;
+    @Mock
+    org.springframework.jdbc.core.JdbcOperations jdbc;
     @Spy
     ObjectMapper objectMapper = new ObjectMapper();
     @InjectMocks
@@ -81,17 +82,19 @@ class OnlineUserAdapterTest {
         @DisplayName("应设置")
         void shouldSet() {
             when(redisTemplate.opsForValue()).thenReturn(valueOps);
+            when(redisTemplate.opsForSet()).thenReturn(setOps);
             adapter.trackLogin(info(1800L));
+            verify(setOps).add("account:online:1", JTI);
             verify(valueOps).set(eq("online:users:" + JTI), any(String.class),
                     eq(Duration.ofSeconds(1800L)));
         }
 
         @Test
-        @DisplayName("应吞掉异常")
-        void shouldSwallowException() {
+        @DisplayName("会话登记失败必须阻止返回凭据")
+        void shouldRejectLoginWhenTrackingFails() {
             when(redisTemplate.opsForValue())
                     .thenThrow(new RedisConnectionFailureException("redis down"));
-            assertDoesNotThrow(() -> adapter.trackLogin(info(1800L)));
+            assertThrows(ServiceException.class, () -> adapter.trackLogin(info(1800L)));
         }
     }
 
@@ -151,6 +154,7 @@ class OnlineUserAdapterTest {
             when(valueOps.setIfAbsent(any(), any(), any(Duration.class))).thenReturn(false);
             adapter.forceLogout(JTI);
             verify(valueOps).setIfAbsent(any(), any(), eq(Duration.ofSeconds(3600L)));
+            verify(jdbc).update("DELETE FROM oauth2_authorization WHERE eagle_access_jti = ?", JTI);
             verify(redisTemplate).delete("online:users:" + JTI);
         }
 
@@ -196,11 +200,11 @@ class OnlineUserAdapterTest {
         }
 
         @Test
-        @DisplayName("Redis失败时应默认false")
-        void shouldDefaultFalseOnRedisFailure() {
+        @DisplayName("无法确认撤销状态时拒绝认证")
+        void shouldFailClosedWhenBlacklistUnavailable() {
             when(redisTemplate.hasKey(any(String.class)))
                     .thenThrow(new RedisConnectionFailureException("redis down"));
-            assertFalse(adapter.isBlacklisted(JTI));
+            assertThrows(ServiceException.class, () -> adapter.isBlacklisted(JTI));
         }
     }
 

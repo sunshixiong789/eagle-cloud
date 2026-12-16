@@ -27,6 +27,9 @@ class FileStorageConfigurationTest {
         var production = contextRunner.withPropertyValues("spring.profiles.active=prod", "eagle.storage.type=local");
         production.run(context -> assertThat(context.getStartupFailure())
                 .hasRootCauseMessage("System 生产集群要求使用共享对象存储，请配置 eagle.storage.type=minio"));
+        production.withPropertyValues("eagle.deployment.mode=monolith", "eagle.deployment.replicas=2")
+                .run(context -> assertThat(context.getStartupFailure())
+                        .hasRootCauseMessage("System 生产集群要求使用共享对象存储，请配置 eagle.storage.type=minio"));
         production.withPropertyValues("eagle.deployment.mode=monolith")
                 .run(context -> assertThat(context).hasSingleBean(LocalFileStorage.class));
     }

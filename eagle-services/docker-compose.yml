@@ -89,7 +89,7 @@ services:
     volumes:
       - redis-data:/data
     # maxmemory 256m + LRU 淘汰,避免开发期 AOF 累积把容器吃满
-    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redis123456} --maxmemory 200mb --maxmemory-policy allkeys-lru
+    command: redis-server --appendonly yes --appendfsync always --requirepass ${REDIS_PASSWORD:-redis123456} --maxmemory 200mb --maxmemory-policy noeviction
     mem_limit: 256m
     mem_reservation: 128m
     healthcheck:
