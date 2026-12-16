@@ -9,14 +9,22 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.redisson.api.RBucket;
+import org.redisson.api.RScript;
 import org.redisson.api.RedissonClient;
+import org.redisson.client.RedisException;
+import org.redisson.client.codec.StringCodec;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 公告缓存服务——所有用户读取共用。
@@ -24,11 +32,10 @@ import java.util.List;
  * <p>缓存模型（Cache-Aside）：
  * <ul>
  *   <li>{@code announcement:active:v1}：当前所有有效公告的 JSON 列表，TTL {@value #ACTIVE_CACHE_TTL_SECONDS}s</li>
- *   <li>{@code announcement:cursor:v1:{userId}}：用户已读游标 epoch ms，TTL {@value #CURSOR_CACHE_TTL_DAYS}d</li>
+ *   <li>{@code announcement:cursor:v2:{userId}}：固定宽度本地时间，不再读取有精度损失的 v1 键</li>
  * </ul>
  *
- * <p>读取策略：先 Redis；miss 时回库重建（DB 有 publish_time/expire_time 索引，
- * 即使所有缓存同时失效也不会击穿——单次回库 &lt; 5ms）。
+ * <p>读取策略：先 Redis，未命中时回库重建。旧游标按原 TTL 自然过期。
  *
  * <p>失效策略：发布/撤回时主动调 {@link #invalidateActiveCache()}，下次读 miss 重建。
  * 不直接修改缓存数据是因为：
@@ -45,9 +52,19 @@ import java.util.List;
 public class AnnouncementCache implements AnnouncementCachePort {
 
     static final String ACTIVE_KEY = "announcement:active:v1";
-    static final String CURSOR_KEY_PREFIX = "announcement:cursor:v1:";
+    static final String CURSOR_KEY_PREFIX = "announcement:cursor:v2:";
     static final long ACTIVE_CACHE_TTL_SECONDS = 60;
     static final long CURSOR_CACHE_TTL_DAYS = 30;
+    private static final DateTimeFormatter CURSOR_FORMAT =
+            DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSSSSSSS", Locale.ROOT);
+
+    // 固定宽度字符串按时间顺序比较，避免 Lua 浮点数损失精度。迟到的读回填不能覆盖更新的已读位置。
+    static final String ADVANCE_CURSOR = """
+            local current = redis.call('GET', KEYS[1])
+            if current and #current == #ARGV[1] and current >= ARGV[1] then return 0 end
+            redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+            return 1
+            """;
 
     private static final TypeReference<List<AnnouncementSnapshot>> SNAPSHOT_LIST_TYPE =
             new TypeReference<>() {};
@@ -83,17 +100,40 @@ public class AnnouncementCache implements AnnouncementCachePort {
 
     @Override
     public @Nullable LocalDateTime getCursor(Long userId) {
-        RBucket<Long> bucket = redissonClient.getBucket(cursorKey(userId));
-        Long epochMs = bucket.get();
-        return epochMs == null ? null : LocalDateTime.ofInstant(
-                java.time.Instant.ofEpochMilli(epochMs), java.time.ZoneId.systemDefault());
+        String key = cursorKey(userId);
+        try {
+            String value = redissonClient.<String>getBucket(key, StringCodec.INSTANCE).get();
+            return value == null ? null : LocalDateTime.parse(value, CURSOR_FORMAT);
+        } catch (RedisException | DateTimeParseException ex) {
+            log.warn("读取公告游标失败，将从数据库恢复，key={}", key, ex);
+            return null;
+        }
     }
 
     @Override
     public void setCursor(Long userId, LocalDateTime time) {
-        long epochMs = time.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
-        redissonClient.getBucket(cursorKey(userId))
-                .set(epochMs, Duration.ofDays(CURSOR_CACHE_TTL_DAYS));
+        String key = cursorKey(userId);
+        String value = CURSOR_FORMAT.format(time);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    advanceCursor(key, value);
+                }
+            });
+        } else if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            advanceCursor(key, value);
+        }
+    }
+
+    private void advanceCursor(String key, String value) {
+        try {
+            redissonClient.getScript(StringCodec.INSTANCE).eval(RScript.Mode.READ_WRITE,
+                    ADVANCE_CURSOR, RScript.ReturnType.LONG, List.of(key),
+                    value, Long.toString(Duration.ofDays(CURSOR_CACHE_TTL_DAYS).toSeconds()));
+        } catch (RedisException ex) {
+            log.warn("公告游标已提交，Redis 更新失败，key={}", key, ex);
+        }
     }
 
     private String activeKey() {

@@ -19,8 +19,7 @@ import java.util.Set;
 /**
  * 公告用户侧接口。
  *
- * <p>读取性能：单请求 ≤ 2 次 Redis 读 + 内存过滤，零 SQL，
- * 适合高 QPS 公告中心场景。
+ * <p>公告快照和游标分别缓存，未命中时回源数据库。
  *
  * @author sunshixiong
  */

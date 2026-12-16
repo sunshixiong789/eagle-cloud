@@ -18,8 +18,7 @@ import java.util.Set;
  * 公告查询服务（用户视角）。
  *
  * <p>读取链路：Redis active 列表 → 内存过滤受众（按 roles/tags） →
- * 与用户游标比对算已读 → 返回。**单次请求最多 2 次 Redis 读、零 SQL**，
- * 支撑高并发拉公告中心。
+ * 与用户游标比对算已读。缓存未命中时从数据库读取。
  *
  * <p>受众解析依赖调用方传入的 {@code userRoles} / {@code userTags} 集合——
  * 来源应为安全上下文（{@code SecurityUtils}），由 Controller 装配。
@@ -67,7 +66,7 @@ public class AnnouncementQueryApplicationService {
         LocalDateTime maxPublishTime = visible.stream()
                 .map(AnnouncementSnapshot::publishTime)
                 .max(LocalDateTime::compareTo)
-                .orElse(LocalDateTime.now());
+                .orElseGet(() -> LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
 
         UserAnnouncementCursor cursor = cursorRepository.findByUserId(userId)
                 .orElseGet(() -> UserAnnouncementCursor.initial(userId, maxPublishTime));

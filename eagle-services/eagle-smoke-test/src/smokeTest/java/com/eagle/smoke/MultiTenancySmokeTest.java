@@ -167,6 +167,7 @@ class MultiTenancySmokeTest {
                 .contains("user", "beta_editor");
         send(HTTP, authorized(gateway, "/system/dicts/type/NOTICE_TYPE", aliceBetaToken), 200);
         verifySharedDictionary(gateway, adminToken, List.of(aliceAlphaToken, aliceBetaToken));
+        verifyAnnouncementPrecision(gateway, tenantAlpha, aliceAccountId, aliceAlphaToken, aliceBetaToken);
 
         // 4.4 数据库物理列校验：sys_role 在真实 PostgreSQL 中按 tenant_id 隔离写入
         try (var conn = SERVICES.systemDatabase();
@@ -542,6 +543,71 @@ class MultiTenancySmokeTest {
                 .map(node -> node.path("id").asLong())
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("未找到租户 " + tenantId + " 的角色 " + roleCode));
+    }
+
+    private static void verifyAnnouncementPrecision(
+            URI gateway, String tenant, long accountId, String alpha, String beta) throws Exception {
+        // 同一毫秒相差 1 微秒，数据库游标已读到第一条。首次读取回源，第二次必须保留同一边界。
+        try (var conn = SERVICES.systemDatabase();
+             var insert = conn.prepareStatement("""
+                     INSERT INTO announcement (tenant_id, category, target_type, title, content, publish_time,
+                                               revoked, create_time, version)
+                     VALUES (?, 'SYSTEM', 'ALL', '早', 'a', timestamp '2026-01-01 10:00:00.123456', false, now(), 0),
+                            (?, 'SYSTEM', 'ALL', '晚', 'b', timestamp '2026-01-01 10:00:00.123457', false, now(), 0)
+                     """);
+             var cursor = conn.prepareStatement("""
+                     INSERT INTO user_announcement_cursor (tenant_id, user_id, last_read_publish_time, create_time, version)
+                     VALUES (?, ?, timestamp '2026-01-01 10:00:00.123456', now(), 0)
+                     """)) {
+            insert.setString(1, tenant);
+            insert.setString(2, tenant);
+            insert.executeUpdate();
+            cursor.setString(1, tenant);
+            cursor.setLong(2, accountId);
+            cursor.executeUpdate();
+        }
+        String path = "/system/announcements";
+        String count = path + "/unread-count";
+        assertThat(json(send(HTTP, authorized(gateway, count, alpha), 200)).path("count").asLong()).isEqualTo(1);
+        var list = json(send(HTTP, authorized(gateway, path, alpha), 200));
+        assertThat(list.valueStream().map(node -> node.path("isRead").asBoolean())).containsExactly(false, true);
+        assertThat(json(send(HTTP, authorized(gateway, count, beta), 200)).path("count").asLong()).isZero();
+        // 仅在本测试的临时数据库延迟到提交时失败，避免只测到业务方法提前抛错。
+        try (var conn = SERVICES.systemDatabase(); var stmt = conn.createStatement()) {
+            stmt.execute("CREATE SEQUENCE smoke_cursor_attempts");
+            stmt.execute("""
+                    CREATE FUNCTION smoke_reject_cursor_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN
+                        PERFORM nextval('smoke_cursor_attempts');
+                        RAISE EXCEPTION 'smoke rollback cursor';
+                    END
+                    $$
+                    """);
+            stmt.execute("""
+                    CREATE CONSTRAINT TRIGGER smoke_reject_cursor_commit AFTER UPDATE ON user_announcement_cursor
+                    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.user_id = %d)
+                    EXECUTE FUNCTION smoke_reject_cursor_commit()
+                    """.formatted(accountId));
+            try {
+                var failure = HTTP.send(authorized(gateway, path + "/read-all", alpha)
+                        .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
+                assertThat(failure.statusCode()).isBetween(500, 599);
+                try (var attempts = stmt.executeQuery("SELECT is_called FROM smoke_cursor_attempts")) {
+                    assertThat(attempts.next() && attempts.getBoolean(1)).as("已触发提交失败").isTrue();
+                }
+                assertThat(json(send(HTTP, authorized(gateway, count, alpha), 200)).path("count").asLong()).isEqualTo(1);
+                assertThat(json(send(HTTP, authorized(gateway, path, alpha), 200)).valueStream()
+                        .map(node -> node.path("isRead").asBoolean())).containsExactly(false, true);
+            } finally {
+                stmt.execute("DROP TRIGGER smoke_reject_cursor_commit ON user_announcement_cursor");
+                stmt.execute("DROP FUNCTION smoke_reject_cursor_commit()");
+                stmt.execute("DROP SEQUENCE smoke_cursor_attempts");
+            }
+        }
+        send(HTTP, authorized(gateway, path + "/read-all", alpha).POST(HttpRequest.BodyPublishers.noBody()), 200);
+        assertThat(json(send(HTTP, authorized(gateway, count, alpha), 200)).path("count").asLong()).isZero();
+        assertThat(json(send(HTTP, authorized(gateway, path, alpha), 200)).valueStream()
+                .map(node -> node.path("isRead").asBoolean())).containsExactly(true, true);
     }
 
     private static void verifySharedDictionary(URI gateway, String admin, List<String> tenants) throws Exception {

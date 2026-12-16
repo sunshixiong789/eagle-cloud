@@ -16,7 +16,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.redisson.api.RBucket;
+import org.redisson.api.RScript;
 import org.redisson.api.RedissonClient;
+import org.redisson.client.codec.StringCodec;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
@@ -27,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -59,13 +65,62 @@ class AnnouncementCacheTenantTest {
     }
 
     @Test
-    @DisplayName("enabled=false 时保持原有全局 Redisson 键名")
+    @DisplayName("标记已读事务回滚时不能留下游标缓存")
+    void shouldNotCacheCursorWhenTransactionRollsBack() {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            cache.setCursor(42L, LocalDateTime.parse("2026-12-09T10:00:00.123456"));
+            TransactionSynchronizationUtils.triggerAfterCompletion(
+                    TransactionSynchronization.STATUS_ROLLED_BACK);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+        verifyNoInteractions(redissonClient);
+    }
+
+    @Test
+    @DisplayName("数据库微秒游标经缓存往返后保持精度")
     @SuppressWarnings("unchecked")
-    void shouldUseLegacyKeysWhenMultiTenancyDisabled() {
+    void shouldKeepMicrosecondsWhenReadingCursor() {
+        RBucket<String> bucket = mock(RBucket.class);
+        when(redissonClient.<String>getBucket("announcement:cursor:v2:42", StringCodec.INSTANCE)).thenReturn(bucket);
+        var time = LocalDateTime.parse("2026-12-09T10:00:00.123456");
+        when(bucket.get()).thenReturn(null, "2026-12-09T10:00:00.123456000");
+        assertThat(cache.getCursor(42L)).isNull();
+        assertThat(cache.getCursor(42L)).isEqualTo(time);
+    }
+
+    @Test
+    @DisplayName("游标提交后才写入，租户以注册回调时的上下文为准")
+    void shouldAdvanceOriginalTenantCursorOnlyWhenCommitted() {
+        enableMultiTenancy();
+        RScript script = mock(RScript.class);
+        when(redissonClient.getScript(StringCodec.INSTANCE)).thenReturn(script);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            TenantContextHolder.runAsTenant("alpha", () ->
+                    cache.setCursor(42L, LocalDateTime.parse("2026-12-09T10:00:00.123456")));
+            verifyNoInteractions(script);
+            TenantContextHolder.runAsTenant("beta", TransactionSynchronizationUtils::triggerAfterCommit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+        verifyAdvance(script, "t:alpha:announcement:cursor:v2:42", "2026-12-09T10:00:00.123456000");
+    }
+
+    private static void verifyAdvance(RScript script, String key, String time) {
+        verify(script).eval(RScript.Mode.READ_WRITE, AnnouncementCache.ADVANCE_CURSOR,
+                RScript.ReturnType.LONG, List.of(key), time, "2592000");
+    }
+
+    @Test
+    @DisplayName("多租户关闭时公告和新版游标均不添加租户前缀")
+    @SuppressWarnings("unchecked")
+    void shouldUseGlobalKeysWhenMultiTenancyDisabled() {
         RBucket<String> activeBucket = mock(RBucket.class);
-        RBucket<Long> cursorBucket = mock(RBucket.class);
+        RScript script = mock(RScript.class);
+        when(redissonClient.getScript(StringCodec.INSTANCE)).thenReturn(script);
         when(redissonClient.<String>getBucket("announcement:active:v1")).thenReturn(activeBucket);
-        when(redissonClient.<Long>getBucket("announcement:cursor:v1:42")).thenReturn(cursorBucket);
         when(announcementRepository.findAllActive(any())).thenReturn(List.of());
 
         List<AnnouncementSnapshot> active = cache.loadActive();
@@ -73,7 +128,7 @@ class AnnouncementCacheTenantTest {
 
         assertThat(active).isEmpty();
         verify(activeBucket).set(eq("[]"), any(Duration.class));
-        verify(cursorBucket).set(any(Long.class), any(Duration.class));
+        verifyAdvance(script, "announcement:cursor:v2:42", "2026-12-09T10:00:00.000000000");
     }
 
     @Test
@@ -83,12 +138,10 @@ class AnnouncementCacheTenantTest {
         enableMultiTenancy();
         RBucket<String> bucketA = mock(RBucket.class);
         RBucket<String> bucketB = mock(RBucket.class);
-        RBucket<Long> cursorA = mock(RBucket.class);
-        RBucket<Long> cursorB = mock(RBucket.class);
+        RScript script = mock(RScript.class);
+        when(redissonClient.getScript(StringCodec.INSTANCE)).thenReturn(script);
         when(redissonClient.<String>getBucket("t:t_a:announcement:active:v1")).thenReturn(bucketA);
         when(redissonClient.<String>getBucket("t:t_b:announcement:active:v1")).thenReturn(bucketB);
-        when(redissonClient.<Long>getBucket("t:t_a:announcement:cursor:v1:42")).thenReturn(cursorA);
-        when(redissonClient.<Long>getBucket("t:t_b:announcement:cursor:v1:42")).thenReturn(cursorB);
 
         Announcement annA = Announcement.publish(
                 AnnouncementCategory.SYSTEM, "租户A公告", "内容A", TargetType.ALL, null,
@@ -107,7 +160,7 @@ class AnnouncementCacheTenantTest {
         verify(bucketA).set(any(String.class), any(Duration.class));
         verify(bucketB).set(any(String.class), any(Duration.class));
         verify(bucketA).delete();
-        verify(cursorA).set(any(Long.class), any(Duration.class));
-        verify(cursorB).set(any(Long.class), any(Duration.class));
+        verifyAdvance(script, "t:t_a:announcement:cursor:v2:42", "2026-12-09T10:00:00.000000000");
+        verifyAdvance(script, "t:t_b:announcement:cursor:v2:42", "2026-12-09T11:00:00.000000000");
     }
 }
