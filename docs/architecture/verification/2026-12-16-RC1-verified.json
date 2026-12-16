@@ -1,0 +1,180 @@
+{
+  "build": "local",
+  "images": {
+    "auth": {
+      "id": "sha256:c2cf4081b54192536b2374294904b3d9d2c71147102d0d05a9437d6c27774336",
+      "jar_sha256": "7821dfb99f23c4a23d92d76e912a67ec00f227676e2ee9dff02ad61bb100738e",
+      "ref": "127.0.0.1:55167/eagle-auth-service@sha256:831c36de0ea0096544ca524d00e8846034cd16ac391e5cc89d3e6fe1144aca75"
+    },
+    "gateway": {
+      "id": "sha256:40e90adfbbb29dc174bee134f8a5c10cb427897f43a2c6f3649c47427ed1f5f1",
+      "jar_sha256": "ae03efe8e42d19331604f69ee9cedaa81f77ace1c4ee42740536b7a4ad67fb7e",
+      "ref": "127.0.0.1:55167/eagle-gateway-service@sha256:65439cd06a7f28a8c35ce703be970f080068efabef07884a394b275e99be0741"
+    },
+    "monolith": {
+      "id": "sha256:abc79494e6a65096718ab63c1747db37b134c6c44c9f37084d504681b64b66f5",
+      "jar_sha256": "c249e47509fbb4ff689f67c1b171d99d5008d4cc8710f6c3e2a6e43aac42b8bc",
+      "ref": "127.0.0.1:55167/eagle-monolith-service@sha256:fc341a8834361865b1fb649e359b8bb010b936b8d9a0e23bd6fca6aa012f49f8"
+    },
+    "system": {
+      "id": "sha256:5bbcfaef16851bc4e6f7752ec96aa327d764091a67f3d5e615310e582796fa62",
+      "jar_sha256": "59b7bfc167eea1ebfd410f7ec7a11e9ede4d6c51705d0f04c19d9c65b467ccf1",
+      "ref": "127.0.0.1:55167/eagle-system-service@sha256:2d55f0517e890e3138ca2325cab581d617d1a7a544f6db14bd06f88ff3ec98f7"
+    }
+  },
+  "migrations": [
+    "eagle-services/eagle-auth-service/src/main/resources/db/migration/auth/V1__create_business_tables.sql",
+    "eagle-services/eagle-auth-service/src/main/resources/db/migration/auth/V202612010000__remove_taobao_login_grant.sql",
+    "eagle-services/eagle-auth-service/src/main/resources/db/migration/auth/V202612010001__remove_product_auth_defaults.sql",
+    "eagle-services/eagle-auth-service/src/main/resources/db/migration/auth/V202612020000__create_event_publication_table.sql",
+    "eagle-services/eagle-auth-service/src/main/resources/db/migration/auth/V202612030001__create_namastack_outbox.sql",
+    "eagle-services/eagle-auth-service/src/main/resources/db/migration/auth/V202612030002__archive_retired_phone_change_outbox.sql",
+    "eagle-services/eagle-auth-service/src/main/resources/db/migration/auth/V202612080001__add_audit_log_tenant_id.sql",
+    "eagle-services/eagle-auth-service/src/main/resources/db/migration/auth/V202612090001__grant_tenant_switch_to_clients.sql",
+    "eagle-services/eagle-auth-service/src/main/resources/db/migration/auth/V202612160001__index_authorization_session.sql",
+    "eagle-services/eagle-auth-service/src/main/resources/db/migration/auth/V202612160002__account_event_replay.sql",
+    "eagle-services/eagle-auth-service/src/main/resources/db/migration/auth/V2__create_oauth2_tables.sql",
+    "eagle-services/eagle-system-service/src/main/resources/db/migration/system/V1__create_business_tables.sql",
+    "eagle-services/eagle-system-service/src/main/resources/db/migration/system/V202612030002__create_account_lifecycle.sql",
+    "eagle-services/eagle-system-service/src/main/resources/db/migration/system/V202612080001__add_audit_log_tenant_id.sql",
+    "eagle-services/eagle-system-service/src/main/resources/db/migration/system/V202612080002__add_tenant_module_and_role_isolation.sql",
+    "eagle-services/eagle-system-service/src/main/resources/db/migration/system/V202612090001__add_business_table_tenant_isolation.sql",
+    "eagle-services/eagle-system-service/src/main/resources/db/migration/system/V202612101359__repair_dictionary_tree_roots.sql",
+    "eagle-services/eagle-system-service/src/main/resources/db/migration/system/V202612101400__stage_pending_file_uploads.sql",
+    "eagle-services/eagle-system-service/src/main/resources/db/migration/system/V202612101401__repair_tenant_role_provisioning.sql"
+  ],
+  "promoted": true,
+  "reports": {
+    "failureSmokeTest": {
+      "cases": {
+        "RedisFailureSmokeTest": [
+          "Redis 拒写、超时和重启期间会话、短信、业务键及互斥均不能假成功"
+        ]
+      },
+      "files": {
+        "TEST-com.eagle.auth.core.infrastructure.external.RedisFailureSmokeTest.xml": "658454689bde3eac8bd92fa5290e4cf5b744eb8a2bfcb05bca9d3d81cb6243ce"
+      },
+      "images": {},
+      "run": "cbbe2e8c7210444e84e729160be3dcaf",
+      "sha": "27afaa3ac2ee6d162e155d1c2fa493ceb0289dd9",
+      "task": "failureSmokeTest",
+      "version": "2.0.0-RC1"
+    },
+    "monolithHaSmokeTest": {
+      "cases": {
+        "MultiTenancySmokeTest": [
+          "多租户全链路：租户创建、成员授权、tenant_switch、PostgreSQL @TenantId 隔离、共享字典、防伪造与 WebSocket 订阅隔离",
+          "添加成员等待账号注销提交，随后拒绝补回成员及指定该账号为初始 Owner",
+          "真实 PostgreSQL 并发校验：竞争最后成员配额、同时降级两名 Owner、唯一 Owner 账号注销待接管与恢复",
+          "账号事件缺字段时保留失败记录，按原始账号纠正后重投并留痕"
+        ]
+      },
+      "files": {
+        "TEST-com.eagle.smoke.MultiTenancySmokeTest.xml": "4e3c48762bdf57bfb94a06dcc5d0f70793bbb787ac5d3c2655cb575ad55b6dfe"
+      },
+      "images": {
+        "monolith": {
+          "id": "sha256:abc79494e6a65096718ab63c1747db37b134c6c44c9f37084d504681b64b66f5",
+          "jar_sha256": "c249e47509fbb4ff689f67c1b171d99d5008d4cc8710f6c3e2a6e43aac42b8bc",
+          "ref": "127.0.0.1:55167/eagle-monolith-service@sha256:fc341a8834361865b1fb649e359b8bb010b936b8d9a0e23bd6fca6aa012f49f8"
+        }
+      },
+      "run": "cbbe2e8c7210444e84e729160be3dcaf",
+      "sha": "27afaa3ac2ee6d162e155d1c2fa493ceb0289dd9",
+      "task": "monolithHaSmokeTest",
+      "version": "2.0.0-RC1"
+    },
+    "monolithSmokeTest": {
+      "cases": {
+        "MultiTenancySmokeTest": [
+          "多租户全链路：租户创建、成员授权、tenant_switch、PostgreSQL @TenantId 隔离、共享字典、防伪造与 WebSocket 订阅隔离",
+          "添加成员等待账号注销提交，随后拒绝补回成员及指定该账号为初始 Owner",
+          "真实 PostgreSQL 并发校验：竞争最后成员配额、同时降级两名 Owner、唯一 Owner 账号注销待接管与恢复",
+          "账号事件缺字段时保留失败记录，按原始账号纠正后重投并留痕"
+        ]
+      },
+      "files": {
+        "TEST-com.eagle.smoke.MultiTenancySmokeTest.xml": "ccc92046e13095ab808f7d9b1b35fb4db952107d4d8ebe8797c685e846c31255"
+      },
+      "images": {
+        "monolith": {
+          "id": "sha256:abc79494e6a65096718ab63c1747db37b134c6c44c9f37084d504681b64b66f5",
+          "jar_sha256": "c249e47509fbb4ff689f67c1b171d99d5008d4cc8710f6c3e2a6e43aac42b8bc",
+          "ref": "127.0.0.1:55167/eagle-monolith-service@sha256:fc341a8834361865b1fb649e359b8bb010b936b8d9a0e23bd6fca6aa012f49f8"
+        }
+      },
+      "run": "cbbe2e8c7210444e84e729160be3dcaf",
+      "sha": "27afaa3ac2ee6d162e155d1c2fa493ceb0289dd9",
+      "task": "monolithSmokeTest",
+      "version": "2.0.0-RC1"
+    },
+    "smokeTest": {
+      "cases": {
+        "FlywayUpgradeSmokeTest": [
+          "Auth 从版本 2 升级后保留账号和会话，移除已下线授权类型并为交互式客户端补充 tenant_switch",
+          "System 从历史版本 1 校验迁移并保留用户和角色关联",
+          "历史库升级时补齐业务租户角色，仅把 Owner 原有的平台 admin 替换为本租户 admin",
+          "字典升级修复悬空、跨字典和循环父引用，保留正常子树与全部节点"
+        ],
+        "MultiTenancySmokeTest": [
+          "多租户全链路：租户创建、成员授权、tenant_switch、PostgreSQL @TenantId 隔离、共享字典、防伪造与 WebSocket 订阅隔离",
+          "添加成员等待账号注销提交，随后拒绝补回成员及指定该账号为初始 Owner",
+          "真实 PostgreSQL 并发校验：竞争最后成员配额、同时降级两名 Owner、唯一 Owner 账号注销待接管与恢复",
+          "账号事件缺字段时保留失败记录，按原始账号纠正后重投并留痕"
+        ],
+        "OutboxDatabaseSmokeTest": [
+          "verifiesOutboxOnMySql84()",
+          "verifiesOutboxOnPostgreSql16()"
+        ],
+        "ProductionSmokeTest": [
+          "Gateway 使用 Consul 的 CORS 配置并注册服务，拒绝内部路径并校验 WebSocket 跨域",
+          "HTTP 删除先到时，之后重复的 MQ 和 HTTP 注册都不能重建用户",
+          "Redis 拒绝写入时强退明确失败，恢复后同一会话可重试撤销",
+          "三服务隔离管理端口健康/就绪/Prometheus 可用，业务端口不暴露 Actuator，且输出 ECS JSON 日志",
+          "两组三服务跨实例登录、短信、文件和撤销一致，撤掉一组后仍可服务",
+          "内部账号和用户接口按机器令牌及 scope 授权",
+          "单租户模式从网关创建业务租户，PostgreSQL 中的 Owner 引用本租户管理员",
+          "单租户注册同步遇到默认租户满额时返回配额错误并回滚用户与成员",
+          "归档退役的改号失败记录后，引擎投递同键的删除事件",
+          "文件发布回滚后可经网关轮询，恢复任务发布原内容并移除暂存",
+          "注册等待同账号的删除事务提交，随后读取删除标记",
+          "注册缺用户名、注销缺账号时进入待处理死信，修正同一事件后重投可收敛",
+          "注销必达路由缺失时 Outbox 失败，恢复绑定后原事件可重放且清理一次",
+          "管理员注册产生一条按账号排序的 Outbox 记录并完成投递",
+          "经网关完成 PKCE 登录和会话撤销，旧令牌不能继续访问系统接口",
+          "账号注册消息首次写库失败后重试成功，重复投递只保留一个用户和默认角色"
+        ]
+      },
+      "files": {
+        "TEST-com.eagle.outbox.OutboxDatabaseSmokeTest.xml": "4c74e5e8b273979a5a0d588f15a65932ac4be1447589c7ea0aab493047d28ef7",
+        "TEST-com.eagle.smoke.FlywayUpgradeSmokeTest.xml": "69f99a842e0973ec1705bd421f804056b9bdac61e3cb832f0d3d7a8b9016df57",
+        "TEST-com.eagle.smoke.MultiTenancySmokeTest.xml": "a44584dd26392bc5b240584c25dfd4d9715a8d0b9396d9afbc591775e5277260",
+        "TEST-com.eagle.smoke.ProductionSmokeTest.xml": "b1e18ccdc18d0d857de53b6c94643b0e085a10bc21d3d072bce588736696ae8b"
+      },
+      "images": {
+        "auth": {
+          "id": "sha256:c2cf4081b54192536b2374294904b3d9d2c71147102d0d05a9437d6c27774336",
+          "jar_sha256": "7821dfb99f23c4a23d92d76e912a67ec00f227676e2ee9dff02ad61bb100738e",
+          "ref": "127.0.0.1:55167/eagle-auth-service@sha256:831c36de0ea0096544ca524d00e8846034cd16ac391e5cc89d3e6fe1144aca75"
+        },
+        "gateway": {
+          "id": "sha256:40e90adfbbb29dc174bee134f8a5c10cb427897f43a2c6f3649c47427ed1f5f1",
+          "jar_sha256": "ae03efe8e42d19331604f69ee9cedaa81f77ace1c4ee42740536b7a4ad67fb7e",
+          "ref": "127.0.0.1:55167/eagle-gateway-service@sha256:65439cd06a7f28a8c35ce703be970f080068efabef07884a394b275e99be0741"
+        },
+        "system": {
+          "id": "sha256:5bbcfaef16851bc4e6f7752ec96aa327d764091a67f3d5e615310e582796fa62",
+          "jar_sha256": "59b7bfc167eea1ebfd410f7ec7a11e9ede4d6c51705d0f04c19d9c65b467ccf1",
+          "ref": "127.0.0.1:55167/eagle-system-service@sha256:2d55f0517e890e3138ca2325cab581d617d1a7a544f6db14bd06f88ff3ec98f7"
+        }
+      },
+      "run": "cbbe2e8c7210444e84e729160be3dcaf",
+      "sha": "27afaa3ac2ee6d162e155d1c2fa493ceb0289dd9",
+      "task": "smokeTest",
+      "version": "2.0.0-RC1"
+    }
+  },
+  "run": "cbbe2e8c7210444e84e729160be3dcaf",
+  "sha": "27afaa3ac2ee6d162e155d1c2fa493ceb0289dd9",
+  "version": "2.0.0-RC1"
+}

@@ -2,7 +2,7 @@
 
 [评审证据](Eagle-Cloud-架构评审报告.md) · [执行顺序](Eagle-Cloud-架构演进路线图.md) · [生产验收](Eagle-Cloud-生产验收标准.md)
 
-2026-12-15 首次登记。P0 共 14 项、P1 共 14 项、P2 共 11 项，另有 9 个 P3 方向。截至 2026-12-16，P0 中 6 项已实现并验证，8 项继续阻断发布。状态针对该项的交付结果，不代表整个模块缺失。已实现但待验证的任务先补证据，若失败再修正实现。未提交改动须先核实最新基线。
+2026-12-15 首次登记。P0 共 14 项、P1 共 14 项、P2 共 11 项，另有 9 个 P3 方向。截至 2026-12-16，14 项 P0 均已满足清单列出的最小关闭条件。最后 8 项的代码与候选验收对应 `27afaa3a`。全量生产签收仍受 P1 和[验收标准](Eagle-Cloud-生产验收标准.md)约束。状态针对该项的交付结果，不代表整个模块缺失。已实现但待验证的任务先补证据，若失败再修正实现。未提交改动须先核实最新基线。
 
 **关闭规则**　使用[四种状态](README.md)，按 ID 记录修复提交、测试或演练报告、适用模式、执行日期和遗留风险。通过后把对应行改为“已实现并验证”，在表末的验收记录中关联证据。不得仅凭计划、原始问题复现或检查配置关闭行为缺陷。
 
@@ -11,18 +11,18 @@
 | ID | 影响范围与依据 | 状态 | 最小关闭条件 |
 |---|---|---|---|
 | P0-01 | 账号终态、成员与初始 Owner。[成员入口](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/tenant/application/service/TenantMemberApplicationService.java#L58) | 已实现并验证 | 注销已提交后重试添加、指定初始 Owner 及并发注销均无残留成员、配额或无效 Owner。缺必需验证端口要显式失败 |
-| P0-02 | Auth、资源服务器、租户与角色。[授权转换](../../eagle-starter/eagle-resource-server-starter/src/main/java/com/eagle/resource/server/config/EagleJwtAuthenticationConverter.java#L41) | 已实现但待验证 | 用旧令牌及刷新路径在多个实例测量撤权窗口，全部达到验收表，另一租户不受误伤 |
+| P0-02 | Auth、资源服务器、租户与角色。[授权转换](../../eagle-starter/eagle-resource-server-starter/src/main/java/com/eagle/resource/server/config/EagleJwtAuthenticationConverter.java#L41) | 已实现并验证 | 用旧令牌及刷新路径在多个实例测量撤权窗口，全部达到验收表，另一租户不受误伤 |
 | P0-03 | 共享字典。[默认范围](../../eagle-starter/eagle-common-starter/src/main/java/com/eagle/common/tenant/TenantProperties.java#L40) | 已实现并验证 | A、B 各预热单查与批查，平台更新和删除后两边均可见，普通租户私有键仍隔离。覆盖滚动升级旧键 |
 | P0-04 | 字典创建与批量快照。[创建方法](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/dictionary/application/service/DictApplicationService.java#L47) | 已实现并验证 | 预热只返回 A 的 A/B 批查，创建 B 并提交后原查询包含 B，回滚时不出现 B |
 | P0-05 | 公告已读精度。[游标编码](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/message/announcement/infrastructure/cache/AnnouncementCache.java#L85) | 已实现并验证 | 微秒时间往返与历史缓存兼容，已读后列表和计数均正确，同一毫秒稍晚的公告仍未读 |
 | P0-06 | 公告游标事务。[标记已读](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/message/announcement/application/service/AnnouncementQueryApplicationService.java#L64) | 已实现并验证 | 强制提交失败不得污染缓存，提交后可读，并发旧值回填不导致游标倒退 |
-| P0-07 | E1 投递。[空目标分支](../../eagle-starter/eagle-amqp-starter/src/main/java/com/eagle/amqp/publisher/InMemoryDomainEventPublisher.java#L74) | 已实现但待验证 | 必达路由缺失时产生可恢复失败，恢复后业务只生效一次。允许无订阅的 E3 不受影响 |
-| P0-08 | 账号消息。[缺字段处理](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/userrole/application/service/AccountEventApplicationService.java#L67) | 已实现但待验证 | 注册缺用户名、注销缺账号均有可审计隔离记录，无假成功或无限重试。纠正后受控重放 |
-| P0-09 | Redis 故障、会话与关键状态。[生产冒烟](../../eagle-services/eagle-smoke-test/src/smokeTest/java/com/eagle/smoke/ProductionSmokeTest.java) | 已实现但待验证 | 模拟拒写、超时、重启。验证码、撤销、幂等和互斥不静默放行，恢复后重试无重复副作用 |
-| P0-10 | 单体打包运行。[当前输入](../../eagle-services/eagle-smoke-test/build.gradle#L13) | 已实现但待验证 | 用单体正式候选启动 PostgreSQL 和 Redis，验证迁移、进程内注册、登录、隔离、撤权和文件，输出独立报告 |
-| P0-11 | 单体交付。[发布矩阵](../../.github/workflows/release.yml#L102) | 已决策待实施 | 发布清单包含可独立拉取的单体候选摘要，验证版本与运行摘要一致 |
-| P0-12 | 候选产物与发布。[验证任务](../../.github/workflows/release.yml#L47) | 已决策待实施 | 任一模式缺少同一提交及摘要的有效报告时阻断发布，已验产物按摘要推广，无二次构建 |
-| P0-13 | 文件可用性。[存储装配](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/file/infrastructure/storage/FileStorageConfiguration.java) | 已决策待实施 | 精简单体持久卷重启后可读。多实例两模式在 A 写、B 读、A 下线后内容一致，不接受仅单机可见的存储 |
+| P0-07 | E1 投递。[空目标分支](../../eagle-starter/eagle-amqp-starter/src/main/java/com/eagle/amqp/publisher/InMemoryDomainEventPublisher.java#L74) | 已实现并验证 | 必达路由缺失时产生可恢复失败，恢复后业务只生效一次。允许无订阅的 E3 不受影响 |
+| P0-08 | 账号消息。[缺字段处理](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/userrole/application/service/AccountEventApplicationService.java#L67) | 已实现并验证 | 注册缺用户名、注销缺账号均有可审计隔离记录，无假成功或无限重试。纠正后受控重放 |
+| P0-09 | Redis 故障、会话与关键状态。[生产冒烟](../../eagle-services/eagle-smoke-test/src/smokeTest/java/com/eagle/smoke/ProductionSmokeTest.java) | 已实现并验证 | 模拟拒写、超时、重启。验证码、撤销、幂等和互斥不静默放行，恢复后重试无重复副作用 |
+| P0-10 | 单体打包运行。[当前输入](../../eagle-services/eagle-smoke-test/build.gradle#L13) | 已实现并验证 | 用单体正式候选启动 PostgreSQL 和 Redis，验证迁移、进程内注册、登录、隔离、撤权和文件，输出独立报告 |
+| P0-11 | 单体交付。[候选发布](../../.github/workflows/release.yml#L96) | 已实现并验证 | 发布清单包含可独立拉取的单体候选摘要，验证版本与运行摘要一致 |
+| P0-12 | 候选产物与发布。[报告门禁](../../deploy/release/candidate.py#L134) | 已实现并验证 | 任一模式缺少同一提交及摘要的有效报告时阻断发布，已验产物按摘要推广，无二次构建 |
+| P0-13 | 文件可用性。[存储装配](../../eagle-services/eagle-system-service/src/main/java/com/eagle/system/file/infrastructure/storage/FileStorageConfiguration.java) | 已实现并验证 | 精简单体持久卷重启后可读。多实例两模式在 A 写、B 读、A 下线后内容一致，不接受仅单机可见的存储 |
 | P0-14 | Auth、单体及公共日志。[单体基线](../../eagle-services/eagle-monolith-service/src/main/resources/application.yml) | 已实现并验证 | 检查最终生产 Logger 层级与实际输出，OAuth2 子 Logger 不处于 TRACE。成功和异常样例均不含模拟敏感值 |
 
 ## P1 生产可靠性
@@ -76,7 +76,22 @@
 
 ## 验收记录
 
-每次追加一行，测试报告应能回溯到对应版本。正式发布仍须在同一候选产物上复验。
+本轮结果见 [RC1 验收记录](verification/2026-12-16-RC1.md)。下方保留初次实测和当时尚缺的证据，最新状态以顶部清单及 RC1 记录为准。
+
+| ID | 提交与日期 | 部署规格 | 测试或演练报告 | 遗留限制 |
+|---|---|---|---|---|
+| P0-02 | `27afaa3a` · 2026-12-16 | 三种规格 | [撤权时限和刷新](verification/2026-12-16-RC1.md#p0-02) | 冻结、注销有短暂传播窗口，未测既有长连接强制断开 |
+| P0-07 | `27afaa3a` · 2026-12-16 | 单体投递组件与微服务 | [必达路由恢复](verification/2026-12-16-RC1.md#p0-07) | 仅测试主路由缺失与重投，未覆盖所有消息种类 |
+| P0-08 | `27afaa3a` · 2026-12-16 | 三种规格 | [账号事件纠正与审计](verification/2026-12-16-RC1.md#p0-08) | 数据库受控重放，运维端权限和下游结案另验 |
+| P0-09 | `27afaa3a` · 2026-12-16 | 共享组件与三服务入口 | [Redis 拒写、超时与重启](verification/2026-12-16-RC1.md#p0-09) | AOF 完整且磁盘可用，未模拟持久卷损坏 |
+| P0-10 | `27afaa3a` · 2026-12-16 | 精简单体、高可用单体 | [独立容器验收报告](verification/2026-12-16-RC1.md#p0-10) | 单体历史版本回退另验 |
+| P0-11 | `27afaa3a` · 2026-12-16 | 四镜像 | [版本及运行摘要](verification/2026-12-16-RC1.md#p0-11) | 本机 amd64 临时仓库，未向外部发布 |
+| P0-12 | `27afaa3a` · 2026-12-16 | 四组报告 | [缺证据拦截和按摘要推广](verification/2026-12-16-RC1.md#p0-12) | 未执行远端流水线和多仓库原子切换 |
+| P0-13 | `27afaa3a` · 2026-12-16 | 三种规格 | [持久卷及写入副本退出](verification/2026-12-16-RC1.md#p0-13) | 同一宿主机上的隔离容器，跨主机和备份演练见 P1-07、P1-12 |
+
+### 首轮记录
+
+下表为首轮工作区验证记录。正式发布须在实际待推广的镜像上复验。
 
 | ID | 提交与日期 | 部署规格 | 测试或演练报告 | 遗留限制 |
 |---|---|---|---|---|

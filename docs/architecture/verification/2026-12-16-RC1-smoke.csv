@@ -1,0 +1,36 @@
+task,suite_start_utc,class,test,seconds,result
+failureSmokeTest,2026-12-16T03:29:30.482Z,RedisFailureSmokeTest,Redis 拒写、超时和重启期间会话、短信、业务键及互斥均不能假成功,19.763,PASS
+monolithSmokeTest,2026-12-16T03:30:04.851Z,MultiTenancySmokeTest,添加成员等待账号注销提交，随后拒绝补回成员及指定该账号为初始 Owner,16.888,PASS
+monolithSmokeTest,2026-12-16T03:30:04.851Z,MultiTenancySmokeTest,账号事件缺字段时保留失败记录，按原始账号纠正后重投并留痕,6.462,PASS
+monolithSmokeTest,2026-12-16T03:30:04.851Z,MultiTenancySmokeTest,真实 PostgreSQL 并发校验：竞争最后成员配额、同时降级两名 Owner、唯一 Owner 账号注销待接管与恢复,12.446,PASS
+monolithSmokeTest,2026-12-16T03:30:04.851Z,MultiTenancySmokeTest,多租户全链路：租户创建、成员授权、tenant_switch、PostgreSQL @TenantId 隔离、共享字典、防伪造与 WebSocket 订阅隔离,121.121,PASS
+monolithHaSmokeTest,2026-12-16T03:34:27.171Z,MultiTenancySmokeTest,添加成员等待账号注销提交，随后拒绝补回成员及指定该账号为初始 Owner,4.768,PASS
+monolithHaSmokeTest,2026-12-16T03:34:27.171Z,MultiTenancySmokeTest,账号事件缺字段时保留失败记录，按原始账号纠正后重投并留痕,7.602,PASS
+monolithHaSmokeTest,2026-12-16T03:34:27.171Z,MultiTenancySmokeTest,真实 PostgreSQL 并发校验：竞争最后成员配额、同时降级两名 Owner、唯一 Owner 账号注销待接管与恢复,12.764,PASS
+monolithHaSmokeTest,2026-12-16T03:34:27.171Z,MultiTenancySmokeTest,多租户全链路：租户创建、成员授权、tenant_switch、PostgreSQL @TenantId 隔离、共享字典、防伪造与 WebSocket 订阅隔离,153.265,PASS
+smokeTest,2026-12-16T03:39:38.675Z,OutboxDatabaseSmokeTest,verifiesOutboxOnPostgreSql16(),17.938,PASS
+smokeTest,2026-12-16T03:39:38.675Z,OutboxDatabaseSmokeTest,verifiesOutboxOnMySql84(),25.096,PASS
+smokeTest,2026-12-16T03:40:21.758Z,FlywayUpgradeSmokeTest,历史库升级时补齐业务租户角色，仅把 Owner 原有的平台 admin 替换为本租户 admin,1.497,PASS
+smokeTest,2026-12-16T03:40:21.758Z,FlywayUpgradeSmokeTest,字典升级修复悬空、跨字典和循环父引用，保留正常子树与全部节点,0.983,PASS
+smokeTest,2026-12-16T03:40:21.758Z,FlywayUpgradeSmokeTest,System 从历史版本 1 校验迁移并保留用户和角色关联,1.391,PASS
+smokeTest,2026-12-16T03:40:21.758Z,FlywayUpgradeSmokeTest,Auth 从版本 2 升级后保留账号和会话，移除已下线授权类型并为交互式客户端补充 tenant_switch,0.683,PASS
+smokeTest,2026-12-16T03:40:29.737Z,MultiTenancySmokeTest,添加成员等待账号注销提交，随后拒绝补回成员及指定该账号为初始 Owner,10.553,PASS
+smokeTest,2026-12-16T03:40:29.737Z,MultiTenancySmokeTest,账号事件缺字段时保留失败记录，按原始账号纠正后重投并留痕,19.2,PASS
+smokeTest,2026-12-16T03:40:29.737Z,MultiTenancySmokeTest,真实 PostgreSQL 并发校验：竞争最后成员配额、同时降级两名 Owner、唯一 Owner 账号注销待接管与恢复,14.198,PASS
+smokeTest,2026-12-16T03:40:29.737Z,MultiTenancySmokeTest,多租户全链路：租户创建、成员授权、tenant_switch、PostgreSQL @TenantId 隔离、共享字典、防伪造与 WebSocket 订阅隔离,157.847,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,Gateway 使用 Consul 的 CORS 配置并注册服务，拒绝内部路径并校验 WebSocket 跨域,1.194,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,单租户模式从网关创建业务租户，PostgreSQL 中的 Owner 引用本租户管理员,4.756,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,经网关完成 PKCE 登录和会话撤销，旧令牌不能继续访问系统接口,6.607,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,注册缺用户名、注销缺账号时进入待处理死信，修正同一事件后重投可收敛,7.825,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,管理员注册产生一条按账号排序的 Outbox 记录并完成投递,0.178,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,文件发布回滚后可经网关轮询，恢复任务发布原内容并移除暂存,39.799,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,归档退役的改号失败记录后，引擎投递同键的删除事件,6.43,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,注册等待同账号的删除事务提交，随后读取删除标记,1.841,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,内部账号和用户接口按机器令牌及 scope 授权,1.387,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,账号注册消息首次写库失败后重试成功，重复投递只保留一个用户和默认角色,10.723,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,注销必达路由缺失时 Outbox 失败，恢复绑定后原事件可重放且清理一次,4.103,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,单租户注册同步遇到默认租户满额时返回配额错误并回滚用户与成员,1.707,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,三服务隔离管理端口健康/就绪/Prometheus 可用，业务端口不暴露 Actuator，且输出 ECS JSON 日志,0.515,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,Redis 拒绝写入时强退明确失败，恢复后同一会话可重试撤销,4.245,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,HTTP 删除先到时，之后重复的 MQ 和 HTTP 注册都不能重建用户,4.369,PASS
+smokeTest,2026-12-16T03:46:26.680Z,ProductionSmokeTest,两组三服务跨实例登录、短信、文件和撤销一致，撤掉一组后仍可服务,98.36,PASS
