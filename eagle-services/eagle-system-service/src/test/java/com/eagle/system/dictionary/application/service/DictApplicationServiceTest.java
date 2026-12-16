@@ -17,11 +17,16 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.concurrent.ConcurrentMapCache;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.cache.transaction.TransactionAwareCacheManagerProxy;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 
 import java.util.List;
 import java.util.Optional;
@@ -31,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -55,7 +61,44 @@ class DictApplicationServiceTest {
     static class CacheConfiguration {}
 
     @Test
-    @DisplayName("升级后单条和批量查询跳过旧快照，删除字典时两代缓存一起失效")
+    @DisplayName("批查仅命中部分字典时，创建缺失字典在提交后失效，回滚保持原快照")
+    void shouldInvalidatePartialBatchOnlyWhenCreationCommits() {
+        var existing = sampleDict();
+        var added = Dict.create(DictType.NOTICE_TYPE, "通知", null, null);
+        ReflectionTestUtils.setField(added, "id", DICT_ID + 1L);
+        var types = List.of("USER_STATUS", "NOTICE_TYPE");
+        var keys = List.of(DictType.USER_STATUS, DictType.NOTICE_TYPE);
+        when(dictRepository.findByDictTypeIn(keys)).thenReturn(List.of(existing)).thenReturn(List.of(existing, added));
+        when(dictRepository.save(any(Dict.class))).thenReturn(added);
+        var caches = new ConcurrentMapCacheManager("DICT_TYPE", "DICT_TYPES");
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.register(CacheConfiguration.class);
+            context.registerBean(CacheManager.class, () -> new TransactionAwareCacheManagerProxy(caches));
+            context.registerBean(DictApplicationService.class, () -> service);
+            context.refresh();
+            var cached = context.getBean(DictApplicationService.class);
+            assertThat(cached.getDictByTypes(types)).hasSize(1);
+            for (boolean commit : List.of(false, true)) {
+                TransactionSynchronizationManager.initSynchronization();
+                try {
+                    cached.createDict(new CreateDictCommand("NOTICE_TYPE", "通知", null, null));
+                    assertThat(cached.getDictByTypes(types)).hasSize(1);
+                    if (commit) {
+                        TransactionSynchronizationUtils.triggerAfterCommit();
+                    }
+                    TransactionSynchronizationUtils.triggerAfterCompletion(commit
+                            ? TransactionSynchronization.STATUS_COMMITTED : TransactionSynchronization.STATUS_ROLLED_BACK);
+                } finally {
+                    TransactionSynchronizationManager.clearSynchronization();
+                }
+                assertThat(cached.getDictByTypes(types)).hasSize(commit ? 2 : 1);
+            }
+            verify(dictRepository, times(2)).findByDictTypeIn(keys);
+        }
+    }
+
+    @Test
+    @DisplayName("升级后单条和批量查询跳过旧快照，删除字典时同一缓存区内各版本一起失效")
     void shouldSkipLegacyEntriesAndEvictBothVersionsWhenDictionaryDeleted() {
         var caches = new ConcurrentMapCacheManager("DICT_TYPE", "DICT_TYPES");
         var single = (ConcurrentMapCache) caches.getCache("DICT_TYPE");
@@ -64,8 +107,10 @@ class DictApplicationServiceTest {
         List<String> types = List.of(type);
         single.put(type, "legacy");
         single.put("v3:" + type, "before-tree-repair");
+        single.put("v4:" + type, "before-global-scope");
         batch.put(types, "legacy");
         batch.put("v3:1:" + types, "before-tree-repair");
+        batch.put("v4:1:" + types, "before-global-scope");
 
         Dict dict = sampleDict();
         when(dictRepository.findByDictType(DictType.USER_STATUS)).thenReturn(Optional.of(dict));

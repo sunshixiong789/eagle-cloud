@@ -163,7 +163,7 @@ class TenantKernelTest {
         assertThat(defaults.getHeaderName()).isEqualTo("X-Tenant-Id");
         assertThat(defaults.isAllowHeaderOverrideForSuperAdmin()).isTrue();
         assertThat(defaults.getGlobalCacheNames())
-                .containsExactlyInAnyOrder("dict", "sys:dict", "dict:type", "auth:blacklist");
+                .containsExactlyInAnyOrder("dict", "sys:dict", "dict:type", "auth:blacklist", "DICT_TYPE", "DICT_TYPES");
 
         assertThat(TenantRuntime.isEnabled()).isFalse();
         assertThat(TenantRuntime.getDefaultTenantId()).isEqualTo("0");

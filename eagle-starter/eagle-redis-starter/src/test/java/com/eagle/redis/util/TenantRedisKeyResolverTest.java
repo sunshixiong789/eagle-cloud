@@ -93,6 +93,19 @@ class TenantRedisKeyResolverTest {
     }
 
     @Test
+    @DisplayName("平台字典单查和批查共享缓存，其他业务仍按租户分开")
+    void shouldShareOnlyDictionaryRegionsWhenTenantsChange() {
+        enableMultiTenancy();
+        var prefix = TenantRedisKeyResolver.cacheKeyPrefix("eagle:");
+        for (String tenant : List.of("alpha", "beta")) {
+            TenantContextHolder.setTenantId(tenant);
+            assertThat(prefix.compute("DICT_TYPE")).isEqualTo("eagle:DICT_TYPE::");
+            assertThat(prefix.compute("DICT_TYPES")).isEqualTo("eagle:DICT_TYPES::");
+            assertThat(prefix.compute("DICT_TYPE_PRIVATE")).isEqualTo("eagle:t:" + tenant + ":DICT_TYPE_PRIVATE::");
+        }
+    }
+
+    @Test
     @DisplayName("多租户开启但未绑定租户时使用 __UNBOUND__ 兜底防止碰撞默认租户")
     void shouldUseUnboundTenantIdWhenTenantNotBound() {
         enableMultiTenancy();

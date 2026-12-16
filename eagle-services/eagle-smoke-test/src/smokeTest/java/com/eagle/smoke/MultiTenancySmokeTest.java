@@ -166,6 +166,7 @@ class MultiTenancySmokeTest {
         assertThat(betaRoles.path("content").valueStream().map(n -> n.path("roleCode").asString()))
                 .contains("user", "beta_editor");
         send(HTTP, authorized(gateway, "/system/dicts/type/NOTICE_TYPE", aliceBetaToken), 200);
+        verifySharedDictionary(gateway, adminToken, List.of(aliceAlphaToken, aliceBetaToken));
 
         // 4.4 数据库物理列校验：sys_role 在真实 PostgreSQL 中按 tenant_id 隔离写入
         try (var conn = SERVICES.systemDatabase();
@@ -541,6 +542,35 @@ class MultiTenancySmokeTest {
                 .map(node -> node.path("id").asLong())
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("未找到租户 " + tenantId + " 的角色 " + roleCode));
+    }
+
+    private static void verifySharedDictionary(URI gateway, String admin, List<String> tenants) throws Exception {
+        String batch = "/system/dicts/types?dictTypes=NOTICE_TYPE,OPERATION_TYPE";
+        String single = "/system/dicts/type/OPERATION_TYPE";
+        for (String token : tenants) {
+            assertThat(json(send(HTTP, authorized(gateway, batch, token), 200)).valueStream()
+                    .map(item -> item.path("dictType").asString())).containsExactly("NOTICE_TYPE");
+        }
+        var created = send(HTTP, postJson(authorized(gateway, "/system/dicts", admin),
+                Map.of("dictType", "OPERATION_TYPE", "dictName", "操作类型")), 201);
+        String path = "/system/dicts/" + json(created).path("id").asLong();
+        for (String name : List.of("操作类型", "调整后的操作类型")) {
+            if (!"操作类型".equals(name)) {
+                send(HTTP, putJson(authorized(gateway, path, admin), Map.of("dictName", name)), 200);
+            }
+            for (String token : tenants) {
+                assertThat(json(send(HTTP, authorized(gateway, single, token), 200)).path("dictName").asString())
+                        .isEqualTo(name);
+                assertThat(json(send(HTTP, authorized(gateway, batch, token), 200)).valueStream()
+                        .map(item -> item.path("dictName").asString())).containsExactlyInAnyOrder("全局烟测字典", name);
+            }
+        }
+        send(HTTP, authorized(gateway, path, admin).DELETE(), 204);
+        for (String token : tenants) {
+            send(HTTP, authorized(gateway, single, token), 404);
+            assertThat(json(send(HTTP, authorized(gateway, batch, token), 200)).valueStream()
+                    .map(item -> item.path("dictType").asString())).containsExactly("NOTICE_TYPE");
+        }
     }
 
     private static void verifyFileRoundTrip(URI gateway, String token) throws Exception {

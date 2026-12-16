@@ -44,6 +44,11 @@ public class DictApplicationService {
     /**
      * 创建字典
      */
+    // 批查允许部分命中，创建此前不存在的字典也会改变已缓存的结果。
+    @Caching(evict = {
+            @CacheEvict(value = "DICT_TYPE", allEntries = true),
+            @CacheEvict(value = "DICT_TYPES", allEntries = true)
+    })
     @Transactional(rollbackFor = Exception.class)
     public DictView createDict(CreateDictCommand command) {
         DictType dictType = DictType.valueOf(command.dictType());
@@ -108,8 +113,8 @@ public class DictApplicationService {
      * @param dictType 字典类型枚举名
      * @return 字典视图（含字典项树）
      */
-    // Redis 快照包含 DTO 类名。新键隔离旧包名的缓存值，沿用原缓存区域以便滚动升级时统一失效。
-    @Cacheable(value = "DICT_TYPE", key = "'v4:' + #dictType")
+    // 全局共享从 v5 起，避免复用切换租户模式前的旧快照。
+    @Cacheable(value = "DICT_TYPE", key = "'v5:' + #dictType")
     @Transactional(readOnly = true)
     public DictView getDictByType(String dictType) {
         DictType type = DictType.valueOf(dictType);
@@ -127,7 +132,7 @@ public class DictApplicationService {
      * @param dictTypes 字典类型列表，逗号分隔或集合
      * @return 字典视图列表（含字典项树）
      */
-    @Cacheable(value = "DICT_TYPES", key = "'v4:' + #dictTypes.size() + ':' + #dictTypes.toString()")
+    @Cacheable(value = "DICT_TYPES", key = "'v5:' + #dictTypes.size() + ':' + #dictTypes.toString()")
     @Transactional(readOnly = true)
     public List<DictView> getDictByTypes(List<String> dictTypes) {
         List<DictType> types = dictTypes.stream()

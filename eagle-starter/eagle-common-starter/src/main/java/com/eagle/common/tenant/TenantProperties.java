@@ -37,5 +37,6 @@ public class TenantProperties {
     /**
      * 不按租户维度隔离的全局共享缓存名称集合。
      */
-    private Set<String> globalCacheNames = Set.of("dict", "sys:dict", "dict:type", "auth:blacklist");
+    private Set<String> globalCacheNames = Set.of(
+            "dict", "sys:dict", "dict:type", "auth:blacklist", "DICT_TYPE", "DICT_TYPES");
 }
