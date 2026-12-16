@@ -70,6 +70,16 @@ class MonolithProfileConfigurationTest {
     class Prod {
 
         @Test
+        @DisplayName("生产配置显式限制 OAuth2 授权服务器子日志级别")
+        void shouldLimitOAuthLoggerWhenProdIsActive() {
+            withProfile("prod", env -> {
+                assertThat(env.getProperty("logging.level.org.springframework.security")).isEqualTo("WARN");
+                assertThat(env.getProperty("logging.level.org.springframework.security.oauth2.server.authorization"))
+                        .isEqualTo("WARN");
+            });
+        }
+
+        @Test
         @DisplayName("单体在启动期同步管理员之前应初始化 DispatcherServlet")
         void shouldInitializeDispatcherWhenInProcessCallsRunAtStartup() {
             withProfile("prod", env -> assertThat(env.getRequiredProperty(

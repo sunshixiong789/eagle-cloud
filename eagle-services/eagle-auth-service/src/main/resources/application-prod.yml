@@ -61,6 +61,7 @@ logging:
     com.eagle: INFO
     org.springframework: WARN
     org.springframework.security: WARN
+    org.springframework.security.oauth2.server.authorization: WARN
 
 eagle:
   jwt:

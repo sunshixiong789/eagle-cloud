@@ -175,6 +175,16 @@ class ProfileConfigurationTest {
     class Prod {
 
         @Test
+        @DisplayName("生产配置显式限制 OAuth2 授权服务器子日志级别")
+        void shouldLimitOAuthLoggerWhenProdIsActive() {
+            withProfile("prod", env -> {
+                assertThat(env.getProperty("logging.level.org.springframework.security")).isEqualTo("WARN");
+                assertThat(env.getProperty("logging.level.org.springframework.security.oauth2.server.authorization"))
+                        .isEqualTo("WARN");
+            });
+        }
+
+        @Test
         @DisplayName("Swagger 与 api-docs 强制关闭")
         void disablesSwagger() {
             withProfile("prod", env -> {

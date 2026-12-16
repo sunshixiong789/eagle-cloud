@@ -261,6 +261,21 @@ class MultiTenancySmokeTest {
         awaitRevoked(systems, "freeze", roles, reducedToken);
         var rejected = refresh(refreshEndpoint, reducedGrant, 400);
         assertThat(json(rejected).path("error").asString()).isEqualTo("invalid_grant");
+        verifyProductionLogs(List.of(SERVICES.adminPassword(), alicePassword, adminToken, aliceAlphaToken,
+                aliceBetaToken, reducedToken, json(reducedGrant).path("refresh_token").asString()));
+    }
+
+    private static void verifyProductionLogs(List<String> sensitiveValues) {
+        for (String logs : SERVICES.applicationLogs()) {
+            // 只断言布尔值，避免失败报告回显容器日志或凭据。
+            assertThat(logs.contains("\"@timestamp\"")).as("实例存在生产结构化日志").isTrue();
+            assertThat(logs.lines().anyMatch(line -> line.contains("org.springframework.security.oauth2.server.authorization")
+                    && line.contains("\"TRACE\""))).as("授权服务器禁止 TRACE").isFalse();
+            for (String value : sensitiveValues) {
+                assertThat(value.isBlank()).as("已采集测试凭据").isFalse();
+                assertThat(logs.contains(value)).as("生产日志不得包含测试凭据原文").isFalse();
+            }
+        }
     }
 
     @Test

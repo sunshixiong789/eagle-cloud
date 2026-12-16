@@ -7,6 +7,7 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -19,6 +20,8 @@ abstract class TenantSmokeEnvironment implements AutoCloseable {
     abstract void start(Path workDir) throws IOException, InterruptedException;
 
     abstract URI gateway();
+
+    abstract List<String> applicationLogs();
 
     abstract Connection systemDatabase() throws SQLException;
 

@@ -23,6 +23,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -268,6 +269,12 @@ final class ProductionServices extends TenantSmokeEnvironment {
 
     String gatewayLogs() {
         return gateway.getLogs();
+    }
+
+    @Override
+    List<String> applicationLogs() {
+        return Stream.of(auth, authPeer, system, systemPeer, gateway, gatewayPeer)
+                .map(GenericContainer::getLogs).toList();
     }
 
     @Override

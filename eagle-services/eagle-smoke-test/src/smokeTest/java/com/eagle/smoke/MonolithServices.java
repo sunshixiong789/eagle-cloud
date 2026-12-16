@@ -16,6 +16,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -73,6 +74,11 @@ final class MonolithServices extends TenantSmokeEnvironment {
     @Override
     Connection systemDatabase() throws SQLException {
         return DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), password);
+    }
+
+    @Override
+    List<String> applicationLogs() {
+        return List.of(app.getLogs());
     }
 
     @Override
