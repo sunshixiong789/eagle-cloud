@@ -22,7 +22,7 @@
 | `eagle-auth-service` | `eagle-system-service` | `DELETE` | `/internal/online-users/{tokenId}` | `SCOPE_sessions.revoke` | 200/204 强制下线成功 | — |
 | `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/account-blacklist/{accountId}` | `SCOPE_blacklist.read` | 200 返回黑名单记录；204 无记录 | [auth-account-blacklist.json](auth-account-blacklist.json) |
 | `eagle-system-service` | `eagle-auth-service` | `GET` | `/internal/authorization/{accountId}` | `SCOPE_internal.authz.read` | 200 返回姓名与角色码；404 不存在 | [system-authorization-view.json](system-authorization-view.json) |
-| `eagle-system-service` | `eagle-auth-service` | `POST` | `/internal/users/from-account` | `SCOPE_internal.users.sync` | 204 幂等同步创建（与 `AccountRegistered.json` 同构） | [../AccountRegistered.json](../AccountRegistered.json) |
+| `eagle-system-service` | `eagle-auth-service` | `POST` | `/internal/users/from-account` | `SCOPE_internal.users.sync` | 204 幂等同步创建（与 `AccountRegistered.json` 同构）。缺少 accountId 或用户名为空白返回 400 | [../AccountRegistered.json](../AccountRegistered.json) |
 | `eagle-system-service` | `eagle-auth-service` | `DELETE` | `/internal/users/from-account/{accountId}` | `SCOPE_internal.users.sync` | 204 幂等同步删除 | — |
 
 ## 兼容性规则

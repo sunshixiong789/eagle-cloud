@@ -8,6 +8,7 @@ import com.eagle.system.userrole.application.event.AccountRegisteredMessage;
 import com.eagle.system.userrole.config.AdminProperties;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
+import com.eagle.system.userrole.domain.model.enums.UserErrorCode;
 import com.eagle.system.userrole.domain.model.valueobject.UserProfile;
 import com.eagle.system.userrole.domain.port.AccountLifecyclePort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
@@ -64,10 +65,11 @@ public class AccountEventApplicationService {
     public void onAccountRegistered(AccountRegisteredMessage event) {
         Long accountId = event.getAccountId();
         String username = event.getUsername();
-        if (accountId == null || username == null) {
-            log.warn("AccountRegisteredMessage missing required fields, skipped: eventId={}, accountId={}, username={}",
-                    event.getEventId(), accountId, username);
-            return;
+        if (accountId == null) {
+            throw UserErrorCode.ACCOUNT_ID_REQUIRED.toDomainException();
+        }
+        if (username == null || username.isBlank()) {
+            throw UserErrorCode.USERNAME_REQUIRED.toDomainException();
         }
         if (accountLifecycle.lockAndCheckDeleted(accountId)) {
             log.debug("Skipping registration for deleted accountId: {}", accountId);
@@ -137,8 +139,7 @@ public class AccountEventApplicationService {
     public void onAccountDeleted(AccountDeletedMessage event) {
         Long accountId = event.getAccountId();
         if (accountId == null) {
-            log.warn("AccountDeletedMessage missing accountId, skipped: eventId={}", event.getEventId());
-            return;
+            throw UserErrorCode.ACCOUNT_ID_REQUIRED.toDomainException();
         }
         accountLifecycle.lockAndMarkDeleted(accountId);
         tenantMembershipCommand.removeAllMembershipsForAccount(accountId);

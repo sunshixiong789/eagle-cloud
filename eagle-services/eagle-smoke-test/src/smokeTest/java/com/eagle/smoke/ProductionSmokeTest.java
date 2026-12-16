@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
@@ -546,15 +547,69 @@ class ProductionSmokeTest {
         assertThat(queue.path("messages").asLong()).as("待处理与未确认的消息数").isZero();
     }
 
+    @Test
+    @DisplayName("注册缺用户名、注销缺账号时进入待处理死信，修正同一事件后重投可收敛")
+    void shouldQuarantineInvalidAccountEventsAndAcceptCorrectedPayloadsWhenReplayed() throws Exception {
+        long account = 900005L;
+        String registration = UUID.randomUUID().toString();
+        String deletion = UUID.randomUUID().toString();
+        publishRegistration(registration, JSON.writeValueAsString(Map.of("eventId", registration, "accountId", account)));
+        publishAccountEvent("account.deleted", deletion, JSON.writeValueAsString(Map.of("eventId", deletion)));
+        try (var connection = SERVICES.systemDatabase();
+             var deadLetters = connection.prepareStatement("""
+                     SELECT tag, status, total_attempts FROM sys_dead_letter
+                     WHERE event_id IN (?, ?) ORDER BY tag
+                     """);
+             var users = connection.prepareStatement("SELECT count(*) FROM sys_user WHERE account_id = ?")) {
+            deadLetters.setString(1, registration);
+            deadLetters.setString(2, deletion);
+            users.setLong(1, account);
+            await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> {
+                try (var rows = deadLetters.executeQuery()) {
+                    for (String tag : List.of("account.deleted", "account.registered")) {
+                        assertThat(rows.next()).as("待处理死信 %s", tag).isTrue();
+                        assertThat(rows.getString("tag")).isEqualTo(tag);
+                        assertThat(rows.getString("status")).isEqualTo("PENDING");
+                        assertThat(rows.getInt("total_attempts")).isEqualTo(4);
+                    }
+                    assertThat(rows.next()).isFalse();
+                }
+            });
+            assertUserCount(users, 0);
+            String corrected = JSON.writeValueAsString(Map.of(
+                    "eventId", registration, "accountId", account, "username", "smoke-corrected-user"));
+            publishRegistration(registration, corrected);
+            publishRegistration(registration, corrected);
+            await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertUserCount(users, 1));
+            publishAccountEvent("account.deleted", deletion, JSON.writeValueAsString(Map.of(
+                    "eventId", deletion, "accountId", account)));
+            await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertUserCount(users, 0));
+        }
+    }
+
+    private static void assertUserCount(PreparedStatement users, int count) throws SQLException {
+        try (var row = users.executeQuery()) {
+            assertThat(row.next()).isTrue();
+            assertThat(row.getInt(1)).isEqualTo(count);
+        }
+    }
+
     private static void publishRegistration(String eventId, String payload) throws IOException, InterruptedException {
+        publishAccountEvent("account.registered", eventId, payload);
+    }
+
+    private static void publishAccountEvent(String routingKey, String eventId, String payload)
+            throws IOException, InterruptedException {
         var publish = postJson(rabbitRequest("/api/exchanges/%2F/" + AUTH_EXCHANGE + "/publish"), Map.of(
                 "properties", Map.of("content_type", "application/json", "message_id", eventId),
-                "routing_key", "account.registered", "payload", payload, "payload_encoding", "string"));
+                "routing_key", routingKey, "payload", payload, "payload_encoding", "string"));
         assertThat(json(send(HTTP, publish, 200)).path("routed").asBoolean()).isTrue();
     }
 
     private static HttpRequest.Builder rabbitRequest(String path) {
+        // 管理端口首个请求可能是带消息体的 POST，避免 h2c 升级中断导致投递结果不明。
         return request(SERVICES.rabbitManagement(), path)
+                .version(HttpClient.Version.HTTP_1_1)
                 .header("Authorization", SERVICES.rabbitManagementAuthorization());
     }
 

@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.application.service;
 
+import com.eagle.common.exception.DomainException;
 import com.eagle.system.tenant.command.TenantMembershipCommand;
 import com.eagle.system.userrole.application.event.AccountDeletedMessage;
 import com.eagle.system.userrole.application.event.AccountRegisteredMessage;
@@ -51,6 +52,38 @@ class AccountEventApplicationServiceTest {
         service = new AccountEventApplicationService(
                 userRepository, accountLifecycle, roleRepository, adminProperties,
                 tenantMembershipCommand, Optional.empty());
+    }
+
+    @Test
+    @DisplayName("注册消息缺少账号或用户名时拒绝消费，纠正后可重投且重复投递只创建一次")
+    void shouldRejectIncompleteRegistrationAndAllowCorrectedReplayWhenFieldsAreMissing() {
+        var event = new AccountRegisteredMessage();
+        event.setUsername("alice");
+        assertThatThrownBy(() -> service.onAccountRegistered(event)).isInstanceOf(DomainException.class);
+        event.setAccountId(100L);
+        event.setUsername(null);
+        assertThatThrownBy(() -> service.onAccountRegistered(event)).isInstanceOf(DomainException.class);
+        event.setUsername("  ");
+        assertThatThrownBy(() -> service.onAccountRegistered(event)).isInstanceOf(DomainException.class);
+        Mockito.verifyNoInteractions(accountLifecycle, userRepository, tenantMembershipCommand, roleRepository);
+        event.setUsername("alice");
+        when(userRepository.existsByAccountId(100L)).thenReturn(false, true);
+        service.onAccountRegistered(event);
+        service.onAccountRegistered(event);
+        verify(userRepository).save(any(User.class));
+        verify(tenantMembershipCommand).syncDefaultTenantMembership(100L, Set.of(), false);
+    }
+
+    @Test
+    @DisplayName("注销消息缺少账号时拒绝消费，纠正后才标记终态并清理成员")
+    void shouldRejectDeletionWhenAccountIdMissing() {
+        var event = new AccountDeletedMessage();
+        assertThatThrownBy(() -> service.onAccountDeleted(event)).isInstanceOf(DomainException.class);
+        Mockito.verifyNoInteractions(accountLifecycle, userRepository, tenantMembershipCommand);
+        event.setAccountId(100L);
+        service.onAccountDeleted(event);
+        verify(accountLifecycle).lockAndMarkDeleted(100L);
+        verify(tenantMembershipCommand).removeAllMembershipsForAccount(100L);
     }
 
     @Nested
