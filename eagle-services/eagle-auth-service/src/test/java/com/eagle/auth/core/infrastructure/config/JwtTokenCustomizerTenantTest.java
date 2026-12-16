@@ -14,6 +14,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -100,6 +102,31 @@ class JwtTokenCustomizerTenantTest {
 
         assertThat(context.getClaims().build().getClaims())
                 .doesNotContainKey(SecurityConstants.DETAILS_TENANT_ID);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("账号在登录后被冻结时，单租户和多租户均不得续签旧授权")
+    void shouldRejectRefreshWhenAccountFrozen(boolean multiTenant) {
+        var frozen = new EagleUser(7L, "alice", "", "Alice", null, null,
+                false, true, true, false, List.of(new SimpleGrantedAuthority("ROLE_admin")));
+        if (multiTenant) {
+            enableMultiTenancy();
+            when(userDetailsService.loadUserByUsernameAndTenant("alice", null)).thenReturn(frozen);
+        } else {
+            when(userDetailsService.loadUserByUsername("alice")).thenReturn(frozen);
+        }
+        var context = JwtEncodingContext.with(JwsHeader.with(SignatureAlgorithm.RS256), JwtClaimsSet.builder())
+                .registeredClient(webClient())
+                .principal(new UsernamePasswordAuthenticationToken("alice", null, List.of()))
+                .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
+                .tokenType(OAuth2TokenType.ACCESS_TOKEN)
+                .authorizedScopes(Set.of(OidcScopes.OPENID))
+                .build();
+
+        assertThatThrownBy(() -> customizer.customize(context))
+                .isInstanceOfSatisfying(OAuth2AuthenticationException.class,
+                        ex -> assertThat(ex.getError().getErrorCode()).isEqualTo(OAuth2ErrorCodes.INVALID_GRANT));
     }
 
     @Test

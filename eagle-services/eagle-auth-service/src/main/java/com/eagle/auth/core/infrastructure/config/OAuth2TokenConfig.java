@@ -152,6 +152,11 @@ public class OAuth2TokenConfig {
             }
 
             EagleUser user = resolveUserForToken(userDetailsService, context, principal.getName());
+            // 刷新与切租不会重新走密码登录，签发前必须再次核对账号状态。
+            if (!user.isEnabled() || !user.isAccountNonLocked()
+                    || !user.isAccountNonExpired() || !user.isCredentialsNonExpired()) {
+                throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
+            }
             var claims = context.getClaims()
                     .claim(DETAILS_ROLES, user.getAuthorities().stream()
                             .map(GrantedAuthority::getAuthority)
