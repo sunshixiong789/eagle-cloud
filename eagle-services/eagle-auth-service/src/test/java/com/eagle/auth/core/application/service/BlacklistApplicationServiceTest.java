@@ -3,6 +3,7 @@ package com.eagle.auth.core.application.service;
 import com.eagle.common.exception.ConflictException;
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.auth.core.application.command.AddBlacklistCommand;
+import com.eagle.auth.core.application.command.BlacklistQuery;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.Blacklist;
 import com.eagle.auth.core.domain.model.Account;
@@ -20,6 +21,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -189,5 +192,43 @@ class BlacklistApplicationServiceTest {
             verify(repository).delete(expired);
             verify(repository, never()).delete(active);
         }
+    }
+
+    @Test
+    @DisplayName("查询黑名单仅在指定类型且检索值有效时按值筛选")
+    void shouldKeepTypeFilterWhenSearchValueIsBlank() {
+        var page = Pageable.ofSize(10);
+        var type = BlacklistType.IP;
+        var result = Page.<Blacklist>empty(page);
+        when(repository.findAll(page)).thenReturn(result);
+        when(repository.findByType(type, page)).thenReturn(result);
+        when(repository.findByTypeAndValueContaining(type, "192.0.2", page)).thenReturn(result);
+
+        assertEquals(result, service.queryBlacklist(new BlacklistQuery(null, null), page));
+        assertEquals(result, service.queryBlacklist(new BlacklistQuery(type, null), page));
+        assertEquals(result, service.queryBlacklist(new BlacklistQuery(type, " "), page));
+        assertEquals(result, service.queryBlacklist(new BlacklistQuery(type, "192.0.2"), page));
+        verify(repository).findAll(page);
+        verify(repository, org.mockito.Mockito.times(2)).findByType(type, page);
+        verify(repository).findByTypeAndValueContaining(type, "192.0.2", page);
+    }
+
+    @Test
+    @DisplayName("过期黑名单拒绝入库，普通账号可设置未来截止时间，定时清理不能提前移除")
+    void shouldKeepValidEntryWhenPurgingBeforeDeadline() {
+        var now = LocalDateTime.now();
+        var error = assertThrows(DomainException.class, () -> service.addToBlacklist(
+                new AddBlacklistCommand(BlacklistType.IP, "192.0.2.1", null, now.minusMinutes(1), 99L, "operator")));
+        assertEquals(AuthErrorCode.ACCOUNT_FREEZE_UNTIL_INVALID, error.getErrorCode());
+        verify(repository, never()).save(any());
+
+        when(accountRepository.findById(101L)).thenReturn(Optional.of(Account.create("user", "encoded", null, null)));
+        when(adminProperties.getUsername()).thenReturn("admin");
+        when(repository.save(any(Blacklist.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        var saved = service.addToBlacklist(
+                new AddBlacklistCommand(BlacklistType.ACCOUNT_ID, "101", null, now.plusDays(1), 99L, "operator"));
+        when(repository.findAll(Pageable.unpaged())).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(saved)));
+        assertEquals(0, service.purgeExpired());
+        verify(repository, never()).delete(any());
     }
 }

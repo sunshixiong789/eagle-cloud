@@ -9,6 +9,8 @@ import com.eagle.system.log.domain.model.enums.LogType;
 import com.eagle.system.log.domain.repository.LogRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
@@ -86,5 +88,30 @@ class LoginLogQueryApplicationServiceTest {
         assertEquals(3L, result.page().getTotalElements());
         assertEquals(List.of(new LoginLogItemView(9L, 10L, "alice", "10.0.0.1",
                 "Chrome", "Windows", "FAIL", start.toString(), "原因")), result.page().getContent());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            ", Unknown, Unknown",
+            "other, Unknown, Unknown",
+            "Macintosh Chrome Edg, Edge, macOS",
+            "Mac OS X Safari, Safari, macOS",
+            "Linux Firefox, Firefox, Linux",
+            "Android Chrome, Chrome, Android",
+            "iPhone Safari, Safari, iOS",
+            "iPad Safari, Safari, iOS"
+    })
+    @DisplayName("登录成功明细对缺失时间和未知客户端提供稳定展示，只返回解析后的浏览器和系统")
+    void shouldMapClientFieldsWhenProjectingLoginHistory(String agent, String browser, String os) {
+        var row = SysLog.createLoginLog("登录成功", null, 10L, "alice", "192.0.2.1",
+                agent, null, null, LogStatus.SUCCESS);
+        ReflectionTestUtils.setField(row, "id", 9L);
+        when(logApplicationService.queryLogs(any(LogSearchQuery.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(row)));
+
+        var result = service.queryLoginLogs(new LoginLogSearchQuery(null, null, null, null, null),
+                PageRequest.of(0, 10));
+        assertEquals(List.of(new LoginLogItemView(9L, 10L, "alice", "192.0.2.1",
+                browser, os, "SUCCESS", null, null)), result.page().getContent());
     }
 }

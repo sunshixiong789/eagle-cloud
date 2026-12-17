@@ -247,4 +247,39 @@ class TokenTrackingHandlerTest {
             assertThat(captor.getValue().tenantId()).isEqualTo("t_acme");
         }
     }
+
+    @Test
+    @DisplayName("用户代理缺失或变化时仍登记正确的会话主体，非法账号声明不建立账号索引")
+    void shouldTrackSafeSessionFieldsWhenClaimsArePartial() throws Exception {
+        String[][] clients = {
+                {null, "Unknown", "Unknown"}, {"Edg Chrome Windows", "Edge", "Windows"},
+                {"Firefox Linux", "Firefox", "Linux"}, {"Safari Mac OS X", "Safari", "macOS"},
+                {"Safari iPhone", "Safari", "iOS"}, {"iPad", "Unknown", "iOS"},
+                {"Android", "Unknown", "Android"}, {"other", "Unknown", "Unknown"}
+        };
+        for (int i = 0; i < clients.length; i++) {
+            String[] client = clients[i];
+            ClientIpHolder.set("127.0.0.1", client[0]);
+            assertEquals(client[0], ClientIpHolder.getUserAgent());
+            var auth = buildTokenAuth("test-" + i, "user", Map.of("jti", "fixture-" + i,
+                    SecurityConstants.DETAILS_USER_ID, i == 0 ? " " : i == 1 ? "invalid" : "77",
+                    SecurityConstants.DETAILS_TENANT_ID, i == 0 ? " " : "red"), Instant.now().plusSeconds(60));
+            var request = new MockHttpServletRequest();
+            if (client[0] != null) {
+                request.addHeader("User-Agent", client[0]);
+            }
+            handler.onAuthenticationSuccess(request, new MockHttpServletResponse(), auth);
+        }
+        var records = ArgumentCaptor.forClass(OnlineUserInfo.class);
+        verify(onlineUserPort, org.mockito.Mockito.times(clients.length)).trackLogin(records.capture());
+        for (int i = 0; i < clients.length; i++) {
+            var item = records.getAllValues().get(i);
+            assertEquals(i < 2 ? null : Long.valueOf(77), item.userId());
+            assertEquals(i == 0 ? null : "red", item.tenantId());
+            assertEquals(clients[i][1], item.browser());
+            assertEquals(clients[i][2], item.os());
+        }
+        ClientIpHolder.set("127.0.0.2", null);
+        assertThat(ClientIpHolder.getUserAgent()).isNull();
+    }
 }

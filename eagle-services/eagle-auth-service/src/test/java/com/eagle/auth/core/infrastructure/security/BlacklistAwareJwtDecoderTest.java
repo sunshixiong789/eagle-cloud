@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
 
 import java.time.Instant;
 
@@ -73,5 +74,16 @@ class BlacklistAwareJwtDecoderTest {
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(60))
                 .build();
+    }
+
+    @Test
+    @DisplayName("未初始化时拒绝解码，初始化后无效凭据不能进入撤权查询")
+    void shouldRejectBadInputWhenInitializingDecoder() {
+        var actual = new BlacklistAwareJwtDecoder((selector, context) -> java.util.List.of(), onlineUserPort);
+        assertThrows(IllegalStateException.class, () -> actual.decode("fixture"));
+        actual.init();
+        actual.init();
+        assertThrows(JwtException.class, () -> actual.decode("fixture"));
+        org.mockito.Mockito.verifyNoInteractions(onlineUserPort);
     }
 }

@@ -78,4 +78,24 @@ class SecurityUtilsTest {
         assertThat(user.getUsername()).isEqualTo("carol");
         assertThat(SecurityUtils.hasRole("user")).isTrue();
     }
+
+    @Test
+    @DisplayName("服务令牌不可冒充用户，用户缺角色或用户名时保持最小权限")
+    void shouldIgnoreMachineIdentityWhenJwtIncludesUserClaims() {
+        var service = Jwt.withTokenValue("machine").header("alg", "RS256")
+                .claim(SecurityConstants.TOKEN_USE, SecurityConstants.SERVICE_TOKEN)
+                .claim(SecurityConstants.DETAILS_USER_ID, 42L).build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(service));
+        assertThat(SecurityUtils.getCurrentUser()).isNull();
+        for (boolean empty : List.of(true, false)) {
+            var user = Jwt.withTokenValue("user").header("alg", "RS256").subject("fallback")
+                    .claim(SecurityConstants.DETAILS_USER_ID, 7L);
+            if (empty) {
+                user.claim(SecurityConstants.DETAILS_ROLES, List.of());
+            }
+            SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(user.build()));
+            assertThat(SecurityUtils.getCurrentUsername()).isEqualTo("fallback");
+            assertThat(SecurityUtils.getCurrentUser().getAuthorities()).isEmpty();
+        }
+    }
 }

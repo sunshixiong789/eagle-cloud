@@ -551,4 +551,34 @@ class AccountApplicationServiceTest {
             verify(accountRepository, never()).save(any());
         }
     }
+
+    @Test
+    @DisplayName("短信重置密码先验证短信码与账号状态，仅有效账号写入新密码摘要")
+    void shouldProtectFrozenAccountsWhenResettingPasswordByPhone() {
+        when(smsService.verifyCode(PHONE, "invalid")).thenReturn(false);
+        var invalid = assertThrows(DomainException.class,
+                () -> service.resetPasswordByPhone(PHONE, "invalid", RAW_PASSWORD));
+        assertEquals(AuthErrorCode.SMS_CODE_INVALID, invalid.getErrorCode());
+        verify(accountRepository, never()).findByPhone(any());
+
+        Account frozen = existingAccount();
+        frozen.freezeByAdmin(1L, "admin", com.eagle.auth.core.domain.model.enums.FreezeReason.ADMIN, null, null);
+        Account active = existingAccount();
+        when(smsService.verifyCode(PHONE, "valid")).thenReturn(true);
+        when(accountRepository.findByPhone(PHONE)).thenReturn(Optional.empty())
+                .thenReturn(Optional.of(frozen)).thenReturn(Optional.of(active));
+        var missing = assertThrows(NotFoundException.class,
+                () -> service.resetPasswordByPhone(PHONE, "valid", RAW_PASSWORD));
+        assertEquals(AuthErrorCode.PHONE_NOT_BOUND, missing.getErrorCode());
+        var rejected = assertThrows(DomainException.class,
+                () -> service.resetPasswordByPhone(PHONE, "valid", RAW_PASSWORD));
+        assertEquals(AuthErrorCode.ACCOUNT_FROZEN, rejected.getErrorCode());
+        verify(passwordEncoder, never()).encode(any());
+        verify(accountRepository, never()).save(any());
+
+        when(passwordEncoder.encode(RAW_PASSWORD)).thenReturn("{bcrypt}new");
+        service.resetPasswordByPhone(PHONE, "valid", RAW_PASSWORD);
+        assertEquals("{bcrypt}new", active.getPassword());
+        verify(accountRepository).save(active);
+    }
 }

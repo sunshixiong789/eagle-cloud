@@ -350,4 +350,109 @@ class FileApplicationServiceTest {
         assertThrows(NotFoundException.class, () -> service.delete(8L));
         verify(fileRepository, never()).save(any());
     }
+
+    @Test
+    @DisplayName("上传键格式不合规或文件名包含路径时不预留空间")
+    void shouldRejectInvalidMetadataWhenReservingUpload() {
+        var file = new MockMultipartFile("file", "x.txt", null, new byte[]{1});
+        for (var key : java.util.List.of("", " ", "x\n", "k".repeat(129))) {
+            var ex = assertThrows(DomainException.class, () -> service.upload(file, key));
+            assertEquals(FileErrorCode.INVALID_KEY, ex.getErrorCode());
+        }
+        for (var name : java.util.List.of("dir/x.txt", "dir\\x.txt", "x\0.txt", "", " ")) {
+            var ex = assertThrows(DomainException.class, () ->
+                    service.upload(new MockMultipartFile("file", name, null, new byte[]{1})));
+            assertEquals(FileErrorCode.INVALID_FILE_NAME, ex.getErrorCode());
+        }
+        for (var name : java.util.List.of("file", "file.")) {
+            var ex = assertThrows(DomainException.class, () ->
+                    service.upload(new MockMultipartFile("file", name, null, new byte[]{1})));
+            assertEquals(FileErrorCode.UNSUPPORTED_FILE_TYPE, ex.getErrorCode());
+        }
+        securityMock.when(SecurityUtils::getCurrentUserId).thenReturn(null);
+        assertThrows(DomainException.class, () -> service.upload(file));
+        Mockito.verifyNoInteractions(uploads, storageService);
+    }
+
+    @Test
+    @DisplayName("传输丢失后命中同一预留，未发布与发布后重试均不二次写入")
+    void shouldReturnOriginalFileWhenIdempotentRequestIsRetried() {
+        var file = new MockMultipartFile("file", "x.txt", " ", new byte[]{1, 2});
+        var prior = FileMetadata.pendingUpload(BUCKET, "stable", "x.txt", 2L, "application/octet-stream", "1024");
+        ReflectionTestUtils.setField(prior, "id", 82L);
+        prior.bindUpload("hash", "digest");
+        assertThrows(IllegalStateException.class, () -> prior.bindUpload("second", "different"));
+        when(uploads.reserveOnce(any(), any(), anyString(), anyString()))
+                .thenReturn(new FileUploadTransactions.Reservation(prior, false));
+        var controller = new FileController(service);
+        assertEquals(202, controller.upload(file, "retry").getStatusCode().value());
+        verify(uploads).checkRecovery(82L);
+        prior.publishUpload();
+        assertThrows(IllegalStateException.class, () -> prior.bindUpload("second", "different"));
+        assertEquals(201, controller.upload(file, "retry").getStatusCode().value());
+        assertEquals(82L, controller.upload(file, "retry").getBody().id());
+        Mockito.verifyNoInteractions(storageService);
+        verify(uploads, never()).publish(any());
+    }
+
+    @Test
+    @DisplayName("同租户四个上传占满后拒绝第五个，其他租户可写，失败后释放名额")
+    void shouldReleaseTenantPermitsWhenConcurrentReservationsFail() throws Exception {
+        var tenants = new TenantProperties();
+        tenants.setEnabled(true);
+        TenantRuntime.configureForTest(tenants);
+        var entered = new java.util.concurrent.CountDownLatch(4);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var file = new MockMultipartFile("file", "x.txt", "text/plain", new byte[]{1});
+        when(uploads.reserve(any(), any())).thenAnswer(invocation -> {
+            if ("red".equals(TenantContextHolder.getTenantId())) {
+                entered.countDown();
+                org.junit.jupiter.api.Assertions.assertTrue(release.await(8, java.util.concurrent.TimeUnit.SECONDS));
+            }
+            throw new org.springframework.dao.DataAccessResourceFailureException("fixture");
+        });
+        Runnable reserve = () -> assertThrows(org.springframework.dao.DataAccessResourceFailureException.class,
+                () -> service.upload(file));
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var tasks = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            try {
+                for (int i = 0; i < 4; i++) {
+                    tasks.add(pool.submit(() -> {
+                        try (var auth = Mockito.mockStatic(SecurityUtils.class)) {
+                            auth.when(SecurityUtils::getCurrentUserId).thenReturn(USER_ID);
+                            TenantContextHolder.runAsTenant("red", reserve);
+                        }
+                    }));
+                }
+                org.junit.jupiter.api.Assertions.assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
+                TenantContextHolder.runAsTenant("red", () -> {
+                    var busy = assertThrows(com.eagle.common.exception.ConflictException.class, () -> service.upload(file));
+                    assertEquals(FileErrorCode.BUSY, busy.getErrorCode());
+                });
+                TenantContextHolder.runAsTenant("blue", reserve);
+            } finally {
+                release.countDown();
+            }
+            for (var task : tasks) {
+                task.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            }
+            TenantContextHolder.runAsTenant("red", reserve);
+            Mockito.verifyNoInteractions(storageService);
+        }
+    }
+
+    @Test
+    @DisplayName("按授权范围导出文件，空范围不读取当前租户全量数据")
+    void shouldConstrainInventoryWhenOwnerScopeChanges() {
+        var page = org.springframework.data.domain.PageRequest.of(0, 10);
+        scope = new FileScopePort.Scope("red", false, java.util.Set.of());
+        org.junit.jupiter.api.Assertions.assertTrue(service.inventory(page).isEmpty());
+        Mockito.verifyNoInteractions(fileRepository);
+        scope = new FileScopePort.Scope("red", false, java.util.Set.of("42"));
+        service.inventory(page);
+        verify(fileRepository).findByTenantIdAndDeletedFalseAndUploadedByIn("red", java.util.Set.of("42"), page);
+        scope = new FileScopePort.Scope("red", true, java.util.Set.of());
+        service.inventory(page);
+        verify(fileRepository).findByTenantIdAndDeletedFalse("red", page);
+    }
 }

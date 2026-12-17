@@ -129,4 +129,47 @@ class LogApplicationServiceTest {
                     resp.getContentType());
         }
     }
+
+    @Test
+    @DisplayName("导出多行日志时 CSV 保留分隔符、换行与双引号，Excel 兼容历史缺失字段")
+    void shouldPreserveEscapedColumnsWhenExportingLogs() throws Exception {
+        var row = sampleLog();
+        org.springframework.test.util.ReflectionTestUtils.setField(row, "id", ID);
+        org.springframework.test.util.ReflectionTestUtils.setField(row, "createTime",
+                java.time.LocalDateTime.of(2026, 1, 1, 12, 0));
+        org.springframework.test.util.ReflectionTestUtils.setField(row, "title", "标题,含\"引号\"");
+        org.springframework.test.util.ReflectionTestUtils.setField(row, "requestUri", "/hello\nworld");
+        var legacy = org.mockito.Mockito.mock(SysLog.class);
+        var quoted = org.mockito.Mockito.mock(SysLog.class);
+        when(quoted.getTitle()).thenReturn("仅\"引号");
+        when(quoted.getRequestUri()).thenReturn("/plain");
+        when(logRepository.count(ArgumentMatchers.<Specification<SysLog>>notNull())).thenReturn(3L);
+        when(logRepository.findAll(ArgumentMatchers.<Specification<SysLog>>notNull(), any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of(row, legacy, quoted)));
+        var query = new LogSearchQuery(null, null, null, null, null, null, null);
+
+        var csv = new MockHttpServletResponse();
+        service.exportLogs(query, "CSV", csv);
+        org.assertj.core.api.Assertions.assertThat(csv.getContentAsString())
+                .startsWith("\uFEFFID,").contains("\"标题,含\"\"引号\"\"\"", "\"/hello\nworld\"", "\"仅\"\"引号\"", "/plain");
+        var excel = new MockHttpServletResponse();
+        service.exportLogs(query, "xlsx", excel);
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                new java.io.ByteArrayInputStream(excel.getContentAsByteArray()))) {
+            var sheet = book.getSheet("日志");
+            assertEquals(4, sheet.getPhysicalNumberOfRows());
+            assertEquals("标题,含\"引号\"", sheet.getRow(1).getCell(2).getStringCellValue());
+            assertEquals(0.0, sheet.getRow(2).getCell(0).getNumericCellValue());
+            assertEquals("", sheet.getRow(2).getCell(8).getStringCellValue());
+        }
+    }
+
+    @Test
+    @DisplayName("无匹配记录时 CSV 仅保留带编码标识的表头")
+    void shouldReturnOnlyHeaderWhenExportIsEmpty() throws Exception {
+        var csv = new MockHttpServletResponse();
+        service.exportLogs(new LogSearchQuery(null, null, null, null, null, null, null), "csv", csv);
+        assertEquals(1L, csv.getContentAsString().lines().count());
+        assertTrue(csv.getContentAsString().startsWith("\uFEFFID,"));
+    }
 }

@@ -249,4 +249,27 @@ class RoleApplicationServiceTest {
         ReflectionTestUtils.setField(role, "tenantId", TenantRuntime.getDefaultTenantId());
         assertThrows(DomainException.class, () -> service.configureScope(ID, DataScope.CUSTOM, Set.of(999L)));
     }
+
+    @Test
+    @DisplayName("跨租户及超额名单在查询成员前拒绝，合法名单可写入并切回仅本人")
+    void shouldValidateTenantAndSizeWhenReplacingCustomOwners() {
+        Role role = businessRole();
+        var tenant = TenantRuntime.getDefaultTenantId();
+        ReflectionTestUtils.setField(role, "tenantId", tenant + "-other");
+        when(roleRepository.findById(ID)).thenReturn(Optional.of(role));
+        assertThrows(DomainException.class, () -> service.configureScope(ID, DataScope.CUSTOM, Set.of(1L)));
+        ReflectionTestUtils.setField(role, "tenantId", tenant);
+        var oversized = Set.copyOf(java.util.stream.LongStream.rangeClosed(1, 101).boxed().toList());
+        assertThrows(DomainException.class, () -> service.configureScope(ID, DataScope.CUSTOM, oversized));
+        verify(roleRepository, never()).save(any());
+        org.mockito.Mockito.verifyNoInteractions(members);
+
+        var owners = Set.of(1L, 2L);
+        when(members.findMemberRoleIdsByAccountIds(tenant, owners)).thenReturn(Map.of(1L, Set.of(), 2L, Set.of()));
+        service.configureScope(ID, DataScope.CUSTOM, owners);
+        assertEquals(owners, role.customOwners());
+        service.configureScope(ID, DataScope.SELF, Set.of());
+        assertTrue(role.customOwners().isEmpty());
+        verify(roleRepository, org.mockito.Mockito.times(2)).save(role);
+    }
 }

@@ -72,4 +72,25 @@ class RequestIpResolverTest {
         req.addHeader("X-Forwarded-For", "203.0.113.5");
         assertEquals("203.0.113.5", r.resolve(req));
     }
+
+    @Test
+    @DisplayName("精确代理地址和空跳解析正确，非法前缀不应扩大信任范围")
+    void shouldKeepDirectClientWhenProxyConfigurationIsInvalid() {
+        var props = new TrustedProxyProperties();
+        props.setTrustedProxies(List.of("192.0.2.1", "10.0.0.0/33", "10.0.0.0/-1", "::1/128"));
+        var check = new RequestIpResolver(props);
+        check.init();
+        var req = new MockHttpServletRequest();
+        req.setRemoteAddr("10.0.0.4");
+        req.addHeader("X-Forwarded-For", "203.0.113.42, ,192.0.2.1");
+        assertEquals("10.0.0.4", check.resolve(req));
+        req.setRemoteAddr("192.0.2.1");
+        assertEquals("203.0.113.42", check.resolve(req));
+        req.removeHeader("X-Forwarded-For");
+        req.addHeader("X-Forwarded-For", "192.0.2.1, ::1");
+        assertEquals("192.0.2.1", check.resolve(req));
+        req.removeHeader("X-Forwarded-For");
+        req.addHeader("X-Forwarded-For", "  ");
+        assertEquals("192.0.2.1", check.resolve(req));
+    }
 }

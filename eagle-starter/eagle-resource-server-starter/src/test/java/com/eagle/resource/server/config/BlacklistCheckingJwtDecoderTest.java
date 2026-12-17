@@ -132,4 +132,18 @@ class BlacklistCheckingJwtDecoderTest {
         when(redisTemplate.hasKey("token:blacklist:probe")).thenReturn(null);
         assertThatThrownBy(() -> decoder.decode("subject")).isInstanceOf(BadJwtException.class);
     }
+
+    @Test
+    @DisplayName("兼容模式显式放行缺失校验组件与未知结果，严格模式仍拒绝")
+    void shouldUseConfiguredPolicyWhenRedisCheckHasNoResult() {
+        var jwt = jwtWithId("fixture");
+        when(delegate.decode("fixture")).thenReturn(jwt);
+        when(redisTemplateProvider.getIfAvailable()).thenReturn(null, redisTemplate);
+        when(redisTemplate.hasKey("token:blacklist:fixture")).thenReturn(null);
+        properties.setFailOpen(true);
+        assertThat(decoder.decode("fixture")).isSameAs(jwt);
+        assertThat(decoder.decode("fixture")).isSameAs(jwt);
+        properties.setFailOpen(false);
+        assertThatThrownBy(() -> decoder.decode("fixture")).isInstanceOf(BadJwtException.class);
+    }
 }

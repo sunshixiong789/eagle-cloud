@@ -88,4 +88,19 @@ class LoginAttemptServiceTest {
         assertFalse(service.isBlocked(""));
         verify(ops, never()).increment(anyString());
     }
+
+    @Test
+    @DisplayName("空白地址不写共享计数，计数器未返回值时不触发封禁")
+    void shouldAvoidSharedCounterWhenClientAddressIsMissing() {
+        for (var ip : new String[]{null, " "}) {
+            service.registerFailure(ip);
+            service.registerSuccess(ip);
+            org.junit.jupiter.api.Assertions.assertFalse(service.isBlocked(ip));
+        }
+        org.mockito.Mockito.verifyNoInteractions(ops);
+        when(ops.increment("auth:login-fail:192.0.2.1")).thenReturn(null);
+        service.registerFailure("192.0.2.1");
+        verify(redis, never()).expire(anyString(), any(Duration.class));
+        verify(ops, never()).set(anyString(), anyString(), any(Duration.class));
+    }
 }
