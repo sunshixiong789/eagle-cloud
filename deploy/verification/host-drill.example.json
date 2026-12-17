@@ -1,0 +1,23 @@
+{
+  "entry": "https://drill.example.invalid",
+  "host_ids": {
+    "A": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "B": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "tenant": "drill-blue",
+  "quota_tenant": "drill-red",
+  "candidate_account": 12345,
+  "workers": 8,
+  "phases": {
+    "baseline": {"seconds": 60, "pairs_per_second": 1},
+    "step": {"seconds": 120, "pairs_per_second": 2},
+    "burst": {"seconds": 30, "pairs_per_second": 4},
+    "soak": {"seconds": 900, "pairs_per_second": 2},
+    "remaining": {"seconds": 300, "pairs_per_second": 2}
+  },
+  "databases": {
+    "lite": [{"max": 100, "reserve": 20, "per_host": {"monolith": 20}}],
+    "ha": [{"max": 100, "reserve": 20, "per_host": {"monolith": 20}}],
+    "services": [{"max": 100, "reserve": 20, "per_host": {"auth": 20, "system": 20}}]
+  }
+}
