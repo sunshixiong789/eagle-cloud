@@ -248,8 +248,7 @@ public class DictApplicationService {
         );
 
         dictRepository.saveAndFlush(dict);
-        DictItemEntity persisted = dict.getDictItems().isEmpty() ? item : dict.getDictItems().getLast();
-        return DictItemView.of(persisted);
+        return DictItemView.of(item);
     }
 
     /**

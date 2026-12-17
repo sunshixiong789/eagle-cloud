@@ -212,4 +212,22 @@ class DictApplicationServiceTest {
             verify(dictRepository).saveAndFlush(dict);
         }
     }
+
+    @Test
+    @DisplayName("更新非末尾字典项时返回指定项，其他字典项保持不变")
+    void shouldReturnRequestedItemWhenUpdatingEarlierEntry() {
+        var dict = sampleDict();
+        var first = dict.addItem("FIRST", "原标签", 0L, null, 1, null);
+        var second = dict.addItem("LAST", "末项", 0L, null, 2, null);
+        ReflectionTestUtils.setField(first, "id", 101L);
+        ReflectionTestUtils.setField(second, "id", 102L);
+        when(dictRepository.findById(DICT_ID)).thenReturn(Optional.of(dict));
+        var changed = service.updateDictItem(DICT_ID, 101L,
+                new com.eagle.system.dictionary.application.command.UpdateDictItemCommand(
+                        null, "新标签", null, null, null));
+        assertThat(changed.id()).isEqualTo(101L);
+        assertThat(changed.name()).isEqualTo("新标签");
+        assertThat(second.getName()).isEqualTo("末项");
+        verify(dictRepository).saveAndFlush(dict);
+    }
 }
