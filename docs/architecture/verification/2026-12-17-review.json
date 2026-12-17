@@ -1,0 +1,161 @@
+{
+  "baseline": "61da69f423c17311398f103ab3ac8d6deabc6e46",
+  "date": "2026-12-17",
+  "environment": "local Docker Desktop, synthetic data, prod profile, JDK 25, Gradle 9.9.2",
+  "scope": "targeted diagnostic observations only",
+  "release_candidate": false,
+  "cross_host": false,
+  "local_jar_sha256": {
+    "monolith": "045c078871a0849693f5be4c2eb5952689c793db95bd9ba173902777453a6a86",
+    "gateway": "a4c3f34ed828b5135413a501ddc53fbe12e431485bbe29b690ac1fb44d5b95ac",
+    "auth": "6bfd7c841e229f68bf956402dd08552b992f4bceaacbb8c37384b110f7adbee9",
+    "system": "58309e158d3dd383a64a13d4eb9454765f59edaf11cc898d4c1e76d72f741e26"
+  },
+  "gradle_tests": {
+    "tests": 1537,
+    "failures": 0,
+    "skipped": 0,
+    "errors": 0
+  },
+  "build_logic_tests": {
+    "tests": 16,
+    "failures": 0,
+    "skipped": 0,
+    "errors": 0
+  },
+  "python_tests": {
+    "verification": 30,
+    "release": 7,
+    "compose": 2
+  },
+  "observations": {
+    "lite": {
+      "role_create": 201,
+      "member_add": 201,
+      "role_delete": 204,
+      "role_after": 404,
+      "members_export": 200,
+      "exported_orphan": true,
+      "upload_small": 201,
+      "upload_retry": 201,
+      "different_file_ids": true,
+      "saved_files_after_retry": 2,
+      "upload_changed": 201,
+      "upload_2MiB": 413,
+      "request_closure": 200,
+      "closing": true,
+      "create_role_while_closing": 201,
+      "file_while_closing": 201,
+      "saved_closing_roles": 1,
+      "saved_closing_files": 1,
+      "state_after": 200,
+      "still_closing": true,
+      "numeric_error_code_on_413": null
+    },
+    "ha": {
+      "synthetic_email": 201,
+      "remove_synthetic_email": 204,
+      "ann_before": 200,
+      "count_before": 1,
+      "ann_after": 200,
+      "count_after": 1,
+      "role_create": 201,
+      "member_add": 201,
+      "role_delete": 204,
+      "role_after": 404,
+      "members_export": 200,
+      "exported_orphan": true,
+      "upload_small": 201,
+      "upload_retry": 201,
+      "different_file_ids": true,
+      "saved_files_after_retry": 2,
+      "upload_changed": 201,
+      "upload_2MiB": 413,
+      "request_closure": 200,
+      "closing": true,
+      "switched_to_peer": true,
+      "create_role_while_closing": 201,
+      "file_while_closing": 201,
+      "saved_closing_roles": 1,
+      "saved_closing_files": 1,
+      "state_after": 200,
+      "still_closing": true,
+      "numeric_error_code_on_413": null,
+      "blacklist_lines_containing_unmasked_fixture": 4
+    },
+    "services": {
+      "synthetic_email": 201,
+      "remove_synthetic_email": 204,
+      "ann_before": 200,
+      "count_before": 1,
+      "ann_after": 200,
+      "count_after": 1,
+      "role_create": 201,
+      "member_add": 201,
+      "role_delete": 204,
+      "role_after": 404,
+      "members_export": 200,
+      "exported_orphan": true,
+      "upload_small": 201,
+      "upload_retry": 201,
+      "different_file_ids": true,
+      "saved_files_after_retry": 2,
+      "upload_changed": 201,
+      "upload_2MiB": 413,
+      "request_closure": 200,
+      "closing": true,
+      "create_role_while_closing": 201,
+      "file_while_closing": 201,
+      "saved_closing_roles": 1,
+      "saved_closing_files": 1,
+      "state_after": 200,
+      "still_closing": true,
+      "numeric_error_code_on_413": null,
+      "blacklist_lines_containing_unmasked_fixture": 4
+    }
+  },
+  "coverage_tiers": {
+    "Starter": {
+      "metric": "INSTRUCTION",
+      "target": "80%",
+      "value": "93.81%",
+      "below_target_packages": 5
+    },
+    "基础设施": {
+      "metric": "INSTRUCTION",
+      "target": "60%",
+      "value": "73.43%",
+      "below_target_packages": 10
+    },
+    "安全关键": {
+      "metric": "BRANCH",
+      "target": "85%",
+      "value": "66.80%",
+      "below_target_packages": 3
+    },
+    "应用服务": {
+      "metric": "BRANCH",
+      "target": "75%",
+      "value": "66.10%",
+      "below_target_packages": 6
+    },
+    "接口、装配与其他": {
+      "metric": "INSTRUCTION",
+      "target": "行为",
+      "value": "69.22%",
+      "below_target_packages": 0
+    },
+    "普通领域": {
+      "metric": "BRANCH",
+      "target": "75%",
+      "value": "86.86%",
+      "below_target_packages": 1
+    },
+    "核心领域": {
+      "metric": "BRANCH",
+      "target": "85%",
+      "value": "87.50%",
+      "below_target_packages": 2
+    }
+  }
+}

@@ -1,12 +1,14 @@
 # Eagle Cloud 2.x 架构与交付
 
-**评审基线**　2026-12-15 · `f6267b07` · [原始模块地图](../../eagle-services/docs/service-modules.md)
+**最新复评**　2026-12-17 · `61da69f4` · [整改后 17 维复评与风险排序](Eagle-Cloud-整改后复评.md) · [本机复查数据](verification/2026-12-17-review.json)
+
+**首次评审**　2026-12-15 · `f6267b07` · [原始模块地图](../../eagle-services/docs/service-modules.md)
 
 **结论**　保留现有架构与 15 个 Starter。单体与微服务在安装时二选一，执行相同的核心业务验收。2.0.0 的发布条件尚未满足。最新进度见[技术债清单](Eagle-Cloud-技术债清单.md)、[RC1 验收记录](verification/2026-12-16-RC1.md)、[P1 本机复验](verification/2026-12-17-P1.md)、[P2 本机复验](verification/2026-12-17-P2.md)和[P3 条件复核](verification/2026-12-17-P3.md)。
 
 | 我要做什么 | 从哪里开始 |
 |---|---|
-| 了解 17 个维度的评审依据与复现实验 | [架构评审报告](Eagle-Cloud-架构评审报告.md) |
+| 按风险核对 17 个维度、整改项和关闭条件 | [整改后复评](Eagle-Cloud-整改后复评.md) · [首次报告](Eagle-Cloud-架构评审报告.md) |
 | 选择部署规格，判断功能归属与协作路径 | [目标架构设计](Eagle-Cloud-目标架构设计.md) |
 | 按 Q1–Q62 查找决策、备选方案与影响 | [13 份 ADR 索引](../adr/README.md) |
 | 选择下一项任务并核对依赖 | [七阶段演进路线图](Eagle-Cloud-架构演进路线图.md) |
