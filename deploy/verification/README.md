@@ -2,6 +2,32 @@
 
 从仓库根目录执行。测试新建临时容器、网络、卷和合成租户，只对本轮资源暂停 Redis、停止服务组、注入约束或恢复快照。先确认 Docker context 指向本机独占的测试引擎。不要传入生产连接、运行口令、共享环境路径或外部通知地址。脚本需要 JDK 25、Docker、Python 3、Gradle Wrapper 和可用的镜像。容器规格与主机保障的边界见[验收记录](../../docs/architecture/verification/2026-12-17-P1.md)。
 
+## 关键分支回归
+
+先执行全量默认测试。按 `--tests` 筛选后的 JaCoCo XML 只覆盖选中的用例，不能用来更新基线。
+
+```sh
+./gradlew build jacocoTestCoverageVerification stageBootJar
+python3 -B deploy/verification/coverage_tiers.py --check
+python3 -B deploy/verification/redis_compat.py
+```
+
+[分级脚本](coverage_tiers.py)写出 `build/reports/coverage-tiers.md`。CI 在 Gradle 的模块指令和领域包分支检查之后，对照[已审查的计数](coverage-baseline.json)逐文件校验安全关键、核心领域、应用服务和列明的关键适配器。已有文件的覆盖比例不得下降。新增文件或净增分支的命中率，安全关键和核心领域至少 85%，其余至少 75%。比较采用未取整计数，净增命中按新旧总命中数之差计算，无法单独识别同一文件内等量替换的分支。文件消失、改名、取消全部分支或改变排除项时，人工核对源码及 XML 后随变更审查基线。禁止用删测试、加排除或自动覆盖基线消除异常。
+
+## Redis 版本兼容性
+
+上面的静态检查读取四个 `build/docker/application.jar`。Auth、System、单体要求 Redisson 4.8.0、`redisson-spring-data-41` 4.8.0 和 Spring Data Redis 4.2.0，Gateway 只带 Spring Data Redis。业务类及内嵌 Eagle 模块的字节码出现 `jsonCommands` 即拒绝，包含同名字符串时也需审查。反射拼接、第三方库内部动态调用仍须单独评审。
+
+变更依赖、缓存契约或启用新 API 前，在独占的本机 Docker 上验证可信制品。需要 Python 3.11+、JDK 25、已缓存的 `redis:8.6.1-alpine` 和本机 Unix socket。`PREVIOUS_JAR` 指向上版实际单体包，默认候选来自刚才的构建。脚本会执行两个包里的代码，不能传入来源不明的文件。
+
+```sh
+python3 -B deploy/verification/redis_compat.py --previous "$PREVIOUS_JAR"
+```
+
+[双进程探针](RedisCompatibilityProbe.java)从制品加载各自的类、配置和依赖，在专用回环 Redis 中轮流写入和读取 JSON 快照、字典单查与批查、带认证主体的 Spring Session、Lua 限流窗口、JTI 撤权和租户游标。验证 Redisson 的 JSON 命令仍缺实现，保留序列化后普通读写。适配器变化时先复核该断言和依赖清单，再验证新命令、失败处理与回退。仅静态检查通过不足以放行升级。
+
+滚动失败时禁止并行切流。历史 v2 与 v3 游标键不共享。使用 `--mode drained` 可单独模拟已停止写入的切换和回退，探针仅删除临时用户的 v2/v3 键，用已知持久值重建。此模式不授予滚动兼容结论。现场须先冻结相关写入、摘除写旧键的实例、核对数据库游标、按租户和用户精确清理派生键，再通过实际查询回源并核对列表与未读数后恢复流量。回退执行同一顺序。不得清空 Redis 或删除会话和撤权数据。
+
 ## 运行和收集
 
 ```sh

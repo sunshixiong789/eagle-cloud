@@ -70,7 +70,8 @@ jobs:
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" build jacocoTestCoverageVerification stageBootJar
       - name: Verify cache and event catalog
         run: |
-          python3 -B deploy/verification/coverage_tiers.py
+          python3 -B deploy/verification/coverage_tiers.py --check
+          python3 -B deploy/verification/redis_compat.py
           python3 -B deploy/verification/rules.py
           python3 -B deploy/verification/catalog.py
           python3 -B -m unittest discover -s deploy/verification
