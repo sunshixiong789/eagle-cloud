@@ -37,13 +37,12 @@ public class SendMessageApplicationService {
     public UserMessage send(Long userId, MessageCategory category, String title,
                             String content, @Nullable String bizKey) {
         if (bizKey != null && !bizKey.isBlank() && userMessageRepository.existsByBizKey(bizKey)) {
-            log.info("user-message duplicate skipped: bizKey={}, userId={}", bizKey, userId);
+            log.info("重复站内信已跳过");
             return null;
         }
         UserMessage m = UserMessage.create(userId, category, title, content, bizKey);
         UserMessage saved = userMessageRepository.save(m);
-        log.info("user-message sent: id={}, userId={}, category={}, bizKey={}",
-                saved.getId(), userId, category, bizKey);
+        log.info("站内信已写入 category={}", category);
         return saved;
     }
 }

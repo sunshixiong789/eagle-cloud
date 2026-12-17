@@ -3,6 +3,7 @@
 ## 何时使用
 
 - 跨模块 / 跨服务的领域事件发布
+- `AmqpMessageDispatcher` 按投递在 MDC 设置 `event.id`，退出时还原原上下文。重试沿用原业务事件 ID，生产方在请求线程记录关联。禁止把事件、用户或租户 ID 用作指标标签。
 - 死信兜底处理 + 告警（`AbstractDlqListener` + `AlertService`）
 
 ## 何时不要使用

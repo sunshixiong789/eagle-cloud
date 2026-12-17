@@ -122,7 +122,7 @@ public class AccountApplicationService {
     /**
      * 冻结账号（管理员显式触发）。
      */
-    @AuditLog(module = "账号管理", action = "冻结账号")
+    @AuditLog(module = "账号管理", action = "冻结账号", logArgs = false)
     @Transactional(rollbackFor = Exception.class)
     public void freezeAccount(Long accountId, FreezeAccountCommand cmd) {
         Account account = findAccountById(accountId);
@@ -135,7 +135,7 @@ public class AccountApplicationService {
     /**
      * 解冻账号（管理员显式触发）。
      */
-    @AuditLog(module = "账号管理", action = "解冻账号")
+    @AuditLog(module = "账号管理", action = "解冻账号", logArgs = false)
     @Transactional(rollbackFor = Exception.class)
     public void unfreezeAccount(Long accountId, @Nullable Long operatorId, String operatorName) {
         Account account = findAccountById(accountId);
@@ -150,7 +150,7 @@ public class AccountApplicationService {
      * <p>使用 {@link AccountRepository#delete} 配合 Spring Data 的 {@code @DomainEvents}
      * 机制：聚合根上注册的事件在删除事务提交后自动发布，无需手工 save。
      */
-    @AuditLog(module = "账号管理", action = "删除账号")
+    @AuditLog(module = "账号管理", action = "删除账号", logArgs = false)
     @Transactional(rollbackFor = Exception.class)
     public void deleteAccount(Long accountId) {
         Account account = findAccountById(accountId);

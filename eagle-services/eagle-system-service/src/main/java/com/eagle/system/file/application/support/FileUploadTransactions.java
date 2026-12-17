@@ -33,7 +33,9 @@ public class FileUploadTransactions {
     @Transactional(rollbackFor = Exception.class)
     public Optional<Upload> claim(Long id) {
         LocalDateTime now = LocalDateTime.now();
-        return pending.findByFileId(id).filter(task -> !task.getRetryAt().isAfter(now)).map(task -> {
+        return pending.findByFileId(id)
+                .filter(task -> task.getRecoveryAttempts() < PendingFileUpload.MAX_RECOVERY_ATTEMPTS
+                        && !task.getRetryAt().isAfter(now)).map(task -> {
             task.deferRetryUntil(now.plus(RETRY_INTERVAL));
             return new Upload(files.findById(id).orElseThrow(), task.getPayload());
         });

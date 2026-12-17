@@ -45,6 +45,15 @@ springdoc:
 # 也不暴露 env / configprops / mappings 等可能泄漏内部信息的端点。
 # 基线 application.yml 的 include 含 gateway 仅用于 dev/local 排障。
 management:
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,redis
   server:
     port: ${MANAGEMENT_PORT:18080}
   endpoints:

@@ -2,29 +2,21 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
-# 告警通知已收敛至 Grafana Unified Alerting，Prometheus 保留规则评估以便在 /alerts 与 Grafana 中查看。
+# 默认由 Grafana 管理通知。需要直接转发规则时，单独提供内网 Alertmanager 地址。
+alerting:
+  alertmanagers:
+    - file_sd_configs:
+        - files: ['/etc/prometheus/receivers/*.json']
+          refresh_interval: 15s
+
 rule_files:
   - /etc/prometheus/alerts.yml
   - /etc/prometheus/eagle-outbox.rules.yml
 
+# 目标按实际副本列出。每个进程使用独立地址，避免反复抓到同一负载均衡后端。
 scrape_configs:
-  - job_name: 'eagle-gateway'
-    metrics_path: '/actuator/prometheus'
-    static_configs:
-      - targets: ['gateway:18080']
-        labels:
-          service: 'gateway-server'
-
-  - job_name: 'eagle-auth'
-    metrics_path: '/actuator/prometheus'
-    static_configs:
-      - targets: ['auth:19090']
-        labels:
-          service: 'auth'
-
-  - job_name: 'eagle-system'
-    metrics_path: '/actuator/prometheus'
-    static_configs:
-      - targets: ['system:18082']
-        labels:
-          service: 'system'
+  - job_name: eagle
+    metrics_path: /actuator/prometheus
+    file_sd_configs:
+      - files: ['/etc/prometheus/targets/*.json']
+        refresh_interval: 15s

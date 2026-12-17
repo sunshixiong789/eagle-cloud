@@ -1,5 +1,6 @@
 package com.eagle.system.message.announcement.application.service;
 
+import com.eagle.common.util.CacheLoadBudget;
 import com.eagle.system.message.announcement.application.dto.AnnouncementSnapshot;
 import com.eagle.system.message.announcement.application.dto.UserAnnouncementItem;
 import com.eagle.system.message.announcement.application.port.AnnouncementCachePort;
@@ -30,6 +31,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class AnnouncementQueryApplicationService {
 
+    private final CacheLoadBudget cursorLoads = new CacheLoadBudget(4);
     private final AnnouncementCachePort announcementCache;
     private final UserAnnouncementCursorRepository cursorRepository;
 
@@ -102,9 +104,9 @@ public class AnnouncementQueryApplicationService {
         if (cached != null) {
             return cached;
         }
-        LocalDateTime fromDb = cursorRepository.findByUserId(userId)
+        LocalDateTime fromDb = cursorLoads.load(() -> cursorRepository.findByUserId(userId)
                 .map(UserAnnouncementCursor::getLastReadPublishTime)
-                .orElse(LocalDateTime.of(1970, 1, 1, 0, 0));
+                .orElse(LocalDateTime.of(1970, 1, 1, 0, 0)));
         announcementCache.setCursor(userId, fromDb);
         return fromDb;
     }

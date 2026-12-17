@@ -30,7 +30,8 @@ public interface PendingFileUploadRepository extends JpaRepository<PendingFileUp
      * @return 租户与文件标识
      */
     @Query("select p.tenantId as tenantId, p.fileId as fileId from PendingFileUpload p "
-            + "where p.retryAt <= :now order by p.retryAt, p.id")
+            + "where p.retryAt <= :now and p.recoveryAttempts < " + PendingFileUpload.MAX_RECOVERY_ATTEMPTS
+            + " order by p.retryAt, p.id")
     List<DueUpload> findDue(LocalDateTime now, Pageable page);
 
     /**

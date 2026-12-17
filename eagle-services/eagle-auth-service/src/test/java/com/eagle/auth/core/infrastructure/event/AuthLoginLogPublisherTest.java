@@ -1,6 +1,7 @@
 package com.eagle.auth.core.infrastructure.event;
 
 import com.eagle.amqp.publisher.DomainEventPublisher;
+import com.eagle.common.metrics.BusinessMetrics;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,6 +23,9 @@ class AuthLoginLogPublisherTest {
 
     @Mock
     private DomainEventPublisher domainEventPublisher;
+
+    @Mock
+    private BusinessMetrics metrics;
 
     @InjectMocks
     private AuthLoginLogPublisher loginLogPublisher;
@@ -45,6 +49,7 @@ class AuthLoginLogPublisherTest {
                 .publish(AuthLoginLogPublisher.TOPIC, AuthLoginLogPublisher.TAG, event);
 
         assertThatCode(() -> loginLogPublisher.publish(event)).doesNotThrowAnyException();
+        verify(metrics).increment("login.log.failures", "stage", "publish");
     }
 
     @Test

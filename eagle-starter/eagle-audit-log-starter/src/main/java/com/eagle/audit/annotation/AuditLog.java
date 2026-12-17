@@ -33,7 +33,7 @@ public @interface AuditLog {
     String action() default "";
 
     /**
-     * 是否记录请求参数（敏感接口设为 false）。
+     * 是否记录请求参数与 User-Agent（敏感接口设为 false）。异常仅记录类型。
      */
     boolean logArgs() default true;
 

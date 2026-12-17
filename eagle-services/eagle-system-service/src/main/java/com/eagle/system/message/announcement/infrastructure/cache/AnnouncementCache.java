@@ -1,5 +1,6 @@
 package com.eagle.system.message.announcement.infrastructure.cache;
 
+import com.eagle.common.util.CacheLoadBudget;
 import com.eagle.redis.util.TenantRedisKeyResolver;
 import com.eagle.system.message.announcement.application.dto.AnnouncementSnapshot;
 import com.eagle.system.message.announcement.application.port.AnnouncementCachePort;
@@ -69,27 +70,34 @@ public class AnnouncementCache implements AnnouncementCachePort {
     private static final TypeReference<List<AnnouncementSnapshot>> SNAPSHOT_LIST_TYPE =
             new TypeReference<>() {};
 
+    private final CacheLoadBudget activeLoads = new CacheLoadBudget(2);
     private final RedissonClient redissonClient;
     private final AnnouncementRepository announcementRepository;
     private final ObjectMapper objectMapper;
 
-    /**
-     * 取所有有效公告快照。多次调用同时 miss 时回库次数 ≤ 实例数（可接受），
-     * 真要无锁防击穿可换 {@code CacheProtectionUtil.getWithProtection()}。
-     */
     @Override
     public List<AnnouncementSnapshot> loadActive() {
         String key = activeKey();
-        RBucket<String> bucket = redissonClient.getBucket(key);
-        String cached = bucket.get();
-        if (cached != null) {
-            return objectMapper.readValue(cached, SNAPSHOT_LIST_TYPE);
+        try {
+            RBucket<String> bucket = redissonClient.getBucket(key);
+            String cached = bucket.get();
+            if (cached != null) {
+                return objectMapper.readValue(cached, SNAPSHOT_LIST_TYPE);
+            }
+        } catch (RedisException | tools.jackson.core.JacksonException ex) {
+            log.warn("公告快照读取失败，将限流回源，原因={}", ex.getClass().getSimpleName());
         }
-        List<Announcement> active = announcementRepository.findAllActive(LocalDateTime.now());
-        List<AnnouncementSnapshot> snapshots = active.stream().map(AnnouncementSnapshot::of).toList();
-        bucket.set(objectMapper.writeValueAsString(snapshots), Duration.ofSeconds(ACTIVE_CACHE_TTL_SECONDS));
-        log.debug("announcement active cache rebuilt: key={}, size={}", key, snapshots.size());
-        return snapshots;
+        return activeLoads.load(() -> {
+            List<AnnouncementSnapshot> snapshots = announcementRepository.findAllActive(LocalDateTime.now())
+                    .stream().map(AnnouncementSnapshot::of).toList();
+            try {
+                redissonClient.<String>getBucket(key).set(objectMapper.writeValueAsString(snapshots),
+                        Duration.ofSeconds(ACTIVE_CACHE_TTL_SECONDS));
+            } catch (RedisException | tools.jackson.core.JacksonException ex) {
+                log.warn("公告快照写入失败，返回权威数据，原因={}", ex.getClass().getSimpleName());
+            }
+            return snapshots;
+        });
     }
 
     @Override
@@ -105,7 +113,7 @@ public class AnnouncementCache implements AnnouncementCachePort {
             String value = redissonClient.<String>getBucket(key, StringCodec.INSTANCE).get();
             return value == null ? null : LocalDateTime.parse(value, CURSOR_FORMAT);
         } catch (RedisException | DateTimeParseException ex) {
-            log.warn("读取公告游标失败，将从数据库恢复，key={}", key, ex);
+            log.warn("读取公告游标失败，将从数据库恢复，原因={}", ex.getClass().getSimpleName());
             return null;
         }
     }
@@ -132,7 +140,7 @@ public class AnnouncementCache implements AnnouncementCachePort {
                     ADVANCE_CURSOR, RScript.ReturnType.LONG, List.of(key),
                     value, Long.toString(Duration.ofDays(CURSOR_CACHE_TTL_DAYS).toSeconds()));
         } catch (RedisException ex) {
-            log.warn("公告游标已提交，Redis 更新失败，key={}", key, ex);
+            log.warn("公告游标已提交，Redis 更新失败，原因={}", ex.getClass().getSimpleName());
         }
     }
 

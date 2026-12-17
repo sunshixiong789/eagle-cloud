@@ -91,7 +91,7 @@ class MultiTenancySmokeTest {
         send(HTTP, postJson(authorized(gateway, "/system/api/tenants", adminToken),
                 Map.of("tenantId", tenantAlpha, "name", "Alpha租户")), 201);
         send(HTTP, postJson(authorized(gateway, "/system/api/tenants", adminToken),
-                Map.of("tenantId", tenantBeta, "name", "Beta租户")), 201);
+                Map.of("tenantId", tenantBeta, "name", "Beta租户", "maxMembers", 1)), 201);
         send(HTTP, postJson(authorized(gateway, "/system/dicts", adminToken),
                 Map.of("dictType", "NOTICE_TYPE", "dictName", "全局烟测字典",
                         "description", "跨租户共享字典", "remarks", "smoke")), 201);
@@ -107,7 +107,8 @@ class MultiTenancySmokeTest {
         // 3. 自助注册全局账号 alice，等待 Outbox->MQ 在 system-service 落库后加入双租户
         String aliceUsername = "alice-mt";
         String alicePassword = "Password#12345";
-        var registerResp = send(HTTP, postJson(request(gateway, "/accounts/register"),
+        String requestId = UUID.randomUUID().toString();
+        var registerResp = send(HTTP, postJson(request(gateway, "/accounts/register").header("X-Request-Id", requestId),
                 Map.of("username", aliceUsername,
                         "password", alicePassword,
                         "phone", "13911112222",
@@ -172,8 +173,12 @@ class MultiTenancySmokeTest {
         assertThat(betaRoles.path("content").valueStream().map(n -> n.path("roleCode").asString()))
                 .contains("user", "beta_editor");
         send(HTTP, authorized(gateway, "/system/dicts/type/NOTICE_TYPE", aliceBetaToken), 200);
+        long warming = System.nanoTime();
         verifySharedDictionary(gateway, adminToken, List.of(aliceAlphaToken, aliceBetaToken));
         verifyAnnouncementPrecision(gateway, tenantAlpha, aliceAccountId, aliceAlphaToken, aliceBetaToken);
+        if (TenantSmokeEnvironment.reliability()) {
+            ReliabilityProbe.verifyCache(SERVICES, HTTP, adminToken, aliceAlphaToken, warming);
+        }
 
         // 4.4 数据库物理列校验：sys_role 在真实 PostgreSQL 中按 tenant_id 隔离写入
         try (var conn = SERVICES.systemDatabase();
@@ -202,6 +207,11 @@ class MultiTenancySmokeTest {
         } else {
             systems = List.of(gateway);
             refreshEndpoint = gateway;
+        }
+        if (TenantSmokeEnvironment.reliability()) {
+            long candidate = registerAndAwaitUser(gateway, "quota-pressure", "13922229993", "p1@example.com");
+            ReliabilityProbe.verify(SERVICES, adminToken, aliceAlphaToken, candidate, betaUserRoleId,
+                    requestId, aliceAccountId, systems, refreshEndpoint);
         }
         String roles = "/roles?size=5";
         String members = "/api/tenant/members";
@@ -310,6 +320,17 @@ class MultiTenancySmokeTest {
         refresh(refreshEndpoint, finalGrant, 400);
         verifyProductionLogs(List.of(SERVICES.adminPassword(), alicePassword, adminToken, aliceAlphaToken,
                 aliceBetaToken, reducedToken, json(reducedGrant).path("refresh_token").asString()));
+        if (TenantSmokeEnvironment.reliability() && SERVICES instanceof ProductionServices cluster) {
+            long id = verifyFileRoundTrip(cluster.gatewayPeer(), adminToken);
+            long start = System.nanoTime();
+            cluster.stopPeers();
+            ReliabilityProbe.awaitHealthyRoutes(HTTP, cluster, 1);
+            await().atMost(Duration.ofSeconds(90)).ignoreExceptions().untilAsserted(() ->
+                    assertThat(send(HTTP, authorized(gateway, "/system/api/files/" + id, adminToken), 200).body())
+                            .isEqualTo("tenant-content"));
+            verifyFileRoundTrip(gateway, adminToken);
+            ReliabilityProbe.afterExit(SERVICES, adminToken, start);
+        }
         if (SERVICES instanceof MonolithServices mono) {
             URI writer = systems.getLast();
             long id = verifyFileRoundTrip(writer, adminToken);
@@ -322,6 +343,9 @@ class MultiTenancySmokeTest {
             long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
             assertThat(elapsed).isLessThanOrEqualTo(300_000L);
             System.out.printf("A08 clustered=%s fileRecoveryMs=%d%n", mono.clustered(), elapsed);
+            if (TenantSmokeEnvironment.reliability()) {
+                ReliabilityProbe.afterExit(SERVICES, adminToken, start);
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 package com.eagle.system.realtime.infrastructure.websocket;
 
+import com.eagle.common.metrics.BusinessMetrics;
 import com.eagle.common.constant.SecurityConstants;
 import com.eagle.common.exception.ForbiddenException;
 import com.eagle.common.tenant.TenantContextErrorCode;
@@ -178,7 +179,7 @@ class WebSocketTenantIsolationTest {
     @DisplayName("MessageRealtimePushListener 按租户路由私信 Principal 与公告 Topic，缺租户时跳过")
     void shouldRouteRealtimeEventsByTenantAndSkipWhenTenantMissing() {
         WebSocketSessionManager spyManager = mock(WebSocketSessionManager.class);
-        MessageRealtimePushListener listener = new MessageRealtimePushListener(spyManager);
+        MessageRealtimePushListener listener = new MessageRealtimePushListener(spyManager, mock(BusinessMetrics.class));
 
         UserMessageCreatedEvent unboundMsg = new UserMessageCreatedEvent(
                 1L, 101L, MessageCategory.SYSTEM, "unbound", "body");

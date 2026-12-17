@@ -36,6 +36,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.util.Random;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -123,6 +127,35 @@ class FileUploadRecoveryTest {
             transaction.executeWithoutResult(tx -> files.findById(id).orElseThrow().markDeleted());
             assertThatThrownBy(() -> uploads.publish(id)).isInstanceOf(NotFoundException.class);
         });
+    }
+
+    @Test
+    @DisplayName("两个恢复工作线程同时认领到期任务，仅一个持有租约")
+    void shouldGrantOneLeaseWhenTwoWorkersCompete() throws Exception {
+        var properties = new TenantProperties();
+        properties.setEnabled(true);
+        TenantRuntime.configureForTest(properties);
+        Long id = TenantContextHolder.runAsTenant("race", () -> {
+            var file = FileMetadata.pendingUpload("bucket", "race/report.pdf", "report.pdf", 1, "application/pdf", "42");
+            Long saved = uploads.reserve(file, new byte[] {1}).getId();
+            transaction.executeWithoutResult(tx -> pending.findByFileId(saved).orElseThrow()
+                    .deferRetryUntil(LocalDateTime.now().minusMinutes(1)));
+            return saved;
+        });
+        var gate = new CyclicBarrier(2);
+        Callable<Boolean> worker = () -> {
+            gate.await(5, TimeUnit.SECONDS);
+            return TenantContextHolder.runAsTenant("race", () -> uploads.claim(id).isPresent());
+        };
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = workers.submit(worker);
+            var second = workers.submit(worker);
+            assertThat(first.get(10, TimeUnit.SECONDS)).isNotEqualTo(second.get(10, TimeUnit.SECONDS));
+        } finally {
+            TenantContextHolder.runAsTenant("race", () -> {
+                uploads.publish(id);
+            });
+        }
     }
 
     @SpringBootConfiguration(proxyBeanMethods = false)

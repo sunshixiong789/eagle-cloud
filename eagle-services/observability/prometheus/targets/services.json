@@ -1,0 +1,5 @@
+[
+  {"targets":["gateway:18080"],"labels":{"job":"eagle-gateway","service":"gateway-server"}},
+  {"targets":["auth:19090"],"labels":{"job":"eagle-auth","service":"auth"}},
+  {"targets":["system:18082"],"labels":{"job":"eagle-system","service":"system"}}
+]

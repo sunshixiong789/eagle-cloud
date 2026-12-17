@@ -5,7 +5,6 @@ import com.eagle.amqp.properties.AmqpProperties;
 import com.eagle.system.message.application.event.SendUserMessageMessage;
 import com.eagle.system.message.application.service.SendMessageApplicationService;
 import com.eagle.system.message.domain.model.MessageCategory;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
@@ -18,7 +17,6 @@ import org.springframework.stereotype.Component;
  *
  * @author sunshixiong
  */
-@Slf4j
 @Component
 public class SendUserMessageConsumer extends AbstractAmqpListener<SendUserMessageMessage> {
 
@@ -70,12 +68,14 @@ public class SendUserMessageConsumer extends AbstractAmqpListener<SendUserMessag
         if (userId == null
                 || title == null || title.isBlank()
                 || content == null || content.isBlank()) {
-            log.warn("send-user-message event invalid, skipped: eventId={}, userId={}, title={}",
-                    event.getEventId(), userId, title);
-            return;
+            throw new IllegalArgumentException("站内信缺少接收人、标题或正文");
+        }
+        String key = event.getBizKey();
+        if (key == null || key.isBlank()) {
+            key = "event:" + event.getEventId();
         }
         MessageCategory category = MessageCategory.parse(event.getCategory());
         sendMessageApplicationService.send(
-                userId, category, title, content, event.getBizKey());
+                userId, category, title, content, key);
     }
 }

@@ -58,6 +58,16 @@ class AnnouncementCacheTenantTest {
         TenantRuntime.reset();
     }
 
+    @Test
+    @DisplayName("快照 Redis 不可用时从仓储读取，回填失败仍返回查询结果")
+    void shouldLoadSnapshotWhenRedisFails() {
+        when(redissonClient.getBucket("announcement:active:v1"))
+                .thenThrow(new org.redisson.client.RedisException("offline"));
+        when(announcementRepository.findAllActive(any())).thenReturn(List.of());
+        assertThat(cache.loadActive()).isEmpty();
+        verify(announcementRepository).findAllActive(any());
+    }
+
     private void enableMultiTenancy() {
         TenantProperties props = new TenantProperties();
         props.setEnabled(true);

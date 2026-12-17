@@ -54,6 +54,26 @@ abstract class TenantSmokeEnvironment implements AutoCloseable {
 
     abstract URI gateway();
 
+    abstract void checkPreviousVersion(String token) throws Exception;
+
+    static GenericContainer<?> previous(String name) {
+        String ref = System.getenv("EAGLE_PREVIOUS_" + name.toUpperCase(Locale.ROOT));
+        if (ref == null || !ref.matches(".+@sha256:[0-9a-f]{64}")) {
+            throw new IllegalStateException("未指定上版镜像摘要 " + name);
+        }
+        return new GenericContainer<>(ref);
+    }
+
+    abstract List<URI> managementEndpoints();
+
+    abstract GenericContainer<?> cache();
+
+    abstract String cachePassword();
+
+    static boolean reliability() {
+        return "true".equals(System.getenv("EAGLE_RELIABILITY"));
+    }
+
     abstract List<String> applicationLogs();
 
     Connection authDatabase() throws SQLException {

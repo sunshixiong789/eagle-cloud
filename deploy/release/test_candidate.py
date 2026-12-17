@@ -72,6 +72,19 @@ class CandidateGateTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.report("monolithHaSmokeTest", folder, self.manifest)
 
+    def test_missing_budget_scenarios(self):
+        for task, klass in (("smokeTest", "GatewayBudgetSmokeTest"),
+                            ("failureSmokeTest", "DependencyBudgetSmokeTest")):
+            with self.subTest(task=task):
+                folder = self.base / task
+                file = folder / "TEST-fixture.xml"
+                root = ET.parse(file).getroot()
+                root.remove(root.find(f"testcase[@classname='{klass}']"))
+                root.set("tests", str(len(root.findall("testcase"))))
+                ET.ElementTree(root).write(file)
+                with self.assertRaisesRegex(ValueError, klass):
+                    c.report(task, folder, self.manifest)
+
     def test_invalid_version(self):
         for value in ("", "latest", "2.0.0-SNAPSHOT", "2.0.0;exit", "v2.0.0", "2.0.0\n"):
             with self.assertRaises(ValueError):

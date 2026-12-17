@@ -5,6 +5,8 @@ import com.eagle.auth.core.domain.port.AuthorizationPort;
 import com.eagle.auth.core.infrastructure.remote.SystemAuthorizationClient;
 import com.eagle.auth.core.infrastructure.remote.dto.AuthorizationInfoDto;
 import com.eagle.common.exception.NotFoundException;
+import com.eagle.common.exception.codes.CommonErrorCode;
+import com.eagle.common.tenant.TenantRuntime;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
@@ -27,7 +29,7 @@ import java.util.Set;
  *
  * <p><strong>容错与多租户安全策略</strong>:
  * <ul>
- *   <li>仅网络/下游不可达异常（{@link RestClientException} / {@link CallNotPermittedException}）走 Redis 缓存降级</li>
+ *   <li>仅兼容单租户的网络/下游不可达异常（{@link RestClientException} / {@link CallNotPermittedException}）走 Redis 缓存降级</li>
  *   <li>HTTP 403 ({@code ForbiddenException}) 必须原样传播，<strong>严禁</strong>降级命中缓存</li>
  *   <li>缓存键按租户分桶隔离：{@code eagle:auth:authorization:{accountId}} 或 {@code ...:{accountId}:t:{tenantId}}</li>
  * </ul>
@@ -90,13 +92,16 @@ public class RemoteAuthorizationAdapter implements AuthorizationPort {
     }
 
     /**
-     * 降级路径:熔断开路 / 重试耗尽 / 下游不可达时,从 Redis 读最近一次成功的快照。
+     * 多租户授权必须由权威源确认，禁止使用可能包含已撤销角色的快照签发新票据。
      * 403 ForbiddenException、编程错误等非不可达异常直接上抛，绝不读取缓存。
      */
     @SuppressWarnings("unused")
     Optional<AuthorizationInfo> findFromCache(Long accountId, @Nullable String tenantId, Throwable ex) {
         if (!isFallbackEligible(ex)) {
             sneakyThrow(ex);
+        }
+        if (TenantRuntime.isEnabled() || tenantId != null) {
+            throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException();
         }
         Optional<AuthorizationInfo> cached = readCache(accountId, tenantId);
         if (cached.isPresent()) {

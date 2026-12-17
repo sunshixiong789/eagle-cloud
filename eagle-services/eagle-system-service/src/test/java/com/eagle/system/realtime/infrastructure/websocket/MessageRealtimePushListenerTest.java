@@ -1,5 +1,6 @@
 package com.eagle.system.realtime.infrastructure.websocket;
 
+import com.eagle.common.metrics.BusinessMetrics;
 import com.eagle.system.message.announcement.domain.event.AnnouncementPublishedEvent;
 import com.eagle.system.message.announcement.domain.model.AnnouncementCategory;
 import com.eagle.system.message.announcement.domain.model.TargetType;
@@ -29,6 +30,9 @@ class MessageRealtimePushListenerTest {
 
     @Mock
     private WebSocketSessionManager sessionManager;
+
+    @Mock
+    private BusinessMetrics metrics;
 
     @InjectMocks
     private MessageRealtimePushListener listener;
@@ -92,5 +96,7 @@ class MessageRealtimePushListenerTest {
             listener.onAnnouncementPublished(new AnnouncementPublishedEvent(
                     3L, AnnouncementCategory.SYSTEM, TargetType.ALL, "t", "c"));
         }).doesNotThrowAnyException();
+        verify(metrics).increment("realtime.failures", "type", "message");
+        verify(metrics).increment("realtime.failures", "type", "announcement");
     }
 }

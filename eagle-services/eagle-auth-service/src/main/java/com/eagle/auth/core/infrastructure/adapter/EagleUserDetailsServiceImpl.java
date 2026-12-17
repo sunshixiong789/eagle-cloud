@@ -19,6 +19,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
@@ -42,7 +43,7 @@ public class EagleUserDetailsServiceImpl implements UserDetailsService {
     private final AdminProperties adminProperties;
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public UserDetails loadUserByUsername(String username)
             throws UsernameNotFoundException {
         return loadUserByUsernameAndTenant(username, null);
@@ -55,7 +56,7 @@ public class EagleUserDetailsServiceImpl implements UserDetailsService {
      * @param tenantId 可选目标租户编码（{@code null} 表示按默认/最近策略自动选租户）
      * @return 完整认证用户实体
      */
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public EagleUser loadUserByUsernameAndTenant(String username, @Nullable String tenantId) {
         Account account = accountRepository.findByUsername(username)
                 .orElseThrow(AuthErrorCode.ACCOUNT_NOT_FOUND::toNotFoundException);

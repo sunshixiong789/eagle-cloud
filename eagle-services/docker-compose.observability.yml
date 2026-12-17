@@ -45,6 +45,8 @@ services:
     volumes:
       - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./observability/prometheus/receivers:/etc/prometheus/receivers:ro
+      - ./observability/prometheus/targets:/etc/prometheus/targets:ro
       - ../config/prometheus/eagle-outbox.rules.yml:/etc/prometheus/eagle-outbox.rules.yml:ro
       - prometheus-data:/prometheus
     command:

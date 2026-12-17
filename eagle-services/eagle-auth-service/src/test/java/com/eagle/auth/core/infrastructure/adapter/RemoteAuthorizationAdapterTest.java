@@ -115,6 +115,14 @@ class RemoteAuthorizationAdapterTest {
     class FallbackPath {
 
         @Test
+        @DisplayName("指定租户且授权源不可用，拒绝使用旧快照")
+        void shouldRejectStaleRolesWhenTenantAuthorityIsUnavailable() {
+            assertThatThrownBy(() -> adapter.findFromCache(ACCOUNT_ID, "acme", new ResourceAccessException("offline")))
+                    .isInstanceOf(com.eagle.common.exception.AppException.class);
+            verify(redisTemplate, never()).opsForValue();
+        }
+
+        @Test
         @DisplayName("RestClientException + 缓存命中 → 返回缓存快照")
         void shouldServeFromCacheOnRestClientException() throws Exception {
             String json = objectMapper.writeValueAsString(

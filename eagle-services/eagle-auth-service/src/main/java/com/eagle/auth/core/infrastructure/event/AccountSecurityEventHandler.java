@@ -44,17 +44,15 @@ public class AccountSecurityEventHandler {
     public void onAccountFrozen(AccountFrozenEvent event) {
         List<String> jtis = onlineUserPort.listJtisByAccount(event.accountId());
         revokeSessions(onlineUserPort, jtis);
-        log.info("[{}] action=ACCOUNT_FROZEN, accountId={}, username={}, reason={}, operatorId={}, jtiCount={}",
-                AUDIT_MARKER, event.accountId(), event.username(),
-                event.reason(), event.operatorId(), jtis.size());
+        log.info("[{}] action=ACCOUNT_FROZEN, accountId={}, operatorId={}, jtiCount={}",
+                AUDIT_MARKER, event.accountId(), event.operatorId(), jtis.size());
     }
 
     @Async("taskExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAccountUnfrozen(AccountUnfrozenEvent event) {
-        log.info("[{}] action=ACCOUNT_UNFROZEN, accountId={}, username={}, source={}, operatorId={}",
-                AUDIT_MARKER, event.accountId(), event.username(),
-                event.source(), event.operatorId());
+        log.info("[{}] action=ACCOUNT_UNFROZEN, accountId={}, source={}, operatorId={}",
+                AUDIT_MARKER, event.accountId(), event.source(), event.operatorId());
     }
 
     @Async("taskExecutor")

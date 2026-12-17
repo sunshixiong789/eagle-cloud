@@ -74,7 +74,11 @@ final class MonolithServices extends TenantSmokeEnvironment {
     void start(Path workDir) throws IOException, InterruptedException {
         var keyStore = generateKeyStore(workDir);
         Startables.deepStart(Stream.of(postgres, redis)).join();
-        app.withCopyFileToContainer(MountableFile.forHostPath(keyStore, 0644), "/jwt.p12");
+        signingKey = MountableFile.forHostPath(keyStore, 0644);
+        app.withCopyFileToContainer(java.util.Objects.requireNonNull(signingKey), "/jwt.p12");
+        if (reliability()) {
+            app.withEnv("EAGLE_FILE_RECOVERY_DELAY", "PT2S");
+        }
         if (clustered) {
             minio.start();
             try (var client = MinioClient.builder().endpoint(endpoint(minio, 9000).toString())
@@ -100,6 +104,49 @@ final class MonolithServices extends TenantSmokeEnvironment {
         verifyImage("monolith", app);
         if (app.getLogs().contains("启动期 HTTP 拉取 admin Account 失败")) {
             throw new IllegalStateException("单体管理员启动期进程内同步失败");
+        }
+    }
+
+    private @org.jspecify.annotations.Nullable MountableFile signingKey;
+
+    @Override
+    List<URI> managementEndpoints() {
+        return peer.isRunning() ? List.of(endpoint(app, 18080), endpoint(peer, 18080))
+                : List.of(endpoint(app, 18080));
+    }
+
+    @Override
+    GenericContainer<?> cache() {
+        return redis;
+    }
+
+    @Override
+    String cachePassword() {
+        return password;
+    }
+
+    @Override
+    void checkPreviousVersion(String token) throws Exception {
+        try (var old = previous("monolith").withNetwork(network).withNetworkAliases("rollback")
+                .withEnv(app.getEnvMap()).withCopyFileToContainer(java.util.Objects.requireNonNull(signingKey), "/jwt.p12")
+                .withExposedPorts(8080, 18080)
+                .waitingFor(Wait.forHttp("/actuator/health/readiness").forPort(18080)
+                        .withStartupTimeout(Duration.ofMinutes(5)))) {
+            if (!clustered) {
+                app.stop();
+                old.withCreateContainerCmdModifier(cmd -> java.util.Objects.requireNonNull(cmd.getHostConfig())
+                        .withBinds(new Bind(volume, new Volume("/data/eagle/storage"))));
+            }
+            try {
+                old.start();
+                ReliabilityProbe.previousWrite(endpoint(old, 8080), token, true);
+            } finally {
+                old.stop();
+                if (!clustered) {
+                    app.start();
+                    verifyImage("monolith", app);
+                }
+            }
         }
     }
 

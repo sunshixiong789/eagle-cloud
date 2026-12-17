@@ -141,13 +141,18 @@ final class ProductionServices extends TenantSmokeEnvironment {
 
     ProductionServices(boolean multiTenancyEnabled) {
         String tenantEnabled = Boolean.toString(multiTenancyEnabled);
+        if (reliability()) {
+            system.withEnv("EAGLE_FILE_RECOVERY_DELAY", "PT2S");
+            systemPeer.withEnv("EAGLE_FILE_RECOVERY_DELAY", "PT2S");
+        }
         Stream.of(system, auth, gateway, systemPeer, authPeer, gatewayPeer)
                 .forEach(container -> container.withEnv("EAGLE_TENANT_ENABLED", tenantEnabled));
     }
 
     void start(Path workDir) throws IOException, InterruptedException {
         Path keyStore = generateKeyStore(workDir);
-        auth.withCopyFileToContainer(MountableFile.forHostPath(keyStore, 0644), "/jwt.p12");
+        signingKey = MountableFile.forHostPath(keyStore, 0644);
+        auth.withCopyFileToContainer(java.util.Objects.requireNonNull(signingKey), "/jwt.p12");
 
         authPeer.withCopyFileToContainer(MountableFile.forHostPath(keyStore, 0644), "/jwt.p12");
         Startables.deepStart(Stream.of(postgres, redis, rabbit, consul, minio, sms)).join();
@@ -192,6 +197,51 @@ final class ProductionServices extends TenantSmokeEnvironment {
 
     void stopPeers() {
         Stream.of(gatewayPeer, authPeer, systemPeer).parallel().forEach(GenericContainer::stop);
+    }
+
+    private @org.jspecify.annotations.Nullable MountableFile signingKey;
+
+    @Override
+    List<URI> managementEndpoints() {
+        if (!authPeer.isRunning()) {
+            return List.of(authManagement(), systemManagement(), gatewayManagement());
+        }
+        return List.of(authManagement(), systemManagement(), gatewayManagement(),
+                endpoint(authPeer, AUTH_MANAGEMENT_PORT), endpoint(systemPeer, SYSTEM_MANAGEMENT_PORT),
+                endpoint(gatewayPeer, GATEWAY_MANAGEMENT_PORT));
+    }
+
+    @Override
+    GenericContainer<?> cache() {
+        return redis;
+    }
+
+    @Override
+    String cachePassword() {
+        return middlewarePassword;
+    }
+
+    @Override
+    void checkPreviousVersion(String token) throws Exception {
+        try (var oldSystem = previous("system").withNetwork(network).withNetworkAliases("rollback-system")
+                .withEnv(system.getEnvMap()).withExposedPorts(SYSTEM_PORT, SYSTEM_MANAGEMENT_PORT)
+                .waitingFor(Wait.forHttp("/actuator/health/readiness").forPort(SYSTEM_MANAGEMENT_PORT)
+                        .withStartupTimeout(STARTUP_TIMEOUT));
+             var oldAuth = previous("auth").withNetwork(network).withNetworkAliases("rollback-auth")
+                     .withEnv(auth.getEnvMap()).withCopyFileToContainer(java.util.Objects.requireNonNull(signingKey), "/jwt.p12")
+                     .withExposedPorts(AUTH_PORT, AUTH_MANAGEMENT_PORT)
+                     .waitingFor(Wait.forHttp("/actuator/health/readiness").forPort(AUTH_MANAGEMENT_PORT)
+                             .withStartupTimeout(STARTUP_TIMEOUT))) {
+            Startables.deepStart(Stream.of(oldSystem, oldAuth)).join();
+            ReliabilityProbe.previousWrite(endpoint(oldSystem, SYSTEM_PORT), token, false);
+            try (var client = java.net.http.HttpClient.newHttpClient()) {
+                var jwks = java.net.http.HttpRequest.newBuilder(endpoint(oldAuth, AUTH_PORT).resolve("/oauth2/jwks"))
+                        .timeout(Duration.ofSeconds(10)).build();
+                if (client.send(jwks, java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode() != 200) {
+                    throw new IllegalStateException("回退 Auth 的签名公钥不可用");
+                }
+            }
+        }
     }
 
     URI authPeer() {

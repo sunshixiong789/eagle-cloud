@@ -53,6 +53,28 @@ class AmqpMessageDispatcherTest {
     private final AmqpMessageDispatcher dispatcher = new AmqpMessageDispatcher(new ObjectMapper());
 
     @Test
+    @DisplayName("同一事件失败重试使用相同标识并恢复线程外层上下文")
+    void shouldRestoreContextWhenDeliveryIsRetried() {
+        when(listener.resolveEventClass()).thenReturn(SampleEvent.class);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        org.mockito.Mockito.doAnswer(call -> {
+            assertThat(org.slf4j.MDC.get("event.id")).isEqualTo(EVENT_ID);
+            if (calls.incrementAndGet() == 1) {
+                throw new IllegalStateException("retry");
+            }
+            return null;
+        }).when(listener).dispatch(any());
+        try (var ignored = org.slf4j.MDC.putCloseable("event.id", "outer")) {
+            assertThatThrownBy(() -> dispatcher.dispatch(listener, message(VALID_JSON)))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(org.slf4j.MDC.get("event.id")).isEqualTo("outer");
+            dispatcher.dispatch(listener, message(VALID_JSON));
+            assertThat(org.slf4j.MDC.get("event.id")).isEqualTo("outer");
+            assertThat(calls.get()).isEqualTo(2);
+        }
+    }
+
+    @Test
     @DisplayName("有效消息反序列化后保留原事件 ID")
     void shouldPreserveEventIdWhenMessageIsValid() {
         when(listener.resolveEventClass()).thenReturn(SampleEvent.class);

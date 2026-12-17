@@ -8,6 +8,7 @@ import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.ImmediateRequeueAmqpException;
 import org.springframework.amqp.core.Message;
@@ -99,6 +100,24 @@ public class AmqpMessageDispatcher {
     }
 
     private <T extends BaseEvent> void dispatchEvent(AbstractAmqpListener<T> listener, T event, Message message) {
+        var previous = MDC.getCopyOfContextMap();
+        try {
+            MDC.put("event.id", event.getEventId());
+            deliver(listener, event, message);
+            log.info("事件处理成功，消费者={}", listener.getClass().getSimpleName());
+        } catch (RuntimeException ex) {
+            log.warn("事件处理失败，消费者={} 原因={}", listener.getClass().getSimpleName(), ex.getClass().getSimpleName());
+            throw ex;
+        } finally {
+            if (previous == null) {
+                MDC.clear();
+            } else {
+                MDC.setContextMap(previous);
+            }
+        }
+    }
+
+    private <T extends BaseEvent> void deliver(AbstractAmqpListener<T> listener, T event, Message message) {
         if (listener instanceof AbstractDlqListener<T> dlqListener) {
             try {
                 dlqListener.dispatchDeadLetter(event, message);

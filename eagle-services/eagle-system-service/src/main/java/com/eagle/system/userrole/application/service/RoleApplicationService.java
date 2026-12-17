@@ -47,7 +47,7 @@ public class RoleApplicationService {
         return roleRepository.save(role);
     }
 
-    @AuditLog(module = "角色管理", action = "更新角色")
+    @AuditLog(module = "角色管理", action = "更新角色", logArgs = false)
     @Transactional(rollbackFor = Exception.class)
     public Role updateRole(Long id, UpdateRoleCommand command) {
         Role role = findRoleById(id);
@@ -60,7 +60,7 @@ public class RoleApplicationService {
         return roleRepository.save(role);
     }
 
-    @AuditLog(module = "角色管理", action = "删除角色")
+    @AuditLog(module = "角色管理", action = "删除角色", logArgs = false)
     @Transactional(rollbackFor = Exception.class)
     public void deleteRole(Long id) {
         Role role = findRoleById(id);

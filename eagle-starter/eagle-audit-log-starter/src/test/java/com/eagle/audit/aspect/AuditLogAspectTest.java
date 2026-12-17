@@ -95,6 +95,7 @@ class AuditLogAspectTest {
         when(userProvider.getCurrentUserId()).thenThrow(new RuntimeException("no security ctx"));
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("X-Real-IP", "198.51.100.8");
+        request.addHeader("User-Agent", "private-fixture");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
 
         ProceedingJoinPoint joinPoint = mock(ProceedingJoinPoint.class);
@@ -111,7 +112,8 @@ class AuditLogAspectTest {
         AuditLogEntry entry = captor.getValue().getEntry();
         assertThat(entry.getClientIp()).isEqualTo("198.51.100.8");
         assertThat(entry.isSuccess()).isFalse();
-        assertThat(entry.getErrorMessage()).isEqualTo("bad input");
+        assertThat(entry.getErrorMessage()).isEqualTo("IllegalArgumentException").doesNotContain("bad input");
+        assertThat(entry.getUserAgent()).isNull();
         assertThat(entry.getRequestArgs()).isNull();
     }
 

@@ -16,6 +16,15 @@ springdoc:
   show-oauth2-endpoints: false
 
 management:
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db,redis
   server:
     port: ${MANAGEMENT_PORT:18080}
   endpoints:

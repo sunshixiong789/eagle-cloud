@@ -37,6 +37,10 @@ springdoc:
   show-oauth2-endpoints: false
 
 management:
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
   endpoint:
     health:
       group:

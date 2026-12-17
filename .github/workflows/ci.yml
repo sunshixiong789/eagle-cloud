@@ -68,6 +68,10 @@ jobs:
           ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" verifyServiceTemplate
       - name: Build, verify coverage and stage Docker artifacts
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" build jacocoTestCoverageVerification stageBootJar
+      - name: Verify cache and event catalog
+        run: |
+          python3 -B deploy/verification/catalog.py
+          python3 -B -m unittest discover -s deploy/verification
       - name: Verify release gate
         run: python3 -B -m unittest discover -s deploy/release
       - name: Run Redis failure smoke tests

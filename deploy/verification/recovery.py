@@ -1,0 +1,240 @@
+"""只在无网络的临时容器中演练升级、运维权限、备份和异机容器恢复。"""
+from contextlib import contextmanager, ExitStack
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+import uuid
+
+ROOT = Path(__file__).resolve().parents[2]
+PG = "postgres:16-alpine"
+REDIS = "redis:8.6.1-alpine"
+MINIO = os.getenv("EAGLE_SMOKE_MINIO_IMAGE", "coollabsio/minio:RELEASE.2025-04-22T22-12-26Z")
+OBJECT = "fixture/smoke/blue/fixture"
+
+
+def check(value, message):
+    if not value:
+        raise RuntimeError(message)
+
+
+def docker(*args, data=None, reject=False):
+    result = subprocess.run(["docker", *args], input=data, capture_output=True, timeout=120)
+    if reject:
+        check(result.returncode and b"permission denied" in result.stderr, "未拒绝越权操作")
+    elif result.returncode:
+        raise RuntimeError(result.stderr.decode()[-1200:])
+    return result.stdout
+
+
+@contextmanager
+def server(image):
+    params = ["-e", "POSTGRES_HOST_AUTH_METHOD=trust", PG] if image == PG else [
+        image, "redis-server", "--appendonly", "no", "--save", ""]
+    cid = docker("run", "--rm", "--network", "none", "-d", *params).decode().strip()
+    try:
+        wait(cid, image)
+        yield cid
+    finally:
+        docker("stop", "-t", "3", cid)
+
+
+def wait(cid, image):
+    for _ in range(120):
+        try:
+            if image == PG:
+                # 不要连接 entrypoint 初始化阶段的临时 Unix socket。
+                if b"accepting connections" in docker("exec", cid, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"):
+                    return
+            elif b"PONG" in docker("exec", cid, "redis-cli", "PING"):
+                return
+        except RuntimeError:
+            pass
+        time.sleep(.5)
+    raise TimeoutError("测试依赖未就绪")
+
+
+@contextmanager
+def object_store():
+    cid = docker("run", "--rm", "--network", "none", "-d", "-e", "MINIO_ROOT_USER=fixture",
+                 "-e", "MINIO_ROOT_PASSWORD=" + uuid.uuid4().hex, "--entrypoint", "/usr/bin/minio",
+                 MINIO, "server", "/data").decode().strip()
+    try:
+        for _ in range(30):
+            try:
+                docker("exec", cid, "sh", "-ec",
+                       'mc alias set fixture http://127.0.0.1:9000 fixture "$MINIO_ROOT_PASSWORD"')
+                docker("exec", cid, "mc", "mb", "--ignore-existing", "fixture/smoke")
+                break
+            except RuntimeError:
+                time.sleep(.5)
+        else:
+            raise TimeoutError("隔离对象存储未就绪")
+        yield cid
+    finally:
+        docker("stop", "-t", "3", cid)
+
+
+def sql(cid, db, statement, *bindings, deny=False):
+    args = [item for binding in bindings for item in ("-v", binding)]
+    return docker("exec", "-i", cid, "psql", "-XqAt", "-U", "postgres", "-d", db, "-v",
+                  "ON_ERROR_STOP=1", *args, data=statement.encode(), reject=deny).decode().strip()
+
+
+def operation(name):
+    return (ROOT / "deploy/operations" / (name + ".sql")).read_text()
+
+
+def migrate(cid, db, service):
+    folder = ROOT / ("eagle-services/eagle-" + service + "-service/src/main/resources/db/migration") / service
+    files = sorted(folder.glob("V*.sql"), key=lambda f: int(f.name[1:].split("__")[0]))
+    for f in files:
+        if f.name.startswith("V202612160001"):
+            sql(cid, db, """INSERT INTO oauth2_authorization
+            (id, registered_client_id, principal_name, authorization_grant_type, refresh_token_value, access_token_metadata)
+            VALUES ('pre','old','synthetic','authorization_code','sample','{"claims":{"jti":"old-session"}}');""")
+            # 故障发生在回填执行后、事务提交前。重开连接确认 DDL 及回填均已撤销。
+            sql(cid, db, "BEGIN;\n" + f.read_text() + "\nROLLBACK;")
+            check(sql(cid, db, """SELECT count(*) FROM information_schema.columns WHERE
+              table_name='oauth2_authorization' AND column_name='eagle_access_jti'""") == "0", "回填中断未回滚")
+        sql(cid, db, "BEGIN;\n" + f.read_text() + "\nCOMMIT;")
+    if service == "auth":
+        check(sql(cid, db, "SELECT eagle_access_jti FROM oauth2_authorization WHERE id='pre'") == "old-session",
+              "历史授权未回填")
+
+
+def exercise(cid):
+    sql(cid, "postgres", "CREATE ROLE observer; CREATE ROLE reader; CREATE DATABASE auth; CREATE DATABASE system;")
+    for db in ("auth", "system"):
+        migrate(cid, db, db)
+    sql(cid, "auth", """
+        INSERT INTO auth_account(id,create_time,version,status,username,password)
+            VALUES (72,now(),0,'ACTIVE','synthetic','never-record-secret');
+        INSERT INTO outbox_record(id,status,record_key,record_type,payload,created_at,next_retry_at,failure_count,
+            partition_no,handler_id,failure_reason)
+        VALUES ('r','FAILED','account-72','com.eagle.auth.core.domain.event.AccountRegisteredEvent',
+          '{"identity":{"eventId":"event-72"},"accountId":72}',now(),now(),8,0,'auth.account.registered','sensitive');
+        GRANT SELECT ON auth_operations_event TO reader;""")
+    sql(cid, "system", """
+        INSERT INTO sys_tenant(tenant_id,name,status,create_time,max_members) VALUES ('blue','fixture','ACTIVE',now(),5);
+        INSERT INTO sys_tenant_member(tenant_id,account_id,status,owner,joined_at,create_time)
+            VALUES ('blue',72,'ACTIVE',true,now(),now());
+        INSERT INTO sys_dead_letter(total_attempts,create_time,version,status,event_id,tag,consumer_group,topic,payload)
+            VALUES(4,now(),0,'PENDING','event-72','account.registered','system','accounts','never-record-secret');
+        INSERT INTO user_message_failure(event_id,tenant_id,total_attempts) VALUES ('event-73','blue',4);
+        GRANT SELECT ON sys_operations_event TO reader;
+        INSERT INTO sys_file(id,tenant_id,deleted,create_time,size,version,bucket,object_key,original_name,uploaded_by)
+            VALUES(900,'blue',false,now(),13,0,'smoke','blue/fixture','example.txt','72');""")
+    for db, name, table, status in [("auth", "source", "outbox_record", "FAILED"),
+                                    ("system", "consumer", "sys_dead_letter", "PENDING")]:
+        sql(cid, db, "SET ROLE observer;\n" + operation(name), "event_id=event-72", deny=True)
+        sql(cid, db, "SET ROLE reader; SELECT payload FROM " + table, deny=True)
+        output = sql(cid, db, "SET ROLE reader;\n" + operation(name), "event_id=event-72")
+        check(status in output and "sensitive" not in output and "secret" not in output, "运维视图未隔离")
+    check("user_message_send|FAILED|4" in sql(cid, "system", "SET ROLE reader;\n" + operation("consumer"),
+                                            "event_id=event-73"), "站内信终态不可查询")
+    sql(cid, "system", """
+        INSERT INTO sys_pending_file_upload(tenant_id,file_id,payload,retry_at,create_time,version,recovery_attempts)
+        VALUES ('blue',901,decode('01','hex'),now()-interval '1 minute',now(),0,8);
+        GRANT SELECT ON sys_upload_operations TO reader;""")
+    check(sql(cid, "system", "SET ROLE reader; SELECT exhausted FROM sys_upload_operations") == "t",
+          "预算耗尽未显示")
+    upload = ("file_id=901", "ticket=OPS-901", "operation_id=" + str(uuid.uuid4()))
+    sql(cid, "system", "SET ROLE reader;\n" + operation("upload"), *upload, "tenant_id=blue", deny=True)
+    for tenant, expected in (("red","f"), ("blue","t"), ("blue","f")):
+        check(sql(cid, "system", operation("upload"), *upload, "tenant_id=" + tenant) == expected, "补偿范围异常")
+    check(sql(cid, "system", "SELECT count(*) FROM sys_upload_replay") == "1", "补偿审计不唯一")
+    bindings = ("event_id=event-72", "record_id=r", "ticket=OPS-72", "operation_id=" + str(uuid.uuid4()))
+    sql(cid, "auth", "SET ROLE reader;\n" + operation("replay"), *bindings, deny=True)
+    for expected in ("t", "f"):
+        check(sql(cid, "auth", operation("replay"), *bindings) == expected, "重放未幂等")
+    check(sql(cid, "auth", """SELECT count(*) FROM eagle_account_event_replay WHERE operator_name=session_user
+         AND event_id='event-72' AND reason='OPS-72' AND previous_status='FAILED'""") == "1", "重放审计缺失")
+    for db, name, business, write, state in [
+        ("auth","auth","auth_account","UPDATE auth_account SET status='FROZEN' WHERE id=72",
+         "SELECT status FROM auth_account WHERE id=72"),
+        ("system","sys","sys_tenant","UPDATE sys_tenant SET status='SUSPENDED' WHERE tenant_id='blue'",
+         "SELECT status FROM sys_tenant WHERE tenant_id='blue'")]:
+        table = name + "_change_audit"
+        sql(cid, db, "SET ROLE reader; SELECT * FROM " + table, deny=True)
+        sql(cid, db, f"SET ROLE reader; SELECT {name}_archive_changes()", deny=True)
+        sql(cid, db, f"GRANT SELECT ON {table} TO observer;")
+        output = sql(cid, db, f"SET ROLE observer; SELECT row_to_json(a) FROM {table} a")
+        check(business in output and "secret" not in output and "synthetic" not in output, "审计字段超出范围")
+        sql(cid, db, f"ALTER TABLE {table} ADD CONSTRAINT inject CHECK (operation <> 'UPDATE')")
+        try:
+            sql(cid, db, write)
+        except RuntimeError as ex:
+            check("inject" in str(ex), "审计注入未生效")
+        else:
+            raise AssertionError("无审计写入意外成功")
+        check(sql(cid, db, state) == "ACTIVE", "审计失败时业务未回滚")
+        sql(cid, db, f"ALTER TABLE {table} DROP CONSTRAINT inject; {write};")
+        check(sql(cid, db, state) != "ACTIVE", "恢复后写入未生效")
+        sql(cid, db, f"UPDATE {table} SET recorded_at=now()-interval '100 days' WHERE relation_name='{business}' AND operation='INSERT'")
+        check(sql(cid, db, f"SELECT {name}_archive_changes(); SELECT {name}_archive_changes();") == "1\n0",
+              "归档不幂等")
+    sql(cid, "auth", "DELETE FROM oauth2_authorization WHERE id='pre';")
+
+
+def inventory(cid):
+    queries = {
+        "auth": ["SELECT id,status FROM auth_account ORDER BY id", "SELECT count(*) FROM oauth2_authorization",
+                 "SELECT id,status,payload FROM outbox_record ORDER BY id", "SELECT * FROM eagle_account_event_replay",
+                 "SELECT * FROM auth_change_audit ORDER BY seq", "SELECT * FROM auth_change_archive ORDER BY seq"],
+        "system": ["SELECT tenant_id,status FROM sys_tenant ORDER BY tenant_id", "SELECT tenant_id,account_id,owner FROM sys_tenant_member",
+                   "SELECT tenant_id,object_key,size FROM sys_file", "SELECT event_id,status FROM sys_dead_letter",
+                   "SELECT * FROM user_message_failure", "SELECT * FROM sys_upload_replay",
+                   "SELECT * FROM sys_change_audit ORDER BY seq", "SELECT * FROM sys_change_archive ORDER BY seq"]}
+    return {db: hashlib.sha256(sql(cid, db, ";\n".join(query)).encode()).hexdigest() for db, query in queries.items()}
+
+
+def main():
+    with ExitStack() as stack:
+        pg, redis = (stack.enter_context(server(image)) for image in (PG, REDIS))
+        exercise(pg)
+        store = stack.enter_context(object_store())
+        expected = inventory(pg)
+        docker("exec", redis, "redis-cli", "SET", "token:blacklist:old-session", "1", "EX", "3600")
+        docker("exec", pg, "sh", "-ec", "mkdir -p /files/blue; printf 'saved-content' >/files/blue/fixture")
+        payload = docker("exec", pg, "cat", "/files/blue/fixture")
+        docker("exec", "-i", store, "mc", "pipe", OBJECT, data=payload)
+        # 备份窗口内暂停合成写入，记录最后一致点。快照之后再提交一个可量化的哨兵。
+        snapshot = time.monotonic()
+        docker("exec", redis, "redis-cli", "SAVE")
+        rdb = docker("exec", redis, "cat", "/data/dump.rdb")
+        dumps = {db: docker("exec", pg, "pg_dump", "-Fc", "-U", "postgres", "-d", db) for db in expected}
+        obj = docker("exec", store, "mc", "cat", OBJECT)
+        files = docker("exec", pg, "tar", "cf", "-", "-C", "/files", "blue")
+        sql(pg, "auth", "UPDATE auth_account SET status='ACTIVE' WHERE id=72")
+        sql(pg, "system", "DELETE FROM sys_file WHERE id=900")
+        docker("exec", redis, "redis-cli", "FLUSHDB")
+        start = time.monotonic()
+        target, cache = (stack.enter_context(server(image)) for image in (PG, REDIS))
+        restored = stack.enter_context(object_store())
+        docker("exec", "-i", restored, "mc", "pipe", OBJECT, data=obj)
+        check(docker("exec", restored, "mc", "cat", OBJECT) == payload, "共享文件不匹配")
+        sql(target, "postgres", "CREATE ROLE observer; CREATE ROLE reader; CREATE DATABASE auth; CREATE DATABASE system;")
+        for db, dump in dumps.items():
+            docker("exec", "-i", target, "pg_restore", "--exit-on-error", "-U", "postgres", "-d", db, data=dump)
+        docker("exec", "-i", target, "sh", "-ec", "mkdir /files; tar xf - -C /files", data=files)
+        docker("exec", "-i", cache, "sh", "-ec", "cat > /data/dump.rdb; chown redis /data/dump.rdb", data=rdb)
+        docker("restart", cache)
+        wait(cache, REDIS)
+        check(expected == inventory(target), "数据库恢复对账异常")
+        check(docker("exec", target, "cat", "/files/blue/fixture") == payload, "文件不匹配")
+        check(docker("exec", cache, "redis-cli", "GET", "token:blacklist:old-session").strip() == b"1", "撤销状态丢失")
+        check(sql(target, "auth", "SELECT count(*) FROM oauth2_authorization") == "0", "已失效授权恢复")
+        check(sql(target, "auth", "SELECT status FROM auth_account WHERE id=72") == "FROZEN", "丢失恢复点")
+        sql(target, "system", "UPDATE sys_tenant SET status='ACTIVE' WHERE tenant_id='blue'")
+        elapsed = time.monotonic() - start
+        print(json.dumps(dict(database_hash=expected, file_sha256=hashlib.sha256(payload).hexdigest(),
+              backup_bytes=sum(map(len,dumps.values()))+len(rdb)+len(files)+len(obj), minio_bytes=len(obj), rpo_seconds=round(start-snapshot,3),
+              rto_seconds=round(elapsed,3), after_snapshot_changes_excluded=2)))
+        check(start-snapshot <= 300 and elapsed <= 7200, "恢复超出目标")
+
+
+if __name__ == "__main__":
+    main()

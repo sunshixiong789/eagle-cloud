@@ -15,11 +15,11 @@ import xml.etree.ElementTree as ET
 PORTS = {"gateway": 8080, "auth": 9090, "system": 8082, "monolith": 8080}
 MULTI = "MultiTenancySmokeTest"
 SUITES = {
-    "failureSmokeTest": {"RedisFailureSmokeTest": 1},
+    "failureSmokeTest": {"RedisFailureSmokeTest": 1, "DependencyBudgetSmokeTest": 2},
     "monolithSmokeTest": {MULTI: 4},
     "monolithHaSmokeTest": {MULTI: 4},
     "smokeTest": {MULTI: 4, "ProductionSmokeTest": 16, "OutboxDatabaseSmokeTest": 2,
-                  "FlywayUpgradeSmokeTest": 4},
+                  "FlywayUpgradeSmokeTest": 4, "GatewayBudgetSmokeTest": 1},
 }
 RESULTS = Path("eagle-services/eagle-smoke-test/build/test-results")
 OUTPUT = Path("build/candidate")
@@ -118,6 +118,8 @@ def report(task, folder, manifest):
             if klass in (MULTI, "ProductionSmokeTest"):
                 services = ("auth", "gateway", "system") if task == "smokeTest" else ("monolith",)
                 require(all(launched.get(s, 0) >= 2 for s in services), f"{klass} 缺少双实例或重建记录")
+            elif klass == "GatewayBudgetSmokeTest":
+                require(launched.get("gateway", 0) >= 1, "缺少网关超时演练镜像记录")
             else:
                 require(probe, f"{klass} 没有本次执行记录")
     for name, minimum in required.items():

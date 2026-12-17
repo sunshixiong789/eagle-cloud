@@ -80,7 +80,7 @@ public class UserApplicationService {
     /**
      * 更新用户档案信息
      */
-    @AuditLog(module = "用户管理", action = "更新用户档案")
+    @AuditLog(module = "用户管理", action = "更新用户档案", logArgs = false)
     @Transactional(rollbackFor = Exception.class)
     public User updateUser(Long id, UpdateUserCommand command) {
         User user = findUserById(id);
@@ -105,7 +105,7 @@ public class UserApplicationService {
     /**
      * 更新当前登录用户档案（按 token 中的 accountId 定位）。
      */
-    @AuditLog(module = "用户管理", action = "更新个人档案")
+    @AuditLog(module = "用户管理", action = "更新个人档案", logArgs = false)
     @Transactional(rollbackFor = Exception.class)
     public User updateCurrentUserByAccountId(Long accountId, UpdateProfileCommand command) {
         User user = findUserByAccountId(accountId);
@@ -207,7 +207,7 @@ public class UserApplicationService {
     /**
      * 分配角色（统一委托 {@code tenant::command} 更新权威角色归属 {@code TenantMember}）。
      */
-    @AuditLog(module = "用户管理", action = "分配角色")
+    @AuditLog(module = "用户管理", action = "分配角色", logArgs = false)
     @Transactional(rollbackFor = Exception.class)
     public void assignRoles(Long id, Set<Long> roleIds) {
         User user = findUserById(id);

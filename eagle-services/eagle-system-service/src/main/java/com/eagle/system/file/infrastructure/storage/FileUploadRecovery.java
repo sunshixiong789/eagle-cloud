@@ -28,7 +28,7 @@ class FileUploadRecovery {
             try {
                 TenantContextHolder.runAsTenant(task.getTenantId(), () -> files.retryUpload(task.getFileId()));
             } catch (RuntimeException ex) {
-                log.warn("文件上传重试失败，保留暂存记录: fileId={}", task.getFileId(), ex);
+                log.warn("文件上传重试失败，保留暂存记录: fileId={}，原因={}", task.getFileId(), ex.getClass().getSimpleName());
             }
         }
     }

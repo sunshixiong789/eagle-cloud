@@ -30,6 +30,11 @@ public class PendingFileUpload extends TenantAuditableEntity {
     @Column(nullable = false, comment = "下次可重试时间")
     private LocalDateTime retryAt;
 
+    public static final int MAX_RECOVERY_ATTEMPTS = 8;
+
+    @Column(nullable = false, comment = "已认领的后台恢复次数，达到上限转人工处理")
+    private int recoveryAttempts;
+
     public PendingFileUpload(Long fileId, byte[] payload, LocalDateTime retryAt) {
         this.fileId = fileId;
         this.payload = payload;
@@ -37,6 +42,10 @@ public class PendingFileUpload extends TenantAuditableEntity {
     }
 
     public void deferRetryUntil(LocalDateTime nextAttempt) {
+        if (recoveryAttempts >= MAX_RECOVERY_ATTEMPTS) {
+            throw new IllegalStateException("文件恢复已达到重试上限");
+        }
+        recoveryAttempts++;
         this.retryAt = nextAttempt;
     }
 }

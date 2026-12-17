@@ -73,6 +73,9 @@ dependencies {
     failureSmokeTestImplementation platform(project(':eagle-bom'))
     failureSmokeTestImplementation project(':eagle-services:eagle-auth-service')
     failureSmokeTestImplementation project(':eagle-starter:eagle-idempotency-starter')
+    failureSmokeTestImplementation project(':eagle-starter:eagle-restclient-starter')
+    failureSmokeTestImplementation project(':eagle-starter:eagle-resilience-starter')
+    failureSmokeTestImplementation 'com.zaxxer:HikariCP'
     failureSmokeTestImplementation 'org.springframework:spring-jdbc'
     failureSmokeTestImplementation 'org.assertj:assertj-core'
     failureSmokeTestImplementation 'org.awaitility:awaitility'

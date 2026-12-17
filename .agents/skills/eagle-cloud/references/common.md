@@ -9,6 +9,7 @@
 - 通用错误码枚举：`CommonErrorCode` / `DataErrorCode` / `FileErrorCode` / `OperationErrorCode` / `ExternalErrorCode` / `LockErrorCode`
 - 全局异常处理器：Servlet 环境加载 `GlobalExceptionHandler`
 - 异步线程池：`AsyncConfig` 注册 `@Bean("taskExecutor")`，启用 `@EnableAsync` + `@EnableScheduling`（支持虚拟线程开关与并发上限控制）
+- 快照回源并发用 `CacheLoadBudget` 在单例中按区域共享。额度耗尽直接返回服务不可用，释放在 finally 中执行。只包裹允许回源的读操作，关键状态的失败仍须显式处理。
 - 日志脱敏工具：`LogMask`（`phone` / `email` / `idCard` / `token`）
 - 告警 SPI：`AlertService` / `AlertEvent` / `AlertSeverity`（默认 `LoggingAlertService`；配置 `eagle.alert.webhook.url` 时自动装配 `WebhookAlertService`，支持 `GENERIC` / `FEISHU` / `DINGTALK` / `WECOM` / `SLACK`）
 - i18n 静态工具：`MessageSourceUtil`

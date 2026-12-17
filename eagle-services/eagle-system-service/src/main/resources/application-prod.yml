@@ -40,6 +40,10 @@ springdoc:
 # Actuator 生产收窄: 只暴露 health/info/prometheus, 避免 env/configprops/mappings
 # 等端点泄漏内部配置、依赖版本、路由表等信息(供攻击者绘制内部拓扑)。
 management:
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
   endpoint:
     health:
       group:

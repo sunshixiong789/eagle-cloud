@@ -101,7 +101,7 @@ public class MonitorApplicationService {
         return b.isAfter(a) ? incoming : existing;
     }
 
-    @AuditLog(module = "系统监控", action = "强制下线用户")
+    @AuditLog(module = "系统监控", action = "强制下线用户", logArgs = false)
     public void forceLogout(String tokenId) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         String currentJti = getCurrentJti(auth);

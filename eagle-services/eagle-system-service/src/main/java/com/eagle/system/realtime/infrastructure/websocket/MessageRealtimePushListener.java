@@ -1,5 +1,6 @@
 package com.eagle.system.realtime.infrastructure.websocket;
 
+import com.eagle.common.metrics.BusinessMetrics;
 import com.eagle.common.tenant.TenantIdValidator;
 import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.system.message.announcement.domain.event.AnnouncementPublishedEvent;
@@ -31,6 +32,7 @@ public class MessageRealtimePushListener {
     static final String ANNOUNCEMENT_DESTINATION = "/topic/announcements";
 
     private final WebSocketSessionManager sessionManager;
+    private final BusinessMetrics metrics;
 
     /**
      * 站内消息发布载体的轻量 DTO（保持既有 JSON 字段契约：id、category、title、content）。
@@ -72,8 +74,8 @@ public class MessageRealtimePushListener {
                     event.getMessageId(), event.getUserId());
         } catch (RuntimeException ex) {
             // 推送失败不影响业务——用户下次拉列表能看到历史
-            log.warn("user-message WebSocket push failed: id={}, userId={}",
-                    event.getMessageId(), event.getUserId(), ex);
+            metrics.increment("realtime.failures", "type", "message");
+            log.warn("站内信实时推送失败 eventId={} 原因={}", event.getEventId(), ex.getClass().getSimpleName());
         }
     }
 
@@ -106,7 +108,8 @@ public class MessageRealtimePushListener {
             sessionManager.broadcast(ANNOUNCEMENT_DESTINATION, payload);
             log.info("announcement broadcast dispatched: id={}", event.getAnnouncementId());
         } catch (RuntimeException ex) {
-            log.warn("announcement WebSocket broadcast failed: id={}", event.getAnnouncementId(), ex);
+            metrics.increment("realtime.failures", "type", "announcement");
+            log.warn("公告实时推送失败 eventId={} 原因={}", event.getEventId(), ex.getClass().getSimpleName());
         }
     }
 }

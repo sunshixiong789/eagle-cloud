@@ -69,8 +69,10 @@ public class AuditLogAspect {
                     (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
             if (attrs != null) {
                 HttpServletRequest request = attrs.getRequest();
-                builder.clientIp(getClientIp(request))
-                        .userAgent(request.getHeader("User-Agent"));
+                builder.clientIp(getClientIp(request));
+                if (auditLog.logArgs()) {
+                    builder.userAgent(request.getHeader("User-Agent"));
+                }
             }
         } catch (Exception e) {
             log.debug("Failed to fill audit web context", e);
@@ -91,7 +93,8 @@ public class AuditLogAspect {
             return result;
         } catch (Throwable ex) {
             success = false;
-            errorMessage = ex.getMessage();
+            // 异常消息可能包含口令、请求体或数据库参数。业务调用方仍收到原异常。
+            errorMessage = ex.getClass().getSimpleName();
             throw ex;
         } finally {
             AuditLogEntry entry = builder

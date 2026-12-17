@@ -25,6 +25,21 @@ public class AuthIntegrationEventPublisher {
 
     private final DomainEventPublisher publisher;
 
+    // 同步监听时沿用 HTTP 请求 MDC。该日志只建立关联，投递结果另以 Outbox 为准。
+    @org.springframework.context.event.EventListener
+    public void correlateRegistration(AccountRegisteredEvent event) {
+        if (event.identity() != null) {
+            log.info("注册请求关联事件 eventId={}", event.identity().eventId());
+        }
+    }
+
+    @org.springframework.context.event.EventListener
+    public void correlateDeletion(AccountDeletedEvent event) {
+        if (event.identity() != null) {
+            log.info("注销请求关联事件 eventId={}", event.identity().eventId());
+        }
+    }
+
     @OutboxHandler(id = "auth.account.registered")
     public void onAccountRegistered(AccountRegisteredEvent event) {
         AccountRegisteredIntegrationEvent integration = new AccountRegisteredIntegrationEvent(

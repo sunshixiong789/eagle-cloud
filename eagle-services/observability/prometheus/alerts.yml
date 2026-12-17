@@ -2,12 +2,12 @@ groups:
   - name: eagle-cloud-core
     rules:
       - alert: EagleServiceDown
-        expr: up == 0
+        expr: up{job=~"eagle-.+"} == 0
         for: 1m
         labels:
           severity: critical
         annotations:
-          summary: "服务实例不可达 ({{ $labels.job }})"
+          summary: "服务实例不可达 ({{ $labels.job }} / {{ $labels.instance }})"
           description: "{{ $labels.instance }} 连续 1 分钟无法采集 /actuator/prometheus。"
 
       - alert: EagleHigh5xxRate

@@ -3,6 +3,7 @@ package com.eagle.system.operations.application.service;
 import com.eagle.system.operations.application.dto.DashboardStatsView;
 import com.eagle.system.operations.domain.port.LogStatisticsPort;
 import com.eagle.system.operations.domain.port.UserRoleStatisticsPort;
+import com.eagle.common.util.CacheLoadBudget;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
@@ -20,6 +21,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class DashboardApplicationService {
 
+    private final CacheLoadBudget dashboardLoads = new CacheLoadBudget(2);
+
     private final UserRoleStatisticsPort userRoleStatistics;
     private final LogStatisticsPort logStatistics;
     private final MonitorApplicationService monitorApplicationService;
@@ -33,6 +36,10 @@ public class DashboardApplicationService {
     // 不在外层开启只读事务：本方法聚合了远程在线会话与 auth 账号计数查询，各本地查询自行管理短事务。
     @Cacheable(value = "DASHBOARD_STATS", key = "'v3'")
     public DashboardStatsView getStats() {
+        return dashboardLoads.load(() -> loadStats());
+    }
+
+    private DashboardStatsView loadStats() {
         LocalDate today = LocalDate.now();
         LocalDateTime sevenDaysAgo = today.minusDays(7).atStartOfDay();
 
