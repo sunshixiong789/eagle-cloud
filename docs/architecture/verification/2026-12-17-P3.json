@@ -1,0 +1,83 @@
+{
+  "implementation": "9d68d652",
+  "run": "b63eee6e7e884284a672ca320ded59ec",
+  "first_ready": {
+    "lite": {
+      "monolith": {
+        "ready_ms": 44380,
+        "rss_kib": 614732,
+        "peak_rss_kib": 614732
+      }
+    },
+    "ha": {
+      "monolith": {
+        "ready_ms": 30948,
+        "rss_kib": 606380,
+        "peak_rss_kib": 606380
+      }
+    },
+    "services": {
+      "system": {
+        "ready_ms": 25846,
+        "rss_kib": 467724,
+        "peak_rss_kib": 467724
+      },
+      "auth": {
+        "ready_ms": 47833,
+        "rss_kib": 538640,
+        "peak_rss_kib": 538640
+      },
+      "gateway": {
+        "ready_ms": 23918,
+        "rss_kib": 266092,
+        "peak_rss_kib": 266092
+      }
+    }
+  },
+  "monolith_file_recovery_ms": {
+    "lite": 30868,
+    "ha": 581
+  },
+  "gradle_tests": {
+    "test": {
+      "tests": 1537,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    "monolithSmokeTest": {
+      "tests": 1,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    "monolithHaSmokeTest": {
+      "tests": 1,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    "smokeTest": {
+      "tests": 1,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    }
+  },
+  "shared_restore": {
+    "database_hash": {
+      "auth": "ca8c6115be7e81caef81e1de5c2867f9f74e9f8e05f582813090c6370df1fb90",
+      "system": "8cbb080fbf021d5c8c18d709b275ff38239b15a4e87d7c5237e617d4c3004e37"
+    },
+    "file_sha256": "802a8a58ca9828c7aa5ea26698e00bf92422bf9f9c154d1f47fb5e26c477339a",
+    "tenant_file_sha256": {
+      "blue": "802a8a58ca9828c7aa5ea26698e00bf92422bf9f9c154d1f47fb5e26c477339a",
+      "red": "bf0b46a021c53b9f0d9d593129c2823f70a2c9f3b22f3b9ce44d5a5ed04f850c"
+    },
+    "backup_bytes": 202831,
+    "minio_bytes": 26,
+    "rpo_seconds": 3.813,
+    "rto_seconds": 14.722,
+    "after_snapshot_changes_excluded": 2
+  }
+}

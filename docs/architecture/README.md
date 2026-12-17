@@ -2,7 +2,7 @@
 
 **评审基线**　2026-12-15 · `f6267b07` · [原始模块地图](../../eagle-services/docs/service-modules.md)
 
-**结论**　保留现有架构与 15 个 Starter。单体与微服务在安装时二选一，执行相同的核心业务验收。2.0.0 的发布条件尚未满足。最新进度见[技术债清单](Eagle-Cloud-技术债清单.md)、[RC1 验收记录](verification/2026-12-16-RC1.md)、[P1 本机复验](verification/2026-12-17-P1.md)和[P2 本机复验](verification/2026-12-17-P2.md)。
+**结论**　保留现有架构与 15 个 Starter。单体与微服务在安装时二选一，执行相同的核心业务验收。2.0.0 的发布条件尚未满足。最新进度见[技术债清单](Eagle-Cloud-技术债清单.md)、[RC1 验收记录](verification/2026-12-16-RC1.md)、[P1 本机复验](verification/2026-12-17-P1.md)、[P2 本机复验](verification/2026-12-17-P2.md)和[P3 条件复核](verification/2026-12-17-P3.md)。
 
 | 我要做什么 | 从哪里开始 |
 |---|---|
