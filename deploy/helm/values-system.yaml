@@ -6,3 +6,8 @@ service:
 
 management:
   port: 18082
+
+autoscaling:
+  maxReplicas: 2
+database:
+  allocated: 40

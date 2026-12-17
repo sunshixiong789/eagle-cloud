@@ -64,10 +64,18 @@ def check_plan(plan, mode, target):
                 and db["per_host"] and all(positive(v) for v in db["per_host"].values()), "连接预算无效")
         pools.extend(db["per_host"])
         one = sum(db["per_host"].values())
-        maximum = one * (1 if mode == "lite" else 2)
-        free = db["max"] - db["reserve"] - maximum
+        minimum = 1 if mode == "lite" else 2
+        replicas, surge = db["max_replicas"], db["rolling_extra"]
+        require(set(replicas) == set(surge) == set(db["per_host"])
+                and all(type(n) is int and n >= minimum for n in replicas.values())
+                and all(type(n) is int and n >= 0 for n in surge.values())
+                and type(db["background"]) is int and db["background"] >= 0,
+                "各池必须包含最大副本数、滚动并发和额外后台连接")
+        maximum = sum(size * (replicas[name] + surge[name]) for name, size in db["per_host"].items())
+        free = db["max"] - db["reserve"] - db["background"] - maximum
         require(free >= 0, "应用池上限与预留连接之和超过数据库上限")
-        budgets.append(dict(maximum=maximum, single_host=one, unallocated=free))
+        budgets.append(dict(maximum=maximum, single_host=one, background=db["background"],
+                            reserve=db["reserve"], unallocated=free))
     require(sorted(pools) == (["auth", "system"] if mode == "services" else ["monolith"]),
             "应用连接池缺失或重复")
     return dict(mode=mode, exit_host=target, budgets=budgets, phases=list(PHASES if target else PHASES[:-1]))

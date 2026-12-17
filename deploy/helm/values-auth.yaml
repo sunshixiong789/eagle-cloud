@@ -20,3 +20,8 @@ extraEnv:
 #   - name: jwt-keystore
 #     mountPath: /etc/eagle
 #     readOnly: true
+
+autoscaling:
+  maxReplicas: 2
+database:
+  allocated: 40

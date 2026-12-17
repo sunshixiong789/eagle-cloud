@@ -16,8 +16,8 @@
     "remaining": {"seconds": 300, "pairs_per_second": 2}
   },
   "databases": {
-    "lite": [{"max": 100, "reserve": 20, "per_host": {"monolith": 20}}],
-    "ha": [{"max": 100, "reserve": 20, "per_host": {"monolith": 20}}],
-    "services": [{"max": 100, "reserve": 20, "per_host": {"auth": 20, "system": 20}}]
+    "lite": [{"max": 100, "reserve": 20, "per_host": {"monolith": 20}, "max_replicas": {"monolith": 1}, "rolling_extra": {"monolith": 0}, "background": 0}],
+    "ha": [{"max": 100, "reserve": 20, "per_host": {"monolith": 20}, "max_replicas": {"monolith": 2}, "rolling_extra": {"monolith": 0}, "background": 0}],
+    "services": [{"max": 100, "reserve": 20, "per_host": {"auth": 20, "system": 20}, "max_replicas": {"auth": 2, "system": 2}, "rolling_extra": {"auth": 0, "system": 0}, "background": 0}]
   }
 }

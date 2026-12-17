@@ -71,3 +71,9 @@ extraVolumeMounts: []
 nodeSelector: {}
 tolerations: []
 affinity: {}
+
+# 使用数据库的服务须先在共享预算中划出连接，再调整池和副本上限。
+database:
+  pool: 20
+  allocated: 0
+rollingExtra: 0

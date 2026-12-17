@@ -26,3 +26,7 @@ python3 -B deploy/release/admission.py "$approval" services kubernetes --namespa
 ```
 
 按现场配置补充 Secret、监控和资源参数。灰度实例也使用对应服务的批准 values。运行核对读取指定命名空间内各标准 Deployment 的期望副本和实际 Pod，检查所有副本就绪、声明的引用和运行时 imageID。自定义工作负载名称或额外灰度实例需单独核对。失败时停止切流，按上一份已批准的完整清单恢复。
+
+## 数据库副本预算
+
+Auth 和 System 的部署值各分配 40 个连接，默认每副本 20 个，最多两个副本。默认 `rollingExtra=0`，滚动更新允许一次有一个不可用副本。调整 HPA 或固定副本前先按[主机演练手册](../verification/host-drill.md)逐个数据库核算，再修改 `database.allocated`、`database.pool` 和 `rollingExtra`。模板对单服务乘积做上限检查，部署时还需核对实际 Hikari 连接上限以及处于终止宽限期的 Pod。不要通过额外环境变量或 Consul 覆盖已核算的池。

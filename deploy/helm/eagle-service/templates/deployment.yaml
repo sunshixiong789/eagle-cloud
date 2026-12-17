@@ -1,3 +1,12 @@
+{{- $name := include "eagle-service.name" . -}}
+{{- $stateful := or (eq $name "eagle-auth-service") (eq $name "eagle-system-service") (gt (int .Values.database.allocated) 0) -}}
+{{- $replicas := ternary .Values.autoscaling.maxReplicas .Values.replicaCount .Values.autoscaling.enabled -}}
+{{- if or (lt (int .Values.rollingExtra) 0) (lt (int $replicas) 1) (and .Values.autoscaling.enabled (lt (int $replicas) (int .Values.autoscaling.minReplicas))) -}}
+{{- fail "invalid replica or rolling budget" -}}
+{{- end -}}
+{{- if and $stateful (or (lt (int .Values.database.pool) 1) (gt (mul .Values.database.pool (add $replicas .Values.rollingExtra)) (int64 .Values.database.allocated))) -}}
+{{- fail "connection pools exceed allocated database budget" -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -8,6 +17,11 @@ spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: {{ .Values.rollingExtra }}
+      maxUnavailable: 1
   selector:
     matchLabels:
       {{- include "eagle-service.selectorLabels" . | nindent 6 }}
@@ -42,6 +56,10 @@ spec:
               containerPort: {{ .Values.management.port }}
               protocol: TCP
           env:
+            {{- if $stateful }}
+            - name: DB_POOL_MAX
+              value: {{ .Values.database.pool | quote }}
+            {{- end }}
             - name: SPRING_PROFILES_ACTIVE
               value: {{ .Values.springProfile | quote }}
             - name: SERVER_PORT
