@@ -33,7 +33,7 @@ import java.util.Locale;
  * <p>缓存模型（Cache-Aside）：
  * <ul>
  *   <li>{@code announcement:active:v1}：当前所有有效公告的 JSON 列表，TTL {@value #ACTIVE_CACHE_TTL_SECONDS}s</li>
- *   <li>{@code announcement:cursor:v2:{userId}}：固定宽度本地时间，不再读取有精度损失的 v1 键</li>
+ *   <li>{@code announcement:cursor:v3:{userId}}：固定宽度本地时间，仅缓存 10 秒，拒写时按短窗口回源，不读取旧长效键</li>
  * </ul>
  *
  * <p>读取策略：先 Redis，未命中时回库重建。旧游标按原 TTL 自然过期。
@@ -53,9 +53,9 @@ import java.util.Locale;
 public class AnnouncementCache implements AnnouncementCachePort {
 
     static final String ACTIVE_KEY = "announcement:active:v1";
-    static final String CURSOR_KEY_PREFIX = "announcement:cursor:v2:";
+    static final String CURSOR_KEY_PREFIX = "announcement:cursor:v3:";
     static final long ACTIVE_CACHE_TTL_SECONDS = 60;
-    static final long CURSOR_CACHE_TTL_DAYS = 30;
+    static final long CURSOR_CACHE_TTL_SECONDS = 10;
     private static final DateTimeFormatter CURSOR_FORMAT =
             DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSSSSSSS", Locale.ROOT);
 
@@ -138,7 +138,7 @@ public class AnnouncementCache implements AnnouncementCachePort {
         try {
             redissonClient.getScript(StringCodec.INSTANCE).eval(RScript.Mode.READ_WRITE,
                     ADVANCE_CURSOR, RScript.ReturnType.LONG, List.of(key),
-                    value, Long.toString(Duration.ofDays(CURSOR_CACHE_TTL_DAYS).toSeconds()));
+                    value, Long.toString(CURSOR_CACHE_TTL_SECONDS));
         } catch (RedisException ex) {
             log.warn("公告游标已提交，Redis 更新失败，原因={}", ex.getClass().getSimpleName());
         }

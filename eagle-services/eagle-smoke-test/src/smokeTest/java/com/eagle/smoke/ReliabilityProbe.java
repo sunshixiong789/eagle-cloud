@@ -92,7 +92,7 @@ final class ReliabilityProbe {
         send(client, authorized(env.gateway(), "/system/announcements/unread-count", alice), 200);
         var cache = env.cache();
         for (String pattern : List.of("*DICT_TYPE::v5:NOTICE_TYPE", "*DICT_TYPES::v5:2:*NOTICE_TYPE*",
-                "*DASHBOARD_STATS::v3", "*t:t-alpha:announcement:active:v1", "*t:t-alpha:announcement:cursor:v2:*")) {
+                "*DASHBOARD_STATS::v3", "*t:t-alpha:announcement:active:v1", "*t:t-alpha:announcement:cursor:v3:*")) {
             var keys = cache.execInContainer("redis-cli", "--no-auth-warning", "-a", env.cachePassword(),
                     "--scan", "--pattern", pattern);
             String key = keys.getStdout().strip();
@@ -102,7 +102,7 @@ final class ReliabilityProbe {
             long expected = switch (pattern) {
                 case "*DASHBOARD_STATS::v3" -> 300;
                 case "*t:t-alpha:announcement:active:v1" -> 60;
-                case "*t:t-alpha:announcement:cursor:v2:*" -> Duration.ofDays(30).toSeconds();
+                case "*t:t-alpha:announcement:cursor:v3:*" -> 10;
                 default -> 1800;
             };
             long elapsed = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - warming);

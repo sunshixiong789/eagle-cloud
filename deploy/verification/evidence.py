@@ -60,7 +60,7 @@ def collect(task, results=None):
         expected.update({"discovery", "gateway"})
     if set(data) != expected:
         raise ValueError(f"{task} 指标项目不符 {expected.symmetric_difference(data)}")
-    if "cache" in data and sorted(r["ttlSeconds"] for r in data["cache"]) != [60, 300, 1800, 1800, 2592000]:
+    if "cache" in data and sorted(r["ttlSeconds"] for r in data["cache"]) != [10, 60, 300, 1800, 1800]:
         raise ValueError("缓存区域覆盖不全")
     for phase in ("rest", "gateway"):
         if phase in data and sorted(r["method"] for r in data[phase]) != ["GET", "POST"]:

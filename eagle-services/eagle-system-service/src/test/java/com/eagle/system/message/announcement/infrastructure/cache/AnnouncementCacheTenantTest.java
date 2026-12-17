@@ -93,7 +93,7 @@ class AnnouncementCacheTenantTest {
     @SuppressWarnings("unchecked")
     void shouldKeepMicrosecondsWhenReadingCursor() {
         RBucket<String> bucket = mock(RBucket.class);
-        when(redissonClient.<String>getBucket("announcement:cursor:v2:42", StringCodec.INSTANCE)).thenReturn(bucket);
+        when(redissonClient.<String>getBucket("announcement:cursor:v3:42", StringCodec.INSTANCE)).thenReturn(bucket);
         var time = LocalDateTime.parse("2026-12-09T10:00:00.123456");
         when(bucket.get()).thenReturn(null, "2026-12-09T10:00:00.123456000");
         assertThat(cache.getCursor(42L)).isNull();
@@ -115,12 +115,12 @@ class AnnouncementCacheTenantTest {
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
-        verifyAdvance(script, "t:alpha:announcement:cursor:v2:42", "2026-12-09T10:00:00.123456000");
+        verifyAdvance(script, "t:alpha:announcement:cursor:v3:42", "2026-12-09T10:00:00.123456000");
     }
 
     private static void verifyAdvance(RScript script, String key, String time) {
         verify(script).eval(RScript.Mode.READ_WRITE, AnnouncementCache.ADVANCE_CURSOR,
-                RScript.ReturnType.LONG, List.of(key), time, "2592000");
+                RScript.ReturnType.LONG, List.of(key), time, "10");
     }
 
     @Test
@@ -138,7 +138,7 @@ class AnnouncementCacheTenantTest {
 
         assertThat(active).isEmpty();
         verify(activeBucket).set(eq("[]"), any(Duration.class));
-        verifyAdvance(script, "announcement:cursor:v2:42", "2026-12-09T10:00:00.000000000");
+        verifyAdvance(script, "announcement:cursor:v3:42", "2026-12-09T10:00:00.000000000");
     }
 
     @Test
@@ -170,7 +170,7 @@ class AnnouncementCacheTenantTest {
         verify(bucketA).set(any(String.class), any(Duration.class));
         verify(bucketB).set(any(String.class), any(Duration.class));
         verify(bucketA).delete();
-        verifyAdvance(script, "t:t_a:announcement:cursor:v2:42", "2026-12-09T10:00:00.000000000");
-        verifyAdvance(script, "t:t_b:announcement:cursor:v2:42", "2026-12-09T11:00:00.000000000");
+        verifyAdvance(script, "t:t_a:announcement:cursor:v3:42", "2026-12-09T10:00:00.000000000");
+        verifyAdvance(script, "t:t_b:announcement:cursor:v3:42", "2026-12-09T11:00:00.000000000");
     }
 }

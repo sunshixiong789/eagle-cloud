@@ -23,7 +23,7 @@ def evidence(task):
              "exit confirmed=20 lost=0 newWrites=1 elapsedMs=2000", f"pools count={min(4, count)} maximum={min(4, count)*20} dbMaximum=100",
              f"probes instances={count} histogram=true isolated=true ready=200,503,200 live=200",
              "correlation requestToEvent=true eventToConsumer=true"]
-    lines.extend("cache ttlSeconds=" + str(t) for t in [60, 300, 1800, 1800, 2592000])
+    lines.extend("cache ttlSeconds=" + str(t) for t in [10, 60, 300, 1800, 1800])
     if task == "smokeTest":
         lines.extend(["discovery replicasPerService=2", "discovery replicasPerService=1",
                       "gateway method=GET attempts=3 status=503 elapsedMs=4200",

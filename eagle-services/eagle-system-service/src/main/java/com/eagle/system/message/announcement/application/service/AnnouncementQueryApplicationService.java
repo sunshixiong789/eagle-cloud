@@ -107,10 +107,14 @@ public class AnnouncementQueryApplicationService {
         if (cached != null) {
             return cached;
         }
+        long started = System.nanoTime();
         LocalDateTime fromDb = cursorLoads.load(() -> cursorRepository.findByUserId(userId)
                 .map(UserAnnouncementCursor::getLastReadPublishTime)
                 .orElse(LocalDateTime.of(1970, 1, 1, 0, 0)));
-        announcementCache.setCursor(userId, fromDb);
+        // 慢查询不回填，避免将过期前的旧快照重新延长一个完整窗口。
+        if (System.nanoTime() - started < java.util.concurrent.TimeUnit.SECONDS.toNanos(1)) {
+            announcementCache.setCursor(userId, fromDb);
+        }
         return fromDb;
     }
 }
