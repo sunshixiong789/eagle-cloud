@@ -119,4 +119,17 @@ class BlacklistCheckingJwtDecoderTest {
                 .isInstanceOf(BadJwtException.class)
                 .hasMessageContaining("unavailable");
     }
+
+    @Test
+    @DisplayName("生产拒绝缺少标识、撤销存储或确定查询结果的令牌")
+    void shouldRejectWhenFailClosedAndVerificationIncomplete() {
+        properties.setFailOpen(false);
+        when(delegate.decode("missing")).thenReturn(jwtWithId(null));
+        assertThatThrownBy(() -> decoder.decode("missing")).isInstanceOf(BadJwtException.class);
+        when(delegate.decode("subject")).thenReturn(jwtWithId("probe"));
+        assertThatThrownBy(() -> decoder.decode("subject")).isInstanceOf(BadJwtException.class);
+        when(redisTemplateProvider.getIfAvailable()).thenReturn(redisTemplate);
+        when(redisTemplate.hasKey("token:blacklist:probe")).thenReturn(null);
+        assertThatThrownBy(() -> decoder.decode("subject")).isInstanceOf(BadJwtException.class);
+    }
 }

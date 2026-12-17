@@ -71,7 +71,12 @@ public record ScaffoldSpec(
         if (targetDir == null) {
             throw new IllegalArgumentException("targetDir 不能为空");
         }
-        features = features == null ? Set.of() : Set.copyOf(features);
+        // 所有生成服务都接入统一撤权，最小样例也需要共享 Redis。
+        var baseline = java.util.EnumSet.of(ScaffoldFeature.REDIS);
+        if (features != null) {
+            baseline.addAll(features);
+        }
+        features = Set.copyOf(baseline);
         versions = versions == null ? Map.of() : Map.copyOf(versions);
     }
 

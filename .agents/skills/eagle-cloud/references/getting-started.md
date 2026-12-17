@@ -42,7 +42,7 @@
   -Pfeatures=jpa,redis,amqp,idempotency
 ```
 
-可选 `features`（逗号分隔）：`jpa`、`redis`、`amqp`、`idempotency`（自动带 `redis`）、`id-generator`、`resilience`、`audit-log`、`encrypt`、`scheduler`、`outbox`（自动带 `jpa`）。
+生成服务默认包含 `redis`。其余可选 `features` 用逗号分隔，包括 `jpa`、`amqp`、`idempotency`（自动带 `redis`）、`id-generator`、`resilience`、`audit-log`、`encrypt`、`scheduler`、`outbox`（自动带 `jpa`）。
 
 ## 二、手工接入（Gradle 配置）
 
@@ -212,3 +212,7 @@ eagleCoverage {
            discovery:
              enabled: false
      ```
+
+## 统一 SaaS 生成服务的生产撤权
+
+最小模板也包含 Redis Starter。生产连接 Auth 使用的同一撤权库和键前缀，配置 `eagle.resource-server.token-blacklist.fail-open=false`。缺少令牌标识、Redis Bean 或可用校验结果时拒绝访问。就绪探针包含 Redis。新服务接入前执行 `verifyServiceTemplate`，覆盖最小与完整特性两组。既有生成服务需要同步上述依赖、配置及行为测试。

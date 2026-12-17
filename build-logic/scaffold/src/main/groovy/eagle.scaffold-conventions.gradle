@@ -32,7 +32,12 @@ abstract class VerifyServiceTemplateTask extends DefaultTask {
     @TaskAction
     void verify() {
         def rootPath = repoRootDir.get().asFile.toPath()
-        def targetFile = sampleProjectDir.get().asFile
+        def full = sampleProjectDir.get().asFile
+        verifyVariant(rootPath, full, 'jpa,redis,amqp,idempotency,id-generator,resilience,audit-log')
+        verifyVariant(rootPath, new File(full, 'build/minimal'), '')
+    }
+
+    private void verifyVariant(java.nio.file.Path rootPath, File targetFile, String features) {
         if (targetFile.exists()) {
             targetFile.deleteDir()
         }
@@ -47,7 +52,7 @@ abstract class VerifyServiceTemplateTask extends DefaultTask {
                 8089,
                 18089,
                 55000,
-                ScaffoldFeature.parseCsv('jpa,redis,amqp,idempotency,id-generator,resilience,audit-log'),
+                ScaffoldFeature.parseCsv(features),
                 eagleVersion.get(),
                 versions,
                 targetPath,

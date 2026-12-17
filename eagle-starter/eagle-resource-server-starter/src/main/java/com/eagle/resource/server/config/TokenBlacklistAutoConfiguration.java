@@ -17,7 +17,7 @@ import java.util.Set;
  * 为资源服务器的 JWT 解码器添加 Redis 撤销检查。
  *
  * <p>类路径存在 {@link StringRedisTemplate} 时自动装配；若容器中无 {@link StringRedisTemplate} Bean，
- * {@link BlacklistCheckingJwtDecoder} 将自动透传底层 {@link JwtDecoder}。
+ * {@link BlacklistCheckingJwtDecoder} 按 fail-open 配置决定是否拒绝访问。
  *
  * @author eagle
  */

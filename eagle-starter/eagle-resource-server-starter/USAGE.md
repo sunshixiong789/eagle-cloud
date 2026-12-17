@@ -192,3 +192,7 @@ JWT 解码走 `spring.security.oauth2.resourceserver.jwt.issuer-uri` 或 `jwk-se
 
 - `.agents/rules/05-security.md`
 - `.agents/rules/03-api-error.md`
+
+## 统一 SaaS 生成服务的生产撤权
+
+最小模板也包含 Redis Starter。生产连接 Auth 使用的同一撤权库和键前缀，配置 `eagle.resource-server.token-blacklist.fail-open=false`。缺少令牌标识、Redis Bean 或可用校验结果时拒绝访问。就绪探针包含 Redis。新服务接入前执行 `verifyServiceTemplate`，覆盖最小与完整特性两组。既有生成服务需要同步上述依赖、配置及行为测试。

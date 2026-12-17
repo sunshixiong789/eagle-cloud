@@ -230,3 +230,7 @@ traceId / spanId 由 `eagle-tracing-starter` 注入。自定义 MDC 必须 `try/
 - 每层都打进入/退出日志；循环内打 `INFO`
 - 完整入参 / 出参 / 请求体 / 响应体打到 `INFO`
 - 输出密码、Token、Cookie、验证码、密钥、身份证、银行卡、**未经 `LogMask` 处理的手机号/邮箱**
+
+## 统一 SaaS 生成服务的生产撤权
+
+最小模板也包含 Redis Starter。生产连接 Auth 使用的同一撤权库和键前缀，配置 `eagle.resource-server.token-blacklist.fail-open=false`。缺少令牌标识、Redis Bean 或可用校验结果时拒绝访问。就绪探针包含 Redis。新服务接入前执行 `verifyServiceTemplate`，覆盖最小与完整特性两组。既有生成服务需要同步上述依赖、配置及行为测试。

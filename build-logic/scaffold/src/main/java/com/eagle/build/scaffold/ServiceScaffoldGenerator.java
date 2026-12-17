@@ -621,10 +621,16 @@ public final class ServiceScaffoldGenerator {
     }
 
     private String renderApplicationProdYml(ScaffoldSpec spec) {
-        StringBuilder sb = new StringBuilder();
+        StringBuilder sb = new StringBuilder("""
+                spring:
+                  cloud:
+                    consul:
+                      discovery:
+                        query-passing: true
+                        health-check-path: /actuator/health/readiness
+                """);
         if (spec.features().contains(ScaffoldFeature.JPA)) {
             sb.append("""
-                    spring:
                       datasource:
                         hikari:
                           connection-timeout: 5000
@@ -640,6 +646,13 @@ public final class ServiceScaffoldGenerator {
                     enabled: false
 
                 management:
+                  endpoint:
+                    health:
+                      probes:
+                        enabled: true
+                      group:
+                        readiness:
+                          include: readinessState,redis
                   server:
                     port: ${MANAGEMENT_PORT:%d}
                   endpoints:
@@ -661,6 +674,9 @@ public final class ServiceScaffoldGenerator {
                     org.springframework.security: WARN
 
                 eagle:
+                  resource-server:
+                    token-blacklist:
+                      fail-open: false
                   tracing:
                     sampling-probability: ${EAGLE_TRACING_SAMPLING_PROBABILITY:0.1}
                     otlp:
@@ -767,6 +783,65 @@ public final class ServiceScaffoldGenerator {
                  */
                 @DisplayName("profile 配置文件")
                 class ProfileConfigurationTest {
+
+                    @Test
+                    @DisplayName("生产撤权要求共享缓存，撤销及故障拒绝，恢复后仅有效令牌通过")
+                    void shouldRejectRevokedTokensWhenRedisUnavailable() {
+                        var redis = org.mockito.Mockito.mock(org.springframework.data.redis.core.StringRedisTemplate.class);
+                        var jwt = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("fixture")
+                                .header("alg", "RS256").jti("sample").build();
+                        var runner = new ApplicationContextRunner()
+                                .withInitializer(new ConfigDataApplicationContextInitializer())
+                                .withPropertyValues("spring.profiles.active=prod", "spring.cloud.consul.config.enabled=false")
+                                .withConfiguration(AutoConfigurations.of(
+                                        com.eagle.resource.server.config.TokenBlacklistAutoConfiguration.class))
+                                .withBean("jwtDecoder", org.springframework.security.oauth2.jwt.JwtDecoder.class,
+                                        () -> ignored -> jwt);
+                        runner.run(context -> {
+                            assertThat(context).hasNotFailed();
+                            var decoder = context.getBean(org.springframework.security.oauth2.jwt.JwtDecoder.class);
+                            org.assertj.core.api.Assertions.assertThatThrownBy(() -> decoder.decode("fixture"))
+                                    .isInstanceOf(org.springframework.security.oauth2.jwt.BadJwtException.class);
+                        });
+                        runner.withBean(org.springframework.data.redis.core.StringRedisTemplate.class, () -> redis)
+                                .run(context -> {
+                                    assertThat(context).hasNotFailed();
+                                    var decoder = context.getBean(org.springframework.security.oauth2.jwt.JwtDecoder.class);
+                                    org.mockito.Mockito.when(redis.hasKey("token:blacklist:sample"))
+                                            .thenReturn(true).thenThrow(new IllegalStateException("offline"))
+                                            .thenReturn(false).thenReturn(true);
+                                    for (int i = 0; i < 2; i++) {
+                                        org.assertj.core.api.Assertions.assertThatThrownBy(() -> decoder.decode("fixture"))
+                                                .isInstanceOf(org.springframework.security.oauth2.jwt.BadJwtException.class);
+                                    }
+                                    assertThat(decoder.decode("fixture")).isSameAs(jwt);
+                                    org.assertj.core.api.Assertions.assertThatThrownBy(() -> decoder.decode("fixture"))
+                                            .isInstanceOf(org.springframework.security.oauth2.jwt.BadJwtException.class);
+                                });
+                    }
+
+                    @Test
+                    @DisplayName("生产服务发现探测 readiness，Redis 故障摘流并可恢复")
+                    void shouldReflectRedisAvailabilityWhenReadinessIsProbed() {
+                        withProfile("prod", env -> {
+                            assertThat(env.getProperty("spring.cloud.consul.discovery.health-check-path"))
+                                    .isEqualTo("/actuator/health/readiness");
+                            assertThat(env.getProperty("spring.cloud.consul.discovery.query-passing")).isEqualTo("true");
+                            assertThat(env.getProperty("management.endpoint.health.group.readiness.include"))
+                                    .isEqualTo("readinessState,redis");
+                        });
+                        var factory = org.mockito.Mockito.mock(org.springframework.data.redis.connection.RedisConnectionFactory.class);
+                        var connection = org.mockito.Mockito.mock(org.springframework.data.redis.connection.RedisConnection.class);
+                        var server = org.mockito.Mockito.mock(org.springframework.data.redis.connection.RedisServerCommands.class);
+                        org.mockito.Mockito.when(connection.serverCommands()).thenReturn(server);
+                        org.mockito.Mockito.when(server.info()).thenReturn(new java.util.Properties());
+                        org.mockito.Mockito.when(factory.getConnection()).thenReturn(connection)
+                                .thenThrow(new IllegalStateException("offline")).thenReturn(connection);
+                        var indicator = new org.springframework.boot.data.redis.health.DataRedisHealthIndicator(factory);
+                        assertThat(indicator.health().getStatus().getCode()).isEqualTo("UP");
+                        assertThat(indicator.health().getStatus().getCode()).isEqualTo("DOWN");
+                        assertThat(indicator.health().getStatus().getCode()).isEqualTo("UP");
+                    }
 
                     private void withProfile(String profile, Consumer<Environment> assertions) {
                         new ApplicationContextRunner()
