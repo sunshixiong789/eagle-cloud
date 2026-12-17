@@ -57,6 +57,8 @@ class JwtWebSocketChannelInterceptor implements ExecutorChannelInterceptor {
     private final JwtDecoder jwtDecoder;
     private final EagleJwtAuthenticationConverter converter;
     private final WebSocketProperties properties;
+    private final Map<String, String> sessions = new java.util.HashMap<>();
+    private final Map<String, Integer> counts = new java.util.HashMap<>();
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -167,12 +169,13 @@ class JwtWebSocketChannelInterceptor implements ExecutorChannelInterceptor {
         AbstractAuthenticationToken auth = converter.convert(jwt);
         if (TenantRuntime.isEnabled()) {
             String tenantId = jwt.getClaimAsString(SecurityConstants.DETAILS_TENANT_ID);
-            if (!TenantIdValidator.isValid(tenantId)) {
+            if (tenantId == null || !TenantIdValidator.isValid(tenantId)) {
                 log.warn("[WebSocket] STOMP CONNECT JWT 缺少或包含非法 {} claim, sessionId={}",
                         SecurityConstants.DETAILS_TENANT_ID, accessor.getSessionId());
                 throw new BadCredentialsException(
                         "JWT 缺少或包含非法 " + SecurityConstants.DETAILS_TENANT_ID + " claim");
             }
+            occupy(accessor.getSessionId(), tenantId);
             Map<String, Object> sessionAttrs = accessor.getSessionAttributes();
             if (sessionAttrs != null) {
                 sessionAttrs.put(SESSION_TENANT_ID_ATTR, tenantId);
@@ -214,5 +217,29 @@ class JwtWebSocketChannelInterceptor implements ExecutorChannelInterceptor {
 
     private boolean containsExpiredMessage(@Nullable String message) {
         return message != null && message.contains("Jwt expired");
+    }
+
+    synchronized void occupy(@Nullable String sessionId, String tenant) {
+        if (sessionId == null || sessions.containsKey(sessionId)) {
+            throw new BadCredentialsException("无效或重复的会话");
+        }
+        if (counts.getOrDefault(tenant, 0) >= properties.getTenantSessionLimit()) {
+            log.warn("租户 WebSocket 会话已满 tenant={}", tenant);
+            throw new AccessDeniedException("租户连接数已达上限");
+        }
+        sessions.put(sessionId, tenant);
+        counts.merge(tenant, 1, Integer::sum);
+    }
+
+    @org.springframework.context.event.EventListener
+    public void disconnected(org.springframework.web.socket.messaging.SessionDisconnectEvent event) {
+        release(event.getSessionId());
+    }
+
+    synchronized void release(String sessionId) {
+        String tenant = sessions.remove(sessionId);
+        if (tenant != null) {
+            counts.computeIfPresent(tenant, (key, size) -> size == 1 ? null : size - 1);
+        }
     }
 }

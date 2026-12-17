@@ -120,4 +120,19 @@ class JwtWebSocketChannelInterceptorTest {
         accessor.setLeaveMutable(true);
         return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("长连接超限拒绝不影响其他租户，重复断开只释放一次")
+    void shouldReleaseSessionOnceWhenDisconnected() {
+        var properties = new WebSocketProperties();
+        properties.setTenantSessionLimit(1);
+        var guard = new JwtWebSocketChannelInterceptor(jwtDecoder, converter, properties);
+        guard.occupy("a", "alpha");
+        assertThrows(AccessDeniedException.class, () -> guard.occupy("b", "alpha"));
+        guard.occupy("c", "beta");
+        guard.release("a");
+        guard.occupy("b", "alpha");
+        guard.release("a");
+        assertThrows(AccessDeniedException.class, () -> guard.occupy("d", "alpha"));
+    }
 }

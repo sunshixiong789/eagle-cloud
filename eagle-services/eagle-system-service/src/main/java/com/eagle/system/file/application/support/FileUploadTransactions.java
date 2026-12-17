@@ -1,5 +1,7 @@
 package com.eagle.system.file.application.support;
 
+import com.eagle.system.file.domain.port.FileScopePort;
+import com.eagle.system.file.config.FileStorageProperties;
 import com.eagle.system.file.domain.port.FileWriteGuard;
 import com.eagle.system.file.domain.model.FileMetadata;
 import com.eagle.system.file.domain.model.PendingFileUpload;
@@ -24,10 +26,54 @@ public class FileUploadTransactions {
     private final FileMetadataRepository files;
     private final PendingFileUploadRepository pending;
     private final FileWriteGuard writes;
+    private final FileStorageProperties properties;
+    private final FileScopePort scopes;
+
+    @Transactional(readOnly = true)
+    public Location locate(Long id) {
+        var file = files.findByIdAndDeletedFalse(id).filter(value -> scopes.current().permits(value))
+                .orElseThrow(FileErrorCode.FILE_NOT_FOUND::toNotFoundException);
+        return new Location(file.getBucket(), file.getObjectKey(), file.getOriginalName(), file.getContentType(), file.getSize());
+    }
+
+    public record Location(String bucket, String key, String name, String contentType, long size) {}
+
+    @Transactional(readOnly = true)
+    public void checkRecovery(Long id) {
+        if (pending.existsByFileIdAndRecoveryAttemptsGreaterThanEqualAndRetryAtLessThanEqual(
+                id, PendingFileUpload.MAX_RECOVERY_ATTEMPTS, LocalDateTime.now())) {
+            throw FileErrorCode.RECOVERY_EXHAUSTED.toConflictException();
+        }
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Reservation reserveOnce(FileMetadata metadata, byte[] payload, String key, String digest) {
+        String tenant = writes.lockForReservation();
+        var existing = files.findByTenantIdAndUploadedByAndUploadKeyHash(tenant, metadata.getUploadedBy(), key);
+        if (existing.isPresent()) {
+            FileMetadata first = existing.get();
+            if (!digest.equals(first.getContentHash()) || !metadata.getOriginalName().equals(first.getOriginalName())
+                    || !metadata.getContentType().equals(first.getContentType())
+                    || files.findUploadStatus(first.getId(), metadata.getUploadedBy()).isEmpty()) {
+                throw FileErrorCode.KEY_CONFLICT.toConflictException();
+            }
+            return new Reservation(first, false);
+        }
+        metadata.bindUpload(key, digest);
+        return new Reservation(save(tenant, metadata, payload), true);
+    }
+
+    public record Reservation(FileMetadata file, boolean created) {}
 
     @Transactional(rollbackFor = Exception.class)
     public FileMetadata reserve(FileMetadata metadata, byte[] payload) {
-        writes.requireWritable();
+        return save(writes.lockForReservation(), metadata, payload);
+    }
+
+    private FileMetadata save(String tenant, FileMetadata metadata, byte[] payload) {
+        if (files.reservedBytes(tenant) > Math.multiplyExact(properties.getTenantQuotaMb(), 1048576L) - payload.length) {
+            throw FileErrorCode.STORAGE_QUOTA.toConflictException();
+        }
         FileMetadata saved = files.save(metadata);
         pending.save(new PendingFileUpload(saved.getId(), payload, LocalDateTime.now().plus(RETRY_INTERVAL)));
         return saved;

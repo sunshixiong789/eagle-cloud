@@ -142,4 +142,9 @@ public class TenantMembershipQueryImpl implements TenantMembershipQuery {
         return Optional.of(new TenantAuthorizationSnapshot(
                 member.getTenantId(), Set.copyOf(member.getRoleIds()), true));
     }
+
+    @Override
+    public boolean isRoleReferenced(String tenantId, Long roleId) {
+        return tenantMemberRepository.referencesRole(TenantIdValidator.validate(tenantId), roleId);
+    }
 }

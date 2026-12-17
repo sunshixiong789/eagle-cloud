@@ -31,12 +31,24 @@ public class TenantAvailabilityQueryImpl implements TenantAvailabilityQuery {
         return lock().isAvailable(LocalDateTime.now());
     }
 
-    private Tenant lock() {
+    @Override
+    public String lockForReservation() {
+        String target = targetId();
+        tenants.findByTenantIdForUpdate(target).orElseThrow(TenantErrorCode.TENANT_NOT_FOUND::toNotFoundException)
+                .assertAvailable(LocalDateTime.now());
+        return target;
+    }
+
+    private String targetId() {
         String target = TenantRuntime.isEnabled() ? TenantContextHolder.getTenantId() : TenantRuntime.getDefaultTenantId();
         if (target == null || target.isBlank() || TenantContextHolder.isIgnoreTenant()) {
             throw TenantContextErrorCode.TENANT_CONTEXT_MISSING.toForbiddenException();
         }
-        return tenants.findByTenantIdForShare(target)
+        return target;
+    }
+
+    private Tenant lock() {
+        return tenants.findByTenantIdForShare(targetId())
                 .orElseThrow(TenantErrorCode.TENANT_NOT_FOUND::toNotFoundException);
     }
 }

@@ -202,6 +202,7 @@ services:
       - EAGLE_STORAGE_MINIO_SECRET_KEY
       - EAGLE_FILE_BUCKET
       - EAGLE_FILE_MAX_SIZE_MB
+      - EAGLE_FILE_TENANT_QUOTA_MB
       - EAGLE_TENANT_ENABLED
       - EAGLE_ENCRYPT_SECRET_KEY
       - EAGLE_GRAY_TAG
@@ -239,6 +240,7 @@ services:
     mem_limit: 2g
     mem_reservation: 1g
     environment:
+      - EAGLE_FILE_MAX_SIZE_MB=${EAGLE_FILE_MAX_SIZE_MB:-8}
       - SPRING_PROFILES_ACTIVE=prod
       - EAGLE_TRACING_OTLP_ENDPOINT
       - SERVER_PORT=8080

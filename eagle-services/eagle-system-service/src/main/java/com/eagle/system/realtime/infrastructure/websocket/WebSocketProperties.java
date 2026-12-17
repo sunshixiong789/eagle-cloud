@@ -14,6 +14,9 @@ import java.util.List;
 @ConfigurationProperties(prefix = "eagle.websocket")
 public class WebSocketProperties {
 
+    /** 每租户每实例最大已认证会话数。 */
+    private int tenantSessionLimit = 100;
+
     /**
      * 允许跨域的来源，默认允许所有（生产环境建议配置为具体域名）
      */

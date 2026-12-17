@@ -188,6 +188,46 @@ def exercise(cid):
     sql(cid, "auth", "DELETE FROM oauth2_authorization WHERE id='pre';")
 
 
+def audit_history(cid):
+    sql(cid, "system", "SET ROLE reader; SELECT * FROM sys_change_history", deny=True)
+    sql(cid, "system", """
+        GRANT SELECT ON sys_change_history,sys_change_archive TO observer;
+        INSERT INTO sys_tenant(tenant_id,name,status,create_time,max_members)
+            VALUES ('audit-target','never-record-secret','ACTIVE',now(),4);
+        INSERT INTO sys_tenant_member(tenant_id,account_id,status,owner,joined_at,create_time)
+            VALUES ('audit-target',77,'ACTIVE',true,now(),now());
+        BEGIN;
+        SET LOCAL eagle.actor='101'; SET LOCAL eagle.request='fixture-rollback';
+        UPDATE sys_tenant SET max_members=5 WHERE tenant_id='audit-target';
+        ROLLBACK;
+        BEGIN;
+        SET LOCAL eagle.actor='101'; SET LOCAL eagle.request='fixture-first';
+        INSERT INTO sys_tenant_member_role(member_id,role_id)
+            SELECT id,7001 FROM sys_tenant_member WHERE tenant_id='audit-target';
+        UPDATE sys_tenant SET status='SUSPENDED', closure_due_at=now() WHERE tenant_id='audit-target';
+        COMMIT;
+        BEGIN;
+        SET LOCAL eagle.actor='102'; SET LOCAL eagle.request='fixture-second';
+        DELETE FROM sys_tenant_member_role WHERE role_id=7001;
+        UPDATE sys_tenant SET status='ACTIVE',closure_due_at=NULL WHERE tenant_id='audit-target';
+        UPDATE sys_tenant SET status='SUSPENDED', closure_due_at=now() WHERE tenant_id='audit-target';
+        UPDATE sys_tenant SET status='DELETED', closure_due_at=NULL WHERE tenant_id='audit-target';
+        COMMIT;
+        UPDATE sys_change_audit SET recorded_at=now()-interval '100 days' WHERE request_id LIKE 'fixture-%';
+        SELECT sys_archive_changes();
+    """)
+    rows = sql(cid, "system", """SET ROLE observer;
+        SELECT actor_id, request_id, action, coalesce(after_state->>'role_id',before_state->>'role_id','-')
+        FROM sys_change_history WHERE archived AND tenant_id='audit-target' ORDER BY seq""")
+    check(rows.splitlines() == ["101|fixture-first|GRANT_ROLE|7001","101|fixture-first|REQUEST_CLOSURE|-",
+          "102|fixture-second|REVOKE_ROLE|7001","102|fixture-second|CANCEL_CLOSURE|-",
+          "102|fixture-second|REQUEST_CLOSURE|-","102|fixture-second|COMPLETE_CLOSURE|-"],
+          "审计责任人、关联、回滚或归档不一致")
+    check(sql(cid, "system", """SELECT count(*) FROM sys_change_history
+          WHERE request_id='fixture-rollback' OR before_state::text LIKE '%secret%'
+          OR after_state::text LIKE '%secret%'""") == "0", "审计发生泄漏或回滚残留")
+
+
 def retention(cid):
     for db, owner in [("system", "sys"), ("auth", "auth")]:
         prefix = owner + "_retention"
@@ -251,6 +291,7 @@ def main():
     with ExitStack() as stack:
         pg, redis = (stack.enter_context(server(image)) for image in (PG, REDIS))
         exercise(pg)
+        audit_history(pg)
         retention(pg)
         # 同一账号加入两租户，原始文件名、大小相同，内容不同，防止恢复时只按账号或文件名覆盖。
         sql(pg, "system", """

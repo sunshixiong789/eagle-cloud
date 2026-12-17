@@ -96,6 +96,16 @@ class RoleApplicationServiceTest {
         }
 
         @Test
+        @DisplayName("角色被成员引用时返回冲突并保留角色")
+        void shouldKeepRoleWhenAssigned() {
+            when(roleRepository.findById(ID)).thenReturn(Optional.of(businessRole()));
+            when(members.isRoleReferenced("0", ID)).thenReturn(true);
+            var ex = assertThrows(com.eagle.common.exception.ConflictException.class, () -> service.deleteRole(ID));
+            assertEquals(SystemErrorCode.ROLE_IN_USE, ex.getErrorCode());
+            verify(roleRepository, never()).delete(any(Role.class));
+        }
+
+        @Test
         @DisplayName("应拒绝System角色")
         void shouldRejectSystemRole() {
             Role role = systemRole();

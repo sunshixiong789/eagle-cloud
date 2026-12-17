@@ -58,6 +58,7 @@ public class TenantMembershipCommandImpl implements TenantMembershipCommand {
             tenantRepository.insertDefaultIfAbsent(defaultTenantId);
             return tenantRepository.findByTenantIdForUpdate(defaultTenantId).orElseThrow();
         });
+        roleIds = validateRoleIds(defaultTenantId, roleIds);
         TenantMember member = tenantMemberRepository.findByTenantIdAndAccountIdWithRoles(defaultTenantId, accountId)
                 .orElse(null);
         if (member == null) {
@@ -79,7 +80,7 @@ public class TenantMembershipCommandImpl implements TenantMembershipCommand {
     public void assignMemberRoles(String tenantId, Long accountId, Set<Long> roleIds) {
         String validTenantId = TenantIdValidator.validate(tenantId);
         if (!TenantRuntime.isEnabled() && TenantRuntime.getDefaultTenantId().equals(validTenantId)) {
-            syncDefaultTenantMembership(accountId, validateRoleIds(validTenantId, roleIds), false);
+            syncDefaultTenantMembership(accountId, roleIds, false);
             return;
         }
         tenantRepository.findByTenantIdForUpdate(validTenantId)

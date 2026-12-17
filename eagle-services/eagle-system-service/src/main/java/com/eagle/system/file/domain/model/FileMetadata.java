@@ -58,6 +58,20 @@ public class FileMetadata extends TenantAuditableEntity {
     @Column(name = "deleted", nullable = false, comment = "可见性标记（false=可用，true=已删除或等待发布）")
     private boolean deleted;
 
+    @Column(name = "upload_key_hash", length = 64, updatable = false)
+    private @Nullable String uploadKeyHash;
+
+    @Column(name = "content_hash", length = 64, updatable = false)
+    private @Nullable String contentHash;
+
+    public void bindUpload(String key, String digest) {
+        if (!deleted || uploadKeyHash != null) {
+            throw new IllegalStateException("只能在首次预留时绑定上传键");
+        }
+        uploadKeyHash = key;
+        contentHash = digest;
+    }
+
     private FileMetadata(String bucket, String objectKey, String originalName,
                          Long size, String contentType, @Nullable String md5, String uploadedBy) {
         this.bucket = bucket;

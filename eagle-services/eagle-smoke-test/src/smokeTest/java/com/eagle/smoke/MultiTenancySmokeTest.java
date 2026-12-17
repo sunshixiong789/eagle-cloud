@@ -175,7 +175,6 @@ class MultiTenancySmokeTest {
         send(HTTP, authorized(gateway, "/system/dicts/type/NOTICE_TYPE", aliceBetaToken), 200);
         long warming = System.nanoTime();
         verifySharedDictionary(gateway, adminToken, List.of(aliceAlphaToken, aliceBetaToken));
-        verifyAnnouncementPrecision(gateway, tenantAlpha, aliceAccountId, aliceAlphaToken, aliceBetaToken);
         String mailbox = "blacklist-" + UUID.randomUUID() + "@example.invalid";
         String phone = "13988372961";
         for (var item : Map.of("EMAIL", mailbox, "PHONE", phone).entrySet()) {
@@ -183,9 +182,6 @@ class MultiTenancySmokeTest {
                     Map.of("type", item.getKey(), "value", item.getValue(), "reason", "privacy-check")), 201);
             long id = json(added).path("id").asLong();
             send(HTTP, authorized(gateway, "/auth/admin/blacklist/" + id, adminToken).DELETE(), 204);
-        }
-        if (TenantSmokeEnvironment.reliability()) {
-            ReliabilityProbe.verifyCache(SERVICES, HTTP, adminToken, aliceAlphaToken, warming);
         }
 
         // 4.4 数据库物理列校验：sys_role 在真实 PostgreSQL 中按 tenant_id 隔离写入
@@ -217,7 +213,11 @@ class MultiTenancySmokeTest {
             systems = List.of(gateway);
             refreshEndpoint = gateway;
         }
+        verifyAnnouncementPrecision(gateway, tenantAlpha, aliceAccountId, aliceAlphaToken, aliceBetaToken, systems);
+        verifyUploadRetry(systems, adminToken, tenantAlpha, tenantBeta);
+        verifyTenantPressure(gateway, systems.getFirst(), adminToken, aliceAlphaToken, aliceBetaToken);
         if (TenantSmokeEnvironment.reliability()) {
+            ReliabilityProbe.verifyCache(SERVICES, HTTP, adminToken, aliceAlphaToken, warming);
             long candidate = registerAndAwaitUser(gateway, "quota-pressure", "13922229993", "p1@example.com");
             ReliabilityProbe.verify(SERVICES, adminToken, aliceAlphaToken, candidate, betaUserRoleId,
                     requestId, aliceAccountId, systems, refreshEndpoint);
@@ -559,10 +559,15 @@ class MultiTenancySmokeTest {
         assertThat(json(owner).path("errorCode").asInt()).isEqualTo(10001);
         assertThat(countAccountMembershipsInDatabase(accountId)).isZero();
         assertThat(countActiveMembersInDatabase(tenant)).isZero();
-        // 尚未收到注册事件的其他账号可正常占用唯一的空位。
         send(HTTP, postJson(authorized(gateway, "/system/api/tenant/members", admin)
-                .header("X-Tenant-Id", tenant), Map.of("accountId", accountId + 1, "owner", true)), 201);
+                .header("X-Tenant-Id", tenant), Map.of("accountId", accountId + 1, "owner", true)), 404);
+        assertThat(countActiveMembersInDatabase(tenant)).isZero();
+        long known = registerAndAwaitUser(gateway, "owner-known", "13922220009", "known@example.com");
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenant/members", admin)
+                .header("X-Tenant-Id", tenant), Map.of("accountId", known, "owner", true)), 201);
         assertThat(countActiveMembersInDatabase(tenant)).isEqualTo(1L);
+        verifyRoleLock(gateway, admin, tenant, known);
+        verifyUploadLimits(gateway, admin, tenant);
         try (var conn = SERVICES.systemDatabase(); var query = conn.createStatement();
              var rows = query.executeQuery("""
                      SELECT (SELECT count(*) FROM sys_tenant WHERE tenant_id = 't-no-owner')
@@ -655,7 +660,7 @@ class MultiTenancySmokeTest {
     }
 
     private static void verifyAnnouncementPrecision(
-            URI gateway, String tenant, long accountId, String alpha, String beta) throws Exception {
+            URI gateway, String tenant, long accountId, String alpha, String beta, List<URI> systems) throws Exception {
         // 同一毫秒相差 1 微秒，数据库游标已读到第一条。首次读取回源，第二次必须保留同一边界。
         try (var conn = SERVICES.systemDatabase();
              var insert = conn.prepareStatement("""
@@ -713,7 +718,26 @@ class MultiTenancySmokeTest {
                 stmt.execute("DROP SEQUENCE smoke_cursor_attempts");
             }
         }
-        send(HTTP, authorized(gateway, path + "/read-all", alpha).POST(HttpRequest.BodyPublishers.noBody()), 200);
+        var redis = SERVICES.cache();
+        try {
+            var denied = redis.execInContainer("redis-cli", "--no-auth-warning", "-a", SERVICES.cachePassword(),
+                    "ACL", "SETUSER", "default", "-set");
+            assertThat(denied.getStdout().strip()).isEqualTo("OK");
+            send(HTTP, authorized(systems.getFirst(), "/announcements/read-all", alpha)
+                    .POST(HttpRequest.BodyPublishers.noBody()), 200);
+            assertThat(SERVICES.applicationLogs()).anyMatch(log -> log.contains("公告游标已提交"));
+        } finally {
+            var restored = redis.execInContainer("redis-cli", "--no-auth-warning", "-a", SERVICES.cachePassword(),
+                    "ACL", "SETUSER", "default", "+set");
+            assertThat(restored.getStdout().strip()).isEqualTo("OK");
+        }
+        await().atMost(Duration.ofSeconds(13)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
+            var peer = systems.getLast();
+            assertThat(json(send(HTTP, authorized(peer, "/announcements/unread-count", alpha), 200))
+                    .path("count").asLong()).isZero();
+            assertThat(json(send(HTTP, authorized(peer, "/announcements", alpha), 200)).valueStream()
+                    .map(node -> node.path("isRead").asBoolean())).containsExactly(true, true);
+        });
         assertThat(json(send(HTTP, authorized(gateway, count, alpha), 200)).path("count").asLong()).isZero();
         assertThat(json(send(HTTP, authorized(gateway, path, alpha), 200)).valueStream()
                 .map(node -> node.path("isRead").asBoolean())).containsExactly(true, true);
@@ -858,7 +882,11 @@ class MultiTenancySmokeTest {
     }
 
     private static WebSocket connectStomp(URI gateway, String token, List<String> frames) throws Exception {
-        URI wsUri = URI.create("ws://" + gateway.getAuthority() + "/system/ws-stomp");
+        return connectStomp(gateway, token, frames, "/system/ws-stomp");
+    }
+
+    private static WebSocket connectStomp(URI gateway, String token, List<String> frames, String path) throws Exception {
+        URI wsUri = URI.create("ws://" + gateway.getAuthority() + path);
         WebSocket.Listener listener = new WebSocket.Listener() {
             private final StringBuilder buffer = new StringBuilder();
 
@@ -1105,5 +1133,231 @@ class MultiTenancySmokeTest {
         String token = json(response).path("access_token").asString();
         assertThat(token.isBlank()).as("OAuth2 响应包含 access_token").isFalse();
         return token;
+    }
+
+    private static void verifyRoleLock(URI gateway, String admin, String tenant, long account) throws Exception {
+        var role = Map.of("roleName", "并发角色", "roleCode", "race_role", "roleDesc", "probe", "sortOrder", 5);
+        String target = "X-Tenant-Id";
+        long id = json(send(HTTP, postJson(authorized(gateway, "/system/roles", admin).header(target, tenant),
+                role), 201)).path("id").asLong();
+        String path = "/system/roles/" + id;
+        String member = "/system/api/tenant/members/" + account + "/roles";
+        var assign = Map.of("roleIds", List.of(id), "owner", true);
+        String request = UUID.randomUUID().toString();
+        try (var db = SERVICES.systemDatabase(); var sql = db.createStatement()) {
+            db.setAutoCommit(false);
+            sql.execute("select id from sys_tenant where tenant_id='t-lifecycle' for update");
+            var grant = HTTP.sendAsync(putJson(authorized(gateway, member, admin).header(target, tenant)
+                    .header("X-Request-Id", request), assign).build(), HttpResponse.BodyHandlers.discarding());
+            awaitLockWaiter(db);
+            var remove = HTTP.sendAsync(authorized(gateway, path, admin).header(target, tenant).DELETE().build(),
+                    HttpResponse.BodyHandlers.discarding());
+            db.commit();
+            assertThat(grant.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+            assertThat(remove.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(409);
+            var exported = json(send(HTTP, authorized(gateway, "/system/api/tenants/" + tenant + "/members/export", admin), 200));
+            assertThat(exported.path("items").get(0).path("roleIds").valueStream().map(JsonNode::asLong))
+                    .containsExactly(id);
+            String listing = "/system/api/tenant/members";
+            var members = json(send(HTTP, authorized(gateway, listing, admin).header(target, tenant), 200));
+            var saved = members.path("content").get(0).path("roleIds").valueStream().map(JsonNode::asLong).toList();
+            assertThat(saved).containsExactly(id);
+            send(HTTP, putJson(authorized(gateway, member, admin).header(target, tenant),
+                    Map.of("roleIds", saved, "owner", true)), 200);
+            try (var audit = db.prepareStatement("""
+                    select actor_id, after_state->>'role_id' from sys_change_history
+                    where request_id=? and tenant_id=? and action='GRANT_ROLE' and role_id=?
+                    """)) {
+                audit.setString(1, request);
+                audit.setString(2, tenant);
+                audit.setLong(3, id);
+                try (var rows = audit.executeQuery()) {
+                    assertThat(rows.next()).as("授权请求的同事务审计").isTrue();
+                    assertThat(rows.getLong(1)).isPositive();
+                    assertThat(rows.getString(2)).isEqualTo(Long.toString(id));
+                }
+            }
+            send(HTTP, putJson(authorized(gateway, member, admin).header(target, tenant),
+                    Map.of("roleIds", List.of(), "owner", true)), 200);
+            sql.execute("select id from sys_tenant where tenant_id='t-lifecycle' for update");
+            remove = HTTP.sendAsync(authorized(gateway, path, admin).header(target, tenant).DELETE().build(),
+                    HttpResponse.BodyHandlers.discarding());
+            awaitLockWaiter(db);
+            grant = HTTP.sendAsync(putJson(authorized(gateway, member, admin).header(target, tenant), assign).build(),
+                    HttpResponse.BodyHandlers.discarding());
+            db.commit();
+            assertThat(remove.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(204);
+            assertThat(grant.get(15, TimeUnit.SECONDS).statusCode()).isEqualTo(400);
+            send(HTTP, authorized(gateway, path, admin).header(target, tenant), 404);
+            var clean = json(send(HTTP, authorized(gateway, "/system/api/tenants/" + tenant + "/members/export", admin), 200));
+            assertThat(clean.path("items").get(0).path("roleIds").valueStream()).isEmpty();
+        }
+    }
+
+    private static HttpRequest.Builder attachment(URI node, String path, String token, String tenant, String key, int size) {
+        String body = "--upload\r\nContent-Disposition: form-data; name=\"file\"; filename=\"size.txt\"\r\n"
+                + "Content-Type: text/plain\r\n\r\n" + "x".repeat(size) + "\r\n--upload--\r\n";
+        return authorized(node, path, token).header("X-Tenant-Id", tenant).header("Idempotency-Key", key)
+                .header("Content-Type", "multipart/form-data; boundary=upload").POST(HttpRequest.BodyPublishers.ofString(body));
+    }
+
+    private static void verifyUploadRetry(List<URI> nodes, String token, String alpha, String beta) throws Exception {
+        String key = UUID.randomUUID().toString();
+        String path = "/api/files";
+        var first = HTTP.sendAsync(attachment(nodes.getFirst(), path, token, alpha, key, 31).build(),
+                HttpResponse.BodyHandlers.ofString());
+        var other = HTTP.sendAsync(attachment(nodes.getLast(), path, token, alpha, key, 31).build(),
+                HttpResponse.BodyHandlers.ofString());
+        java.util.concurrent.CompletableFuture.allOf(first, other).get(30, TimeUnit.SECONDS);
+        long id = json(send(HTTP, attachment(nodes.getLast(), path, token, alpha, key, 31), 201)).path("id").asLong();
+        for (var result : List.of(first.join(), other.join())) {
+            assertThat(result.statusCode()).isIn(201, 202);
+            assertThat(json(result).path("id").asLong()).isEqualTo(id);
+        }
+        for (URI node : nodes) {
+            assertThat(send(HTTP, authorized(node, path + "/" + id, token).header("X-Tenant-Id", alpha), 200)
+                    .body()).isEqualTo("x".repeat(31));
+        }
+        send(HTTP, attachment(nodes.getFirst(), path, token, alpha, key, 30), 409);
+        assertThat(json(send(HTTP, attachment(nodes.getLast(), path, token, beta, key, 31), 201))
+                .path("id").asLong()).isNotEqualTo(id);
+        try (var db = SERVICES.systemDatabase(); var sql = db.prepareStatement("""
+                select count(*), sum(size), count(p.file_id) from sys_file f left join sys_pending_file_upload p
+                on p.file_id=f.id where f.upload_key_hash=encode(sha256(convert_to(?,'UTF8')),'hex') and not f.deleted
+                """)) {
+            sql.setString(1, key);
+            try (var rows = sql.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getLong(1)).isEqualTo(2);
+                assertThat(rows.getLong(2)).isEqualTo(62);
+                assertThat(rows.getLong(3)).isZero();
+            }
+        }
+    }
+
+    private static void verifyUploadLimits(URI gateway, String admin, String tenant) throws Exception {
+        int mb = 1024 * 1024;
+        for (int size : List.of(2 * mb, 8 * mb - 1, 8 * mb, 8 * mb + 1)) {
+            var response = send(HTTP, attachment(gateway, "/system/api/files", admin, tenant, "limit-" + size, size),
+                    size <= 8 * mb ? 201 : 413);
+            if (size > 8 * mb) {
+                assertThat(json(response).path("errorCode").asInt()).isEqualTo(40003);
+                assertThat(json(response).path("requestId").asString()).isNotBlank();
+            }
+        }
+        var denied = send(HTTP, attachment(gateway, "/system/api/files", admin, tenant, "quota", 2), 409);
+        assertThat(json(denied).path("errorCode").asInt()).isEqualTo(40011);
+        try (var db = SERVICES.systemDatabase(); var sql = db.createStatement();
+             var rows = sql.executeQuery("select count(*), sum(size) from sys_file where tenant_id='t-lifecycle'")) {
+            assertThat(rows.next()).isTrue();
+            assertThat(rows.getInt(1)).isEqualTo(3);
+            assertThat(rows.getLong(2)).isEqualTo(18L * mb - 1);
+        }
+    }
+
+    private static void verifyTenantPressure(URI gateway, URI node, String admin, String alpha, String beta)
+            throws Exception {
+        // 固定到同一后端，避免负载均衡把租户额度分摊给其他副本。
+        String path = SERVICES instanceof ProductionServices ? "/ws-stomp" : "/system/ws-stomp";
+        var sessions = new java.util.ArrayList<WebSocket>();
+        try {
+            for (String token : List.of(alpha, alpha, alpha, beta)) {
+                List<String> frames = new CopyOnWriteArrayList<>();
+                var socket = connectStomp(node, token, frames, path);
+                sessions.add(socket);
+                String expected = sessions.size() == 3 ? "ERROR" : "CONNECTED";
+                await().atMost(Duration.ofSeconds(5)).until(() -> frames.stream().anyMatch(f -> f.startsWith(expected)));
+            }
+            verifyFilePressure(gateway, admin);
+            verifyBurstIsolation(node, admin);
+            assertThat(sessions.getLast().isInputClosed()).isFalse();
+        } finally {
+            sessions.forEach(WebSocket::abort);
+        }
+    }
+
+    private static void verifyBurstIsolation(URI node, String admin) throws Exception {
+        var writes = new java.util.ArrayList<java.util.concurrent.CompletableFuture<HttpResponse<Void>>>();
+        String header = "X-Tenant-Id";
+        String hot = "t-file-hot";
+        String normal = "t-file-normal";
+        try (var db = SERVICES.systemDatabase(); var sql = db.createStatement()) {
+            db.setAutoCommit(false);
+            // 持有热租户写锁，让该租户的 12 个请求同时处于处理中，避免靠固定延时碰撞。
+            sql.execute("select id from sys_tenant where tenant_id='t-file-hot' for update");
+            for (int i = 0; i < 12; i++) {
+                var request = postJson(authorized(node, "/roles", admin).header(header, hot), Map.of(
+                        "roleCode", "burst_" + i, "roleName", "并发" + i, "roleDesc", "fixture", "sortOrder", i));
+                writes.add(HTTP.sendAsync(request.build(), HttpResponse.BodyHandlers.discarding()));
+            }
+            await().atMost(Duration.ofSeconds(5)).until(() -> {
+                try (var rows = sql.executeQuery("select count(distinct pid) from pg_locks where not granted")) {
+                    return rows.next() && rows.getLong(1) >= 12;
+                }
+            });
+            for (int i = 0; i < 3; i++) {
+                var denied = send(HTTP, authorized(node, "/roles?size=5", admin).header(header, hot), 429);
+                assertThat(denied.headers().firstValue("Retry-After")).contains("1");
+                send(HTTP, authorized(node, "/roles?size=5", admin).header(header, normal), 200);
+            }
+            send(HTTP, attachment(node, "/api/files", admin, normal, "burst", 1024), 201);
+            db.commit();
+        }
+        for (var write : writes) {
+            assertThat(write.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(201);
+        }
+        send(HTTP, authorized(node, "/roles?size=5", admin).header(header, hot), 200);
+    }
+
+    private static void verifyFilePressure(URI gateway, String admin) throws Exception {
+        for (String tenant : List.of("t-file-hot", "t-file-normal")) {
+            send(HTTP, postJson(authorized(gateway, "/system/api/tenants", admin),
+                    Map.of("tenantId", tenant, "name", tenant)), 201);
+        }
+        String path = "/system/api/files";
+        var latencies = new long[2][];
+        latencies[0] = new long[60];
+        latencies[1] = new long[20];
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var start = new java.util.concurrent.CyclicBarrier(3);
+            var writers = new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+            for (int lane = 0; lane < 2; lane++) {
+                int worker = lane;
+                writers.add(pool.submit(() -> {
+                    start.await(10, TimeUnit.SECONDS);
+                    for (int i = 0; i < 16; i++) {
+                        String key = "pressure-" + worker + "-" + i;
+                        var write = attachment(gateway, path, admin, "t-file-hot", key, 256 * 1024);
+                        long id = json(send(HTTP, write, 201)).path("id").asLong();
+                        assertThat(json(send(HTTP, write, 201)).path("id").asLong()).isEqualTo(id);
+                    }
+                    return 16;
+                }));
+            }
+            start.await(10, TimeUnit.SECONDS);
+            for (int i = 0; i < 60; i++) {
+                var read = authorized(gateway, "/system/roles?size=5", admin).header("X-Tenant-Id", "t-file-normal");
+                long begin = System.nanoTime();
+                send(HTTP, read, 200);
+                latencies[0][i] = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - begin);
+                if (i % 3 == 0) {
+                    var write = attachment(gateway, path, admin, "t-file-normal", "normal-" + i, 1024);
+                    begin = System.nanoTime();
+                    send(HTTP, write, 201);
+                    latencies[1][i / 3] = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - begin);
+                }
+            }
+            for (var future : writers) {
+                assertThat(future.get(60, TimeUnit.SECONDS)).isEqualTo(16);
+            }
+        }
+        for (var samples : latencies) {
+            java.util.Arrays.sort(samples);
+            long p95 = samples[(int) Math.ceil(samples.length * .95) - 1];
+            long p99 = samples[(int) Math.ceil(samples.length * .99) - 1];
+            System.out.printf("R07 samples=%d p95Ms=%d p99Ms=%d errors=0%n", samples.length, p95, p99);
+            assertThat(p95).isLessThanOrEqualTo(samples.length == 60 ? 300 : 500);
+            assertThat(p99).isLessThanOrEqualTo(samples.length == 60 ? 800 : 1500);
+        }
     }
 }

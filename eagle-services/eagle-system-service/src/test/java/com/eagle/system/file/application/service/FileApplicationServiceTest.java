@@ -90,10 +90,9 @@ class FileApplicationServiceTest {
     void downloadsExistingFileFromItsPersistedBucketAndObjectKey() {
         String bucket = "previous-bucket";
         String objectKey = "1024/2026/05/16/abc.pdf";
-        FileMetadata metadata = FileMetadata.create(bucket, objectKey,
-                "report.pdf", 100L, "application/pdf", null, USER_ID.toString());
+        var metadata = new FileUploadTransactions.Location(bucket, objectKey, "report.pdf", "application/pdf", 100L);
         InputStream storedFile = Mockito.mock(InputStream.class);
-        when(fileRepository.findByIdAndDeletedFalse(1L)).thenReturn(Optional.of(metadata));
+        when(uploads.locate(1L)).thenReturn(metadata);
         when(storageService.download(bucket, objectKey)).thenReturn(storedFile);
 
         assertSame(storedFile, service.download(1L).input());
@@ -196,7 +195,7 @@ class FileApplicationServiceTest {
             stubReservation();
             when(uploads.publish(1L)).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("db"));
             var controller = new FileController(service);
-            var response = controller.upload(new MockMultipartFile("file", "x.pdf", "application/pdf", new byte[]{1}));
+            var response = controller.upload(new MockMultipartFile("file", "x.pdf", "application/pdf", new byte[]{1}), null);
             assertEquals(202, response.getStatusCode().value());
             var location = response.getHeaders().getLocation();
             assertEquals("/api/files/1/info", java.net.URI.create("/api/files").resolve(location).getPath());
@@ -345,6 +344,7 @@ class FileApplicationServiceTest {
         when(fileRepository.findByIdAndDeletedFalse(8L)).thenReturn(java.util.Optional.of(file));
         when(fileRepository.findUploadStatus(8L, USER_ID.toString())).thenReturn(java.util.Optional.of(file));
         scope = new FileScopePort.Scope("target", true, java.util.Set.of());
+        when(uploads.locate(8L)).thenThrow(com.eagle.system.file.domain.model.enums.FileErrorCode.FILE_NOT_FOUND.toNotFoundException());
         assertThrows(NotFoundException.class, () -> service.download(8L));
         assertThrows(NotFoundException.class, () -> service.getUploadStatus(8L));
         assertThrows(NotFoundException.class, () -> service.delete(8L));

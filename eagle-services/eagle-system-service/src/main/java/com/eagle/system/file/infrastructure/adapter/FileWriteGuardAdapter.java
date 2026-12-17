@@ -20,4 +20,9 @@ class FileWriteGuardAdapter implements FileWriteGuard {
     public boolean lockAndCheck() {
         return tenants.lockAndCheck();
     }
+
+    @Override
+    public String lockForReservation() {
+        return tenants.lockForReservation();
+    }
 }

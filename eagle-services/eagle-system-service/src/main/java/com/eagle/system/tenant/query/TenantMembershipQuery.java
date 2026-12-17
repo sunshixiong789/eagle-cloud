@@ -66,4 +66,7 @@ public interface TenantMembershipQuery {
      * @return 可用租户编码列表
      */
     List<String> findAllActiveTenantIds();
+
+    /** 判断任意状态的成员是否仍引用目标租户的角色，调用方需持有该租户锁。 */
+    boolean isRoleReferenced(String tenantId, Long roleId);
 }

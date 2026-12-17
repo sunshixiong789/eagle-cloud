@@ -74,6 +74,10 @@ public class RoleApplicationService implements DataScopeQuery {
         writes.requireWritable();
         Role role = findRoleById(id);
         role.assertDeletable();
+        // 成员分配先取得同一租户的排他锁，再校验角色。此处共享锁持续到删除提交。
+        if (tenantMembershipQuery.isRoleReferenced(resolveTargetTenantId(), id)) {
+            throw SystemErrorCode.ROLE_IN_USE.toConflictException();
+        }
         roleRepository.delete(role);
     }
 

@@ -47,4 +47,12 @@ public interface FileMetadataRepository extends JpaRepository<FileMetadata, Long
      * @return 授权范围内未删除文件页
      */
     Page<FileMetadata> findByTenantIdAndDeletedFalseAndUploadedByIn(String tenantId, Set<String> owners, Pageable page);
+
+    /** 查找同租户同上传者的首次预留，软删除后仍保留键以防误复活。 */
+    Optional<FileMetadata> findByTenantIdAndUploadedByAndUploadKeyHash(String tenantId, String uploadedBy, String hash);
+
+    /** 已发布文件和待恢复文件均计入额度，发布前后各只占一次。 */
+    @Query("select coalesce(sum(f.size), 0) from FileMetadata f where f.tenantId = :tenantId and "
+            + "(f.deleted = false or exists (select p.id from PendingFileUpload p where p.fileId = f.id))")
+    long reservedBytes(String tenantId);
 }

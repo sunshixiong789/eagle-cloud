@@ -157,4 +157,8 @@ public interface TenantMemberRepository extends JpaRepository<TenantMember, Long
             @Param("tenantId") String tenantId,
             @Param("status") TenantMemberStatus status,
             @Param("roleId") Long roleId);
+
+    /** 查询所有成员对角色的引用，包括暂时停用但可恢复的成员。 */
+    @Query("SELECT COUNT(m) > 0 FROM TenantMember m JOIN m.roleIds r WHERE m.tenantId = :tenantId AND r = :roleId")
+    boolean referencesRole(@Param("tenantId") String tenantId, @Param("roleId") Long roleId);
 }

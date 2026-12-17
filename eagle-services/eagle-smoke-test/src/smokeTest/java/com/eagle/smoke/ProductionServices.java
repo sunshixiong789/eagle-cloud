@@ -104,6 +104,8 @@ final class ProductionServices extends TenantSmokeEnvironment {
     private final GenericContainer<?> system = backend(
                     "system", requiredPath("eagle.smoke.systemJar"), SYSTEM_PORT, SYSTEM_MANAGEMENT_PORT)
             .withEnv("EAGLE_FILE_BUCKET", "smoke-files")
+            .withEnv("EAGLE_FILE_TENANT_QUOTA_MB", "18")
+            .withEnv("EAGLE_WEBSOCKET_TENANTSESSIONLIMIT", "2")
             .withEnv("EAGLE_STORAGE_MINIO_ENDPOINT", "http://minio:9000")
             .withEnv("EAGLE_STORAGE_MINIO_ACCESS_KEY", USERNAME)
             .withEnv("EAGLE_STORAGE_MINIO_SECRET_KEY", middlewarePassword)
@@ -141,7 +143,7 @@ final class ProductionServices extends TenantSmokeEnvironment {
 
     ProductionServices(boolean multiTenancyEnabled) {
         String tenantEnabled = Boolean.toString(multiTenancyEnabled);
-        if (reliability()) {
+        if (!multiTenancyEnabled || reliability()) {
             system.withEnv("EAGLE_FILE_RECOVERY_DELAY", "PT2S");
             systemPeer.withEnv("EAGLE_FILE_RECOVERY_DELAY", "PT2S");
         }

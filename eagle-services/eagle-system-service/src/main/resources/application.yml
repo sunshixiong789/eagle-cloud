@@ -33,6 +33,11 @@ server:
       min-spare: 20
 
 spring:
+  servlet:
+    multipart:
+      max-file-size: ${EAGLE_FILE_MAX_SIZE_MB:8}MB
+      max-request-size: 52MB
+      file-size-threshold: 0B
   application:
     name: system
   profiles:
@@ -250,7 +255,8 @@ eagle:
       url-prefix: ${EAGLE_STORAGE_URL_PREFIX:http://localhost/api/files}
   file:
     bucket: ${EAGLE_FILE_BUCKET:eagle-dev-files}
-    max-size-mb: ${EAGLE_FILE_MAX_SIZE_MB:50}
+    max-size-mb: ${EAGLE_FILE_MAX_SIZE_MB:8}
+    tenant-quota-mb: ${EAGLE_FILE_TENANT_QUOTA_MB:1024}
     allowed-extensions:
       - jpg
       - jpeg

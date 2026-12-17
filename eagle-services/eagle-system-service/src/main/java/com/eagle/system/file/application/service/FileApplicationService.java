@@ -1,5 +1,9 @@
 package com.eagle.system.file.application.service;
 
+import java.util.Map;
+import java.util.HashMap;
+import java.util.concurrent.Semaphore;
+import org.jspecify.annotations.Nullable;
 import com.eagle.system.file.domain.port.FileWriteGuard;
 import com.eagle.system.file.domain.port.FileScopePort;
 import org.springframework.data.domain.Pageable;
@@ -53,6 +57,8 @@ public class FileApplicationService {
     private final FileUploadTransactions uploads;
     private final FileScopePort scopes;
     private final FileWriteGuard writes;
+    private final Map<String, Integer> inflight = new HashMap<>();
+    private final Semaphore memory = new Semaphore(48);
 
     @Transactional(readOnly = true)
     public Page<FileMetadata> inventory(Pageable page) {
@@ -72,7 +78,37 @@ public class FileApplicationService {
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public UploadReceipt upload(MultipartFile file) {
+        return upload(file, null);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public UploadReceipt upload(MultipartFile file, @Nullable String key) {
         validateFile(file);
+        if (key != null && !key.matches("[!-~]{1,128}")) {
+            throw FileErrorCode.INVALID_KEY.toDomainException();
+        }
+        String tenant = TenantRuntime.isEnabled() ? TenantContextHolder.getTenantId() : TenantRuntime.getDefaultTenantId();
+        if (tenant == null || tenant.isBlank()) {
+            throw TenantContextErrorCode.TENANT_CONTEXT_MISSING.toForbiddenException();
+        }
+        int permits = Math.min(48, 1 + (int) (file.getSize() / 1048576));
+        synchronized (inflight) {
+            if (inflight.getOrDefault(tenant, 0) >= 4 || !memory.tryAcquire(permits)) {
+                throw FileErrorCode.BUSY.toConflictException();
+            }
+            inflight.merge(tenant, 1, Integer::sum);
+        }
+        try {
+            return store(file, key);
+        } finally {
+            synchronized (inflight) {
+                inflight.computeIfPresent(tenant, (id, count) -> count == 1 ? null : count - 1);
+                memory.release(permits);
+            }
+        }
+    }
+
+    private UploadReceipt store(MultipartFile file, @Nullable String key) {
 
         String uploadedBy = currentUserId();
         String originalFilename = Objects.requireNonNull(file.getOriginalFilename());
@@ -88,12 +124,33 @@ public class FileApplicationService {
         }
         FileMetadata metadata = FileMetadata.pendingUpload(bucket, objectKey, originalFilename,
                 payload.length, contentType, uploadedBy);
-        FileMetadata reserved = uploads.reserve(metadata, payload);
+        FileMetadata reserved;
+        if (key == null) {
+            reserved = uploads.reserve(metadata, payload);
+        } else {
+            var result = uploads.reserveOnce(metadata, payload, digest(key.getBytes(java.nio.charset.StandardCharsets.US_ASCII)),
+                    digest(payload));
+            reserved = result.file();
+            if (!result.created()) {
+                if (reserved.isDeleted()) {
+                    uploads.checkRecovery(reserved.getId());
+                }
+                return new UploadReceipt(reserved, reserved.isDeleted());
+            }
+        }
         try {
             return new UploadReceipt(storeAndPublish(reserved, payload), false);
         } catch (ServiceException | DataAccessException | TransactionException ex) {
             log.warn("文件已暂存，等待后台重试: id={}", reserved.getId(), ex);
             return new UploadReceipt(reserved, true);
+        }
+    }
+
+    private static String digest(byte[] bytes) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
         }
     }
 
@@ -116,15 +173,14 @@ public class FileApplicationService {
      * @param id 文件 ID
      * @return 元数据 + 输入流
      */
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public DownloadResource download(Long id) {
-        FileMetadata metadata = loadOrThrow(id);
+        var metadata = uploads.locate(id);
         InputStream input;
         try {
-            input = storageService.download(metadata.getBucket(), metadata.getObjectKey());
+            input = storageService.download(metadata.bucket(), metadata.key());
         } catch (RuntimeException ex) {
-            log.error("file download failed: id={}, bucket={}, key={}", id, metadata.getBucket(),
-                    metadata.getObjectKey(), ex);
+            log.error("文件打开失败 id={}, reason={}", id, ex.getClass().getSimpleName());
             throw FileErrorCode.FILE_DOWNLOAD_FAILED.toServiceException(ex);
         }
         return new DownloadResource(metadata, input);
@@ -139,6 +195,9 @@ public class FileApplicationService {
         FileMetadata metadata = fileRepository.findUploadStatus(id, userId == null ? null : userId.toString())
                 .filter(file -> scopes.current().permits(file))
                 .orElseThrow(FileErrorCode.FILE_NOT_FOUND::toNotFoundException);
+        if (metadata.isDeleted()) {
+            uploads.checkRecovery(id);
+        }
         return new UploadReceipt(metadata, metadata.isDeleted());
     }
 
@@ -224,9 +283,9 @@ public class FileApplicationService {
     /**
      * 下载用资源，调用方需关闭 {@link #input}
      */
-    public record DownloadResource(FileMetadata metadata, InputStream input) {
+    public record DownloadResource(FileUploadTransactions.Location metadata, InputStream input) {
         public String filename() {
-            String original = metadata.getOriginalName();
+            String original = metadata.name();
             return original != null && !original.isBlank() ? original : "download";
         }
     }

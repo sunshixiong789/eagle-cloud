@@ -24,14 +24,14 @@ public interface PendingFileUploadRepository extends JpaRepository<PendingFileUp
     Optional<PendingFileUpload> findByFileId(Long fileId);
 
     /**
-     * 分页获取到期任务的路由信息，扫描时不加载文件内容。
+     * 按租户轮流获取到期任务的路由信息，扫描时不加载文件内容。
      * @param now 到期时间上界
      * @param page 批次上限
      * @return 租户与文件标识
      */
     @Query("select p.tenantId as tenantId, p.fileId as fileId from PendingFileUpload p "
             + "where p.retryAt <= :now and p.recoveryAttempts < " + PendingFileUpload.MAX_RECOVERY_ATTEMPTS
-            + " order by p.retryAt, p.id")
+            + " order by row_number() over (partition by p.tenantId order by p.retryAt, p.id), p.retryAt, p.id")
     List<DueUpload> findDue(LocalDateTime now, Pageable page);
 
     /**
@@ -52,4 +52,13 @@ public interface PendingFileUploadRepository extends JpaRepository<PendingFileUp
         /** 返回待发布文件的 ID。 */
         Long getFileId();
     }
+
+    /** 最后一次认领的租约到期且仍未发布时才需要人工处理。 */
+    boolean existsByFileIdAndRecoveryAttemptsGreaterThanEqualAndRetryAtLessThanEqual(
+            Long fileId, int attempts, LocalDateTime now);
+
+    /** 返回最早仍需人工恢复的暂存时间，没有耗尽记录时为空。 */
+    @Query("select min(p.createTime) from PendingFileUpload p where p.retryAt <= :now and p.recoveryAttempts >= "
+            + PendingFileUpload.MAX_RECOVERY_ATTEMPTS)
+    Optional<LocalDateTime> oldestExhausted(LocalDateTime now);
 }

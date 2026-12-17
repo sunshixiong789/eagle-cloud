@@ -282,4 +282,13 @@ class TenantMemberApplicationServiceTest {
                 .extracting(e -> ((DomainException) e).getErrorCode())
                 .isEqualTo(TenantErrorCode.TENANT_MEMBER_LIMIT_EXCEEDED);
     }
+
+    @Test
+    @DisplayName("历史未确认成员不能直接提升为 Owner")
+    void shouldRejectPromotionWhenAccountUnknown() {
+        doThrow(NotFoundException.class).when(accountLifecycle).lockForMembership(42L);
+        assertThatThrownBy(() -> service.updateMemberRoles("t_acme", 42L,
+                new UpdateTenantMemberRolesCommand(Set.of(), true))).isInstanceOf(NotFoundException.class);
+        verifyNoInteractions(tenantRepository, tenantMemberRepository, roleValidationPort);
+    }
 }

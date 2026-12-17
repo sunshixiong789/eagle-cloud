@@ -21,10 +21,12 @@ class FileStorageConfiguration {
         Assert.hasText(minio.getEndpoint(), "必须配置共享对象存储地址");
         Assert.hasText(minio.getAccessKey(), "必须配置对象存储访问标识");
         Assert.hasText(minio.getSecretKey(), "必须配置对象存储凭据");
-        return MinioClient.builder()
+        var client = MinioClient.builder()
                 .endpoint(minio.getEndpoint())
                 .credentials(minio.getAccessKey(), minio.getSecretKey())
                 .build();
+        client.setTimeout(2000, 10000, 5000);
+        return client;
     }
 
     @Bean

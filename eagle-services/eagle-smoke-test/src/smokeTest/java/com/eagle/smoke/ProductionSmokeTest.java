@@ -75,6 +75,11 @@ class ProductionSmokeTest {
         awaitAdminAuthorization();
         URI gateway = SERVICES.gateway();
         String token = userToken(gateway);
+        String sync = serviceToken("auth-to-system", "users.sync", SERVICES.authToSystemSecret());
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenants", token),
+                Map.of("tenantId", "prepared", "name", "预创建租户", "ownerAccountId", 900015L)), 404);
+        send(HTTP, postJson(authorized(SERVICES.system(), "/internal/users/from-account", sync),
+                Map.of("accountId", 900015L, "username", "owner-ready")), 204);
         send(HTTP, postJson(authorized(gateway, "/system/api/tenants", token),
                 Map.of("tenantId", "prepared", "name", "预创建租户", "ownerAccountId", 900015L)), 201);
         try (var connection = SERVICES.systemDatabase(); var sql = connection.createStatement()) {
@@ -382,7 +387,7 @@ class ProductionSmokeTest {
     }
 
     @Test
-    @DisplayName("文件发布回滚后可经网关轮询，恢复任务发布原内容并移除暂存")
+    @DisplayName("文件发布连续失败 8 次后轮询转人工，同一工单只恢复一次并可下载原文")
     void shouldRecoverFileThroughGatewayWhenPublicationRollsBack() throws Exception {
         URI gateway = SERVICES.gateway();
         String uploadPath = "/system/api/files";
@@ -409,13 +414,40 @@ class ProductionSmokeTest {
                 statusPath = status.getPath();
                 send(HTTP, authorized(gateway, statusPath, token), 202);
                 send(HTTP, authorized(gateway, uploadPath + "/" + id, token), 404);
+                // 只推进下一次可认领时间，每次仍由实际调度、MinIO 写入及数据库发布失败消费预算。
+                for (int attempt = 1; attempt <= 8; attempt++) {
+                    assertThat(sql.executeUpdate("UPDATE sys_pending_file_upload SET retry_at=now() WHERE file_id=" + id))
+                            .isOne();
+                    int expected = attempt;
+                    await().atMost(Duration.ofSeconds(15)).pollInterval(Duration.ofMillis(250)).until(() -> {
+                        try (var rows = sql.executeQuery("SELECT recovery_attempts FROM sys_pending_file_upload WHERE file_id=" + id)) {
+                            return rows.next() && rows.getInt(1) == expected;
+                        }
+                    });
+                }
+                await().atMost(Duration.ofSeconds(15)).until(() -> SERVICES.systemLogs().lines()
+                        .filter(line -> line.contains("文件上传重试失败") && line.contains("fileId=" + id)).count() == 8);
+                send(HTTP, authorized(gateway, statusPath, token), 202);
+                assertThat(sql.executeUpdate("UPDATE sys_pending_file_upload SET retry_at=now() WHERE file_id=" + id))
+                        .isOne();
+                var terminal = send(HTTP, authorized(gateway, statusPath, token), 409);
+                assertThat(json(terminal).path("errorCode").asInt()).isEqualTo(40010);
+                assertThat(terminal.headers().firstValue("Retry-After")).isEmpty();
+                await().atMost(Duration.ofSeconds(15)).until(() -> SERVICES.systemLogs().contains("文件恢复需要人工处理"));
             } finally {
                 sql.execute("ALTER TABLE sys_file DROP CONSTRAINT smoke_block_file_publish");
             }
-            try (var due = connection.prepareStatement(
-                    "UPDATE sys_pending_file_upload SET retry_at = CURRENT_TIMESTAMP WHERE file_id = ?")) {
-                due.setLong(1, id);
-                assertThat(due.executeUpdate()).isOne();
+            try (var retry = connection.prepareStatement("""
+                    SELECT sys_retry_upload(?, tenant_id, id, 'OPS-FILE') FROM sys_file WHERE id=?
+                    """)) {
+                retry.setObject(1, UUID.randomUUID());
+                retry.setLong(2, id);
+                for (boolean accepted : List.of(true, false)) {
+                    try (var rows = retry.executeQuery()) {
+                        assertThat(rows.next()).isTrue();
+                        assertThat(rows.getBoolean(1)).isEqualTo(accepted);
+                    }
+                }
             }
         }
         await().atMost(Duration.ofSeconds(90)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() ->

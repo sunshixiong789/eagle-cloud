@@ -87,6 +87,10 @@ public class TenantMemberApplicationService {
     public TenantMemberView updateMemberRoles(
             String tenantId, Long accountId, UpdateTenantMemberRolesCommand command) {
         String validTenantId = TenantIdValidator.validate(tenantId);
+        // 历史未同步成员也不能先获得 Owner。与添加、注销使用相同锁序。
+        if (Boolean.TRUE.equals(command.owner())) {
+            accountLifecycle.lockForMembership(accountId);
+        }
         // 先锁定租户行再读取成员与 Owner 计数，防止并发降级/移除不同 Owner 产生写偏斜
         findTenantForUpdateOrThrow(validTenantId).assertAvailable(LocalDateTime.now());
 

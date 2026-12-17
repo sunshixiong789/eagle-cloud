@@ -57,4 +57,10 @@ public class GatewayExceptionHandler {
     HttpStatus resolveStatus(Throwable ex) {
         return ProxyFailureResolver.resolveStatus(ex);
     }
+
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResult> uploadTooLarge(HttpServletRequest request) {
+        var status = HttpStatus.valueOf(413);
+        return ResponseEntity.status(status).body(ErrorResult.of(status, "文件大小超过限制", 40003, request.getRequestURI()));
+    }
 }

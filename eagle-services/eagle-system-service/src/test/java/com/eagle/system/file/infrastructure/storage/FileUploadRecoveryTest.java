@@ -73,6 +73,7 @@ class FileUploadRecoveryTest {
     @org.junit.jupiter.api.BeforeEach
     void enableTenant() {
         when(writes.lockAndCheck()).thenReturn(true);
+        when(writes.lockForReservation()).thenAnswer(invocation -> TenantContextHolder.getTenantId());
     }
 
     @Test
@@ -202,4 +203,114 @@ class FileUploadRecoveryTest {
     @Import({FileApplicationService.class, FileUploadTransactions.class, FileStorageProperties.class,
             FileUploadRecovery.class})
     static class TestApp {}
+
+    @Autowired FileApplicationService service;
+    @Autowired javax.sql.DataSource dataSource;
+    @MockitoBean com.eagle.common.alert.AlertService alerts;
+
+    @Test
+    @DisplayName("授权完成后才打开对象流，外层事务也被挂起，下载关闭时释放对象流")
+    void shouldOpenOutsideTransactionWhenCallerHasTransaction() throws Exception {
+        var properties = new TenantProperties();
+        properties.setEnabled(true);
+        TenantRuntime.configureForTest(properties);
+        InputStream input = org.mockito.Mockito.mock(InputStream.class);
+        when(storage.download("bucket", "slow")).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            return input;
+        });
+        TenantContextHolder.runAsTenant("slow", () -> {
+            var file = FileMetadata.create("bucket", "slow", "x.txt", 1L, "text/plain", null, "42");
+            Long id = files.save(file).getId();
+            when(scopes.current()).thenReturn(new FileScopePort.Scope("slow", true, java.util.Set.of()));
+            transaction.executeWithoutResult(tx -> assertThat(service.download(id).input()).isSameAs(input));
+            when(scopes.current()).thenReturn(new FileScopePort.Scope("slow", false, java.util.Set.of()));
+            assertThatThrownBy(() -> service.download(id)).isInstanceOf(NotFoundException.class);
+            verify(storage).download("bucket", "slow");
+        });
+        input.close();
+        verify(input).close();
+    }
+
+    @Test
+    @DisplayName("相同请求不重复计量，最后一次租约到期才转人工，删除后不得重新创建")
+    void shouldStopPollingWhenLastLeaseExpires() {
+        var properties = new TenantProperties();
+        properties.setEnabled(true);
+        TenantRuntime.configureForTest(properties);
+        TenantContextHolder.runAsTenant("exhaust", () -> {
+            var file = FileMetadata.pendingUpload("bucket", "once", "x.txt", 1L, "text/plain", "42");
+            Long id = uploads.reserveOnce(file, new byte[]{1}, "key", "digest").file().getId();
+            assertThat(uploads.reserveOnce(file, new byte[]{1}, "key", "digest").created()).isFalse();
+            assertThatThrownBy(() -> uploads.reserveOnce(file, new byte[]{2}, "key", "other"))
+                    .isInstanceOf(com.eagle.common.exception.ConflictException.class);
+            assertThat(files.reservedBytes("exhaust")).isOne();
+            transaction.executeWithoutResult(tx -> {
+                var task = pending.findByFileId(id).orElseThrow();
+                for (int i = 0; i < PendingFileUpload.MAX_RECOVERY_ATTEMPTS; i++) {
+                    task.deferRetryUntil(LocalDateTime.now().plusMinutes(1));
+                }
+            });
+            uploads.checkRecovery(id);
+            transaction.executeWithoutResult(tx -> pending.findByFileId(id).orElseThrow()
+                    .pauseUntil(LocalDateTime.now().minusMinutes(1)));
+            assertThatThrownBy(() -> uploads.checkRecovery(id)).isInstanceOf(com.eagle.common.exception.ConflictException.class);
+            assertThat(uploads.claim(id)).isEmpty();
+            assertThat(pending.oldestExhausted(LocalDateTime.now())).isPresent();
+            when(scopes.current()).thenReturn(new FileScopePort.Scope("exhaust", true, java.util.Set.of()));
+            try (var user = org.mockito.Mockito.mockStatic(com.eagle.resource.server.util.SecurityUtils.class)) {
+                user.when(com.eagle.resource.server.util.SecurityUtils::getCurrentUserId).thenReturn(42L);
+                var api = new com.eagle.system.file.interfaces.controller.FileController(service);
+                assertThatThrownBy(() -> api.info(id)).isInstanceOf(com.eagle.common.exception.ConflictException.class)
+                        .extracting(e -> ((com.eagle.common.exception.ConflictException) e).getErrorCode())
+                        .isEqualTo(FileErrorCode.RECOVERY_EXHAUSTED);
+            }
+            recovery.retryPendingUploads();
+            recovery.retryPendingUploads();
+            // H2 仅模拟已批准的工单复位，PostgreSQL 函数的权限和去重由 recovery.py 实测。
+            new org.springframework.jdbc.core.JdbcTemplate(dataSource).update(
+                    "update sys_pending_file_upload set recovery_attempts=0 where file_id=?", id);
+            when(storage.upload(eq("bucket"), eq("once"), any(), eq(1L), eq("text/plain"))).thenReturn("ok");
+            recovery.retryPendingUploads();
+            recovery.retryPendingUploads();
+            verify(storage).upload(eq("bucket"), eq("once"), any(), eq(1L), eq("text/plain"));
+            assertThat(files.findByIdAndDeletedFalse(id)).isPresent();
+            var events = org.mockito.ArgumentCaptor.forClass(com.eagle.common.alert.AlertEvent.class);
+            verify(alerts, times(2)).send(events.capture());
+            assertThat(events.getAllValues()).extracting(com.eagle.common.alert.AlertEvent::severity)
+                    .containsExactly(com.eagle.common.alert.AlertSeverity.ERROR, com.eagle.common.alert.AlertSeverity.INFO);
+            transaction.executeWithoutResult(tx -> files.findById(id).orElseThrow().markDeleted());
+            assertThat(files.reservedBytes("exhaust")).isZero();
+            assertThatThrownBy(() -> uploads.reserveOnce(file, new byte[]{1}, "key", "digest"))
+                    .isInstanceOf(com.eagle.common.exception.ConflictException.class);
+        });
+    }
+
+    @Test
+    @DisplayName("单租户积压超过一页仍为其他租户保留恢复机会")
+    void shouldInterleaveTenantsWhenBacklogExceedsPage() {
+        var properties = new TenantProperties();
+        properties.setEnabled(true);
+        TenantRuntime.configureForTest(properties);
+        var due = LocalDateTime.now().minusDays(1);
+        for (String tenant : java.util.List.of("noisy", "quiet")) {
+            TenantContextHolder.runAsTenant(tenant, () -> {
+                for (int i = 0; i < ("noisy".equals(tenant) ? 4 : 1); i++) {
+                    var file = FileMetadata.pendingUpload("bucket", tenant + i, "x.txt", 1L, "text/plain", "42");
+                    Long id = uploads.reserve(file, new byte[]{1}).getId();
+                    transaction.executeWithoutResult(tx -> pending.findByFileId(id).orElseThrow()
+                            .pauseUntil("noisy".equals(tenant) ? due.minusMinutes(2) : due));
+                }
+            });
+        }
+        var page = TenantContextHolder.runIgnoringTenant(() -> pending.findDue(due.plusMinutes(1),
+                org.springframework.data.domain.PageRequest.of(0, 2)));
+        assertThat(page).extracting(PendingFileUploadRepository.DueUpload::getTenantId)
+                .containsExactly("noisy", "quiet");
+        TenantContextHolder.runIgnoringTenant(() -> {
+            for (var item : pending.findDue(due.plusMinutes(1), org.springframework.data.domain.PageRequest.of(0, 10))) {
+                TenantContextHolder.runAsTenant(item.getTenantId(), () -> uploads.publish(item.getFileId()));
+            }
+        });
+    }
 }

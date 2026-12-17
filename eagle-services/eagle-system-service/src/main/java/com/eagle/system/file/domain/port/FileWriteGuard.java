@@ -8,4 +8,7 @@ public interface FileWriteGuard {
 
     /** 后台任务持锁检查可用性，返回 false 时仅延后调度。 */
     boolean lockAndCheck();
+
+    /** 独占目标租户以核算预留，返回可写租户编码，不可用时抛出业务异常。 */
+    String lockForReservation();
 }

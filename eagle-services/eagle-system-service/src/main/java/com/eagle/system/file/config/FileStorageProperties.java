@@ -17,7 +17,7 @@ import java.util.Set;
  * <pre>
  * eagle.file:
  *   bucket: eagle-dev-files
- *   max-size-mb: 50
+ *   max-size-mb: 8
  *   allowed-extensions: jpg,jpeg,png,gif,webp,pdf,docx,xlsx,txt
  * </pre>
  *
@@ -38,7 +38,11 @@ public class FileStorageProperties {
      * 单文件大小上限（MB）
      */
     @Min(1)
-    private int maxSizeMb = 50;
+    @jakarta.validation.constraints.Max(50)
+    private int maxSizeMb = 8;
+
+    @Min(1)
+    private long tenantQuotaMb = 1024;
 
     /**
      * 允许的文件后缀（不含点）

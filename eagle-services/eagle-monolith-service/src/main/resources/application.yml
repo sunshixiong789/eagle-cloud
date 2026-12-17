@@ -24,6 +24,11 @@ server:
         strategy: framework
 
 spring:
+  servlet:
+    multipart:
+      max-file-size: ${EAGLE_FILE_MAX_SIZE_MB:8}MB
+      max-request-size: 52MB
+      file-size-threshold: 0B
   # 启动期管理员同步会在首个外部请求之前通过 DispatcherServlet 发起进程内调用。
   mvc:
     servlet:
@@ -264,7 +269,8 @@ eagle:
       url-prefix: ${EAGLE_STORAGE_URL_PREFIX:http://localhost:8080/api/files}
   file:
     bucket: ${EAGLE_FILE_BUCKET:eagle-dev-files}
-    max-size-mb: ${EAGLE_FILE_MAX_SIZE_MB:50}
+    max-size-mb: ${EAGLE_FILE_MAX_SIZE_MB:8}
+    tenant-quota-mb: ${EAGLE_FILE_TENANT_QUOTA_MB:1024}
     allowed-extensions:
       - jpg
       - jpeg

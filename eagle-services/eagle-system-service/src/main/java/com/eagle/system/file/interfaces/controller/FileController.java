@@ -1,5 +1,7 @@
 package com.eagle.system.file.interfaces.controller;
 
+import org.jspecify.annotations.Nullable;
+import org.springframework.web.bind.annotation.RequestHeader;
 import com.eagle.common.dto.StablePage;
 import com.eagle.system.file.application.service.FileApplicationService;
 import com.eagle.system.file.application.service.FileApplicationService.DownloadResource;
@@ -55,14 +57,17 @@ public class FileController {
                     schema = @Schema(type = "object", implementation = UploadForm.class)
             )),
             responses = {
-                    @ApiResponse(responseCode = "201", description = "上传成功"),
+                    @ApiResponse(responseCode = "201", description = "上传成功，同一键重试返回首次文件"),
+                    @ApiResponse(responseCode = "409", description = "上传键冲突、容量不足或恢复耗尽"),
+                    @ApiResponse(responseCode = "413", description = "文件超过大小限制"),
                     @ApiResponse(responseCode = "202", description = "文件已暂存并等待重试，使用返回的 ID 查询元数据"),
                     @ApiResponse(responseCode = "400", description = "FILE_EMPTY(40002) / FILE_TOO_LARGE(40003) / UNSUPPORTED_FILE_TYPE(40004) / INVALID_FILE_NAME(40005)"),
                     @ApiResponse(responseCode = "500", description = "FILE_UPLOAD_FAILED(40006)")
             })
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<FileMetadataResponse> upload(@RequestParam("file") MultipartFile file) {
-        var receipt = fileApplicationService.upload(file);
+    public ResponseEntity<FileMetadataResponse> upload(@RequestParam("file") MultipartFile file,
+            @RequestHeader(name = "Idempotency-Key", required = false) @Nullable String key) {
+        var receipt = fileApplicationService.upload(file, key);
         var body = FileMetadataResponse.of(receipt.metadata());
         if (receipt.pending()) {
             return ResponseEntity.accepted()
@@ -87,13 +92,13 @@ public class FileController {
         String encodedName = URLEncoder.encode(resource.filename(), StandardCharsets.UTF_8)
                 .replace("+", "%20");
 
-        MediaType mediaType = MediaTypes.parseOrOctetStream(resource.metadata().getContentType());
+        MediaType mediaType = MediaTypes.parseOrOctetStream(resource.metadata().contentType());
 
         return ResponseEntity.ok()
                 .contentType(mediaType)
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"" + encodedName + "\"; filename*=UTF-8''" + encodedName)
-                .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(resource.metadata().getSize()))
+                .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(resource.metadata().size()))
                 .body(new InputStreamResource(resource.input()));
     }
 
@@ -101,6 +106,7 @@ public class FileController {
             responses = {
                     @ApiResponse(responseCode = "200", description = "查询成功"),
                     @ApiResponse(responseCode = "202", description = "上传者查询自己的待发布文件"),
+                    @ApiResponse(responseCode = "409", description = "自动恢复耗尽，需要人工处理"),
                     @ApiResponse(responseCode = "404", description = "FILE_NOT_FOUND(40001)")
             })
     @GetMapping("/{id}/info")

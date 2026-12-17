@@ -61,3 +61,20 @@ UPDATE sys_retention_policy SET paused=true WHERE kind='login';
 ```
 
 由所有者作业逐批提交，每批 1–500 行。重试同一批复用 UUID，核对台账。下一批换 UUID。源记录、归档和台账同事务，回滚后可以从未归档的最早记录续跑。暂停在当前批结束后生效。保全审批解除后按类别与主键移除例外，下一批会重新检查以前跳过的记录。Auth 使用 `auth_retention_*`。关闭租户的业务数据、文件对象、幂等窗口及关键审计归档不在自动销毁范围内。
+
+## System 变更责任链
+
+按授权使用 `sys_change_history` 视图，按 `request_id`、`tenant_id`、`seq` 核对 `actor_id`、`action`、`before_state`、`after_state`、`archived`。视图沿用调用人权限，需要对视图和两个审计表明确授予只读权限。后台任务或人工 SQL 缺少用户上下文时同时核对 `db_principal`，历史记录不反向推定操作者。数据库会话有权设置自定义参数，应用连接不应分发给人工查询者。
+
+升级后核查历史数据。以下 SQL 只读，命中后先与权威账号、工单和租户所有者核对，避免误删唯一 Owner 或误恢复已注销账号。
+
+```sql
+SELECT m.tenant_id, m.account_id, m.owner
+FROM sys_tenant_member m LEFT JOIN sys_user u ON u.account_id=m.account_id
+LEFT JOIN sys_account_lifecycle a ON a.account_id=m.account_id
+WHERE m.status='ACTIVE' AND (u.id IS NULL OR a.deleted);
+SELECT m.tenant_id, r.member_id, r.role_id
+FROM sys_tenant_member_role r LEFT JOIN sys_tenant_member m ON m.id=r.member_id
+LEFT JOIN sys_role s ON s.id=r.role_id AND s.tenant_id=m.tenant_id
+WHERE s.id IS NULL;
+```

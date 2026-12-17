@@ -75,6 +75,8 @@ final class MonolithServices extends TenantSmokeEnvironment {
         var keyStore = generateKeyStore(workDir);
         Startables.deepStart(Stream.of(postgres, redis)).join();
         signingKey = MountableFile.forHostPath(keyStore, 0644);
+        app.withEnv("EAGLE_FILE_TENANT_QUOTA_MB", "18")
+                .withEnv("EAGLE_WEBSOCKET_TENANTSESSIONLIMIT", "2");
         app.withCopyFileToContainer(java.util.Objects.requireNonNull(signingKey), "/jwt.p12");
         if (reliability()) {
             app.withEnv("EAGLE_FILE_RECOVERY_DELAY", "PT2S");
