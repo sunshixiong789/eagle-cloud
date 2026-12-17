@@ -35,6 +35,8 @@ class ProfileConfigurationTest {
                 .withConfiguration(AutoConfigurations.of())
                 .withPropertyValues(
                         "spring.profiles.active=" + profile,
+                        "spring.cloud.client.ip-address=192.0.2.12",
+                        "SERVER_PORT=8082",
                         "spring.cloud.consul.config.enabled=false",
                         "EAGLE_OAUTH_JWK_SET_URI=https://auth.internal.example.com/oauth2/jwks")
                 .run(context -> {
@@ -122,6 +124,8 @@ class ProfileConfigurationTest {
                 assertThat(env.getProperty("management.endpoints.web.exposure.include"))
                         .isEqualTo("health,info,prometheus");
                 assertThat(env.getProperty("management.server.port")).isEqualTo("18082");
+                assertThat(env.getProperty("spring.cloud.consul.discovery.instance-id"))
+                        .isEqualTo("system-192.0.2.12-8082");
                 assertThat(env.getProperty("spring.cloud.consul.discovery.query-passing")).isEqualTo("true");
                 assertThat(env.getProperty("spring.cloud.consul.discovery.health-check-path"))
                         .isEqualTo("/actuator/health/readiness");

@@ -16,6 +16,8 @@ spring:
         ttl: 5s
     consul:
       discovery:
+        # 容器重启复用同一地址和端口时覆盖旧注册，防止健康检查重复计入新进程。
+        instance-id: ${spring.application.name}-${spring.cloud.consul.discovery.ip-address}-${server.port}
         query-passing: true
         health-check-path: /actuator/health/readiness
   security:

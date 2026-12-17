@@ -28,9 +28,77 @@ final class AccountReplayProbe {
                     VALUES (920005, now(), 0, 'ACTIVE', 'smoke-replay', 'test-fixture')
                     """);
             verify(auth, system, true, environment instanceof MonolithServices);
+            if (environment instanceof MonolithServices) {
+                verifyCorruptSource(auth, system);
+                assertThat(environment.applicationLogs().stream().noneMatch(log -> log.contains("private-outbox-marker")))
+                        .isTrue();
+            }
             assertThat(stmt.executeUpdate("DELETE FROM auth_account WHERE id=920005")).isOne();
             verify(auth, system, false, environment instanceof MonolithServices);
         }
+    }
+
+    private static void verifyCorruptSource(Connection auth, Connection system) throws Exception {
+        String id = UUID.randomUUID().toString();
+        try (var insert = auth.prepareStatement("""
+                INSERT INTO outbox_record (id, status, record_key, record_type, payload, created_at,
+                    next_retry_at, failure_count, partition_no, handler_id)
+                VALUES (?, 'NEW', 'account-920005', 'com.eagle.auth.core.domain.event.AccountRegisteredEvent',
+                    'private-outbox-marker', now(), now(), 0, (SELECT min(partition_number) FROM outbox_partition),
+                    'auth.account.registered')
+                """)) {
+            insert.setString(1, id);
+            assertThat(insert.executeUpdate()).isOne();
+        }
+        await().atMost(Duration.ofSeconds(45)).untilAsserted(() -> assertThat(status(auth, id)).isEqualTo("FAILED"));
+        try (var query = auth.prepareStatement("""
+                SELECT failure_count, failure_reason, payload='private-outbox-marker'
+                FROM outbox_record WHERE id=?
+                """)) {
+            query.setString(1, id);
+            try (var row = query.executeQuery()) {
+                assertThat(row.next()).isTrue();
+                assertThat(row.getInt(1)).isOne();
+                assertThat(row.getString(2)).isEqualTo("MALFORMED_PAYLOAD");
+                assertThat(row.getBoolean(3)).isTrue();
+            }
+        }
+        var operation = UUID.randomUUID();
+        var event = UUID.randomUUID();
+        try (var restore = auth.prepareStatement("""
+                SELECT eagle_restore_account_event(?, ?, encode(sha256(convert_to(?, 'UTF8')), 'hex'),
+                       ?, timestamp '2026-12-16 01:00:00', 'recover test event')
+                """)) {
+            restore.setObject(1, operation);
+            restore.setString(2, id);
+            restore.setObject(4, event);
+            for (int attempt = 0; attempt < 3; attempt++) {
+                boolean match = attempt == 1;
+                restore.setString(3, attempt == 0 ? "stale" : "private-outbox-marker");
+                try (var result = restore.executeQuery()) {
+                    assertThat(result.next()).isTrue();
+                    assertThat(result.getBoolean(1)).isEqualTo(match);
+                }
+                if (match) {
+                    await().atMost(Duration.ofSeconds(45)).untilAsserted(() ->
+                            assertThat(status(auth, id)).isEqualTo("COMPLETED"));
+                }
+            }
+        }
+        try (var audit = auth.prepareStatement("""
+                SELECT count(*) FROM eagle_account_event_replay WHERE operation_id=? AND record_id=? AND event_id=?
+                AND previous_payload_sha256=encode(sha256(convert_to('private-outbox-marker','UTF8')), 'hex')
+                AND operator_name=session_user
+                """)) {
+            audit.setObject(1, operation);
+            audit.setString(2, id);
+            audit.setString(3, event.toString());
+            try (var row = audit.executeQuery()) {
+                assertThat(row.next()).isTrue();
+                assertThat(row.getInt(1)).isOne();
+            }
+        }
+        checkUsers(system, 1);
     }
 
     private static void verify(Connection auth, Connection system, boolean register, boolean local) throws Exception {

@@ -1,5 +1,9 @@
 package com.eagle.amqp.config;
 
+import org.springframework.amqp.rabbit.listener.RabbitListenerEndpointRegistry;
+import com.eagle.common.alert.AlertService;
+import com.eagle.amqp.support.MalformedMessageStore;
+import com.eagle.amqp.support.DeadLetterQuarantine;
 import com.eagle.amqp.listener.AbstractAmqpListener;
 import com.eagle.amqp.properties.AmqpProperties;
 import com.eagle.amqp.publisher.DomainEventPublisher;
@@ -50,8 +54,18 @@ public class EagleAmqpAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public AmqpMessageDispatcher amqpMessageDispatcher(ObjectMapper objectMapper) {
-        return new AmqpMessageDispatcher(objectMapper);
+    public AmqpMessageDispatcher amqpMessageDispatcher(ObjectMapper objectMapper,
+            ObjectProvider<MalformedMessageStore> stores, ObjectProvider<AlertService> alerts,
+            ObjectProvider<RabbitListenerEndpointRegistry> registries) {
+        return new AmqpMessageDispatcher(objectMapper, new DeadLetterQuarantine(
+                (id, queue, payload) -> stores.getObject().save(id, queue, payload),
+                alerts.getIfAvailable(), queue -> {
+                    var container = registries.getObject().getListenerContainer(queue);
+                    if (container == null) {
+                        throw new IllegalStateException("no listener for dead letter queue");
+                    }
+                    container.stop(() -> {});
+                }));
     }
 
     /**
@@ -169,6 +183,7 @@ public class EagleAmqpAutoConfiguration {
             factory.setDefaultRequeueRejected(false);
             configurer.configure(factory, connectionFactory);
             factory.setAdviceChain();
+            factory.setPrefetchCount(1);
             return factory;
         }
 

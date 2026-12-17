@@ -163,7 +163,8 @@ public class OrderCreatedDlqListener extends AbstractDlqListener<OrderCreatedMes
 ## 重试、DLQ 与跨服务契约同步
 
 - **消费端重试**：由 Boot 容器工厂按 `spring.rabbitmq.listener.simple.retry.*` 构建 retry advice（默认重试 3 次，含首次共 4 次），耗尽后由 `EagleRepublishRecoverer` 投递到 DLX（`x-eagle-attempts` header 记录总次数）。
-- **反序列化失败不退避**：`AmqpRejectAndDontRequeueException` 经 `EagleAmqpRetry` 穿透 cause 链直接进 recoverer → DLQ。
+- **损坏死信**：接收服务实现 `MalformedMessageStore`。按队列和原始字节的 SHA-256 去重，独立事务提交成功才 ACK。失败后等待 1、2 秒，第三次失败发出 `mq-dlq` 告警、停止该队列监听并保留投递。修复存储后重启受影响实例。禁止记录源报文、解析异常正文或含敏感字段的告警。System 使用 `sys_amqp_quarantine`，按受控工单核对原事件并从源服务重放。
+- **主队列反序列化失败不退避**：`AmqpRejectAndDontRequeueException` 经 `EagleAmqpRetry` 穿透 cause 链直接进 recoverer → DLQ。
 - **DLQ 声明不带 arguments**：保留策略（`x-message-ttl` / `x-max-length`）由 broker 侧 policy 承担（见根目录 `docs/rabbitmq-dlq-policy.md`），不要在队列声明加 arguments，避免重声明参数不一致引发 `406 PRECONDITION_FAILED`。
 - **跨服务集成事件契约**：修改集成事件字段后，消费方声明自己的 `XxxMessage`（不 import 生产方事件类），并运行 `./gradlew :eagle-services:eagle-auth-service:updateEventContracts` 同步 `docs/contracts/*.json`，跑通 auth / system 两侧 `IntegrationEventContractTest`。
 

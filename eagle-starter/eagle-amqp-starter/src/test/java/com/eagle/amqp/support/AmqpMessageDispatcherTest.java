@@ -104,7 +104,7 @@ class AmqpMessageDispatcherTest {
 
         assertThatThrownBy(() -> dispatcher.dispatch(listener, malformed))
                 .isInstanceOf(AmqpRejectAndDontRequeueException.class)
-                .hasCauseInstanceOf(JacksonException.class);
+                .hasNoCause().hasMessageNotContaining("invalid-json");
 
         verify(listener).notifyDeserializationFailed(eq(malformed), eq("invalid-json"), any(JacksonException.class));
         verify(listener, never()).dispatch(any());
@@ -125,11 +125,46 @@ class AmqpMessageDispatcherTest {
     }
 
     @Test
-    @DisplayName("死信报文无法解析时回到原队列并跳过处理器")
-    void shouldRequeueWhenDeadLetterBodyIsMalformed() {
-        assertThatThrownBy(() -> dispatcher.dispatch(new SampleDlqListener(deadLetters), message("invalid-json")))
-                .isInstanceOf(ImmediateRequeueAmqpException.class)
-                .hasCauseInstanceOf(JacksonException.class);
+    @DisplayName("隔离以原始字节去重，重新装配后重复投递也只告警一次，后续正常消息继续处理")
+    void shouldQuarantineOnceWhenDeadLetterIsMalformed() {
+        var rows = new java.util.HashMap<String, byte[]>();
+        var alerts = new java.util.ArrayList<com.eagle.common.alert.AlertEvent>();
+        var target = new SampleDlqListener(deadLetters);
+        for (int i = 0; i < 2; i++) {
+            var quarantine = new DeadLetterQuarantine((id, queue, bytes) -> rows.putIfAbsent(id, bytes) == null,
+                    alerts::add, queue -> { throw new AssertionError(queue); });
+            new AmqpMessageDispatcher(new ObjectMapper(), quarantine).dispatch(target, message("private-marker"));
+        }
+        assertThat(rows).hasSize(1);
+        assertThat(rows.keySet().iterator().next()).matches("[0-9a-f]{64}");
+        assertThat(rows.values().iterator().next()).isEqualTo("private-marker".getBytes(StandardCharsets.UTF_8));
+        assertThat(alerts).hasSize(1);
+        assertThat(alerts.toString()).doesNotContain("private-marker");
+        verifyNoInteractions(deadLetters);
+        dispatcher.dispatch(target, message(VALID_JSON));
+        verify(deadLetters).accept(any(SampleEvent.class), eq(0));
+    }
+
+    @Test
+    @DisplayName("隔离存储失败只尝试三次，退避后告警停队并保留原消息")
+    void shouldStopOnlyFailedQueueWhenQuarantineIsUnavailable() {
+        var delays = new java.util.ArrayList<Long>();
+        var stopped = new java.util.ArrayList<String>();
+        var alerts = new java.util.ArrayList<com.eagle.common.alert.AlertEvent>();
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var target = new SampleDlqListener(deadLetters);
+        var quarantine = new DeadLetterQuarantine((id, queue, bytes) -> {
+            calls.incrementAndGet();
+            throw new IllegalStateException("private-marker");
+        }, alerts::add, stopped::add, delays::add);
+        var guarded = new AmqpMessageDispatcher(new ObjectMapper(), quarantine);
+        assertThatThrownBy(() -> guarded.dispatch(target, message("null")))
+                .isInstanceOf(ImmediateRequeueAmqpException.class).hasNoCause();
+        assertThat(calls.get()).isEqualTo(3);
+        assertThat(delays).containsExactly(1000L, 2000L);
+        assertThat(stopped).containsExactly(target.resolveDlqName());
+        assertThat(alerts).hasSize(1);
+        assertThat(alerts.toString()).doesNotContain("private-marker");
         verifyNoInteractions(deadLetters);
     }
 

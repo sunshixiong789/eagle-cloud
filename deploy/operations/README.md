@@ -22,6 +22,14 @@ psql -X 'service=system_operator' -v ON_ERROR_STOP=1 -v tenant_id="$TENANT_ID" -
 
 检查结果列 `accepted`。只有 t 表示已受理，f 须查原工单、租户、状态和标识，不可循环提交。账号仅支持注册、注销并保留原事件 ID，核对 `eagle_account_event_replay` 的前态、载荷摘要与操作者。站内信由原生产方沿用事件 ID 和业务键补发，`user_message_failure` 是失败历史，补发后核对业务记录。文件须耗尽 8 次且租约到期，核对 `sys_upload_replay` 及 `sys_upload_recovery_log` 的认领和发布。运营工具不跨服务写表。
 
+### 损坏载荷
+
+发现 `mq-dlq` 告警时先按队列和摘要核对状态。System 操作员按 `sys_amqp_quarantine.fingerprint` 查询 `queue_name, captured_at, replay_event_id, resolved_at`，禁止在工单中粘贴 `payload`。隔离存储连续失败三次后，检查对应队列的消费者和积压。恢复表及权限后重启受影响 System 副本，确认原消息落库且队列排空，再处理补偿。普通读者不授予原表权限。
+
+- RabbitMQ 的原始字节存放在受限表内。由源服务核实原事件标识并执行上面的审计重放。核对业务结果后，System 操作员执行 `SELECT sys_resolve_account_quarantine(:'fingerprint', :'event_id'::uuid, :'account_id'::bigint)` 记录人工关联，首次成功返回 true。该函数检查队列类别和账号最终状态，原报文与事件的对应关系由工单复核。禁止从损坏字节直接发消息。
+- Auth 的 `outbox_record` 出现 `failure_reason='MALFORMED_PAYLOAD'` 时按日志中 `recordId` 定位。后续同键记录等待修复。操作员核对 `encode(sha256(convert_to(payload,'UTF8')), 'hex')` 和受信备份中的原事件 ID、发生时间。执行 `SELECT eagle_restore_account_event(:'operation_id'::uuid, :'record_id', :'sha256', :'event_id'::uuid, :'occurred_on'::timestamp, :'ticket')`。只支持注册或注销。函数按记录键与当前账号主数据重建最小载荷，记录工单和损坏原文摘要，注册的可选资料应另行核对。无可信原身份或主数据不一致时保留待查。禁止随意生成新身份。非账号消息按各自业务流程恢复。
+- 核对重放记录、同键后续消息和最终成员状态。跨服务部署分别使用 Auth 与 System 的操作员连接，单体在同库执行相同权限划分。
+
 ## 3. 关键审计
 
 账号、客户端、撤销授权删除、租户、成员、角色关系、用户和字典等表按本次迁移设置触发器。写入失败会回滚业务事务，修复后按业务幂等键重试。独立审计角色只读 `auth_change_audit` 或 `sys_change_audit` 及相应 archive。应用 DML 角色需要审计表 INSERT、生成序列所需权限及文件恢复日志写权限，不应兼有归档或删改历史权限。所有者与应用账号应分离。

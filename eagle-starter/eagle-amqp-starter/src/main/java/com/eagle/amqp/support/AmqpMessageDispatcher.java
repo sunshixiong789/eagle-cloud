@@ -6,7 +6,7 @@ import com.eagle.common.event.BaseEvent;
 import com.eagle.common.tenant.TenantContext;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
-import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
@@ -17,37 +17,25 @@ import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 消息分发器：反序列化 → 交给业务 {@code handle()}。
- *
- * <p><b>重试与 DLQ 投递不在这里</b> —— 由容器上的 retry advice 完成。该 advice 由 Boot 的
- * {@code SimpleRabbitListenerContainerFactoryConfigurer} 按 {@code spring.rabbitmq.listener.simple.retry.*}
- * 装配（默认值见 {@code EagleAmqpDefaultsEnvironmentPostProcessor}），耗尽后交给
- * {@code EagleRepublishRecoverer} 投 DLX。本类只做两件事：
- *
- * <ol>
- *   <li><b>反序列化</b>：失败时抛 {@link AmqpRejectAndDontRequeueException}，最终由 recoverer
- *       投 DLQ 留证（报文本身有问题，重试多少次都一样）。
- *       跳过重试由 {@code EagleAmqpRetry} 经 Boot 的
- *       {@code RabbitListenerRetrySettingsCustomizer} 穿透 cause 链完成。</p></li>
- *   <li><b>DLQ 分支</b>：死信交给 {@code AbstractDlqListener}，失败只记日志 ——
- *       死信再投递会在 DLQ 里打转。</li>
- * </ol>
- *
- * <p>业务异常一律直接上抛，交给重试策略。
- *
- * <p>迁移期这里曾手写 {@code handleWithRetry()} 退避循环与 {@code sendToDeadLetter()}
- * 死信搬运，理由是"RabbitMQ 没有 Broker 侧重试"。实际上 Spring AMQP 的
- * {@code RetryInterceptorBuilder} + {@code RepublishMessageRecoverer} 早已提供，
- * 且在 spring-rabbit 4.1 已改用 Spring Framework 7 内置的 {@code core.retry}，
- * 连额外依赖都不需要。两段手写实现已删除。
- *
- * @author eagle
+ * 主队列解析失败由容器直接转入 DLQ；损坏死信只有在隔离提交后才能确认。
+ * 业务异常由原重试策略处理。
  */
 @Slf4j
-@RequiredArgsConstructor
 public class AmqpMessageDispatcher {
 
     private final ObjectMapper objectMapper;
+    private final DeadLetterQuarantine quarantine;
+
+    public AmqpMessageDispatcher(ObjectMapper objectMapper) {
+        this(objectMapper, new DeadLetterQuarantine((id, queue, bytes) -> {
+            throw new IllegalStateException("no quarantine store");
+        }, null, queue -> { throw new IllegalStateException("no listener registry"); }));
+    }
+
+    public AmqpMessageDispatcher(ObjectMapper objectMapper, DeadLetterQuarantine quarantine) {
+        this.objectMapper = objectMapper;
+        this.quarantine = quarantine;
+    }
 
     /**
      * 处理一条消息。
@@ -61,6 +49,9 @@ public class AmqpMessageDispatcher {
 
         if (!TenantRuntime.isEnabled()) {
             T event = deserialize(listener, message, rawBody);
+            if (event == null) {
+                return;
+            }
             dispatchEvent(listener, event, message);
             return;
         }
@@ -70,6 +61,9 @@ public class AmqpMessageDispatcher {
             // 先清空外层线程租户再反序列化，防止 BaseEvent() 构造器在缺省 tenantId 时误采集外层租户
             TenantContextHolder.clear();
             T event = deserialize(listener, message, rawBody);
+            if (event == null) {
+                return;
+            }
             String tenantId;
             try {
                 tenantId = AmqpTenantContextSupport.resolveTenantId(event, message);
@@ -86,16 +80,18 @@ public class AmqpMessageDispatcher {
         }
     }
 
-    private <T extends BaseEvent> T deserialize(AbstractAmqpListener<T> listener, Message message, String rawBody) {
+    private <T extends BaseEvent> @Nullable T deserialize(AbstractAmqpListener<T> listener, Message message, String rawBody) {
         try {
-            return objectMapper.readValue(rawBody, listener.resolveEventClass());
+            return java.util.Objects.requireNonNull(objectMapper.readValue(message.getBody(), listener.resolveEventClass()));
         } catch (Exception e) {
+            // 防止框架在重投日志和异常头中输出文本消息或解析异常中的原文。
+            message.getMessageProperties().setContentType("application/octet-stream");
             listener.notifyDeserializationFailed(message, rawBody, e);
-            if (listener instanceof AbstractDlqListener<?>) {
-                // DLQ 上再走 recoverer 会投到 {dlx}.dlx，等于丢掉证据；回队留给人工/下次处理
-                throw new ImmediateRequeueAmqpException("dead letter deserialization failed", e);
+            if (listener instanceof AbstractDlqListener<?> dlq) {
+                quarantine.capture(dlq.resolveDlqName(), message.getBody());
+                return null;
             }
-            throw new AmqpRejectAndDontRequeueException("message deserialization failed", e);
+            throw new AmqpRejectAndDontRequeueException("message deserialization failed");
         }
     }
 

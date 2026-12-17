@@ -593,10 +593,46 @@ class ProductionSmokeTest {
     }
 
     @Test
-    @DisplayName("注册缺用户名、注销缺账号时进入待处理死信，修正同一事件后重投可收敛")
+    @Order(Integer.MAX_VALUE - 1)
+    @DisplayName("损坏死信隔离失败后恢复消费，缺字段事件修正并重复投递只生效一次")
     void shouldQuarantineInvalidAccountEventsAndAcceptCorrectedPayloadsWhenReplayed() throws Exception {
-        long account = 900005L;
+        String marker = "private-amqp-" + UUID.randomUUID();
         String registration = UUID.randomUUID().toString();
+        String queue = REGISTRATION_QUEUE + ".dlq";
+        String digest;
+        try (var connection = SERVICES.systemDatabase(); var statement = connection.createStatement()) {
+            // 让隔离存储持续不可用，确认只停损坏死信所在队列且没有提前 ACK。
+            statement.execute("ALTER TABLE sys_amqp_quarantine RENAME TO smoke_quarantine_unavailable");
+            try {
+                publishRegistration(registration, marker);
+                await().atMost(Duration.ofSeconds(45)).untilAsserted(() -> {
+                    var stats = json(send(HTTP, rabbitRequest("/api/queues/%2F/" + queue), 200));
+                    assertThat(stats.path("consumers").asInt()).isZero();
+                    assertThat(stats.path("messages_ready").asInt()).isOne();
+                });
+                String logs = SERVICES.systemLogs();
+                assertThat(logs.contains(marker)).isFalse();
+                assertThat(logs.lines().filter(line -> line.contains("死信隔离失败")).count()).isEqualTo(3L);
+            } finally {
+                statement.execute("ALTER TABLE smoke_quarantine_unavailable RENAME TO sys_amqp_quarantine");
+            }
+            SERVICES.restartSystem();
+            publishRegistration(registration, marker);
+            try (var query = connection.prepareStatement("""
+                    SELECT count(*) FROM sys_amqp_quarantine
+                    WHERE queue_name=? AND payload=convert_to(?, 'UTF8') AND resolved_at IS NULL
+                    """)) {
+                query.setString(1, queue);
+                query.setString(2, marker);
+                await().atMost(Duration.ofSeconds(40)).untilAsserted(() -> assertUserCount(query, 1));
+            }
+            try (var row = statement.executeQuery("SELECT fingerprint FROM sys_amqp_quarantine")) {
+                assertThat(row.next()).isTrue();
+                digest = row.getString(1);
+                assertThat(row.next()).isFalse();
+            }
+        }
+        long account = 900005L;
         String deletion = UUID.randomUUID().toString();
         publishRegistration(registration, JSON.writeValueAsString(Map.of("eventId", registration, "accountId", account)));
         publishAccountEvent("account.deleted", deletion, JSON.writeValueAsString(Map.of("eventId", deletion)));
@@ -626,9 +662,23 @@ class ProductionSmokeTest {
             publishRegistration(registration, corrected);
             publishRegistration(registration, corrected);
             await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertUserCount(users, 1));
+            try (var resolve = connection.prepareStatement("SELECT sys_resolve_account_quarantine(?, ?, ?)")) {
+                resolve.setString(1, digest);
+                resolve.setObject(2, UUID.fromString(registration));
+                boolean resolved = false;
+                for (long target : new long[]{99999999L, account, account}) {
+                    resolve.setLong(3, target);
+                    try (var row = resolve.executeQuery()) {
+                        assertThat(row.next()).isTrue();
+                        assertThat(row.getBoolean(1)).isEqualTo(target == account && !resolved);
+                    }
+                    resolved |= target == account;
+                }
+            }
             publishAccountEvent("account.deleted", deletion, JSON.writeValueAsString(Map.of(
                     "eventId", deletion, "accountId", account)));
             await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertUserCount(users, 0));
+            assertThat(SERVICES.systemLogs().contains(marker)).isFalse();
         }
     }
 

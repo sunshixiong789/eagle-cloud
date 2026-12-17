@@ -74,6 +74,7 @@ public class OrderIntegrationEventPublisher {
 
 - `OutboxMaintenance` 自动分批清理超过 `eagle.outbox.retention.completed-age`（默认 `7d`）的 `COMPLETED` 记录（`batch-size=1000`、`interval=1m`，单轮最多 100 批，`NEW`/`FAILED` 永久保留）。
 - 关键指标：`eagle.outbox.oldest.pending`（告警阈值 `> 300s` 持续 2m）、`eagle.outbox.retention.purged`、`outbox_records{outbox_record_status="failed"}`（告警阈值 `> 0` 持续 1m）。
+- Auth 的 `MALFORMED_PAYLOAD` 保持 `FAILED` 并阻塞同键后续事件。按运维手册从可信备份恢复原始事件身份，核对载荷摘要和账号主数据，审计重放后核对业务结果。禁止对损坏载荷直接重置状态。
 - 下游故障修复后，手工重放 `FAILED` 记录：
   ```sql
   UPDATE outbox_record
