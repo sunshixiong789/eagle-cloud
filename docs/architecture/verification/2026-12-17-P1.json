@@ -1,0 +1,375 @@
+{
+  "lite": {
+    "passed": 4,
+    "cache": [
+      {
+        "ttlSeconds": 1800,
+        "remainingSeconds": 1800
+      },
+      {
+        "ttlSeconds": 1800,
+        "remainingSeconds": 1799
+      },
+      {
+        "ttlSeconds": 300,
+        "remainingSeconds": 299
+      },
+      {
+        "ttlSeconds": 60,
+        "remainingSeconds": 59
+      },
+      {
+        "ttlSeconds": 2592000,
+        "remainingSeconds": 2591999
+      }
+    ],
+    "correlation": [
+      {
+        "requestToEvent": true,
+        "eventToConsumer": true
+      }
+    ],
+    "recovery": [
+      {
+        "claims": 3,
+        "published": 2,
+        "tenants": 2
+      }
+    ],
+    "read": [
+      {
+        "n": 60,
+        "p95Ms": 28,
+        "p99Ms": 40
+      }
+    ],
+    "write": [
+      {
+        "n": 20,
+        "p95Ms": 66,
+        "p99Ms": 79
+      }
+    ],
+    "mixed": [
+      {
+        "quotaRejected": 80,
+        "success": 80,
+        "errors": 0
+      }
+    ],
+    "pools": [
+      {
+        "count": 1,
+        "maximum": 20,
+        "dbMaximum": 100
+      }
+    ],
+    "probes": [
+      {
+        "instances": 1,
+        "histogram": true,
+        "isolated": true,
+        "ready": "200,503,200",
+        "live": 200
+      }
+    ],
+    "exit": [
+      {
+        "confirmed": 20,
+        "lost": 0,
+        "newWrites": 1,
+        "elapsedMs": 25509
+      }
+    ],
+    "remaining": [
+      {
+        "n": 30,
+        "p95Ms": 69,
+        "p99Ms": 81
+      }
+    ],
+    "rollback": [
+      {
+        "previousWrite": 1,
+        "currentRead": 200
+      }
+    ]
+  },
+  "ha": {
+    "passed": 4,
+    "cache": [
+      {
+        "ttlSeconds": 1800,
+        "remainingSeconds": 1800
+      },
+      {
+        "ttlSeconds": 1800,
+        "remainingSeconds": 1799
+      },
+      {
+        "ttlSeconds": 300,
+        "remainingSeconds": 299
+      },
+      {
+        "ttlSeconds": 60,
+        "remainingSeconds": 59
+      },
+      {
+        "ttlSeconds": 2592000,
+        "remainingSeconds": 2591999
+      }
+    ],
+    "correlation": [
+      {
+        "requestToEvent": true,
+        "eventToConsumer": true
+      }
+    ],
+    "recovery": [
+      {
+        "claims": 3,
+        "published": 2,
+        "tenants": 2
+      }
+    ],
+    "read": [
+      {
+        "n": 60,
+        "p95Ms": 38,
+        "p99Ms": 67
+      }
+    ],
+    "write": [
+      {
+        "n": 20,
+        "p95Ms": 39,
+        "p99Ms": 84
+      }
+    ],
+    "mixed": [
+      {
+        "quotaRejected": 80,
+        "success": 80,
+        "errors": 0
+      }
+    ],
+    "pools": [
+      {
+        "count": 2,
+        "maximum": 40,
+        "dbMaximum": 100
+      }
+    ],
+    "probes": [
+      {
+        "instances": 2,
+        "histogram": true,
+        "isolated": true,
+        "ready": "200,503,200",
+        "live": 200
+      }
+    ],
+    "exit": [
+      {
+        "confirmed": 20,
+        "lost": 0,
+        "newWrites": 1,
+        "elapsedMs": 528
+      }
+    ],
+    "remaining": [
+      {
+        "n": 30,
+        "p95Ms": 31,
+        "p99Ms": 38
+      }
+    ],
+    "rollback": [
+      {
+        "previousWrite": 1,
+        "currentRead": 200
+      }
+    ]
+  },
+  "services": {
+    "passed": 27,
+    "gateway": [
+      {
+        "method": "POST",
+        "status": 504,
+        "attempts": 1,
+        "elapsedMs": 865
+      },
+      {
+        "method": "GET",
+        "status": 504,
+        "attempts": 1,
+        "elapsedMs": 825
+      }
+    ],
+    "cache": [
+      {
+        "ttlSeconds": 1800,
+        "remainingSeconds": 1799
+      },
+      {
+        "ttlSeconds": 1800,
+        "remainingSeconds": 1798
+      },
+      {
+        "ttlSeconds": 300,
+        "remainingSeconds": 299
+      },
+      {
+        "ttlSeconds": 60,
+        "remainingSeconds": 58
+      },
+      {
+        "ttlSeconds": 2592000,
+        "remainingSeconds": 2591998
+      }
+    ],
+    "correlation": [
+      {
+        "requestToEvent": true,
+        "eventToConsumer": true
+      }
+    ],
+    "recovery": [
+      {
+        "claims": 3,
+        "published": 2,
+        "tenants": 2
+      }
+    ],
+    "read": [
+      {
+        "n": 60,
+        "p95Ms": 86,
+        "p99Ms": 125
+      }
+    ],
+    "write": [
+      {
+        "n": 20,
+        "p95Ms": 75,
+        "p99Ms": 102
+      }
+    ],
+    "mixed": [
+      {
+        "quotaRejected": 80,
+        "success": 80,
+        "errors": 0
+      }
+    ],
+    "pools": [
+      {
+        "count": 4,
+        "maximum": 80,
+        "dbMaximum": 100
+      }
+    ],
+    "discovery": [
+      {
+        "replicasPerService": 2,
+        "elapsedMs": 545
+      },
+      {
+        "replicasPerService": 2,
+        "elapsedMs": 6146
+      },
+      {
+        "replicasPerService": 1,
+        "elapsedMs": 18901
+      },
+      {
+        "replicasPerService": 1,
+        "elapsedMs": 539
+      }
+    ],
+    "probes": [
+      {
+        "instances": 6,
+        "histogram": true,
+        "isolated": true,
+        "ready": "200,503,200",
+        "live": 200
+      }
+    ],
+    "exit": [
+      {
+        "confirmed": 20,
+        "lost": 0,
+        "newWrites": 1,
+        "elapsedMs": 19922
+      }
+    ],
+    "remaining": [
+      {
+        "n": 30,
+        "p95Ms": 63,
+        "p99Ms": 74
+      }
+    ],
+    "rollback": [
+      {
+        "previousWrite": 1,
+        "currentRead": 200
+      }
+    ]
+  },
+  "dependencies": {
+    "passed": 3,
+    "rest": [
+      {
+        "method": "POST",
+        "attempts": 1,
+        "elapsedMs": 861,
+        "recovered": 204
+      },
+      {
+        "method": "GET",
+        "attempts": 3,
+        "elapsedMs": 3956,
+        "recovered": 204
+      }
+    ],
+    "nested": [
+      {
+        "outer": 8,
+        "inner": 8,
+        "active": 16,
+        "max": 20,
+        "waiting": 0,
+        "committed": 8,
+        "rolledBack": 8
+      }
+    ]
+  },
+  "restore": {
+    "database_hash": {
+      "auth": "38ccf2a385273d094e021b5463b7fe5d144e0e793705c6ab29367747f77cc656",
+      "system": "ee6565b53c97db33fc80c0593dbf58406e4d2d3d45af4fa9da27dac74042691c"
+    },
+    "file_sha256": "802a8a58ca9828c7aa5ea26698e00bf92422bf9f9c154d1f47fb5e26c477339a",
+    "backup_bytes": 178679,
+    "minio_bytes": 13,
+    "rpo_seconds": 3.096,
+    "rto_seconds": 11.927,
+    "after_snapshot_changes_excluded": 2
+  },
+  "alerts": {
+    "targets": 2,
+    "receipts": [
+      "EagleServiceDown secondary:8080 firing",
+      "EagleServiceDown secondary:8080 resolved",
+      "EagleHighP99Latency monolith firing",
+      "EagleHighP99Latency monolith resolved"
+    ],
+    "firing_seconds": 62.26,
+    "resolved_seconds": 3.14,
+    "latency_fired_seconds": 182.15,
+    "latency_resolved_seconds": 20.89
+  }
+}

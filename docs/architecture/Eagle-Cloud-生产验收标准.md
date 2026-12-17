@@ -95,7 +95,7 @@ RTO 自故障发生计至核心业务稳定恢复，须有真实读写验证。R
 python3 -B -m unittest discover -s deploy/release
 ```
 
-[冒烟任务](../../eagle-services/eagle-smoke-test/build.gradle#L13)分别验证 Redis 关键状态、精简单体、高可用单体及三服务。日常任务本地打包。正式候选须按[发布手册](../../deploy/release/README.md)在干净的提交上构建四个镜像，并按摘要验证三种规格。参见[本机 RC1 证据与限制](verification/2026-12-16-RC1.md)。跨主机演练须单独执行。现有 [k6 脚本](../../perf/k6/README.md)以网关为主。统一 integrationTest、performanceTest、resilienceTest 和模块级模板验证属于规划，不能凭任务名称签收。
+[冒烟任务](../../eagle-services/eagle-smoke-test/build.gradle#L13)分别验证 Redis 关键状态、精简单体、高可用单体及三服务。日常任务本地打包。正式候选须按[发布手册](../../deploy/release/README.md)在干净的提交上构建四个镜像，并按摘要验证三种规格。参见[本机 RC1 证据与限制](verification/2026-12-16-RC1.md)。三种规格的本机回归、受控故障和数据恢复见[P1 实测记录](verification/2026-12-17-P1.md)。跨主机演练须单独执行。现有 [k6 脚本](../../perf/k6/README.md)以网关为主。统一 integrationTest、performanceTest、resilienceTest 和模块级模板验证属于规划，不能凭任务名称签收。
 
 ## 5. 发布签收
 
