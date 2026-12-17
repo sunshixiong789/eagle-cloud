@@ -1,5 +1,6 @@
 package com.eagle.system.message.application.service;
 
+import com.eagle.system.message.domain.port.MessageWriteGuard;
 import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.system.message.domain.model.MessageCategory;
@@ -31,6 +32,9 @@ class MessageQueryApplicationServiceTest {
 
     @Mock
     private UserMessageRepository userMessageRepository;
+
+    @Mock
+    private MessageWriteGuard writes;
 
     @InjectMocks
     private MessageQueryApplicationService service;

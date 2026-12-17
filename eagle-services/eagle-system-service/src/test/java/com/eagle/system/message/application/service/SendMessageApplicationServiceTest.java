@@ -1,5 +1,6 @@
 package com.eagle.system.message.application.service;
 
+import com.eagle.system.message.domain.port.MessageWriteGuard;
 import com.eagle.system.message.domain.model.MessageCategory;
 import com.eagle.system.message.domain.model.UserMessage;
 import com.eagle.system.message.domain.repository.UserMessageRepository;
@@ -25,6 +26,9 @@ class SendMessageApplicationServiceTest {
 
     @Mock
     private UserMessageRepository userMessageRepository;
+
+    @Mock
+    private MessageWriteGuard writes;
 
     @InjectMocks
     private SendMessageApplicationService service;

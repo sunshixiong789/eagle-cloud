@@ -15,7 +15,7 @@
  *
  * <p><strong>解耦原则（拆分就绪）</strong>：
  * <ul>
- *   <li>{@code allowedDependencies = {}} — 不依赖任何业务模块</li>
+ *   <li>通过 {@code tenant::query} 校验写入期间目标租户的状态</li>
  *   <li>不订阅任何业务集成事件，仅订阅唯一通用 topic {@code user_message_send}</li>
  *   <li>仅向外发布领域事件（{@code message::event}、{@code message::announcement-event}），由实时推送模块异步订阅，不反向耦合推送通道</li>
  *   <li>{@code user_message} 表不与任何其他表 JOIN，仅含 {@code user_id} 字段</li>
@@ -23,7 +23,7 @@
  *
  * @author sunshixiong
  */
-@ApplicationModule(displayName = "站内消息模块", allowedDependencies = {})
+@ApplicationModule(displayName = "站内消息模块", allowedDependencies = {"tenant::query"})
 package com.eagle.system.message;
 
 import org.springframework.modulith.ApplicationModule;

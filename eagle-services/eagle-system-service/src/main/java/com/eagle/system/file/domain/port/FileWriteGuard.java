@@ -1,0 +1,11 @@
+package com.eagle.system.file.domain.port;
+
+/** 文件变更的租户可用性约束。 */
+public interface FileWriteGuard {
+
+    /** 锁定本次写入所属的目标租户，不可用时抛出业务异常。 */
+    void requireWritable();
+
+    /** 后台任务持锁检查可用性，返回 false 时仅延后调度。 */
+    boolean lockAndCheck();
+}

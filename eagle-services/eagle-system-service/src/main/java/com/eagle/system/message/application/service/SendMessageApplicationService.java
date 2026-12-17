@@ -1,5 +1,6 @@
 package com.eagle.system.message.application.service;
 
+import com.eagle.system.message.domain.port.MessageWriteGuard;
 import com.eagle.system.message.domain.model.MessageCategory;
 import com.eagle.system.message.domain.model.UserMessage;
 import com.eagle.system.message.domain.repository.UserMessageRepository;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SendMessageApplicationService {
 
     private final UserMessageRepository userMessageRepository;
+    private final MessageWriteGuard writes;
 
     /**
      * 落库一条新消息。
@@ -36,6 +38,7 @@ public class SendMessageApplicationService {
     @Nullable
     public UserMessage send(Long userId, MessageCategory category, String title,
                             String content, @Nullable String bizKey) {
+        writes.requireWritable();
         if (bizKey != null && !bizKey.isBlank() && userMessageRepository.existsByBizKey(bizKey)) {
             log.info("重复站内信已跳过");
             return null;

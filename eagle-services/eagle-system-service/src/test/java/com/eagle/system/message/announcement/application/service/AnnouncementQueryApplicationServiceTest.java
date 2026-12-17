@@ -1,5 +1,6 @@
 package com.eagle.system.message.announcement.application.service;
 
+import com.eagle.system.message.domain.port.MessageWriteGuard;
 import com.eagle.system.message.announcement.domain.model.AnnouncementCategory;
 import com.eagle.system.message.announcement.domain.model.TargetFilter;
 import com.eagle.system.message.announcement.domain.model.TargetType;
@@ -41,6 +42,9 @@ class AnnouncementQueryApplicationServiceTest {
 
     @Mock
     private UserAnnouncementCursorRepository cursorRepository;
+
+    @Mock
+    private MessageWriteGuard writes;
 
     @InjectMocks
     private AnnouncementQueryApplicationService service;

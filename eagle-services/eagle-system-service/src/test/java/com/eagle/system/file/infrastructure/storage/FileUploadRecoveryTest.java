@@ -1,5 +1,6 @@
 package com.eagle.system.file.infrastructure.storage;
 
+import com.eagle.system.file.domain.port.FileWriteGuard;
 import com.eagle.system.file.domain.port.FileScopePort;
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.common.tenant.TenantContextHolder;
@@ -67,6 +68,38 @@ class FileUploadRecoveryTest {
     @Autowired PendingFileUploadRepository pending;
     @Autowired TransactionTemplate transaction;
     @MockitoBean FileStoragePort storage;
+    @MockitoBean FileWriteGuard writes;
+
+    @org.junit.jupiter.api.BeforeEach
+    void enableTenant() {
+        when(writes.lockAndCheck()).thenReturn(true);
+    }
+
+    @Test
+    @DisplayName("预留后冻结使发布回滚，后台延后但不扣次数，解冻后仅发布一次")
+    void shouldKeepPendingWhenFrozenBeforePublication() {
+        TenantContextHolder.runAsTenant("freeze", () -> {
+            var metadata = FileMetadata.pendingUpload("bucket", "freeze/file", "f.txt", 1L, "text/plain", "42");
+            Long id = uploads.reserve(metadata, new byte[]{1}).getId();
+            org.mockito.Mockito.doThrow(new IllegalStateException("frozen")).doNothing().when(writes).requireWritable();
+            assertThatThrownBy(() -> uploads.publish(id)).hasMessage("frozen");
+            transaction.executeWithoutResult(tx -> pending.findByFileId(id).orElseThrow()
+                    .pauseUntil(LocalDateTime.now().minusMinutes(1)));
+            when(writes.lockAndCheck()).thenReturn(false, true);
+            assertThat(uploads.claim(id)).isEmpty();
+            assertThat(files.findByIdAndDeletedFalse(id)).isEmpty();
+            transaction.executeWithoutResult(tx -> {
+                var task = pending.findByFileId(id).orElseThrow();
+                assertThat(task.getRecoveryAttempts()).isZero();
+                assertThat(task.getRetryAt()).isAfter(LocalDateTime.now());
+                task.pauseUntil(LocalDateTime.now().minusMinutes(1));
+            });
+            assertThat(uploads.claim(id)).isPresent();
+            assertThat(uploads.publish(id).isDeleted()).isFalse();
+            assertThat(uploads.claim(id)).isEmpty();
+            transaction.executeWithoutResult(tx -> files.findById(id).orElseThrow().markDeleted());
+        });
+    }
     @MockitoBean FileScopePort scopes;
 
     @AfterEach

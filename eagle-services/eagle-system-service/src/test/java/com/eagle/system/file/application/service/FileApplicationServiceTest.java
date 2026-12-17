@@ -1,5 +1,6 @@
 package com.eagle.system.file.application.service;
 
+import com.eagle.system.file.domain.port.FileWriteGuard;
 import com.eagle.system.file.domain.port.FileScopePort;
 import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.ForbiddenException;
@@ -71,7 +72,7 @@ class FileApplicationServiceTest {
         properties.setBucket(BUCKET);
         properties.setMaxSizeMb(1);
         uploads = Mockito.mock(FileUploadTransactions.class);
-        service = new FileApplicationService(fileRepository, storageService, properties, uploads, scopes);
+        service = new FileApplicationService(fileRepository, storageService, properties, uploads, scopes, Mockito.mock(FileWriteGuard.class));
 
         securityMock = Mockito.mockStatic(SecurityUtils.class);
         securityMock.when(SecurityUtils::getCurrentUserId).thenReturn(USER_ID);

@@ -1,5 +1,10 @@
 package com.eagle.system.tenant.application.service;
 
+import com.eagle.system.tenant.application.support.TenantAvailabilityQueryImpl;
+import com.eagle.system.tenant.query.TenantAvailabilityQuery;
+import com.eagle.common.tenant.TenantRuntime;
+import com.eagle.common.tenant.TenantProperties;
+import com.eagle.common.tenant.TenantContextHolder;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -173,6 +178,66 @@ class TenantMemberConcurrencyTest {
         assertThatThrownBy(() -> invitations.accept(pending.token(), 104L)).isInstanceOf(ForbiddenException.class);
         tenantApplicationService.transition(tenant, TenantApplicationService.Transition.CANCEL_CLOSURE);
         assertThat(invitations.accept(pending.token(), 104L).owner()).isFalse();
+    }
+
+    @Autowired
+    private TenantAvailabilityQuery availability;
+
+    @Test
+    @DisplayName("冻结与业务写入互斥，等待中的写入读取冻结后的状态，撤销后恢复")
+    void shouldRejectWaitingWriterWhenClosureCommitsFirst() throws Exception {
+        String id = "freeze-race";
+        tenantRepository.save(Tenant.create(id, "测试", null, null, null, null, 2, null));
+        var config = new TenantProperties();
+        config.setEnabled(true);
+        TenantRuntime.configureForTest(config);
+        var ready = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var freeze = workers.submit(() -> transactionTemplate.executeWithoutResult(tx -> {
+                tenantApplicationService.transition(id, TenantApplicationService.Transition.REQUEST_CLOSURE);
+                ready.countDown();
+                try {
+                    assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+            }));
+            try {
+                assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+                var waiting = new CountDownLatch(1);
+                var write = workers.submit(() -> TenantContextHolder.runAsTenant(id, () -> {
+                    assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(tx -> {
+                        waiting.countDown();
+                        availability.requireWritable();
+                    })).isInstanceOf(ForbiddenException.class);
+                }));
+                assertThat(waiting.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(() -> write.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                release.countDown();
+                freeze.get(5, TimeUnit.SECONDS);
+                write.get(5, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
+            tenantApplicationService.transition(id, TenantApplicationService.Transition.CANCEL_CLOSURE);
+            TenantContextHolder.runAsTenant(id, () -> {
+                assertThatThrownBy(availability::requireWritable)
+                        .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+                transactionTemplate.executeWithoutResult(tx -> availability.requireWritable());
+                tenantApplicationService.suspendTenant(id);
+                assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(tx -> availability.requireWritable()))
+                        .isInstanceOf(ForbiddenException.class);
+                tenantApplicationService.activateTenant(id);
+                transactionTemplate.executeWithoutResult(tx -> tenantRepository.findByTenantIdForUpdate(id)
+                        .orElseThrow().markDeleted());
+                assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(tx -> availability.requireWritable()))
+                        .isInstanceOf(ForbiddenException.class);
+            });
+        } finally {
+            TenantRuntime.reset();
+        }
     }
 
     @BeforeEach
@@ -696,7 +761,7 @@ class TenantMemberConcurrencyTest {
     })
     @EntityScan(basePackageClasses = Tenant.class)
     @EnableJpaRepositories(basePackageClasses = TenantRepository.class)
-    @Import({TenantInvitationApplicationService.class, TenantApplicationService.class, TenantMemberApplicationService.class, TenantMembershipCommandImpl.class})
+    @Import({TenantAvailabilityQueryImpl.class, TenantInvitationApplicationService.class, TenantApplicationService.class, TenantMemberApplicationService.class, TenantMembershipCommandImpl.class})
     static class TestApp {
     }
 }

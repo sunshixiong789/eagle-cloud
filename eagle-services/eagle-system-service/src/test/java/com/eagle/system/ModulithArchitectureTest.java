@@ -22,8 +22,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  *   com.eagle.system.operations — 看板、服务状态与在线用户管理(allowedDependencies = {log::query, userrole::query})
  *   com.eagle.system.log        — 系统日志、登录日志和审计查询(allowedDependencies = base::dead-letter)
  *   com.eagle.system.dictionary — 字典与字典项管理(allowedDependencies = {})
- *   com.eagle.system.file       — 文件管理(allowedDependencies = {userrole::query})
- *   com.eagle.system.message    — 站内消息中心与公告(allowedDependencies = {})
+ *   com.eagle.system.file       — 文件管理(allowedDependencies = {userrole::query, tenant::query})
+ *   com.eagle.system.message    — 站内消息中心与公告(allowedDependencies = {tenant::query})
  *   com.eagle.system.realtime   — 实时推送与 WebSocket 集群分发(allowedDependencies = {message::event, message::announcement-event})
  *   com.eagle.system.tenant     — 租户主数据、租户成员资格与角色隔离上下文管理(allowedDependencies = {})
  * </pre>

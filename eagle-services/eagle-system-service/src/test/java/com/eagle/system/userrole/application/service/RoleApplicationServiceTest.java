@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.application.service;
 
+import com.eagle.system.userrole.domain.port.RoleWriteGuard;
 import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.common.tenant.TenantRuntime;
 import java.util.Map;
@@ -47,6 +48,9 @@ class RoleApplicationServiceTest {
     UserRepository userRepository;
     @Mock
     TenantMembershipQuery members;
+    @Mock
+    private RoleWriteGuard writes;
+
     @InjectMocks
     RoleApplicationService service;
 

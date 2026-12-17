@@ -810,20 +810,38 @@ class MultiTenancySmokeTest {
                 Map.of("token", token)), 400)).path("errorCode").asInt()).isEqualTo(41015);
         String change = base + "/lifecycle/";
         send(HTTP, postJson(authorized(gateway, change + "REQUEST_CLOSURE", admin), Map.of()), 200);
+        var role = Map.of("roleName", "冻结测试", "roleCode", "freeze_probe", "roleDesc", "fixture", "sortOrder", 9);
+        send(HTTP, postJson(authorized(gateway, "/system/roles", admin).header("X-Tenant-Id", tenant), role), 403);
+        send(HTTP, fileUpload(gateway, admin).header("X-Tenant-Id", tenant), 403);
+        try (var db = SERVICES.systemDatabase(); var statement = db.createStatement();
+             var result = statement.executeQuery("""
+                     SELECT (SELECT count(*) FROM sys_role WHERE tenant_id='t-invite' AND role_code='freeze_probe')
+                          + (SELECT count(*) FROM sys_file WHERE tenant_id='t-invite')
+                          + (SELECT count(*) FROM sys_pending_file_upload WHERE tenant_id='t-invite')
+                     """)) {
+            assertThat(result.next()).isTrue();
+            assertThat(result.getLong(1)).isZero();
+        }
         send(HTTP, postJson(authorized(gateway, base + "/activate", admin), Map.of()), 403);
         send(HTTP, authorized(gateway, base + "/members/export", admin), 403);
         send(HTTP, postJson(authorized(gateway, change + "CANCEL_CLOSURE", admin), Map.of()), 200);
+        send(HTTP, postJson(authorized(gateway, "/system/roles", admin).header("X-Tenant-Id", tenant), role), 201);
+        send(HTTP, fileUpload(gateway, admin).header("X-Tenant-Id", tenant), 201);
         assertThat(json(send(HTTP, authorized(gateway, base + "/members/export", admin), 200))
                 .path("total").asLong()).isOne();
     }
 
-    private static long verifyFileRoundTrip(URI gateway, String token) throws Exception {
+    private static HttpRequest.Builder fileUpload(URI gateway, String token) {
         String boundary = "tenant-file";
         String multipart = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; "
                 + "filename=\"tenant.txt\"\r\nContent-Type: text/plain\r\n\r\ntenant-content\r\n--" + boundary + "--\r\n";
-        var upload = send(HTTP, authorized(gateway, "/system/api/files", token)
+        return authorized(gateway, "/system/api/files", token)
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
-                .POST(HttpRequest.BodyPublishers.ofString(multipart)), 201);
+                .POST(HttpRequest.BodyPublishers.ofString(multipart));
+    }
+
+    private static long verifyFileRoundTrip(URI gateway, String token) throws Exception {
+        var upload = send(HTTP, fileUpload(gateway, token), 201);
         long id = json(upload).path("id").asLong();
         assertThat(id).isPositive();
         assertThat(send(HTTP, authorized(gateway, "/system/api/files/" + id, token), 200).body())

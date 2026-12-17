@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.interfaces.controller;
 
+import com.eagle.system.userrole.domain.port.RoleWriteGuard;
 import com.eagle.system.tenant.command.TenantMembershipCommand;
 import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.application.service.AuthorizationQueryApplicationService;
@@ -64,6 +65,7 @@ class UserRoleHttpContractTest {
     @Autowired RoleController roles;
     @Autowired AuthorizationInternalController authorization;
     @MockitoBean UserRepository userRepository;
+    @MockitoBean RoleWriteGuard writes;
     @MockitoBean RoleRepository roleRepository;
     @MockitoBean AccountQueryPort accounts;
     @MockitoBean LoginHistoryPort loginHistoryPort;

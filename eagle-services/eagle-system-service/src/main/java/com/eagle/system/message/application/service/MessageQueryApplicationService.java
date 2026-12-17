@@ -1,5 +1,6 @@
 package com.eagle.system.message.application.service;
 
+import com.eagle.system.message.domain.port.MessageWriteGuard;
 import com.eagle.system.message.domain.model.UserMessage;
 import com.eagle.system.message.domain.repository.UserMessageRepository;
 import com.eagle.system.message.domain.model.MessageErrorCode;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MessageQueryApplicationService {
 
     private final UserMessageRepository userMessageRepository;
+    private final MessageWriteGuard writes;
 
     @Transactional(readOnly = true)
     public Page<UserMessage> listMy(Long userId, Pageable pageable) {
@@ -34,6 +36,7 @@ public class MessageQueryApplicationService {
 
     @Transactional
     public void markRead(Long userId, Long messageId) {
+        writes.requireWritable();
         UserMessage m = userMessageRepository.findById(messageId)
                 .orElseThrow(() -> MessageErrorCode.MESSAGE_NOT_FOUND.toNotFoundException());
         m.assertOwnedBy(userId);
@@ -45,6 +48,7 @@ public class MessageQueryApplicationService {
 
     @Transactional
     public int markAllRead(Long userId) {
+        writes.requireWritable();
         int updated = userMessageRepository.markAllReadByUserId(userId);
         log.info("user-messages marked all read: userId={}, count={}", userId, updated);
         return updated;

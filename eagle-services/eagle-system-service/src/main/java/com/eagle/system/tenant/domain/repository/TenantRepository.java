@@ -56,6 +56,15 @@ public interface TenantRepository extends JpaRepository<Tenant, Long>, JpaSpecif
     Optional<Tenant> findByTenantIdForUpdate(@Param("tenantId") String tenantId);
 
     /**
+     * 按业务编码共享锁定租户，允许并行业务写入，阻止生命周期变更直至事务结束。
+     * @param tenantId 目标租户编码
+     * @return 当前租户，不存在时为空
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT t FROM Tenant t WHERE t.tenantId = :tenantId")
+    Optional<Tenant> findByTenantIdForShare(@Param("tenantId") String tenantId);
+
+    /**
      * 判断指定租户编码是否已存在。
      *
      * @param tenantId 租户编码

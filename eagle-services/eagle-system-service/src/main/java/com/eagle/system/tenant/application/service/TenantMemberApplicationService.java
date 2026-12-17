@@ -88,7 +88,7 @@ public class TenantMemberApplicationService {
             String tenantId, Long accountId, UpdateTenantMemberRolesCommand command) {
         String validTenantId = TenantIdValidator.validate(tenantId);
         // 先锁定租户行再读取成员与 Owner 计数，防止并发降级/移除不同 Owner 产生写偏斜
-        findTenantForUpdateOrThrow(validTenantId).assertMutable();
+        findTenantForUpdateOrThrow(validTenantId).assertAvailable(LocalDateTime.now());
 
         TenantMember member = tenantMemberRepository.findByTenantIdAndAccountIdWithRoles(validTenantId, accountId)
                 .orElseThrow(TenantErrorCode.TENANT_MEMBER_NOT_FOUND::toNotFoundException);
@@ -118,7 +118,7 @@ public class TenantMemberApplicationService {
     @Transactional(rollbackFor = Exception.class)
     public void removeMember(String tenantId, Long accountId) {
         String validTenantId = TenantIdValidator.validate(tenantId);
-        findTenantForUpdateOrThrow(validTenantId).assertMutable();
+        findTenantForUpdateOrThrow(validTenantId).assertAvailable(LocalDateTime.now());
 
         TenantMember member = tenantMemberRepository.findByTenantIdAndAccountId(validTenantId, accountId)
                 .orElseThrow(TenantErrorCode.TENANT_MEMBER_NOT_FOUND::toNotFoundException);

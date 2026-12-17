@@ -1,5 +1,6 @@
 package com.eagle.system.message.announcement.application.service;
 
+import com.eagle.system.message.domain.port.MessageWriteGuard;
 import com.eagle.common.util.CacheLoadBudget;
 import com.eagle.system.message.announcement.application.dto.AnnouncementSnapshot;
 import com.eagle.system.message.announcement.application.dto.UserAnnouncementItem;
@@ -34,6 +35,7 @@ public class AnnouncementQueryApplicationService {
     private final CacheLoadBudget cursorLoads = new CacheLoadBudget(4);
     private final AnnouncementCachePort announcementCache;
     private final UserAnnouncementCursorRepository cursorRepository;
+    private final MessageWriteGuard writes;
 
     /** 当前用户应见公告（按 publish_time 降序），含已读标记。 */
     @Transactional(readOnly = true)
@@ -64,6 +66,7 @@ public class AnnouncementQueryApplicationService {
      */
     @Transactional
     public void markAllRead(Long userId, Set<String> userRoles, Set<String> userTags) {
+        writes.requireWritable();
         List<AnnouncementSnapshot> visible = filterVisible(userRoles, userTags);
         LocalDateTime maxPublishTime = visible.stream()
                 .map(AnnouncementSnapshot::publishTime)

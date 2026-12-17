@@ -16,7 +16,7 @@
  */
 @ApplicationModule(
         displayName = "文件管理模块",
-        allowedDependencies = {"userrole::query"}
+        allowedDependencies = {"userrole::query", "tenant::query"}
 )
 package com.eagle.system.file;
 

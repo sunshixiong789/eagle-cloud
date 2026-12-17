@@ -1,5 +1,6 @@
 package com.eagle.system.message.announcement.application.service;
 
+import com.eagle.system.message.domain.port.MessageWriteGuard;
 import com.eagle.system.message.announcement.application.command.PublishAnnouncementCommand;
 import com.eagle.system.message.announcement.domain.model.Announcement;
 import com.eagle.system.message.announcement.domain.repository.AnnouncementRepository;
@@ -31,9 +32,11 @@ import java.time.LocalDateTime;
 public class AnnouncementAdminApplicationService {
 
     private final AnnouncementRepository announcementRepository;
+    private final MessageWriteGuard writes;
 
     @Transactional
     public Announcement publish(PublishAnnouncementCommand cmd) {
+        writes.requireWritable();
         LocalDateTime publishTime = cmd.publishTime() == null ? LocalDateTime.now() : cmd.publishTime();
         Announcement a = Announcement.publish(
                 cmd.category(), cmd.title(), cmd.content(),
@@ -50,6 +53,7 @@ public class AnnouncementAdminApplicationService {
 
     @Transactional
     public void revoke(Long announcementId) {
+        writes.requireWritable();
         Announcement a = announcementRepository.findById(announcementId)
                 .orElseThrow(() -> AnnouncementErrorCode.ANNOUNCEMENT_NOT_FOUND.toNotFoundException());
         a.revoke();

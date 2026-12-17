@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.application.service;
 
+import com.eagle.system.userrole.domain.port.RoleWriteGuard;
 import com.eagle.common.exception.codes.CommonErrorCode;
 import com.eagle.system.userrole.domain.model.enums.DataScope;
 import com.eagle.system.userrole.application.query.DataScopeQuery;
@@ -38,9 +39,11 @@ public class RoleApplicationService implements DataScopeQuery {
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
     private final TenantMembershipQuery tenantMembershipQuery;
+    private final RoleWriteGuard writes;
 
     @Transactional(rollbackFor = Exception.class)
     public Role createRole(CreateRoleCommand command) {
+        writes.requireWritable();
         Role role = Role.create(
                 command.roleName(),
                 command.roleCode(),
@@ -54,6 +57,7 @@ public class RoleApplicationService implements DataScopeQuery {
     @AuditLog(module = "角色管理", action = "更新角色", logArgs = false)
     @Transactional(rollbackFor = Exception.class)
     public Role updateRole(Long id, UpdateRoleCommand command) {
+        writes.requireWritable();
         Role role = findRoleById(id);
         role.updateInfo(
                 command.roleName(),
@@ -67,6 +71,7 @@ public class RoleApplicationService implements DataScopeQuery {
     @AuditLog(module = "角色管理", action = "删除角色", logArgs = false)
     @Transactional(rollbackFor = Exception.class)
     public void deleteRole(Long id) {
+        writes.requireWritable();
         Role role = findRoleById(id);
         role.assertDeletable();
         roleRepository.delete(role);
@@ -130,6 +135,7 @@ public class RoleApplicationService implements DataScopeQuery {
 
     @Transactional(rollbackFor = Exception.class)
     public void enableRole(Long id) {
+        writes.requireWritable();
         Role role = findRoleById(id);
         role.enable();
         roleRepository.save(role);
@@ -137,6 +143,7 @@ public class RoleApplicationService implements DataScopeQuery {
 
     @Transactional(rollbackFor = Exception.class)
     public void disableRole(Long id) {
+        writes.requireWritable();
         Role role = findRoleById(id);
         role.disable();
         roleRepository.save(role);
@@ -148,6 +155,7 @@ public class RoleApplicationService implements DataScopeQuery {
     }
     @Transactional
     public void configureScope(Long id, DataScope scope, Set<Long> owners) {
+        writes.requireWritable();
         String tenantId = resolveTargetTenantId();
         Role role = findRoleById(id);
         if (!tenantId.equals(role.getTenantId()) || owners.size() > 100 || (!owners.isEmpty()

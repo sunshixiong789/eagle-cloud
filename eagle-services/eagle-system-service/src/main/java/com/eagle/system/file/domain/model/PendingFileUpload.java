@@ -41,6 +41,10 @@ public class PendingFileUpload extends TenantAuditableEntity {
         this.retryAt = retryAt;
     }
 
+    public void pauseUntil(LocalDateTime nextCheck) {
+        this.retryAt = nextCheck;
+    }
+
     public void deferRetryUntil(LocalDateTime nextAttempt) {
         if (recoveryAttempts >= MAX_RECOVERY_ATTEMPTS) {
             throw new IllegalStateException("文件恢复已达到重试上限");

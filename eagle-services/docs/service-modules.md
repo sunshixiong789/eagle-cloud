@@ -23,9 +23,9 @@
 | `tenant` | `{}` | `query`（`TenantMembershipQuery` 纯只读）、`command`（`TenantMembershipCommand` 受控写协同）、`event`（`TenantCreatedEvent`）、`port`（`TenantRoleValidationPort`、`TenantRoleProvisioningPort`、`TenantAccountLifecyclePort`） | 多租户主数据管理、成员关系、账号-租户角色权威归属（`TenantMember`）与默认租户引导 |
 | `log` | `base::dead-letter` | `query`（`LogQueries`） | 系统操作日志、登录日志、统计趋势与审计查询 |
 | `operations` | `log::query`、`userrole::query` | — | 运营看板、在线会话监控与强退 ACL、Consul/Actuator 服务状态探测 ACL |
-| `message` | `{}` | `event`（`UserMessageCreatedEvent`）、`announcement-event`（`AnnouncementPublishedEvent`） | 通用站内消息中心（消费 `user_message_send`）与公告、事务后缓存失效 |
+| `message` | `tenant::query` | `event`（`UserMessageCreatedEvent`）、`announcement-event`（`AnnouncementPublishedEvent`） | 通用站内消息中心（消费 `user_message_send`）与公告、事务后缓存失效 |
 | `realtime` | `message::event`、`message::announcement-event` | —（`MessageRealtimePushListener` 订阅事件；`ChatPushPort`） | STOMP WebSocket 长连接、聊天入口与 Redis 集群广播 |
-| `file` | `userrole::query` | —（内部 `FileStoragePort`） | 文件元数据管理、本地 / MinIO 对象存储上传下载与软删除 |
+| `file` | `userrole::query`、`tenant::query` | —（内部 `FileStoragePort`） | 文件元数据管理、本地 / MinIO 对象存储上传下载与软删除 |
 | `dictionary` | `{}` | — | 数据字典与字典项管理 |
 | `base` | `{}` | `dead-letter`（`DeadLetterStore`） | 服务级安全配置、共享死信持久化存储 |
 

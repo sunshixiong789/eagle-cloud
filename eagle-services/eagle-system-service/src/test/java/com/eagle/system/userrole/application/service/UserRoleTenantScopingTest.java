@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.application.service;
 
+import com.eagle.system.userrole.domain.port.RoleWriteGuard;
 import com.eagle.common.exception.ForbiddenException;
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.common.tenant.TenantContextErrorCode;
@@ -91,7 +92,7 @@ class UserRoleTenantScopingTest {
                 adminProperties,
                 tenantMembershipQuery,
                 tenantMembershipCommand);
-        roleService = new RoleApplicationService(roleRepository, userRepository, tenantMembershipQuery);
+        roleService = new RoleApplicationService(roleRepository, userRepository, tenantMembershipQuery, mock(RoleWriteGuard.class));
         statisticsService = new UserRoleStatisticsApplicationService(
                 userRepository, roleRepository, adminProperties, accountsPort, tenantMembershipQuery);
     }

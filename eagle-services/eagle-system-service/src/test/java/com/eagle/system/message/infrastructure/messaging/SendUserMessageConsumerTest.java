@@ -1,5 +1,6 @@
 package com.eagle.system.message.infrastructure.messaging;
 
+import com.eagle.system.message.domain.port.MessageWriteGuard;
 import com.eagle.amqp.properties.AmqpProperties;
 import com.eagle.common.alert.AlertService;
 import com.eagle.system.message.application.event.SendUserMessageMessage;
@@ -25,7 +26,7 @@ class SendUserMessageConsumerTest {
     @DisplayName("缺少业务键时沿用事件 ID，重投不重复生成站内信")
     void shouldDeduplicateWhenMessageIsReplayedWithoutBusinessKey() {
         var repository = mock(UserMessageRepository.class);
-        var consumer = new SendUserMessageConsumer(new AmqpProperties(), new SendMessageApplicationService(repository));
+        var consumer = new SendUserMessageConsumer(new AmqpProperties(), new SendMessageApplicationService(repository, mock(MessageWriteGuard.class)));
         var event = new SendUserMessageMessage();
         event.setUserId(21L);
         event.setTitle("状态更新");

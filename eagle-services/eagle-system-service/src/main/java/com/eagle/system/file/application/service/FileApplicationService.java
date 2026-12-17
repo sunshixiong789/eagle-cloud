@@ -1,5 +1,6 @@
 package com.eagle.system.file.application.service;
 
+import com.eagle.system.file.domain.port.FileWriteGuard;
 import com.eagle.system.file.domain.port.FileScopePort;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Page;
@@ -51,6 +52,7 @@ public class FileApplicationService {
     private final FileStorageProperties properties;
     private final FileUploadTransactions uploads;
     private final FileScopePort scopes;
+    private final FileWriteGuard writes;
 
     @Transactional(readOnly = true)
     public Page<FileMetadata> inventory(Pageable page) {
@@ -145,6 +147,7 @@ public class FileApplicationService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
+        writes.requireWritable();
         FileMetadata metadata = loadOrThrow(id);
         if (!SecurityUtils.hasRole("admin") && !metadata.isOwnedBy(currentUserId())) {
             throw FileErrorCode.FILE_ACCESS_DENIED.toDomainException();
