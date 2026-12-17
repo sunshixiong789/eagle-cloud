@@ -1,5 +1,7 @@
 # Eagle Cloud 2.x 架构与交付
 
+**P2 复验**　[R17–R19 公告到期、覆盖率门禁与 Redis 兼容性](verification/2026-12-17-reassessment-P2.md)
+
 **P1 复验**　[复评 P1 整改、验收范围和待验项](verification/2026-12-17-reassessment-P1.md)
 
 **P0 复验**　[复评 R01–R04 整改、验证方法和证据边界](verification/2026-12-17-reassessment-P0.md)

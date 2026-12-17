@@ -2,6 +2,8 @@
 
 [评审证据](Eagle-Cloud-架构评审报告.md) · [执行顺序](Eagle-Cloud-架构演进路线图.md) · [生产验收](Eagle-Cloud-生产验收标准.md)
 
+**复评 P2 后续**　[R17–R19 整改和本机验收](verification/2026-12-17-reassessment-P2.md)已完成。保留逐包覆盖率差距，RC1 游标跨版本切换须先停写，未授权直接滚动。
+
 **复评 P1 后续**　[复评 P1 整改、验收范围和待验项](verification/2026-12-17-reassessment-P1.md)按 R05–R16 单独记录结果，R08–R16 已通过本机验收，R05、R06 缺独占双机与容量实测，R07 缺混合压力长稳结果。
 
 **复评 P0 后续**　[R01–R04 整改与复验](verification/2026-12-17-reassessment-P0.md)更新下述四项的进度。原评审基线和分批验收数据继续保留。
