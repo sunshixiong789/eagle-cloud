@@ -7,8 +7,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * 用户信息变更事件
  * <p>
- * 当用户的资料、联系方式、角色、部门、岗位等信息发生变更时发布。
- * 消费方（如缓存处理器）通过此事件驱动缓存失效，无需在应用服务中手动 @CacheEvict。
+ * 用户资料、联系方式或角色变更后发布，供本域监听器记录用户变更。
  *
  * @author sunshixiong
  */
@@ -22,7 +21,7 @@ public class UserUpdatedEvent {
     private @Nullable Long userId;
 
     /**
-     * 用户名（缓存 key）
+     * 用户名
      */
     private String username;
 }

@@ -23,10 +23,23 @@ def check(name, text):
         raise ValueError(f"{name} 缓存范围或时效缺失")
 
 
+def check_phone_default(guide, configs):
+    # 只比对两种部署实际绑定的默认值，启用旧订阅的显式覆盖属于部署决策。
+    key = "EAGLE_AUTH_EVENTS_PHONE_CHANGED_EXTERNALIZATION_ENABLED"
+    pattern = r"(?m)^\s*externalization-enabled:\s*\$\{" + key + r":(true|false)\}\s*$"
+    defaults = [re.findall(pattern, config) for config in configs]
+    documented = re.findall(key + r"[^\n。]*?默认值(?:均)?为\s*`(true|false)`", guide)
+    if defaults != [["false"], ["false"]] or documented != ["false"]:
+        raise ValueError("请核对 Auth、单体及运维指南的手机号事件默认外发策略")
+
+
 def verify():
     for name in set(EVENT + CACHE):
         check(name, (ROOT / name).read_text())
     services = ROOT / "eagle-services"
+    check_phone_default((services / "eagle-auth-service/README.md").read_text(),
+                        [(services / f"eagle-{name}-service/src/main/resources/application.yml").read_text()
+                         for name in ("auth", "monolith")])
     publisher = next(services.glob("*/src/main/**/AuthIntegrationEventPublisher.java")).read_text()
     if (publisher.count("@OutboxHandler(") != 3 or publisher.count("throw mqEx;") != 3
             or re.search("RestClient|HttpClient|/internal/|infrastructure.remote", publisher)):

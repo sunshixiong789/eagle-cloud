@@ -169,7 +169,7 @@ Token 撤销与在线态走 Redis：`token:blacklist:{jti}`、`account:online:{a
 
 账号事件通过 `eagle-outbox-starter`（Namastack `outbox_record`）外发，`eagle_auth_events::#{'account-' + #this.accountId()}` 保证同一账号的创建、手机号变更与删除顺序投递。历史 `event_publication` 表及监听器继续支持旧载荷重放，并由 `LocalPublicationRetention` 按统一保留期清理。
 
-`EAGLE_AUTH_EVENTS_PHONE_CHANGED_EXTERNALIZATION_ENABLED` 默认为 `true`。确认目标环境没有外部订阅方后可设为 `false`（Consul KV 写入 `config/auth,prod/data` 并重启所有 Auth 实例）。
+`EAGLE_AUTH_EVENTS_PHONE_CHANGED_EXTERNALIZATION_ENABLED` 在 Auth 和单体的默认值均为 `false`。仅在需兼容既有订阅方时显式设为 `true`，核对路由与消费契约后重启相关实例。该开关只控制手机号变更事件的外发。
 
 1. 在 Auth 库查询 `handler_id = 'auth.account.phone-changed'` 且 `status = 'FAILED'` 的记录，核对 `id`、`record_key` 与处置工单。
 2. 对确认退役的记录执行 `SELECT eagle_archive_retired_phone_change(?, ?)`，绑定原记录 ID 与处置原因。返回 `1` 表示记录已原子移入 `eagle_outbox_retired_record`，返回 `0` 表示没有符合条件的记录（归档含原始载荷，沿用 Outbox 访问权限）。

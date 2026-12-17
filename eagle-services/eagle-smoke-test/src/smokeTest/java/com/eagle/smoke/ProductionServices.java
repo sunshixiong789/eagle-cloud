@@ -171,9 +171,9 @@ final class ProductionServices extends TenantSmokeEnvironment {
         }
 
         // Auth 启动时发布管理员同步事件。System 先完成角色和消息队列初始化。
-        system.start();
-        auth.start();
-        gateway.start();
+        startPrimary("system", system);
+        startPrimary("auth", auth);
+        startPrimary("gateway", gateway);
         verifyImage("system", system);
         verifyImage("auth", auth);
         verifyImage("gateway", gateway);

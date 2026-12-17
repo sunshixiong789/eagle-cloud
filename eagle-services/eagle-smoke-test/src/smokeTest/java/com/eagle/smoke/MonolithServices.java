@@ -100,7 +100,7 @@ final class MonolithServices extends TenantSmokeEnvironment {
             app.withCreateContainerCmdModifier(command -> java.util.Objects.requireNonNull(command.getHostConfig())
                     .withBinds(new Bind(volume, new Volume("/data/eagle/storage"))));
         }
-        app.start();
+        startPrimary("monolith", app);
         verifyImage("monolith", app);
         if (app.getLogs().contains("启动期 HTTP 拉取 admin Account 失败")) {
             throw new IllegalStateException("单体管理员启动期进程内同步失败");

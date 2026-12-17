@@ -8,6 +8,8 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -33,6 +35,43 @@ abstract class TenantSmokeEnvironment implements AutoCloseable {
                 .withBuildArg("JAR_FILE", "app.jar")
                 .withBuildArg("SERVER_PORT", Integer.toString(port));
         return new GenericContainer<>(built);
+    }
+
+    /** 首副本就绪后立即采样。只记录时间和内存数字，不持久化容器日志或环境变量。 */
+    static void startPrimary(String name, GenericContainer<?> container) throws IOException, InterruptedException {
+        String run = System.getenv("EAGLE_P3_RUN");
+        long before = System.nanoTime();
+        container.start();
+        if (run == null) {
+            return;
+        }
+        Instant ready = Instant.now();
+        var state = java.util.Objects.requireNonNull(container.getCurrentContainerInfo().getState());
+        long readyMs = Duration.between(Instant.parse(state.getStartedAt()), ready).toMillis();
+        // 计时排除镜像构建和拉取。引擎时钟与本机明显不一致时拒收样本。
+        if (!run.matches("[0-9a-f]{32}") || readyMs < 1
+                || readyMs > TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - before) + 1000) {
+            throw new IllegalStateException("采样批号或容器启动时间无效");
+        }
+        var status = container.execInContainer("cat", "/proc/1/status");
+        String body = status.getStdout();
+        if (status.getExitCode() != 0 || !body.startsWith("Name:\tjava\n")) {
+            throw new IllegalStateException("无法采集 Java 主进程内存");
+        }
+        long rss = memoryKiB(body, "VmRSS");
+        long peak = memoryKiB(body, "VmHWM");
+        if (rss < 1 || peak < rss) {
+            throw new IllegalStateException("容器内存采样无效");
+        }
+        System.out.printf(Locale.ROOT, "P3_STARTUP %s %s %d %d %d%n", run, name, readyMs, rss, peak);
+    }
+
+    private static long memoryKiB(String status, String key) {
+        var field = java.util.regex.Pattern.compile("(?m)^" + key + ":\\s+(\\d+) kB$").matcher(status);
+        if (!field.find()) {
+            throw new IllegalStateException("缺少内存指标 " + key);
+        }
+        return Long.parseLong(field.group(1));
     }
 
     static void verifyImage(String name, GenericContainer<?> container) {

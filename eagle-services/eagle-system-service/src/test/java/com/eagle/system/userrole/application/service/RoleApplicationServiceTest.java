@@ -18,6 +18,8 @@ import com.eagle.system.userrole.domain.repository.UserRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -164,6 +166,33 @@ class RoleApplicationServiceTest {
             assertEquals(SystemErrorCode.ROLE_SYSTEM_PROTECTED, ex.getErrorCode());
         }
     }
+
+    @ParameterizedTest
+    @EnumSource(value = DataScope.class, names = {"DEPT", "DEPT_AND_CHILD"})
+    @DisplayName("历史组织范围单独存在时无授权，混合 SELF 时只保留本人")
+    void shouldIgnoreLegacyOrganizationScopeWhenNoOrganizationSourceExists(DataScope legacy) {
+        String tenant = TenantRuntime.getDefaultTenantId();
+        Role historical = businessRole();
+        ReflectionTestUtils.setField(historical, "tenantId", tenant);
+        ReflectionTestUtils.setField(historical, "dataScope", legacy);
+        Role self = businessRole();
+        ReflectionTestUtils.setField(self, "tenantId", tenant);
+        Set<Long> actor = Set.of(1L);
+        Set<Long> oldRoles = Set.of(11L);
+        Set<Long> combined = Set.of(11L, 12L);
+        when(members.findMemberRoleIdsByAccountIds(tenant, actor))
+                .thenReturn(Map.of(1L, oldRoles)).thenReturn(Map.of(1L, combined));
+        when(roleRepository.findAllById(oldRoles)).thenReturn(java.util.List.of(historical));
+        when(roleRepository.findAllById(combined)).thenReturn(java.util.List.of(historical, self));
+
+        var denied = service.resolveScope(tenant, 1L);
+        assertFalse(denied.all());
+        assertTrue(denied.owners().isEmpty());
+        var limited = service.resolveScope(tenant, 1L);
+        assertFalse(limited.all());
+        assertEquals(actor, limited.owners());
+    }
+
     @Test
     @DisplayName("仅合并本租户有效角色，对自定义名单再次过滤失效成员")
     void shouldFilterScopeWhenRolesOrOwnersBecomeInactive() {

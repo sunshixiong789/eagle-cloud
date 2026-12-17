@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PG = "postgres:16-alpine"
 REDIS = "redis:8.6.1-alpine"
 MINIO = os.getenv("EAGLE_SMOKE_MINIO_IMAGE", "coollabsio/minio:RELEASE.2025-04-22T22-12-26Z")
-OBJECT = "fixture/smoke/blue/fixture"
+PAYLOADS = {"blue": b"saved-content", "red": b"other-content"}
 
 
 def check(value, message):
@@ -237,8 +237,8 @@ def inventory(cid):
         "auth": ["SELECT id,status FROM auth_account ORDER BY id", "SELECT count(*) FROM oauth2_authorization",
                  "SELECT id,status,payload FROM outbox_record ORDER BY id", "SELECT * FROM eagle_account_event_replay",
                  "SELECT * FROM auth_change_audit ORDER BY seq", "SELECT * FROM auth_change_archive ORDER BY seq"],
-        "system": ["SELECT tenant_id,status FROM sys_tenant ORDER BY tenant_id", "SELECT tenant_id,account_id,owner FROM sys_tenant_member",
-                   "SELECT tenant_id,object_key,size FROM sys_file", "SELECT event_id,status FROM sys_dead_letter",
+        "system": ["SELECT tenant_id,status FROM sys_tenant ORDER BY tenant_id", "SELECT tenant_id,account_id,owner FROM sys_tenant_member ORDER BY tenant_id,account_id",
+                   "SELECT tenant_id,object_key,size FROM sys_file ORDER BY tenant_id,id", "SELECT event_id,status FROM sys_dead_letter",
                    "SELECT * FROM user_message_failure", "SELECT * FROM sys_upload_replay",
                    "SELECT * FROM sys_change_audit ORDER BY seq", "SELECT * FROM sys_change_archive ORDER BY seq"]}
     for db, name in (("system", "sys"), ("auth", "auth")):
@@ -252,27 +252,37 @@ def main():
         pg, redis = (stack.enter_context(server(image)) for image in (PG, REDIS))
         exercise(pg)
         retention(pg)
+        # 同一账号加入两租户，原始文件名、大小相同，内容不同，防止恢复时只按账号或文件名覆盖。
+        sql(pg, "system", """
+            INSERT INTO sys_tenant(tenant_id,name,status,create_time,max_members)
+                VALUES ('red','fixture-red','ACTIVE',now(),5);
+            INSERT INTO sys_tenant_member(tenant_id,account_id,status,owner,joined_at,create_time)
+                VALUES ('red',72,'ACTIVE',true,now(),now());
+            INSERT INTO sys_file(id,tenant_id,deleted,create_time,size,version,bucket,object_key,original_name,uploaded_by)
+                VALUES(902,'red',false,now(),13,0,'smoke','red/fixture','example.txt','72');""")
         store = stack.enter_context(object_store())
         expected = inventory(pg)
         docker("exec", redis, "redis-cli", "SET", "token:blacklist:old-session", "1", "EX", "3600")
-        docker("exec", pg, "sh", "-ec", "mkdir -p /files/blue; printf 'saved-content' >/files/blue/fixture")
-        payload = docker("exec", pg, "cat", "/files/blue/fixture")
-        docker("exec", "-i", store, "mc", "pipe", OBJECT, data=payload)
+        for tenant, payload in PAYLOADS.items():
+            docker("exec", pg, "mkdir", "-p", "/files/" + tenant)
+            docker("exec", "-i", pg, "tee", f"/files/{tenant}/fixture", data=payload)
+            docker("exec", "-i", store, "mc", "pipe", f"fixture/smoke/{tenant}/fixture", data=payload)
         # 备份窗口内暂停合成写入，记录最后一致点。快照之后再提交一个可量化的哨兵。
         snapshot = time.monotonic()
         docker("exec", redis, "redis-cli", "SAVE")
         rdb = docker("exec", redis, "cat", "/data/dump.rdb")
         dumps = {db: docker("exec", pg, "pg_dump", "-Fc", "-U", "postgres", "-d", db) for db in expected}
-        obj = docker("exec", store, "mc", "cat", OBJECT)
-        files = docker("exec", pg, "tar", "cf", "-", "-C", "/files", "blue")
+        objects = {tenant: docker("exec", store, "mc", "cat", f"fixture/smoke/{tenant}/fixture")
+                   for tenant in PAYLOADS}
+        files = docker("exec", pg, "tar", "cf", "-", "-C", "/files", *PAYLOADS)
         sql(pg, "auth", "UPDATE auth_account SET status='ACTIVE' WHERE id=72")
         sql(pg, "system", "DELETE FROM sys_file WHERE id=900")
         docker("exec", redis, "redis-cli", "FLUSHDB")
         start = time.monotonic()
         target, cache = (stack.enter_context(server(image)) for image in (PG, REDIS))
         restored = stack.enter_context(object_store())
-        docker("exec", "-i", restored, "mc", "pipe", OBJECT, data=obj)
-        check(docker("exec", restored, "mc", "cat", OBJECT) == payload, "共享文件不匹配")
+        for tenant, content in objects.items():
+            docker("exec", "-i", restored, "mc", "pipe", f"fixture/smoke/{tenant}/fixture", data=content)
         sql(target, "postgres", "CREATE ROLE observer; CREATE ROLE reader; CREATE DATABASE auth; CREATE DATABASE system;")
         for db, dump in dumps.items():
             docker("exec", "-i", target, "pg_restore", "--exit-on-error", "-U", "postgres", "-d", db, data=dump)
@@ -281,16 +291,28 @@ def main():
         docker("restart", cache)
         wait(cache, REDIS)
         check(expected == inventory(target), "数据库恢复对账异常")
-        check(docker("exec", target, "cat", "/files/blue/fixture") == payload, "文件不匹配")
+        for tenant, expected_payload in PAYLOADS.items():
+            # 按恢复后的成员和文件元数据寻址，校验两种存储都返回该租户的内容。
+            key = sql(target, "system", """SELECT f.object_key FROM sys_file f
+                JOIN sys_tenant_member m ON f.tenant_id=m.tenant_id AND f.uploaded_by=m.account_id::text
+                WHERE m.tenant_id=:'tenant' AND m.account_id=72 AND f.original_name='example.txt'
+                AND f.bucket='smoke' AND f.deleted=false AND f.size=13""", "tenant=" + tenant)
+            check(key == tenant + "/fixture", "恢复后租户与对象键不匹配")
+            check(docker("exec", target, "cat", "/files/" + key) == expected_payload, "本地文件内容不匹配")
+            check(docker("exec", restored, "mc", "cat", "fixture/smoke/" + key) == expected_payload,
+                  "共享对象内容不匹配")
         check(docker("exec", cache, "redis-cli", "GET", "token:blacklist:old-session").strip() == b"1", "撤销状态丢失")
         check(sql(target, "auth", "SELECT count(*) FROM oauth2_authorization") == "0", "已失效授权恢复")
         check(sql(target, "auth", "SELECT status FROM auth_account WHERE id=72") == "FROZEN", "丢失恢复点")
         sql(target, "system", "UPDATE sys_tenant SET status='ACTIVE' WHERE tenant_id='blue'")
         elapsed = time.monotonic() - start
-        print(json.dumps(dict(database_hash=expected, file_sha256=hashlib.sha256(payload).hexdigest(),
-              backup_bytes=sum(map(len,dumps.values()))+len(rdb)+len(files)+len(obj), minio_bytes=len(obj), rpo_seconds=round(start-snapshot,3),
-              rto_seconds=round(elapsed,3), after_snapshot_changes_excluded=2)))
         check(start-snapshot <= 300 and elapsed <= 7200, "恢复超出目标")
+        sizes = sum(map(len, objects.values()))
+        hashes = {tenant: hashlib.sha256(value).hexdigest() for tenant, value in objects.items()}
+        check(len(set(hashes.values())) == len(PAYLOADS), "不同租户恢复成了同一内容")
+        print(json.dumps(dict(database_hash=expected, file_sha256=hashes["blue"], tenant_file_sha256=hashes,
+              backup_bytes=sum(map(len,dumps.values()))+len(rdb)+len(files)+sizes, minio_bytes=sizes,
+              rpo_seconds=round(start-snapshot,3), rto_seconds=round(elapsed,3), after_snapshot_changes_excluded=2)))
 
 
 if __name__ == "__main__":

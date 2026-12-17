@@ -1,4 +1,4 @@
-# P1 本机可靠性演练
+# 本机可靠性与启动观测
 
 从仓库根目录执行。测试新建临时容器、网络、卷和合成租户，只对本轮资源暂停 Redis、停止服务组、注入约束或恢复快照。先确认 Docker context 指向本机独占的测试引擎。不要传入生产连接、运行口令、共享环境路径或外部通知地址。脚本需要 JDK 25、Docker、Python 3、Gradle Wrapper 和可用的镜像。容器规格与主机保障的边界见[验收记录](../../docs/architecture/verification/2026-12-17-P1.md)。
 
@@ -43,3 +43,33 @@ Prometheus 读取 `eagle-services/observability/prometheus/targets/*.json`。默
 仅在可独占、可停机、已获授权的双机环境演练。分别部署双单体和两组三服务，保留独立数据库、Redis、共享存储及实际入口。冻结版本、实例地址、主机配额、流量模型与基础设施余量。用混合租户负载建立基线，保存已确认写入的业务键清单、文件摘要与会话。
 
 从主机退出开始计时，经真实入口确认摘流、旧会话、文件读取、新文件和新写入，检查已确认业务键零缺失。恢复须不超过 300 秒。持续核对剩余副本读写分位、错误率、连接等待、嵌套事务和告警回执。恢复主机后复查重新注册及积压收敛，附原始时间序列与对账记录。完成前保留 P1-07 和 P1-13 待验。
+
+## P3 的复核入口
+
+业务触发依据与重新评估条件见[技术债清单](../../docs/architecture/Eagle-Cloud-技术债清单.md)。这里采集已支持的 JVM 方案和共享存储的对照数据。复跑前确认 Docker 指向本机。所有服务使用合成凭据与独立测试网络，不在生产环境执行。
+
+```sh
+set -e
+mkdir -p build/p3
+export EAGLE_P3_RUN="$(python3 -c 'import uuid; print(uuid.uuid4().hex)')"
+export EAGLE_SMOKE_MINIO_IMAGE=coollabsio/minio:RELEASE.2025-04-22T22-12-26Z
+suite='*MultiTenancySmokeTest.shouldEnforceEndToEndMultiTenancyAcrossContainers'
+./gradlew --offline --max-workers=2 "-PeagleSmokeMinioImage=$EAGLE_SMOKE_MINIO_IMAGE" \
+  build jacocoTestCoverageVerification stageBootJar :eagle-services:eagle-smoke-test:check \
+  :eagle-services:eagle-smoke-test:monolithSmokeTest --tests "$suite" \
+  :eagle-services:eagle-smoke-test:monolithHaSmokeTest --tests "$suite" \
+  :eagle-services:eagle-smoke-test:smokeTest --tests "$suite"
+python3 -B deploy/verification/startup.py "$EAGLE_P3_RUN" > "build/p3/startup-$EAGLE_P3_RUN.json"
+python3 -B deploy/verification/recovery.py > "build/p3/recovery-$EAGLE_P3_RUN.json"
+python3 -B deploy/verification/catalog.py
+python3 -B deploy/verification/rules.py
+python3 -B -m unittest discover -s deploy/verification
+unset EAGLE_P3_RUN
+```
+
+Gradle 需提前缓存依赖。上面只选取一条端到端用例在三种规格上复跑，不能据此签收完整发布套件。测试报告会覆盖同名任务的旧结果。仅采集本轮批号，任一规格缺失服务、批号不符、重复采样、存在失败或跳过用例，汇总均报错。未设置 `EAGLE_P3_RUN` 时常规回归不执行采样。
+
+- `ready_ms` 从本机 Docker 引擎报告的首容器启动时间算到现有健康等待成功。基础依赖已就绪，使用新进程和空业务库，含初始化、迁移和探测开销。三服务分别计时，按 System、Auth、Gateway 启动。主机与引擎时钟须一致。
+- `rss_kib` 和 `peak_rss_kib` 分别取该时点容器内 Java 主进程的 VmRSS 与 VmHWM。内存单位为 KiB，不代表整台主机、容器所有进程、Java 堆上限或业务满载内存。比较不同方案前应固定资源、JVM 参数、数据规模和启动并发，重复取样。
+- `monolith_file_recovery_ms` 来自单体用例的 A08 行，并用于区分精简单体和高可用单体。计时从调用停止写入实例到原文件校验和新文件读写完成，包含停机开销，精简版还包括重启时间。两种规格的报告对调、记录缺失或超出 300 秒均拒收。未覆盖真实主机故障。
+- 恢复演练在两个租户下用同一账号放置同名同大小、内容不同的文件，按恢复后的成员和对象键读取本地文件与 MinIO。`tenant_file_sha256` 保存逐租户摘要，`file_sha256` 延续原 blue 文件字段。按全库恢复核对，未提供单租户时间点恢复。

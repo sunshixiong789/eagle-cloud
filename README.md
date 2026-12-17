@@ -41,7 +41,7 @@
 - **字段级加密** — AES-256 JPA `AttributeConverter`，`@Convert` 渐进迁移
 - **操作审计** — `@AuditLog`，AOP + 异步落表
 - **全链路灰度 / 压测** — `X-Eagle-Gray` 染色标记透传 + `LoadBalancer` 按 Consul `metadata.gray` 灰度路由与基线隔离
-- **GraalVM Native Image** — 支持原生镜像；日常 `gradle build` 不跑 AOT
+- **GraalVM Native Image** — 实验性构建，日常 `./gradlew build` 跳过 AOT，生产按 JVM 验收
 
 ## 技术栈
 

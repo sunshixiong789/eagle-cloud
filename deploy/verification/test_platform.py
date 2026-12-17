@@ -1,5 +1,5 @@
 import unittest
-from rules import check, verify
+from rules import check, check_phone_default, verify
 from coverage_tiers import classify
 
 
@@ -11,6 +11,18 @@ class PlatformTest(unittest.TestCase):
         for change in ["注册和删除支持 HTTP 兜底", "Redisson + Caffeine", "多级缓存"]:
             with self.assertRaises(ValueError):
                 check("README.md", "禁止点对点 HTTP 兜底。\n" + change)
+
+    def test_prevent_inconsistent_phone_event_defaults(self):
+        key = "EAGLE_AUTH_EVENTS_PHONE_CHANGED_EXTERNALIZATION_ENABLED"
+        config = "externalization-enabled: $" + "{" + key + ":false}"
+        guide = f"`{key}` 默认值为 `false`"
+        check_phone_default(guide, [config, config])
+        for changed in ("", config.replace("false", "true"), config + "\n" + config):
+            with self.assertRaises(ValueError):
+                check_phone_default(guide, [config, changed])
+        for bad_guide in ("", guide.replace("false", "true") + "，可设为 `false`", guide + "\n" + guide):
+            with self.assertRaises(ValueError):
+                check_phone_default(bad_guide, [config, config])
 
     def test_tiers(self):
         for module, package, counter, target in [
