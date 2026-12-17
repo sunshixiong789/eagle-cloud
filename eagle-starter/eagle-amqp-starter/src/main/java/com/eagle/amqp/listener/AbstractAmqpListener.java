@@ -127,7 +127,8 @@ public abstract class AbstractAmqpListener<T extends BaseEvent> {
      * @param cause   反序列化异常
      */
     protected void onDeserializationFailed(Message message, String rawBody, Exception cause) {
-        log.error("[AMQP DESERIALIZE FAILED] queue={}, body={}", resolveQueueName(), rawBody, cause);
+        log.error("[AMQP DESERIALIZE FAILED] queue={}, bytes={}, reason={}",
+                resolveQueueName(), message.getBody().length, cause.getClass().getSimpleName());
     }
 
     // ---------------------------------------------------------------------

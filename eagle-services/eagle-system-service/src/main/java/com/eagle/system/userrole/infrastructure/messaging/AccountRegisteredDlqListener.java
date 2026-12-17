@@ -62,8 +62,8 @@ public class AccountRegisteredDlqListener extends AbstractDlqListener<AccountReg
 
     @Override
     protected void handleDeadLetter(AccountRegisteredMessage event, int totalAttempts) {
-        log.error("[DLQ ALERT] account-registered dead-letter: eventId={}, accountId={}, username={}, attempts={}",
-                event.getEventId(), event.getAccountId(), event.getUsername(), totalAttempts);
+        log.error("[DLQ ALERT] account-registered dead-letter: eventId={}, accountId={}, attempts={}",
+                event.getEventId(), event.getAccountId(), totalAttempts);
         RuntimeException persistFailure = null;
         try {
             // 1) 落库 — 即使告警链路失败也留下原始证据
@@ -82,7 +82,6 @@ public class AccountRegisteredDlqListener extends AbstractDlqListener<AccountReg
                     Map.of(
                             "eventId", String.valueOf(event.getEventId()),
                             "accountId", String.valueOf(event.getAccountId()),
-                            "username", String.valueOf(event.getUsername()),
                             "totalAttempts", String.valueOf(totalAttempts)),
                     null,
                     Instant.now()));

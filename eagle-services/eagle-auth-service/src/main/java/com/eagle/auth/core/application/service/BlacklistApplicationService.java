@@ -59,8 +59,8 @@ public class BlacklistApplicationService {
                 cmd.type(), cmd.value(), cmd.reason(), cmd.expiresAt(),
                 cmd.operatorId(), cmd.operatorName());
         Blacklist saved = repository.save(blacklist);
-        log.info("blacklist added: id={}, type={}, value={}",
-                saved.getId(), saved.getType(), saved.getValue());
+        log.info("blacklist added: id={}, type={}",
+                saved.getId(), saved.getType());
         return saved;
     }
 
@@ -89,8 +89,8 @@ public class BlacklistApplicationService {
         blacklist.publishRemovedEvent();
         repository.save(blacklist);
         repository.deleteById(id);
-        log.info("blacklist removed: id={}, type={}, value={}",
-                id, blacklist.getType(), blacklist.getValue());
+        log.info("blacklist removed: id={}, type={}",
+                id, blacklist.getType());
     }
 
     /**

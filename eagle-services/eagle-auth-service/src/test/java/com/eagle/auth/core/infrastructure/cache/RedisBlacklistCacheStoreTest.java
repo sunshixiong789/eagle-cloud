@@ -1,5 +1,9 @@
 package com.eagle.auth.core.infrastructure.cache;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.slf4j.LoggerFactory;
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +39,33 @@ class RedisBlacklistCacheStoreTest {
     void setUp() {
         when(redisTemplate.opsForSet()).thenReturn(setOperations);
         store = new RedisBlacklistCacheStore(redisTemplate);
+    }
+
+    @Test
+    @DisplayName("黑名单 Redis 降级日志不带原值与供应商异常正文")
+    void shouldOmitValuesAndCausesWhenRedisFails() {
+        Logger logger = (Logger) LoggerFactory.getLogger(RedisBlacklistCacheStore.class);
+        var capture = new ListAppender<ILoggingEvent>();
+        capture.start();
+        logger.addAppender(capture);
+        try {
+            String value = "privacy-check@example.invalid";
+            var failure = new RedisConnectionFailureException(value + " token-marker");
+            when(setOperations.add("auth:blacklist:EMAIL", value)).thenThrow(failure);
+            when(setOperations.remove("auth:blacklist:EMAIL", value)).thenThrow(failure);
+            when(setOperations.isMember("auth:blacklist:EMAIL", value)).thenThrow(failure);
+            store.add(BlacklistType.EMAIL, value);
+            store.remove(BlacklistType.EMAIL, value);
+            assertThat(store.isMember(BlacklistType.EMAIL, value)).isFalse();
+            assertThat(capture.list).hasSize(3).allSatisfy(entry -> {
+                assertThat(entry.getFormattedMessage()).contains("EMAIL", "RedisConnectionFailureException")
+                        .doesNotContain(value, "token-marker");
+                assertThat(entry.getThrowableProxy()).isNull();
+            });
+        } finally {
+            logger.detachAppender(capture);
+            capture.stop();
+        }
     }
 
     @Test

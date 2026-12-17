@@ -176,6 +176,14 @@ class MultiTenancySmokeTest {
         long warming = System.nanoTime();
         verifySharedDictionary(gateway, adminToken, List.of(aliceAlphaToken, aliceBetaToken));
         verifyAnnouncementPrecision(gateway, tenantAlpha, aliceAccountId, aliceAlphaToken, aliceBetaToken);
+        String mailbox = "blacklist-" + UUID.randomUUID() + "@example.invalid";
+        String phone = "13988372961";
+        for (var item : Map.of("EMAIL", mailbox, "PHONE", phone).entrySet()) {
+            var added = send(HTTP, postJson(authorized(gateway, "/auth/admin/blacklist", adminToken),
+                    Map.of("type", item.getKey(), "value", item.getValue(), "reason", "privacy-check")), 201);
+            long id = json(added).path("id").asLong();
+            send(HTTP, authorized(gateway, "/auth/admin/blacklist/" + id, adminToken).DELETE(), 204);
+        }
         if (TenantSmokeEnvironment.reliability()) {
             ReliabilityProbe.verifyCache(SERVICES, HTTP, adminToken, aliceAlphaToken, warming);
         }
@@ -320,7 +328,7 @@ class MultiTenancySmokeTest {
         send(HTTP, authorized(gateway, "/accounts/" + aliceAccountId, adminToken).DELETE(), 204);
         assertRevoked(systems, "delete", roles, finalToken, true);
         refresh(refreshEndpoint, finalGrant, 400);
-        verifyProductionLogs(List.of(SERVICES.adminPassword(), alicePassword, adminToken, aliceAlphaToken,
+        verifyProductionLogs(List.of("private-outbox-marker", mailbox, phone, SERVICES.adminPassword(), alicePassword, adminToken, aliceAlphaToken,
                 aliceBetaToken, reducedToken, json(reducedGrant).path("refresh_token").asString()));
         if (TenantSmokeEnvironment.reliability() && SERVICES instanceof ProductionServices cluster) {
             long id = verifyFileRoundTrip(cluster.gatewayPeer(), adminToken);

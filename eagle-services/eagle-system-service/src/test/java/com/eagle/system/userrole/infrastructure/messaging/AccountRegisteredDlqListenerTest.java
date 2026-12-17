@@ -68,7 +68,7 @@ class AccountRegisteredDlqListenerTest {
         assertThat(sent.title()).contains("AccountRegistered");
         assertThat(sent.contexts())
                 .containsEntry("accountId", "100")
-                .containsEntry("username", "alice")
+                .doesNotContainKey("username")
                 .containsEntry("totalAttempts", "16")
                 .containsKey("eventId");
     }

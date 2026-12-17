@@ -28,7 +28,7 @@ public class RedisBlacklistCacheStore implements BlacklistCacheStore {
         try {
             redisTemplate.opsForSet().add(key(type), value);
         } catch (Exception e) {
-            log.warn("blacklist cache add failed: type={}, value={}", type, value, e);
+            log.warn("blacklist cache add failed: type={}, reason={}", type, e.getClass().getSimpleName());
         }
     }
 
@@ -37,7 +37,7 @@ public class RedisBlacklistCacheStore implements BlacklistCacheStore {
         try {
             redisTemplate.opsForSet().remove(key(type), value);
         } catch (Exception e) {
-            log.warn("blacklist cache remove failed: type={}, value={}", type, value, e);
+            log.warn("blacklist cache remove failed: type={}, reason={}", type, e.getClass().getSimpleName());
         }
     }
 
@@ -47,8 +47,7 @@ public class RedisBlacklistCacheStore implements BlacklistCacheStore {
             Boolean hit = redisTemplate.opsForSet().isMember(key(type), value);
             return Boolean.TRUE.equals(hit);
         } catch (Exception e) {
-            log.warn("blacklist cache check failed (fallback to DB): type={}, value={}",
-                    type, value, e);
+            log.warn("blacklist cache check failed (fallback to DB): type={}, reason={}", type, e.getClass().getSimpleName());
             return false;
         }
     }

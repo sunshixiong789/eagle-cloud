@@ -55,7 +55,8 @@ def logs(expr):
 rows = wait("Alloy ingestion", lambda: logs('{job="eagle"}'))
 lines = [v[1] for row in rows for v in row["values"]]
 assert lines == ["level=INFO trace_id=" + trace], "原文或非法字段穿过白名单"
-assert "fixture-secret" not in json.dumps(rows) and "filename" not in json.dumps(rows)
+assert all(marker not in json.dumps(rows) for marker in (
+    "fixture-secret", "filename", "quarantine-marker", "privacy-check@example.invalid", "13988372961"))
 target = re.search(link["matcherRegex"], lines[0]).group(1)
 data = wait("Tempo trace", lambda: call(api + "proxy/uid/Tempo/api/traces/" + target))
 assert "contract-test" in json.dumps(data)
@@ -73,7 +74,9 @@ def main():
                    GRAFANA_ADMIN_PASSWORD=password)
         sample = Path(tmp) / "fixture-secret.json"
         sample.write_text("\n".join([json.dumps({"trace.id": trace, "log.level": "INFO",
-                                                  "message": "fixture-secret", "authorization": "fixture-secret"}),
+                                                  "message": "privacy-check@example.invalid 13988372961",
+                                                  "error.stack_trace": "quarantine-marker",
+                                                  "authorization": "fixture-secret"}),
                                      json.dumps({"traceId": "fixture-secret", "level": "WARN"}),
                                      json.dumps({"traceId": trace, "level": "fixture-secret"}),
                                      "fixture-secret"]) + "\n")
@@ -90,7 +93,7 @@ def main():
             for service in ("alloy", "loki", "tempo", "grafana"):
                 if service not in run("ps", "--services", "--status", "running").splitlines():
                     raise subprocess.CalledProcessError(1, service)
-            subprocess.run(["docker","run","--rm","-i","--network",project+"_default","python:3.12.12-bookworm",
+            subprocess.run(["docker","run","--rm","-i","--network",project+"_default","python:3.12.12-slim-bookworm",
                             "python","-c",PROBE], input=password+"\n"+trace, text=True,
                            timeout=505, check=True)
         except subprocess.CalledProcessError as ex:

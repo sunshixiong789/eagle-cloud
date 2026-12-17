@@ -44,7 +44,7 @@ public class BlacklistCacheSyncHandler {
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public void onAdded(BlacklistAddedEvent event) {
         cacheStore.add(event.type(), event.value());
-        log.info("blacklist cache add: type={}, value={}", event.type(), event.value());
+        log.info("blacklist cache add: id={}, type={}", event.id(), event.type());
         forceLogoutAffected(event.type(), event.value());
     }
 
@@ -52,7 +52,7 @@ public class BlacklistCacheSyncHandler {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onRemoved(BlacklistRemovedEvent event) {
         cacheStore.remove(event.type(), event.value());
-        log.info("blacklist cache remove: type={}, value={}", event.type(), event.value());
+        log.info("blacklist cache remove: id={}, type={}", event.id(), event.type());
     }
 
     /**
@@ -71,8 +71,8 @@ public class BlacklistCacheSyncHandler {
             return;
         }
         AccountSecurityEventHandler.revokeSessions(onlineUserPort, jtis);
-        log.info("blacklist forced logout: accountId={}, sessionCount={}, type={}, value={}",
-                accountId, jtis.size(), type, value);
+        log.info("blacklist forced logout: accountId={}, sessionCount={}, type={}",
+                accountId, jtis.size(), type);
     }
 
     private @Nullable Long resolveAccountId(BlacklistType type, String value) {
