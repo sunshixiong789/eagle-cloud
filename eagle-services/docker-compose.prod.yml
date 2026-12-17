@@ -48,8 +48,8 @@ services:
       - EAGLE_JWT_KEYSTORE_LOCATION=file:/etc/eagle/jwt-keystore.p12
       - EAGLE_SESSION_NAMESPACE
       - EAGLE_JWT_KEYSTORE_PASSWORD
-      # Consul (外部集群端点,无默认值 → fail-fast)
-      - CONSUL_HOST=${CONSUL_HOST:?必须指定 Consul 内网地址}
+      # Consul (同机 Docker 网络填 consul；跨机集群填内网 IP，无默认值 → fail-fast)
+      - CONSUL_HOST=${CONSUL_HOST:?必须指定 Consul 地址}
       - CONSUL_PORT=${CONSUL_PORT:-8500}
       - CONSUL_DISCOVERY_ENABLED=true
       - CONSUL_CONFIG_ENABLED=true
@@ -58,19 +58,67 @@ services:
       # Spring Cloud Consul 5.x 把 token 拆成 discovery / config 两处，application.yml 已同时喂给两边。
       - CONSUL_TOKEN=${CONSUL_TOKEN:?必须提供 Consul 服务令牌}
       - CONSUL_INSTANCE_IP=${CONSUL_INSTANCE_IP:?必须指定本机内网地址}
+      # 以下采用裸键透传（无 = 号）：仅当 env 文件中显式定义时才注入容器；
+      # 使用 Consul KV + 精简 runtime.env 时未定义键会被完全省略，不会覆盖 KV 中的配置。
+      - DB_HOST
+      - DB_PORT
+      - DB_USERNAME
+      - DB_PASSWORD
+      - DB_POOL_MAX
+      - DB_POOL_MIN
+      - REDIS_HOST
+      - REDIS_PORT
+      - REDIS_PASSWORD
+      - REDIS_POOL_MAX_ACTIVE
+      - REDIS_POOL_MAX_IDLE
+      - REDIS_POOL_MIN_IDLE
+      - REDIS_POOL_MAX_WAIT
+      - RABBITMQ_HOST
+      - RABBITMQ_PORT
+      - RABBITMQ_USERNAME
+      - RABBITMQ_PASSWORD
+      - RABBITMQ_VHOST
+      - RABBITMQ_EXCHANGE_PREFIX
+      - EAGLE_ADMIN_USERNAME
+      - EAGLE_ADMIN_NAME
+      - EAGLE_ADMIN_EMAIL
+      - EAGLE_ADMIN_PHONE
+      - EAGLE_ADMIN_PASSWORD
+      - EAGLE_REMEMBER_ME_KEY
       - EAGLE_AUTHORIZATION_SYSTEM_ENABLED=${EAGLE_AUTHORIZATION_SYSTEM_ENABLED:-true}
       - EAGLE_AUTH_TO_SYSTEM_SECRET
       - EAGLE_SYSTEM_TO_AUTH_SECRET
       - EAGLE_OAUTH_ISSUER
       - EAGLE_OAUTH_TOKEN_URI
+      - EAGLE_OAUTH_REDIRECT_URIS
+      - EAGLE_OAUTH_POST_LOGOUT_REDIRECT_URIS
+      - EAGLE_TENANT_ENABLED
+      - EAGLE_ENCRYPT_SECRET_KEY
+      - EAGLE_GRAY_TAG
+      - EAGLE_AUTH_EVENTS_PHONE_CHANGED_EXTERNALIZATION_ENABLED
+      - SMS_WEBHOOK_URL
+      - SMS_WEBHOOK_TOKEN
+      - SMS_CONNECT_TIMEOUT
+      - SMS_READ_TIMEOUT
+      - WECHAT_APP_APP_ID
+      - WECHAT_APP_APP_SECRET
+      - WECHAT_MINI_APP_ID
+      - WECHAT_MINI_APP_SECRET
+      - WECHAT_WEB_APP_ID
+      - WECHAT_WEB_APP_SECRET
+      - WECHAT_WEB_REDIRECT_URI
+      - WECHAT_MP_APP_ID
+      - WECHAT_MP_APP_SECRET
+      - WECHAT_MP_REDIRECT_URI
+      - APPLE_AUTH_ENABLED
+      - APPLE_CLIENT_ID
+      - APPLE_TEAM_ID
+      - APPLE_KEY_ID
+      - APPLE_PRIVATE_KEY
       - DB_NAME=eagle_auth          # 每服务固定，不进 KV
       - REDIS_DATABASE=0            # 每服务固定，不进 KV
       - JAVA_OPTS=${AUTH_JAVA_OPTS:--server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0 -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=96m -XX:MaxDirectMemorySize=128m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai}
       - TZ=${TZ:-Asia/Shanghai}
-      # ⚠️ 其余配置（数据源 / Redis / RabbitMQ 连接与凭据、OAuth、短信、第三方登录…）
-      #    已迁到 Consul KV，见 docs/consul-config.md。
-      #    不要在这里加回来 —— 真实环境变量的优先级**高于** Consul，
-      #    在此重复声明会静默盖掉 KV 里的值。
     volumes:
       - auth-logs:/app/logs
       - type: bind
@@ -114,7 +162,7 @@ services:
       - SERVER_PORT=${SERVER_PORT:-8082}
       - MANAGEMENT_PORT=${SYSTEM_MANAGEMENT_PORT:-18082}
       # Consul
-      - CONSUL_HOST=${CONSUL_HOST:?必须指定 Consul 内网地址}
+      - CONSUL_HOST=${CONSUL_HOST:?必须指定 Consul 地址}
       - CONSUL_PORT=${CONSUL_PORT:-8500}
       - CONSUL_DISCOVERY_ENABLED=true
       - CONSUL_CONFIG_ENABLED=true
@@ -123,6 +171,27 @@ services:
       # Spring Cloud Consul 5.x 把 token 拆成 discovery / config 两处，application.yml 已同时喂给两边。
       - CONSUL_TOKEN=${CONSUL_TOKEN:?必须提供 Consul 服务令牌}
       - CONSUL_INSTANCE_IP=${CONSUL_INSTANCE_IP:?必须指定本机内网地址}
+      # 裸键透传：未在 env 文件定义时自动省略，不覆盖 Consul KV
+      - DB_HOST
+      - DB_PORT
+      - DB_USERNAME
+      - DB_PASSWORD
+      - DB_POOL_MAX
+      - DB_POOL_MIN
+      - REDIS_HOST
+      - REDIS_PORT
+      - REDIS_PASSWORD
+      - REDIS_POOL_MAX_ACTIVE
+      - REDIS_POOL_MAX_IDLE
+      - REDIS_POOL_MIN_IDLE
+      - REDIS_POOL_MAX_WAIT
+      - RABBITMQ_HOST
+      - RABBITMQ_PORT
+      - RABBITMQ_USERNAME
+      - RABBITMQ_PASSWORD
+      - RABBITMQ_VHOST
+      - RABBITMQ_EXCHANGE_PREFIX
+      - EAGLE_ADMIN_USERNAME
       - EAGLE_SYSTEM_TO_AUTH_SECRET
       - EAGLE_OAUTH_ISSUER
       - EAGLE_OAUTH_JWK_SET_URI
@@ -132,14 +201,14 @@ services:
       - EAGLE_STORAGE_MINIO_ACCESS_KEY
       - EAGLE_STORAGE_MINIO_SECRET_KEY
       - EAGLE_FILE_BUCKET
+      - EAGLE_FILE_MAX_SIZE_MB
+      - EAGLE_TENANT_ENABLED
+      - EAGLE_ENCRYPT_SECRET_KEY
+      - EAGLE_GRAY_TAG
       - DB_NAME=eagle_system        # 每服务固定，不进 KV
       - REDIS_DATABASE=0            # 每服务固定，不进 KV
       - JAVA_OPTS=${SYSTEM_JAVA_OPTS:--server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0 -XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=128m -XX:MaxDirectMemorySize=512m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai}
       - TZ=${TZ:-Asia/Shanghai}
-      # ⚠️ 其余配置（数据源 / Redis / RabbitMQ 连接与凭据、OAuth、短信、第三方登录…）
-      #    已迁到 Consul KV，见 docs/consul-config.md。
-      #    不要在这里加回来 —— 真实环境变量的优先级**高于** Consul，
-      #    在此重复声明会静默盖掉 KV 里的值。
     volumes:
       - system-logs:/app/logs
     logging: *default-logging
@@ -175,7 +244,7 @@ services:
       - SERVER_PORT=8080
       - MANAGEMENT_PORT=${GATEWAY_MANAGEMENT_PORT:-18080}
       - GATEWAY_TRUSTED_PROXIES=${GATEWAY_TRUSTED_PROXIES:?必须指定前置代理地址正则}
-      - CONSUL_HOST=${CONSUL_HOST:?必须指定 Consul 内网地址}
+      - CONSUL_HOST=${CONSUL_HOST:?必须指定 Consul 地址}
       - CONSUL_PORT=${CONSUL_PORT:-8500}
       - CONSUL_DISCOVERY_ENABLED=true
       - CONSUL_CONFIG_ENABLED=true
@@ -184,13 +253,16 @@ services:
       # Spring Cloud Consul 5.x 把 token 拆成 discovery / config 两处，application.yml 已同时喂给两边。
       - CONSUL_TOKEN=${CONSUL_TOKEN:?必须提供 Consul 服务令牌}
       - CONSUL_INSTANCE_IP=${CONSUL_INSTANCE_IP:?必须指定本机内网地址}
+      # 裸键透传：未在 env 文件定义时自动省略，不覆盖 Consul KV
+      - REDIS_HOST
+      - REDIS_PORT
+      - REDIS_PASSWORD
+      - CORS_ALLOWED_ORIGINS
+      - GATEWAY_RATE_LIMIT_ENABLED
+      - EAGLE_TENANT_ENABLED
       - REDIS_DATABASE=0            # 每服务固定，不进 KV
       - JAVA_OPTS=${GATEWAY_JAVA_OPTS:--server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0 -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m -XX:MaxDirectMemorySize=256m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai}
       - TZ=${TZ:-Asia/Shanghai}
-      # ⚠️ 其余配置（数据源 / Redis / RabbitMQ 连接与凭据、OAuth、短信、第三方登录…）
-      #    已迁到 Consul KV，见 docs/consul-config.md。
-      #    不要在这里加回来 —— 真实环境变量的优先级**高于** Consul，
-      #    在此重复声明会静默盖掉 KV 里的值。
     volumes:
       - gateway-logs:/app/logs
     logging: *default-logging

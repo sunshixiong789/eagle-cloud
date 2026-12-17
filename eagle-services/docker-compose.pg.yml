@@ -1,27 +1,21 @@
-# -------- 自托管 PostgreSQL（单独部署）----------
+# =============================================================================
+# Eagle Cloud · 正式环境自托管 PostgreSQL（独立生命周期，接入 eagle-network）
+# -----------------------------------------------------------------------------
+# 用途：把 PostgreSQL 独立拆分便于备份 / 调优 / 资源隔离，与中间件
+#       （docker-compose.middleware.yml）和应用（docker-compose.prod.yml）共用
+#       eagle-network，应用走服务名 postgres:5432 直连。
 #
-# 用途：把 PostgreSQL 单独拆成一份 compose，便于独立管理生命周期 / 备份 / 资源，
-#       与中间件（docker-compose.middleware.yml）和应用（docker-compose.prod.yml）解耦。
-#       三者共用同一个 eagle-network，应用走服务名 postgres:5432 直连。
+# ⚠️ 单机 Docker 属于单点，上线务必配置每日 pg_dump 异地备份 / 云盘快照或切换托管 RDS。
 #
-# ⚠️ 这是整套里最关键的有状态服务（业务 + 资金数据本体）。单机 docker = 单点：
-#    宿主机磁盘坏 / 误删卷 = 数据全丢。务必做好下面任一兜底，否则强烈建议用托管 RDS：
-#      - 每天 pg_dump 异地备份（最低要求）
-#      - 宿主机磁盘 / 云盘自动快照
-#      - 有条件上 streaming replication（本文件是单实例，不含主从）
+# 启动（PostgreSQL 先起，健康后再起中间件与应用）：
+#   docker compose -f docker-compose.pg.yml         --env-file .env.prod up -d
+#   docker compose -f docker-compose.middleware.yml --env-file .env.prod up -d
+#   docker compose -f docker-compose.prod.yml       --env-file .env.prod up -d
 #
-# ── 启动（PG 先起，等健康后再起中间件 / 应用）──
-#   docker compose -f docker-compose.pg.yml         --env-file .env.prod.prod up -d
-#   docker compose -f docker-compose.middleware.yml --env-file .env.prod.prod up -d
-#   docker compose -f docker-compose.prod.yml       --env-file .env.prod.prod up -d
-#
-# ── 多库初始化 ──
-#   首次启动（postgres-data 卷为空）时执行 init-databases.sql。
-#     init-databases.sql → 创建 eagle_system 与 eagle_auth 空库
-#
-# ── 端口 ──
-#   默认只绑 127.0.0.1；同 docker 网络的应用走 postgres:5432 直连，不需要该映射。
-#   需要本机用客户端连（DBeaver / psql）时保留；绝不要绑 0.0.0.0 暴露公网。
+# 端口安全：
+#   默认仅绑定 127.0.0.1（同机容器经 eagle-network 直连 postgres:5432，无需暴露宿主机）；
+#   跨机访问时在 .env.prod 中设置 PG_BIND_IP=<本机内网IP> 并配合安全组收口。
+# =============================================================================
 
 networks:
   eagle-network:
@@ -37,23 +31,17 @@ services:
     container_name: eagle-postgres
     restart: always
     ports:
-      - "5432:5432"
+      - "${PG_BIND_IP:-127.0.0.1}:5432:5432"
     networks:
       - eagle-network
     environment:
-      # 主库；与应用的 DB_NAME / DB_USERNAME / DB_PASSWORD 同源驱动，新卷上自动一致
       - POSTGRES_DB=${DB_NAME:-eagle_system}
       - POSTGRES_USER=${DB_USERNAME:-eagle}
-      - POSTGRES_PASSWORD=${DB_PASSWORD:-W2kL9@mZ5&nR4*bJ6^y}
-      # 由 postgres-init/init-databases.sql 读取，建附属库
+      - POSTGRES_PASSWORD=${DB_PASSWORD:?必须设置数据库密码 DB_PASSWORD}
+      # 由 postgres-init/init-databases.sql 读取，首次空卷自动创建 eagle_system / eagle_auth
       - AUTH_DB_NAME=${AUTH_DB_NAME:-eagle_auth}
       - TZ=${TZ:-Asia/Shanghai}
-    # ── PostgreSQL 调优（8G 独占机基线）──
-    # 换 16G 机：shared_buffers=4GB / effective_cache_size=12GB / maintenance_work_mem=1GB /
-    #            work_mem=16MB / max_connections=300，并把下方 mem_limit 调到 14g
-    # ⚠️ max_connections=200 是为覆盖应用连接池：auth + system 各 DB_POOL_MAX=80，合计可达 160，
-    #    若 max_connections < 应用总连接数 → 连接耗尽报错。也建议在 .env.prod.prod 把 DB_POOL_MAX 降到 30~40。
-    # random_page_cost / effective_io_concurrency 按 SSD 设；机械盘改 4 / 2
+    # PostgreSQL 调优（8G 独占机基线；16G 机可调大 shared_buffers=4GB / effective_cache_size=12GB / mem_limit=14g）
     command:
       - postgres
       - -c
@@ -80,13 +68,11 @@ services:
       - effective_io_concurrency=200
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      # 多库初始化脚本（仅 postgres-data 卷为空时触发）
       - ./postgres-init/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
-    # 8G 独占机：mem_limit 7g（留 ~1g 给 OS）；16G 机改 14g
     mem_limit: 7168m
     mem_reservation: 3072m
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U ${DB_USERNAME:-eagle} -d ${DB_NAME:-eagle_system}" ]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-eagle} -d ${DB_NAME:-eagle_system}"]
       interval: 10s
       timeout: 5s
       retries: 5

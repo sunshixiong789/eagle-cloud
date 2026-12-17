@@ -29,13 +29,13 @@
 - **Spring Modulith 模块治理** — 编译期静态验证模块边界，杜绝循环依赖和非法跨模块访问
 - **OAuth2 授权服务器** — Spring Authorization Server；授权码 + PKCE、刷新令牌、微信 / 短信 / Apple
 - **RBAC** — 用户、角色、字典、操作日志、在线用户、黑名单
-- **多级缓存** — Redis（Redisson）+ Caffeine，内置穿透 / 击穿 / 雪崩防护
+- **业务缓存** — Redis（Redisson）承载共享快照，Caffeine 只用于网关局部治理
 - **API 网关** — Spring Cloud Gateway；Request ID 全链路注入、Redis 令牌桶限流、Consul 动态路由
 - **统一异常体系** — 类型化异常 + `ErrorCode` 枚举 + 双语 i18n（`zh_CN` / `en`）
 - **接口幂等** — `TOKEN` / `BUSINESS_KEY` / `RESULT_CACHE` 三种模式，注解驱动
 - **分布式 ID** — Snowflake / UUID v7 / TSID / NanoId，以及订单号 / 支付单号语义生成
 - **流量治理** — 网关 Redis 限流（集群级）+ `eagle-resilience-starter` 的 `@RateLimit`（单实例）
-- **跨服务一致性** — 认证服务在业务事务内通过 Spring Modulith 将账号事件写入 Namastack Outbox，提交后由后台投递 RabbitMQ。注册和删除支持 HTTP 兜底。接入与告警见 [Outbox Starter](eagle-starter/eagle-outbox-starter/USAGE.md)。
+- **跨服务一致性** — 认证服务在业务事务内通过 Spring Modulith 将账号事件写入 Namastack Outbox，提交后由后台投递 RabbitMQ。发布失败必须重抛，禁止点对点 HTTP 兜底。接入与告警见 [Outbox Starter](eagle-starter/eagle-outbox-starter/USAGE.md)。
 - **实时推送** — STOMP WebSocket + SSE，离线消息存储
 - **容错弹性** — Resilience4J 熔断 / 重试 / 超时
 - **字段级加密** — AES-256 JPA `AttributeConverter`，`@Convert` 渐进迁移
@@ -53,7 +53,7 @@
 | 模块治理 | Spring Modulith | 2.2.0 |
 | ORM | Hibernate | 7.x（跟随 Boot） |
 | 数据库 | PostgreSQL | 16 |
-| 缓存 | Redis (Redisson) + Caffeine | 4.8.0 / 3.2.4 |
+| 缓存 | Redis (Redisson) / 网关局部 Caffeine | 4.8.0 / 3.2.4 |
 | 安全 | Spring Security + OAuth2 Authorization Server | — |
 | 网关 | Spring Cloud Gateway | — |
 | 注册 / 配置中心 | Consul | 1.20 |
@@ -88,10 +88,12 @@ eagle-cloud/
 │   ├── eagle-smoke-test/               # 跨服务生产配置冒烟测试（Testcontainers）
 │   ├── observability/                  # Prometheus / Grafana（可选 Tempo 链路追踪）数据源与预置看板
 │   ├── Dockerfile                      # 统一多阶段构建镜像（JAR_FILE / SERVER_PORT 参数化）
-│   ├── docker-compose.yml              # 开发环境：中间件 + 三服务
+│   ├── .env.dev.example                # 开发环境环境变量模板（全 Docker 网络）
+│   ├── .env.prod.example               # 正式环境环境变量模板（全 Docker 网络）
+│   ├── docker-compose.yml              # 开发环境：中间件 + 三服务（全栈一键启动）
 │   ├── docker-compose.prod.yml         # 生产应用层
 │   ├── docker-compose.observability.yml # 可选可观测性栈（默认 Prometheus + Grafana；--profile tracing 启用 Tempo）
-│   ├── docker-compose.middleware.yml   # 生产中间件（Redis / Consul / RabbitMQ）
+│   ├── docker-compose.middleware.yml   # 生产中间件（Redis / Consul / RabbitMQ / MinIO）
 │   └── docker-compose.pg.yml           # 自托管 PostgreSQL
 │
 └── eagle-starter/                      # 可复用 Starter（共 15 个）
@@ -99,7 +101,7 @@ eagle-cloud/
     │   # ── 基础与数据 ──
     ├── eagle-common-starter/           # 基类、异常、领域事件、i18n、灰度路由/标记、`@ApiDeprecation`
     ├── eagle-data-jpa-starter/         # JPA / Hibernate（审计、PostgreSQL）
-    ├── eagle-redis-starter/            # Redis + Caffeine（穿透 / 击穿 / 雪崩）
+    ├── eagle-redis-starter/            # Redis 缓存、分布式锁及限流
     ├── eagle-resource-server-starter/  # OAuth2 资源服务器 JWT 验证
     ├── eagle-restclient-starter/       # 同步 RestClient + @HttpExchange
     ├── eagle-tracing-starter/          # OpenTelemetry / OTLP / Prometheus 链路追踪
@@ -211,30 +213,28 @@ public void sendSms(String phone) { ... }
 
 - **Java 25**（推荐 [SDKMAN](https://sdkman.io/) 或 [Eclipse Temurin](https://adoptium.net/)）
 - 仓库通过 **Gradle Wrapper** 固定构建版本
-- 开发联调还需要能访问 **Consul**（配置中心已开 ACL，启动必须带 `CONSUL_TOKEN`）
+- Docker Engine + Docker Compose v2（全栈服务统一在 `eagle-network` 内通过服务名通信）
 
-仓库里**没有** `.env` 文件。中间件地址、库凭据、短信密钥等在 Consul KV；compose 只保留引导参数（Consul 地址、profile、端口、库名）。详见 [`eagle-services/docs/consul-config.md`](eagle-services/docs/consul-config.md)。
+仓库仅提交无密模板 [`eagle-services/.env.dev.example`](eagle-services/.env.dev.example) 与 [`eagle-services/.env.prod.example`](eagle-services/.env.prod.example)，真实 `.env.dev` / `.env.prod` 已被 `.gitignore` 忽略。开发全栈默认由 `.env.dev` 注入全部现役环境变量（Consul 仅做服务发现，零前置手工步骤）；正式环境开启 Consul ACL 与配置导入，既支持通过 `.env.prod` 走 Docker 网络部署，也支持将业务配置集中托管到 Consul KV（详见 [`eagle-services/docs/consul-config.md`](eagle-services/docs/consul-config.md)）。
 
-auth 与 system 的内部 HTTP 调用使用 OAuth2 客户端凭据。部署时为 `EAGLE_AUTH_TO_SYSTEM_SECRET`、`EAGLE_SYSTEM_TO_AUTH_SECRET` 分别生成独立的随机密钥，通过服务环境或各自的 Consul KV 注入。auth 需要两项来校验客户端，system 只需要后一项。两端的 `EAGLE_OAUTH_ISSUER` 必须与签发值一致；生产的 `EAGLE_OAUTH_TOKEN_URI` 应指向两端可访问、受 TLS 保护的令牌端点。system 使用 `EAGLE_OAUTH_JWK_SET_URI` 直接获取公钥。由共享令牌版本升级时，先准备配置，再在同一发布窗口切换两端，混用新旧实例会导致内部请求鉴权失败。
+auth 与 system 的内部 HTTP 调用使用 OAuth2 客户端凭据。部署时为 `EAGLE_AUTH_TO_SYSTEM_SECRET`、`EAGLE_SYSTEM_TO_AUTH_SECRET` 分别生成独立的随机密钥，通过服务环境或各自的 Consul KV 注入。auth 需要两项来校验客户端，system 只需要后一项。两端的 `EAGLE_OAUTH_ISSUER` 必须与签发值一致；同机 Docker 网络下 `EAGLE_OAUTH_TOKEN_URI` / `EAGLE_OAUTH_JWK_SET_URI` 可直连 `http://auth:9090/...`，跨机生产应指向两端可访问、受 TLS 保护的内部入口。由共享令牌版本升级时，先准备配置，再在同一发布窗口切换两端，混用新旧实例会导致内部请求鉴权失败。
 
-### 方式一：Docker Compose 一键启动（推荐）
+### 方式一：Docker Compose 一键启动（开发环境，推荐）
 
-在 `eagle-services/` 下启动 PostgreSQL + Redis + Consul + RabbitMQ + 三个应用：
+在 `eagle-services/` 下基于 `.env.dev` 一键启动 PostgreSQL + Redis + Consul + RabbitMQ + 三个应用：
 
 ```bash
 ./gradlew stageBootJar
 cd eagle-services
-read -rs CONSUL_TOKEN && export CONSUL_TOKEN
-docker compose -f docker-compose.yml up -d --build
+cp -n .env.dev.example .env.dev
+docker compose --env-file .env.dev up -d --build
 ```
-
-不带 token 也能起容器，但 ACL 开启后服务读 KV 会 403、注册失败。
 
 | 服务 | 端口 | 说明 |
 |---|---|---|
 | PostgreSQL | 5432 | 库：`eagle_system` / `eagle_auth` |
 | Redis | 6379 | 缓存 / 网关限流 / Token 黑名单 |
-| Consul | 8500 | 注册中心 + KV 配置中心（UI 需登录 token） |
+| Consul | 8500 | 注册中心（dev 默认关闭 ACL 与 KV，按需开启） |
 | RabbitMQ | 5672 / 15672 | AMQP + 管理台 |
 | auth | 9090 | 认证服务（JDWP `5105`） |
 | system | 8082 | 系统服务（JDWP `5106`） |
