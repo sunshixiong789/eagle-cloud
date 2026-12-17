@@ -23,9 +23,8 @@ dependencies {
 
         add('api', "org.postgresql:postgresql:${libs.versions.postgresql.get()}")
 
-        // 4.8.0 为当前 Maven Central 最新版，仍携带 redisson-spring-data-41；
-        // 在 Spring Data Redis 4.2.0 上常规读写兼容（仅缺新增的 RedisCommandsProvider.jsonCommands()），
-        // 待 Redisson 发布正式适配 Spring Data Redis 4.2 的版本后再升级。
+        // 4.8.0 携带 redisson-spring-data-41，未实现 Spring Data Redis 4.2.0 的 jsonCommands()。
+        // 升级或引入新命令前按 deploy/verification/redis_compat.py 核对实际制品并验证双向读写。
         add('api', "org.redisson:redisson-spring-boot-starter:${libs.versions.redisson.get()}")
 
         add('api', "io.namastack:namastack-outbox-api:${libs.versions.namastack.get()}")

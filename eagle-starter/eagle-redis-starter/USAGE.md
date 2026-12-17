@@ -8,6 +8,10 @@
 - 限流（令牌桶 + 滑动窗口 Lua 实现，或 Redisson 原生 `RRateLimiter`）
 - 布隆过滤器、原子计数（CAS 防超扣）、延迟队列、Pub/Sub Topic
 
+## Redis 适配边界
+
+Redisson 4.8.0 通过 `redisson-spring-data-41` 接入 Spring Data Redis 4.2.0。连接未实现 `jsonCommands()`。业务 JSON 继续由现有序列化器配合普通 Redis 读写完成，禁止调用缺失的命令。升级或新增 API 时，先核对四个实际制品并完成前后版本交替读写。公告游标 v2 和 v3 不可直接混跑，切换和回退前都要停写、摘除旧实例并从持久值重建受影响的游标。详见 [兼容性验收](../../deploy/verification/README.md#redis-版本兼容性)。
+
 ## 何时不要使用
 
 - 单机本地缓存（直接 Caffeine）
