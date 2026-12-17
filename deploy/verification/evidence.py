@@ -7,7 +7,10 @@ import re
 import sys
 from xml.etree import ElementTree
 
-from reliability import MODES
+if __package__:
+    from .reliability import MODES
+else:
+    from reliability import MODES
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from release.candidate import SUITES
@@ -22,10 +25,10 @@ LABELS = {"requestToEvent", "eventToConsumer", "ttlSeconds", "remainingSeconds",
           "recovered", "outer", "inner", "active", "max", "waiting", "committed", "rolledBack"}
 
 
-def collect(task):
+def collect(task, results=None):
     data = defaultdict(list)
     tests = defaultdict(set)
-    for report in sorted((RESULTS / task).glob("TEST-*.xml")):
+    for report in sorted(((results or RESULTS) / task).glob("TEST-*.xml")):
         root = ElementTree.parse(report).getroot()
         if any(int(root.attrib[k]) != 0 for k in ("skipped", "failures", "errors")):
             raise ValueError(f"报告包含失败或跳过的测试 {report.name}")
@@ -46,6 +49,8 @@ def collect(task):
                 if key not in LABELS or not re.fullmatch(r"[0-9]+|200,503,200|GET|POST|true", value):
                     raise ValueError(f"禁止导出未知指标 {key}")
                 row[key] = int(value) if value.isdigit() else (True if value == "true" else value)
+            if len(row) != len(fields) or not row:
+                raise ValueError("重复或空指标")
             data[scenario].append(row)
     for name, minimum in SUITES[task].items():
         if len(tests[name]) < minimum:

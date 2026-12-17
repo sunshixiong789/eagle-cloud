@@ -239,6 +239,8 @@ final class ProductionServices extends TenantSmokeEnvironment {
                      .waitingFor(Wait.forHttp("/actuator/health/readiness").forPort(AUTH_MANAGEMENT_PORT)
                              .withStartupTimeout(STARTUP_TIMEOUT))) {
             Startables.deepStart(Stream.of(oldSystem, oldAuth)).join();
+            verifyRollback("auth", oldAuth);
+            verifyRollback("system", oldSystem);
             ReliabilityProbe.previousWrite(endpoint(oldSystem, SYSTEM_PORT), token, false);
             try (var client = java.net.http.HttpClient.newHttpClient()) {
                 var jwks = java.net.http.HttpRequest.newBuilder(endpoint(oldAuth, AUTH_PORT).resolve("/oauth2/jwks"))

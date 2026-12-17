@@ -1,3 +1,7 @@
+import hashlib
+import json
+import os
+import time
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -5,6 +9,73 @@ from pathlib import Path
 from unittest.mock import patch
 
 import candidate as c
+import admission
+
+
+def evidence(task):
+    if task == "failureSmokeTest":
+        return ["rest method=GET attempts=3 recovered=204", "rest method=POST attempts=1 recovered=204",
+                "nested outer=8 inner=8 active=16 max=20 waiting=0 committed=8 rolledBack=8"]
+    count = {"monolithSmokeTest": 1, "monolithHaSmokeTest": 2, "smokeTest": 6}[task]
+    lines = ["read n=60 p95Ms=25 p99Ms=31", "write n=20 p95Ms=40 p99Ms=45",
+             "remaining n=30 p95Ms=35 p99Ms=44", "mixed quotaRejected=80 success=80 errors=0",
+             "rollback previousWrite=1 currentRead=200", "recovery claims=3 published=2 tenants=2",
+             "exit confirmed=20 lost=0 newWrites=1 elapsedMs=2000", f"pools count={min(4, count)} maximum={min(4, count)*20} dbMaximum=100",
+             f"probes instances={count} histogram=true isolated=true ready=200,503,200 live=200",
+             "correlation requestToEvent=true eventToConsumer=true"]
+    lines.extend("cache ttlSeconds=" + str(t) for t in [60, 300, 1800, 1800, 2592000])
+    if task == "smokeTest":
+        lines.extend(["discovery replicasPerService=2", "discovery replicasPerService=1",
+                      "gateway method=GET attempts=3 status=503 elapsedMs=4200",
+                      "gateway method=POST attempts=1 status=503 elapsedMs=1800"])
+    return lines
+
+
+def fixture_manifest(folder):
+    now = int(time.time())
+    previous = {"sha": "b" * 40, "manifest_sha256": "b" * 64, "version": "1.0.0", "images": {}}
+    manifest = {"sha": "a" * 40, "run": "c" * 32, "version": "2.0.0", "images": {},
+                "started": now - 60, "finished": now, "migrations": c.migrations(),
+                "promoted": True, "previous": previous}
+    for index, name in enumerate(c.PORTS):
+        for target, value in [(manifest, index), (previous, index + 4)]:
+            digest = "sha256:" + str(value) * 64
+            target["images"][name] = {"ref": "example.invalid/eagle-" + name + "-service@" + digest, "id": digest}
+    reports = {}
+    for task, classes in c.SUITES.items():
+        root = ET.Element("testsuite", tests=str(sum(classes.values())), errors="0", failures="0", skipped="0")
+        for name, count in classes.items():
+            for i in range(count):
+                ET.SubElement(root, "testcase", classname=name, name=str(i))
+        names = [] if task == "failureSmokeTest" else list(admission.SPLIT) if task == "smokeTest" else ["monolith"]
+        lines = [f"EAGLE_PROBE {manifest['sha']} {manifest['run']}"]
+        for name in names:
+            image = manifest["images"][name]
+            lines.extend([f"EAGLE_CANDIDATE {manifest['sha']} {name} {image['ref']} {image['id']} "
+                          f"{manifest['run']} {task}"] * 2)
+            if name != "gateway":
+                old = previous["images"][name]
+                lines.append(f"EAGLE_ROLLBACK {manifest['run']} {task} {name} {old['ref']} {old['id']}")
+        lines.extend("P1_EVIDENCE " + line for line in evidence(task))
+        ET.SubElement(root, "system-out").text = "\n".join(lines)
+        (folder / task).mkdir()
+        ET.ElementTree(root).write(folder / task / "TEST-release.xml")
+        reports[task] = c.report(task, folder / task, manifest)
+    return dict(manifest, reports=reports)
+
+
+def fixture_approval(folder, manifest):
+    def write(name, body):
+        raw = json.dumps(body).encode()
+        (folder / name).write_bytes(raw)
+        return hashlib.sha256(raw).hexdigest()
+    verified = write("verified.json", manifest)
+    external = {k: write(k + ".json", dict(verified_sha256=verified, mode="services", item=k,
+                accepted=True, reviewer="fixture", evidence_uri="fixture")) for k in ("P1-07", "P1-13")}
+    now = int(time.time())
+    return write("approval.json", dict(approved=True, reviewer="fixture", verified_sha256=verified,
+                 mode="services", external=external, approved_at=now, expires_at=now + 60))
+
 
 
 class CandidateGateTest(unittest.TestCase):
@@ -89,3 +160,110 @@ class CandidateGateTest(unittest.TestCase):
         for value in ("", "latest", "2.0.0-SNAPSHOT", "2.0.0;exit", "v2.0.0", "2.0.0\n"):
             with self.assertRaises(ValueError):
                 c.validate_version(value)
+
+
+class PromotionTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.folder = Path(directory.name)
+        self.manifest = fixture_manifest(self.folder)
+        self.reports = self.manifest.pop("reports")
+        for key, value in (("RESULTS", self.folder), ("OUTPUT", self.folder / "fresh")):
+            patched = patch.object(c, key, value)
+            patched.start()
+            self.addCleanup(patched.stop)
+        c.OUTPUT.mkdir()
+
+    def test_promotion_requires_historical_target(self):
+        del self.manifest["previous"]
+        with self.assertRaises(ValueError), patch.object(c, "push") as push:
+            c.finish(self.manifest, self.reports, True)
+        push.assert_not_called()
+
+    def test_missing_or_regressed_evidence_is_rejected_even_after_rehash(self):
+        task = "smokeTest"
+        file = self.folder / task / "TEST-release.xml"
+        source = file.read_text()
+        for before, after in (("lost=0", "lost=1"), ("p99Ms=31", "p99Ms=801"), ("n=60", "n=1"),
+                              ("elapsedMs=2000", "elapsedMs=300001"), ("P1_EVIDENCE exit", "absent"),
+                              ("EAGLE_ROLLBACK", "absent"), ("P1_EVIDENCE write", "absent"),
+                              ("previousWrite=1", "previousWrite=0"), ("P1_EVIDENCE recovery", "omitted")):
+            with self.subTest(before=before):
+                file.write_text(source.replace(before, after))
+                with self.assertRaises(ValueError):
+                    c.report(task, self.folder / task, self.manifest)
+
+    def test_no_promote_on_expired_evidence_or_changed_migration(self):
+        for key, value in (("started", int(time.time()) - 86401), ("migrations", {})):
+            with patch.object(c, "push") as push, self.assertRaises(ValueError):
+                c.finish(dict(self.manifest, **{key: value}), self.reports, True)
+            push.assert_not_called()
+
+    def test_missing_or_unpinned_previous_is_rejected_before_any_image_pull(self):
+        path = self.folder / "untrusted.json"
+        path.write_text("{}")
+        with patch.dict(os.environ, EAGLE_PREVIOUS_SHA256="e" * 64), patch.object(c, "check_image") as check:
+            with self.assertRaises(ValueError):
+                c.load_previous(path, self.manifest["sha"], self.manifest["version"])
+            check.assert_not_called()
+
+    def test_unsigned_or_staged_release_and_expired_approval_are_rejected(self):
+        path = self.folder / "approval.json"
+        stage = dict(self.manifest, reports=self.reports, promoted=False)
+        checksum = fixture_approval(self.folder, stage)
+        with patch.dict(os.environ, EAGLE_APPROVAL_SHA256=checksum):
+            with self.assertRaisesRegex(ValueError, "推广"):
+                admission.approved(path, "services")
+        checksum = fixture_approval(self.folder, dict(stage, promoted=True))
+        with patch.dict(os.environ, EAGLE_APPROVAL_SHA256="f" * 64), self.assertRaisesRegex(ValueError, "摘要"):
+            admission.approved(path, "services")
+        with patch.dict(os.environ, EAGLE_APPROVAL_SHA256=checksum), patch.object(
+                time, "time", return_value=time.time() + 180):
+            with self.assertRaisesRegex(ValueError, "过期"):
+                admission.approved(path, "services")
+
+    def test_partial_promotion_never_publishes_a_manifest(self):
+        prior = self.folder / "verified.json"
+        prior.write_text("previous-complete")
+        first = self.manifest["images"]["gateway"]["ref"]
+        with patch.object(c, "run"), patch.object(c, "push", side_effect=[first, RuntimeError("offline")]):
+            with self.assertRaises(RuntimeError):
+                c.finish(self.manifest, self.reports, True)
+        self.assertEqual(prior.read_text(), "previous-complete")
+        self.assertFalse((c.OUTPUT / "verified.json").exists())
+
+    def test_approved_release_is_bound_to_host_evidence_mode_and_digest(self):
+        with patch.object(c, "run"), patch.object(c, "push", side_effect=lambda repo, tag: next(
+                m["ref"] for m in self.manifest["images"].values() if m["ref"].startswith(repo + "@"))):
+            c.finish(self.manifest, self.reports, True)
+        candidate = json.loads((c.OUTPUT / "verified.json").read_text())
+        checksum = fixture_approval(self.folder, candidate)
+        path = self.folder / "approval.json"
+        with patch.dict(os.environ, EAGLE_APPROVAL_SHA256=checksum):
+            self.assertEqual(admission.approved(path, "services"), candidate)
+            with self.assertRaises(ValueError):
+                admission.approved(path, "ha")
+            (self.folder / "P1-07.json").write_text("{}")
+            with self.assertRaises(ValueError):
+                admission.approved(path, "services")
+            (self.folder / "verified.json").write_text("{}")
+            with self.assertRaises(ValueError):
+                admission.approved(path, "services")
+
+    def test_mixed_live_instances_fail_for_both_runtimes(self):
+        name = "system"
+        target = self.manifest["images"][name]
+        item = dict(Name="/eagle-system", Image=target["id"], Config=dict(Image=target["ref"]),
+                    State=dict(Running=True, Health=dict(Status="healthy")))
+        admission.verify_docker(self.manifest, [item], [name])
+        with self.assertRaises(ValueError):
+            admission.verify_docker(self.manifest, [dict(item, Image="wrong")], [name])
+        values = admission.helm_values(self.manifest, name)
+        container = {"name": "eagle-system-service", "image": values["image"]["approvedRef"]}
+        pod = dict(spec=dict(containers=[container]), metadata={},
+                   status=dict(containerStatuses=[dict(container, imageID=target["ref"], ready=True)]))
+        admission.verify_pods(self.manifest, name, [pod, pod], 2)
+        broken = dict(pod, status=dict(containerStatuses=[dict(container, imageID="wrong", ready=True)]))
+        with self.assertRaises(ValueError):
+            admission.verify_pods(self.manifest, name, [pod, broken], 2)

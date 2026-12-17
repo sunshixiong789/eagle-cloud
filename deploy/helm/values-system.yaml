@@ -1,10 +1,6 @@
 nameOverride: eagle-system-service
 fullnameOverride: eagle-system-service
 
-image:
-  repository: ghcr.io/eagle-cloud/eagle-system-service
-  tag: "2.0.0"
-
 service:
   port: 8082
 

@@ -10,10 +10,10 @@
 python3 -B -m unittest discover -s deploy/release
 registry=$(docker run --rm -d --network host -e REGISTRY_HTTP_ADDR=127.0.0.1:55167 registry:2)
 trap 'docker stop "$registry"' EXIT
-python3 -B deploy/release/candidate.py 2.0.0-RC1 127.0.0.1:55167 --promote
+python3 -B deploy/release/candidate.py 2.0.0-RC1 127.0.0.1:55167
 ```
 
-仓库关闭后本地临时地址失效。仅验证时省略 `--promote`，仍会推送随机标识的候选镜像到指定仓库。`--offline` 只作用于 Gradle。可以用 `EAGLE_SMOKE_MINIO_IMAGE` 指定已有的兼容测试镜像，在验收记录中保留具体版本。
+仓库关闭后本地临时地址失效。示例只向回环仓库推送带随机标识的候选镜像。`--offline` 只作用于 Gradle。可以用 `EAGLE_SMOKE_MINIO_IMAGE` 指定已有的兼容测试镜像，在验收记录中保留具体版本。
 
 ## 发布检查
 
@@ -22,6 +22,14 @@ python3 -B deploy/release/candidate.py 2.0.0-RC1 127.0.0.1:55167 --promote
 3. Redis 故障组使用本次提交的组件。另三组按摘要启动容器，核对运行 ID，精简单体销毁重建，高可用单体和三服务各启动第二组副本。检查各组 JUnit 用例、运行标识和 XML 摘要。失败、跳过、缺失、工作区变化或镜像不匹配均中止。
 4. 在 `build/candidate/<运行标识>/` 保存 `manifest.json` 和各组 JSON。只有全部通过才允许按原摘要打版本标签，逐一核对推送结果，最后写入 `verified.json`。只有此文件的 `promoted` 为真且目标仓库中四个摘要匹配时才可按该清单部署。多镜像标签更新没有跨仓库原子性。中途失败时保留旧清单，禁止根据部分更新的标签部署。
 5. 仅归档脱敏报告。保留旧镜像清单和数据库恢复点，回退时先核对迁移兼容性并停用重放操作。生产签收仍需完成[全部适用场景](../../docs/architecture/Eagle-Cloud-生产验收标准.md)。
+
+## 版本推广与生产准入
+
+1. 暂存时不传 `--promote`。`verified.json` 的 `promoted=false` 只供验收，不能用于生产。正式标签工作流使用受保护的 `EAGLE_PREVIOUS_RUN_ID` 和 `EAGLE_PREVIOUS_SHA256` 下载并核对历史 `verified.json`。需保留原构建制品和四个回退镜像，若历史归档失效，应从可信归档恢复。缺少真实回退目标时停止推广。
+2. 受控推广传入 `--previous /path/to/verified.json --promote`。验收启用 `EAGLE_RELIABILITY`，重拉核对四个上版镜像，分别实跑单体及 Auth、System 回退。核对本批 XML、实际镜像 ID、每个迁移文件哈希、读写和退出后样本、混合负载、文件恢复、20 笔已确认写入零丢失及 300 秒内恢复。仅完整推广后原子写出当前批次的成功清单。验证环境仅有实例退出证据。推广中断时旧清单及其摘要继续有效，不按标签重组版本。
+3. 生产签收针对选定的 `lite`、`ha` 或 `services`。发布控制方核对原始报告与生产验收标准后，在受控目录放置 `verified.json` 和 `approval.json`。后者字段为 `approved=true`、`mode`、`reviewer`、`approved_at`、`expires_at`、`verified_sha256`。时间均为 Unix 秒，摘要均为文件原始字节的 SHA-256 小写十六进制。由独立受保护渠道向部署作业注入 `EAGLE_APPROVAL_SHA256`，只允许绑定已批准的 `approval.json`。禁止从待部署目录自行提取这个信任根。默认候选证据自验收开始起 24 小时有效，过期后需重新验收。历史镜像作为回退测试输入时不受此窗口限制。
+4. `ha` 与 `services` 另需 `approval.json` 的 `external` 映射，键为 `P1-07` 和 `P1-13`，值分别是同目录 `P1-07.json` 和 `P1-13.json` 的文件摘要。每份签收记录必须包含相应的 `item`、`mode`、`verified_sha256`、`reviewer`、`evidence_uri` 与 `accepted=true`。签收人独立检查外部证据，脚本只验证签收绑定。计划或本机模拟输出无法代替跨主机签收。
+5. 使用[Compose](../../eagle-services/docs/production-compose.md)或 [Helm](../helm/README.md) 入口。`admission.py` 在候选版本仓库根目录执行，检查迁移和报告，输出部署所需镜像或核对实际运行实例。部署前先核对清单，部署后在每台主机或目标集群执行运行核对，再允许接入流量。单体 Docker 检查约定容器名 `eagle-monolith` 并要求健康检查。保留可回退的已批准版本，超出签收窗口时由发布控制方重新组织验收。
 
 ## 运行要求
 

@@ -95,6 +95,20 @@ abstract class TenantSmokeEnvironment implements AutoCloseable {
 
     abstract void checkPreviousVersion(String token) throws Exception;
 
+    static void verifyRollback(String name, GenericContainer<?> container) {
+        String run = System.getenv("EAGLE_CANDIDATE_RUN");
+        if (run == null) {
+            return;
+        }
+        String key = name.toUpperCase(Locale.ROOT);
+        String id = container.getCurrentContainerInfo().getImageId();
+        if (!id.equals(System.getenv("EAGLE_PREVIOUS_ID_" + key))) {
+            throw new IllegalStateException("回退镜像与上版清单不符 " + name);
+        }
+        System.out.printf("EAGLE_ROLLBACK %s %s %s %s %s%n", run, System.getProperty("eagle.smoke.task"),
+                name, System.getenv("EAGLE_PREVIOUS_" + key), id);
+    }
+
     static GenericContainer<?> previous(String name) {
         String ref = System.getenv("EAGLE_PREVIOUS_" + name.toUpperCase(Locale.ROOT));
         if (ref == null || !ref.matches(".+@sha256:[0-9a-f]{64}")) {

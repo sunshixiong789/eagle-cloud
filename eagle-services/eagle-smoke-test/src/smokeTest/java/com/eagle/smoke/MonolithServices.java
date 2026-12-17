@@ -139,6 +139,7 @@ final class MonolithServices extends TenantSmokeEnvironment {
             }
             try {
                 old.start();
+                verifyRollback("monolith", old);
                 ReliabilityProbe.previousWrite(endpoint(old, 8080), token, true);
             } finally {
                 old.stop();

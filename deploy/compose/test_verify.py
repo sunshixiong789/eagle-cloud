@@ -7,6 +7,10 @@ from tempfile import TemporaryDirectory
 import unittest
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "release"))
+from test_candidate import fixture_approval, fixture_manifest
+
+
 class ProductionComposeTest(unittest.TestCase):
     def setUp(self):
         scratch = TemporaryDirectory()
@@ -17,15 +21,20 @@ class ProductionComposeTest(unittest.TestCase):
         self.config = dict(CONSUL_HOST="10.20.0.21", CONSUL_INSTANCE_IP="10.20.0.11",
                            CONSUL_TOKEN="synthetic-credential", GATEWAY_TRUSTED_PROXIES="^10[.]20[.]0[.]10$",
                            JWT_KEYSTORE_FILE=str(key))
+        manifest = fixture_manifest(self.root)
+        self.checksum = fixture_approval(self.root, manifest)
         for name in ("AUTH", "SYSTEM", "GATEWAY"):
-            self.config[name + "_IMAGE"] = "example.invalid/" + name.lower()
-            self.config[name + "_SHA256"] = "d" * 64
+            repo, digest = manifest["images"][name.lower()]["ref"].split("@sha256:")
+            self.config[name + "_IMAGE"] = repo
+            self.config[name + "_SHA256"] = digest
 
     def check_config(self, **overrides):
         env_file = self.root / "runtime.env"
         env_file.write_text("".join(f"{k}={v}\n" for k, v in {**self.config, **overrides}.items()))
-        result = subprocess.run([sys.executable, Path(__file__).with_name("verify.py"), "--env-file", env_file],
-                                env={k: os.environ[k] for k in ("PATH", "HOME", "DOCKER_CONFIG") if k in os.environ},
+        result = subprocess.run([sys.executable, "-B", Path(__file__).with_name("verify.py"), "--env-file", env_file,
+                                 "--approval", self.root / "approval.json"],
+                                env=dict({k: os.environ[k] for k in ("PATH", "HOME", "DOCKER_CONFIG") if k in os.environ},
+                                         EAGLE_APPROVAL_SHA256=self.checksum),
                                 capture_output=True, text=True)
         self.assertNotIn("synthetic-credential", result.stdout + result.stderr)
         return result.returncode
@@ -35,7 +44,7 @@ class ProductionComposeTest(unittest.TestCase):
         self.assertEqual(self.check_config(CONSUL_INSTANCE_IP="10.20.0.12", AUTH_MANAGEMENT_PORT="19191"), 0)
 
     def test_rejects_invalid_deployments(self):
-        for field, value in (("AUTH_SHA256", "wrong"), ("CONSUL_INSTANCE_IP", "0.0.0.0"),
+        for field, value in (("AUTH_SHA256", "wrong"), ("AUTH_SHA256", "d" * 64), ("CONSUL_INSTANCE_IP", "0.0.0.0"),
                              ("SERVER_PORT", "9090"), ("JWT_KEYSTORE_FILE", self.root / "missing"),
                              ("GATEWAY_TRUSTED_PROXIES", ".*"), ("CONSUL_TOKEN", "")):
             with self.subTest(field=field):

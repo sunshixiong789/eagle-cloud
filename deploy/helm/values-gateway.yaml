@@ -1,10 +1,6 @@
 nameOverride: eagle-gateway-service
 fullnameOverride: eagle-gateway-service
 
-image:
-  repository: ghcr.io/eagle-cloud/eagle-gateway-service
-  tag: "2.0.0"
-
 service:
   port: 8080
 

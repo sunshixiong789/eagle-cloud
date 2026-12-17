@@ -8,6 +8,9 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from release.admission import approved
+
 ROOT = Path(__file__).resolve().parents[2] / "eagle-services"
 PORTS = {"gateway": (8080, 18080), "auth": (9090, 19090), "system": (8082, 18082)}
 
@@ -37,10 +40,13 @@ def render(env_file=None, monitoring=False):
     return json.loads(result.stdout)["services"]
 
 
-def verify(services, live_config):
+def verify(services, live_config, manifest=None):
     bindings = set()
     for name, (business_port, management_port) in PORTS.items():
         service = services[name]
+        if live_config:
+            require(manifest and service["image"] == manifest["images"][name]["ref"],
+                    f"{name} 部署摘要与批准清单不一致")
         config = service["environment"]
         ip = ipaddress.ip_address(config["CONSUL_INSTANCE_IP"])
         require(any(ip in ipaddress.ip_network(cidr) for cidr in
@@ -79,8 +85,11 @@ def verify(services, live_config):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--env-file", type=Path, help="在目标宿主机上检查真实配置及挂载文件")
+    parser.add_argument("--approval", type=Path)
     args = parser.parse_args()
-    verify(render(args.env_file), bool(args.env_file))
+    require(bool(args.env_file) == bool(args.approval), "真实配置必须同时提供 --env-file 和 --approval")
+    manifest = approved(args.approval, "services") if args.approval else None
+    verify(render(args.env_file), bool(args.env_file), manifest)
     if not args.env_file:
         verify(render(monitoring=True), False)
     print("生产 Compose 配置校验通过")

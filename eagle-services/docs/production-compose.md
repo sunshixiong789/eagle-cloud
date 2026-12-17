@@ -64,10 +64,15 @@ B 机的 `CONSUL_INSTANCE_IP` 改为 `10.20.0.12`。代理正则须匹配网关�
 
 ## 4. 启动和验证
 
-在仓库根目录执行。生产可仅分发 Compose 文件、验证脚本与发布清单，保留相对目录结构。校验脚本使用 Python 3 标准库，不打印渲染后的环境变量。
+在候选版本的仓库根目录执行。离线分发时保留相对目录结构，包含 Compose 文件、部署和发布验证脚本，以及该版本服务与 Starter 的所有数据库迁移文件。签收时会逐个计算迁移摘要，缺文件或内容变更都会阻断部署。校验脚本使用 Python 3 标准库，不打印渲染后的环境变量。
+
+用 `compose-env` 输出的仓库名和摘要生成两台机器的镜像配置，保留各自的主机参数。先核对[生产准入](../../deploy/release/README.md)和 [Consul 注册升级注意事项](consul-config.md#三服务生产注册)，在独立 Bash 脚本中执行以下命令。
 
 ```bash
-python3 deploy/compose/verify.py --env-file /etc/eagle/runtime.env
+set -eu
+# 由受保护的部署环境提供 EAGLE_APPROVAL_SHA256，签收包与运行配置分开管理
+python3 -B deploy/release/admission.py /etc/eagle/approval.json services compose-env
+python3 -B deploy/compose/verify.py --env-file /etc/eagle/runtime.env --approval /etc/eagle/approval.json
 production_compose() {
     docker compose --env-file /etc/eagle/runtime.env -f eagle-services/docker-compose.prod.yml "$@"
 }
@@ -76,6 +81,7 @@ production_compose up -d --wait --wait-timeout 360 system
 production_compose up -d --wait --wait-timeout 360 auth
 production_compose up -d --wait --wait-timeout 360 gateway
 production_compose ps
+python3 -B deploy/release/admission.py /etc/eagle/approval.json services docker
 ```
 
 首次空库先启动 A，等待管理员同步完成后再启动 B，避免同时初始化。先确认本机容器健康，再从 Consul 所在网络验证下列检查。通过部署平台注入只读 `CONSUL_HTTP_TOKEN` 与 `CONSUL_HTTP_ADDR`，不要将令牌写入命令历史。
@@ -102,7 +108,7 @@ done
 - 预发验证 A 发起授权、B 完成登录、A 恢复授权。验证 A 发码、B 校验，重复消费失败。B 上传文件，A 下载内容一致。强制下线后旧访问令牌在另一实例返回 401。Redis 写入失败时强退必须返回失败，恢复后可按同一 JTI 重试。该操作针对访问令牌，不等同于注销所有浏览器会话和刷新令牌。
 - 计划停机时先从两个入口摘除目标机，再将该机的 Auth 与 System 在 Consul 设置为维护状态，等待发现缓存刷新和在途请求结束。仅停止该机应用组。确认剩余地址仍为 passing，重新登录、访问业务、下载文件和重连 WebSocket 均成功。模拟非计划故障时记录错误窗口、恢复耗时和剩余机器资源水位。长连接需要客户端重连。
 - 恢复节点后取消维护状态，等待两个地址均通过验证再放量。对另一台机重复。Compose 给予 75 秒退出时间，Spring 每阶段优雅退出预算为 30 秒。
-- 出现持续登录失败、数据不一致或健康地址不足时停止发布。摘掉新节点，恢复上一版清单与兼容 KV，在单机上复验后再恢复流量。首次文件迁移后如需切回本地卷，先冻结写入并对新增文件做反向同步和校验，避免旧版本读不到新对象。数据库仅在确认旧应用兼容时直接回退应用。
+- 出现持续登录失败、数据不一致或健康地址不足时停止发布。摘掉新节点，核对上一版完整清单和有效签收，若已过期则重新验收。恢复对应清单与兼容 KV，在单机上复验后再恢复流量。首次文件迁移后如需切回本地卷，先冻结写入并对新增文件做反向同步和校验，避免旧版本读不到新对象。数据库仅在确认旧应用兼容时直接回退应用。
 - 分别演练数据库备份恢复、Redis 故障恢复、RabbitMQ 积压追平、Consul 快照恢复与对象存储恢复。记录实际停机时间及数据差异。单节点 `docker-compose.middleware.yml` 不具备中间件主机容灾能力。
 
 按[生产验收标准](../../docs/architecture/Eagle-Cloud-生产验收标准.md)分别记录应用进程退出和真实应用主机退出。在剩余容量充足、持久层完好的前提下，目标是 5 分钟内恢复核心读写并逐笔核对已确认写入，数据零丢失。按[双机演练手册](../../deploy/verification/host-drill.md)记录每台机的版本、故障时间、首次稳定成功时间、剩余容量和核对结果。

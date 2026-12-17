@@ -4,8 +4,8 @@ fullnameOverride: ""
 replicaCount: 2
 
 image:
-  repository: ghcr.io/eagle-cloud/eagle-service
-  tag: "2.0.0"
+  approvedRef: ""
+  run: ""
   pullPolicy: IfNotPresent
 
 service:

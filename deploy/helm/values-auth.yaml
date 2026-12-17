@@ -1,10 +1,6 @@
 nameOverride: eagle-auth-service
 fullnameOverride: eagle-auth-service
 
-image:
-  repository: ghcr.io/eagle-cloud/eagle-auth-service
-  tag: "2.0.0"
-
 service:
   port: 9090
 

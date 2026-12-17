@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   packages: write
 
 concurrency:
@@ -127,12 +128,25 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Load pinned rollback manifest
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_RUN: ${{ vars.EAGLE_PREVIOUS_RUN_ID }}
+          EAGLE_PREVIOUS_SHA256: ${{ vars.EAGLE_PREVIOUS_SHA256 }}
+        run: |
+          [[ "$PREVIOUS_RUN" =~ ^[0-9]+$ && "$EAGLE_PREVIOUS_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          gh run download "$PREVIOUS_RUN" --pattern 'candidate-evidence-*' --dir "$RUNNER_TEMP/previous"
+          mapfile -t previous < <(find "$RUNNER_TEMP/previous" -type f -name verified.json)
+          [[ ${#previous[@]} == 1 ]]
+          cp "${previous[0]}" "$RUNNER_TEMP/rollback.json"
       - name: Verify immutable candidates and promote only on tag push
         env:
           VERSION: ${{ needs.verify.outputs.version }}
+          EAGLE_PREVIOUS_SHA256: ${{ vars.EAGLE_PREVIOUS_SHA256 }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            python3 -B deploy/release/candidate.py "$VERSION" "ghcr.io/$GITHUB_REPOSITORY_OWNER" --promote
+            python3 -B deploy/release/candidate.py "$VERSION" "ghcr.io/$GITHUB_REPOSITORY_OWNER" --previous "$RUNNER_TEMP/rollback.json" --promote
           else
             registry=$(docker run --rm -d -p 127.0.0.1:5050:5000 registry:2)
             trap 'docker stop "$registry"' EXIT

@@ -1,5 +1,7 @@
 # Eagle Cloud 2.x 架构与交付
 
+**P0 复验**　[复评 R01–R04 整改、验证方法和证据边界](verification/2026-12-17-reassessment-P0.md)
+
 **最新复评**　2026-12-17 · `61da69f4` · [整改后 17 维复评与风险排序](Eagle-Cloud-整改后复评.md) · [本机复查数据](verification/2026-12-17-review.json)
 
 **首次评审**　2026-12-15 · `f6267b07` · [原始模块地图](../../eagle-services/docs/service-modules.md)

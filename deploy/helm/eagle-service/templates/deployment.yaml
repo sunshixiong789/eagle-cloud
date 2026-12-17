@@ -23,7 +23,14 @@ spec:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: {{ include "eagle-service.name" . }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          {{- if or .Values.image.tag .Values.image.repository (not (regexMatch "^[a-z0-9./:_-]+/[a-z0-9._-]+@sha256:[a-f0-9]{64}$" .Values.image.approvedRef)) (not (regexMatch "^[a-f0-9]{32}$" .Values.image.run)) }}
+          {{- fail "image.approvedRef and image.run from the approved release are required; tags are forbidden" }}
+          {{- end }}
+          {{- $app := include "eagle-service.name" . }}
+          {{- if and (hasPrefix "eagle-" $app) (not (contains (printf "/%s@" $app) .Values.image.approvedRef)) }}
+          {{- fail "approved image does not match service" }}
+          {{- end }}
+          image: {{ .Values.image.approvedRef | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
