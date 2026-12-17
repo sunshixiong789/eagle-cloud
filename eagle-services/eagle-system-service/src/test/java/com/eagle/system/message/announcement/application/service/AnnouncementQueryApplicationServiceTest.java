@@ -14,11 +14,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -46,8 +47,17 @@ class AnnouncementQueryApplicationServiceTest {
     @Mock
     private MessageWriteGuard writes;
 
-    @InjectMocks
     private AnnouncementQueryApplicationService service;
+
+    @BeforeEach
+    void setClock() {
+        service = serviceAt(T3);
+    }
+
+    private AnnouncementQueryApplicationService serviceAt(LocalDateTime time) {
+        return new AnnouncementQueryApplicationService(announcementCache, cursorRepository, writes,
+                Clock.fixed(time.toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
+    }
 
     @Nested
     @DisplayName("listForUser")
@@ -64,7 +74,7 @@ class AnnouncementQueryApplicationServiceTest {
             AnnouncementSnapshot vipOnly = new AnnouncementSnapshot(3L, AnnouncementCategory.ACTIVITY,
                     "VIP", "x", TargetType.TAG,
                     TargetFilter.ofTags(List.of("vip")).toJson(), T3, null);
-            when(announcementCache.loadActive()).thenReturn(List.of(all, adminOnly, vipOnly));
+            when(announcementCache.loadActive(T3)).thenReturn(List.of(all, adminOnly, vipOnly));
         }
 
         @Test
@@ -125,7 +135,7 @@ class AnnouncementQueryApplicationServiceTest {
             AnnouncementSnapshot adminOnly = new AnnouncementSnapshot(2L, AnnouncementCategory.SYSTEM,
                     "x", "x", TargetType.ROLE,
                     TargetFilter.ofRoles(List.of("admin")).toJson(), T2, null);
-            when(announcementCache.loadActive()).thenReturn(List.of(all, adminOnly));
+            when(announcementCache.loadActive(T3)).thenReturn(List.of(all, adminOnly));
             when(announcementCache.getCursor(USER_ID)).thenReturn(T1); // 已读 T1，未读晚于 T1 的
 
             long unread = service.countUnread(USER_ID, Set.of("admin"), Set.of());
@@ -143,7 +153,7 @@ class AnnouncementQueryApplicationServiceTest {
         void createsCursorIfMissing() {
             AnnouncementSnapshot all = new AnnouncementSnapshot(1L, AnnouncementCategory.SYSTEM,
                     "x", "x", TargetType.ALL, null, T2, null);
-            when(announcementCache.loadActive()).thenReturn(List.of(all));
+            when(announcementCache.loadActive(T3)).thenReturn(List.of(all));
             when(cursorRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
             when(cursorRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
@@ -156,7 +166,7 @@ class AnnouncementQueryApplicationServiceTest {
         @Test
         @DisplayName("无可见公告：仍持久化 now 游标避免重复处理")
         void emptyActiveStillSaves() {
-            when(announcementCache.loadActive()).thenReturn(List.of());
+            when(announcementCache.loadActive(T3)).thenReturn(List.of());
             when(cursorRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
             when(cursorRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
@@ -164,5 +174,53 @@ class AnnouncementQueryApplicationServiceTest {
 
             verify(cursorRepository).save(any(UserAnnouncementCursor.class));
         }
+    }
+
+    @Test
+    @DisplayName("缓存跨越过期瞬间时，全员、角色和标签公告在列表、未读数与已读游标中同时失效")
+    void shouldExcludeExpiredRecipientsWhenWarmSnapshotCrossesDeadline() {
+        var roles = Set.of("admin");
+        var tags = Set.of("vip");
+        var active = List.of(
+                new AnnouncementSnapshot(1L, AnnouncementCategory.SYSTEM, "保留", "x", TargetType.ALL, null, T1, null),
+                new AnnouncementSnapshot(2L, AnnouncementCategory.SYSTEM, "全员", "x", TargetType.ALL, null, T2, T3),
+                new AnnouncementSnapshot(3L, AnnouncementCategory.SYSTEM, "角色", "x", TargetType.ROLE,
+                        TargetFilter.ofRoles(List.of("admin")).toJson(), T2.plusHours(1), T3),
+                new AnnouncementSnapshot(4L, AnnouncementCategory.SYSTEM, "标签", "x", TargetType.TAG,
+                        TargetFilter.ofTags(List.of("vip")).toJson(), T2.plusHours(2), T3),
+                new AnnouncementSnapshot(5L, AnnouncementCategory.SYSTEM, "待发布", "x", TargetType.ALL,
+                        null, T3.plusSeconds(1), null));
+        when(announcementCache.getCursor(USER_ID)).thenReturn(T1);
+        var before = T3.minusNanos(1000);
+        when(announcementCache.loadActive(before)).thenReturn(active);
+        var early = serviceAt(before);
+        assertThat(early.countUnread(USER_ID, roles, tags)).isEqualTo(3);
+        assertThat(early.listForUser(USER_ID, roles, tags)).extracting(UserAnnouncementItem::read)
+                .containsExactly(false, false, false, true);
+        assertThat(early.countUnread(USER_ID, null, null)).isOne();
+        early.markAllRead(USER_ID, roles, tags);
+        verify(announcementCache).setCursor(USER_ID, T2.plusHours(2));
+
+        for (var time : List.of(T3, T3.plusNanos(1000))) {
+            when(announcementCache.loadActive(time)).thenReturn(active);
+            var current = serviceAt(time);
+            assertThat(current.countUnread(USER_ID, roles, tags)).isZero();
+            assertThat(current.listForUser(USER_ID, roles, tags)).extracting(item -> item.snapshot().id()).containsExactly(1L);
+            current.markAllRead(USER_ID, roles, tags);
+        }
+        verify(announcementCache, org.mockito.Mockito.times(2)).setCursor(USER_ID, T1);
+    }
+
+    @Test
+    @DisplayName("无缓存时读取已保存的游标，较旧的存量公告不能让游标倒退")
+    void shouldPreserveStoredCursorWhenOnlyOlderItemsRemain() {
+        var cursor = UserAnnouncementCursor.initial(USER_ID, T2);
+        when(cursorRepository.findByUserId(USER_ID)).thenReturn(Optional.of(cursor));
+        when(announcementCache.loadActive(T3)).thenReturn(List.of(
+                new AnnouncementSnapshot(1L, AnnouncementCategory.SYSTEM, "保留", "x", TargetType.ALL, null, T1, null)));
+        assertThat(service.countUnread(USER_ID, Set.of(), Set.of())).isZero();
+        service.markAllRead(USER_ID, Set.of(), Set.of());
+        verify(cursorRepository).save(cursor);
+        assertThat(cursor.getLastReadPublishTime()).isEqualTo(T2);
     }
 }

@@ -76,7 +76,7 @@ public class AnnouncementCache implements AnnouncementCachePort {
     private final ObjectMapper objectMapper;
 
     @Override
-    public List<AnnouncementSnapshot> loadActive() {
+    public List<AnnouncementSnapshot> loadActive(LocalDateTime asOf) {
         String key = activeKey();
         try {
             RBucket<String> bucket = redissonClient.getBucket(key);
@@ -88,7 +88,7 @@ public class AnnouncementCache implements AnnouncementCachePort {
             log.warn("公告快照读取失败，将限流回源，原因={}", ex.getClass().getSimpleName());
         }
         return activeLoads.load(() -> {
-            List<AnnouncementSnapshot> snapshots = announcementRepository.findAllActive(LocalDateTime.now())
+            List<AnnouncementSnapshot> snapshots = announcementRepository.findAllActive(asOf)
                     .stream().map(AnnouncementSnapshot::of).toList();
             try {
                 redissonClient.<String>getBucket(key).set(objectMapper.writeValueAsString(snapshots),

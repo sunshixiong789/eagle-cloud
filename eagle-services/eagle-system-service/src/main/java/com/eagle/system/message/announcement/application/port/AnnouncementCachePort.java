@@ -19,9 +19,10 @@ public interface AnnouncementCachePort {
     /**
      * 读取当前所有有效公告快照列表。
      *
-     * @return 有效公告快照列表，按实现约定加载或回源重建
+     * @param asOf 本次请求的可见性判定时刻，数据库回源使用同一时刻
+     * @return 候选快照，命中缓存后调用方仍须校验发布时间和到期时间
      */
-    List<AnnouncementSnapshot> loadActive();
+    List<AnnouncementSnapshot> loadActive(LocalDateTime asOf);
 
     /**
      * 主动失效有效公告列表缓存，在公告发布或撤回后触发下次读取重建。

@@ -7,12 +7,16 @@ import com.eagle.system.message.announcement.application.dto.UserAnnouncementIte
 import com.eagle.system.message.announcement.application.port.AnnouncementCachePort;
 import com.eagle.system.message.announcement.domain.model.UserAnnouncementCursor;
 import com.eagle.system.message.announcement.domain.repository.UserAnnouncementCursorRepository;
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 
@@ -29,18 +33,29 @@ import java.util.Set;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class AnnouncementQueryApplicationService {
 
     private final CacheLoadBudget cursorLoads = new CacheLoadBudget(4);
     private final AnnouncementCachePort announcementCache;
     private final UserAnnouncementCursorRepository cursorRepository;
     private final MessageWriteGuard writes;
+    private final Clock clock;
+
+    @Autowired
+    public AnnouncementQueryApplicationService(AnnouncementCachePort announcementCache,
+            UserAnnouncementCursorRepository cursorRepository, MessageWriteGuard writes) {
+        this(announcementCache, cursorRepository, writes, Clock.systemDefaultZone());
+    }
+
+    private LocalDateTime now() {
+        return LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
+    }
 
     /** 当前用户应见公告（按 publish_time 降序），含已读标记。 */
     @Transactional(readOnly = true)
     public List<UserAnnouncementItem> listForUser(Long userId, Set<String> userRoles, Set<String> userTags) {
-        List<AnnouncementSnapshot> visible = filterVisible(userRoles, userTags);
+        List<AnnouncementSnapshot> visible = filterVisible(userRoles, userTags, now());
         LocalDateTime cursor = resolveCursor(userId);
         return visible.stream()
                 .sorted((a, b) -> b.publishTime().compareTo(a.publishTime()))
@@ -51,7 +66,7 @@ public class AnnouncementQueryApplicationService {
     /** 当前用户的未读公告数。 */
     @Transactional(readOnly = true)
     public long countUnread(Long userId, Set<String> userRoles, Set<String> userTags) {
-        List<AnnouncementSnapshot> visible = filterVisible(userRoles, userTags);
+        List<AnnouncementSnapshot> visible = filterVisible(userRoles, userTags, now());
         LocalDateTime cursor = resolveCursor(userId);
         return visible.stream()
                 .filter(s -> s.publishTime().isAfter(cursor))
@@ -67,11 +82,12 @@ public class AnnouncementQueryApplicationService {
     @Transactional
     public void markAllRead(Long userId, Set<String> userRoles, Set<String> userTags) {
         writes.requireWritable();
-        List<AnnouncementSnapshot> visible = filterVisible(userRoles, userTags);
+        var asOf = now();
+        List<AnnouncementSnapshot> visible = filterVisible(userRoles, userTags, asOf);
         LocalDateTime maxPublishTime = visible.stream()
                 .map(AnnouncementSnapshot::publishTime)
                 .max(LocalDateTime::compareTo)
-                .orElseGet(() -> LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+                .orElse(asOf);
 
         UserAnnouncementCursor cursor = cursorRepository.findByUserId(userId)
                 .orElseGet(() -> UserAnnouncementCursor.initial(userId, maxPublishTime));
@@ -81,10 +97,13 @@ public class AnnouncementQueryApplicationService {
         log.info("user announcement cursor advanced: userId={}, time={}", userId, cursor.getLastReadPublishTime());
     }
 
-    private List<AnnouncementSnapshot> filterVisible(Set<String> userRoles, Set<String> userTags) {
+    private List<AnnouncementSnapshot> filterVisible(Set<String> userRoles, Set<String> userTags,
+                                                     LocalDateTime asOf) {
         Set<String> roles = userRoles == null ? Set.of() : userRoles;
         Set<String> tags = userTags == null ? Set.of() : userTags;
-        return announcementCache.loadActive().stream()
+        // 一个请求只取一次时间。快照可能跨越到期点，命中和回源均按数据库的左闭右开区间判断。
+        return announcementCache.loadActive(asOf).stream()
+                .filter(s -> !s.publishTime().isAfter(asOf) && (s.expireTime() == null || s.expireTime().isAfter(asOf)))
                 .filter(s -> isVisibleTo(s, roles, tags))
                 .toList();
     }

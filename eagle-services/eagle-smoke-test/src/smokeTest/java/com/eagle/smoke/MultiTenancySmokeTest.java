@@ -214,6 +214,7 @@ class MultiTenancySmokeTest {
             refreshEndpoint = gateway;
         }
         verifyAnnouncementPrecision(gateway, tenantAlpha, aliceAccountId, aliceAlphaToken, aliceBetaToken, systems);
+        verifyAnnouncementExpiry(systems, aliceAccountId, aliceAlphaToken, aliceBetaToken);
         verifyUploadRetry(systems, adminToken, tenantAlpha, tenantBeta);
         verifyTenantPressure(gateway, systems.getFirst(), adminToken, aliceAlphaToken, aliceBetaToken);
         if (TenantSmokeEnvironment.reliability()) {
@@ -1359,5 +1360,63 @@ class MultiTenancySmokeTest {
             assertThat(p95).isLessThanOrEqualTo(samples.length == 60 ? 300 : 500);
             assertThat(p99).isLessThanOrEqualTo(samples.length == 60 ? 800 : 1500);
         }
+    }
+
+    private static void verifyAnnouncementExpiry(List<URI> systems, long accountId, String alpha, String beta)
+            throws Exception {
+        var redis = SERVICES.cache();
+        var keys = redis.execInContainer("redis-cli", "--no-auth-warning", "-a", SERVICES.cachePassword(),
+                "--scan", "--pattern", "*t:t-alpha:announcement:active:v1");
+        String key = keys.getStdout().strip();
+        assertThat(key).isNotEmpty().doesNotContain("\n");
+        // 与应用容器的 TZ 对齐。只在植入样本时清一次缓存，之后确认 Redis 仍保留原快照。
+        try (var db = SERVICES.systemDatabase(); var sql = db.createStatement()) {
+            sql.executeUpdate("""
+                    INSERT INTO announcement (tenant_id, category, target_type, title, content,
+                                              publish_time, expire_time, revoked, create_time, version)
+                    VALUES ('t-alpha', 'SYSTEM', 'ALL', '到期样本', 'fixture',
+                            (now() at time zone 'Asia/Shanghai') - interval '1 minute',
+                            (now() at time zone 'Asia/Shanghai') + interval '8 seconds', false, now(), 0)
+                    """);
+            assertThat(redis.execInContainer("redis-cli", "--no-auth-warning", "-a", SERVICES.cachePassword(),
+                    "DEL", key).getStdout().strip()).isEqualTo("1");
+            var primary = systems.getFirst();
+            var peer = systems.getLast();
+            String list = "/announcements";
+            String count = list + "/unread-count";
+            assertThat(json(send(HTTP, authorized(primary, count, alpha), 200)).path("count").asLong()).isOne();
+            assertThat(json(send(HTTP, authorized(peer, list, alpha), 200)).size()).isEqualTo(3);
+            long initial = activeTtl(key);
+            await().atMost(Duration.ofSeconds(15)).pollInterval(Duration.ofMillis(150)).until(() -> {
+                try (var rows = sql.executeQuery("""
+                        SELECT expire_time <= (now() at time zone 'Asia/Shanghai') FROM announcement
+                        WHERE tenant_id='t-alpha' AND title='到期样本'
+                        """)) {
+                    return rows.next() && rows.getBoolean(1);
+                }
+            });
+            assertThat(json(send(HTTP, authorized(peer, count, alpha), 200)).path("count").asLong()).isZero();
+            assertThat(json(send(HTTP, authorized(peer, list, alpha), 200)).size()).isEqualTo(2);
+            assertThat(json(send(HTTP, authorized(primary, count, beta), 200)).path("count").asLong()).isZero();
+            send(HTTP, authorized(peer, list + "/read-all", alpha).POST(HttpRequest.BodyPublishers.noBody()), 200);
+            assertThat(activeTtl(key)).isPositive().isLessThan(initial);
+            try (var cursor = db.prepareStatement("""
+                    SELECT last_read_publish_time = timestamp '2026-01-01 10:00:00.123457'
+                    FROM user_announcement_cursor WHERE tenant_id='t-alpha' AND user_id=?
+                    """)) {
+                cursor.setLong(1, accountId);
+                try (var rows = cursor.executeQuery()) {
+                    assertThat(rows.next() && rows.getBoolean(1)).isTrue();
+                }
+            }
+            redis.execInContainer("redis-cli", "--no-auth-warning", "-a", SERVICES.cachePassword(), "DEL", key);
+            assertThat(json(send(HTTP, authorized(primary, list, alpha), 200)).size()).isEqualTo(2);
+            assertThat(json(send(HTTP, authorized(peer, count, alpha), 200)).path("count").asLong()).isZero();
+        }
+    }
+
+    private static long activeTtl(String key) throws Exception {
+        return Long.parseLong(SERVICES.cache().execInContainer("redis-cli", "--no-auth-warning",
+                "-a", SERVICES.cachePassword(), "PTTL", key).getStdout().strip());
     }
 }

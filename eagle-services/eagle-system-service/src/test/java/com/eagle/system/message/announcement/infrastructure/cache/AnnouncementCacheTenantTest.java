@@ -64,7 +64,7 @@ class AnnouncementCacheTenantTest {
         when(redissonClient.getBucket("announcement:active:v1"))
                 .thenThrow(new org.redisson.client.RedisException("offline"));
         when(announcementRepository.findAllActive(any())).thenReturn(List.of());
-        assertThat(cache.loadActive()).isEmpty();
+        assertThat(cache.loadActive(LocalDateTime.of(2026, 12, 9, 10, 0))).isEmpty();
         verify(announcementRepository).findAllActive(any());
     }
 
@@ -133,7 +133,7 @@ class AnnouncementCacheTenantTest {
         when(redissonClient.<String>getBucket("announcement:active:v1")).thenReturn(activeBucket);
         when(announcementRepository.findAllActive(any())).thenReturn(List.of());
 
-        List<AnnouncementSnapshot> active = cache.loadActive();
+        List<AnnouncementSnapshot> active = cache.loadActive(LocalDateTime.of(2026, 12, 9, 10, 0));
         cache.setCursor(42L, LocalDateTime.of(2026, 12, 9, 10, 0));
 
         assertThat(active).isEmpty();
@@ -158,15 +158,17 @@ class AnnouncementCacheTenantTest {
                 LocalDateTime.now().minusMinutes(5), null);
         when(announcementRepository.findAllActive(any())).thenReturn(List.of(annA));
 
-        List<AnnouncementSnapshot> listA = TenantContextHolder.runAsTenant("t_a", cache::loadActive);
+        var asOf = LocalDateTime.of(2026, 12, 9, 12, 0);
+        List<AnnouncementSnapshot> listA = TenantContextHolder.runAsTenant("t_a", () -> cache.loadActive(asOf));
         assertThat(listA).hasSize(1);
         assertThat(listA.getFirst().title()).isEqualTo("租户A公告");
 
-        TenantContextHolder.runAsTenant("t_b", cache::loadActive);
+        TenantContextHolder.runAsTenant("t_b", () -> cache.loadActive(asOf));
         TenantContextHolder.runAsTenant("t_a", cache::invalidateActiveCache);
         TenantContextHolder.runAsTenant("t_a", () -> cache.setCursor(42L, LocalDateTime.of(2026, 12, 9, 10, 0)));
         TenantContextHolder.runAsTenant("t_b", () -> cache.setCursor(42L, LocalDateTime.of(2026, 12, 9, 11, 0)));
 
+        verify(announcementRepository, org.mockito.Mockito.times(2)).findAllActive(asOf);
         verify(bucketA).set(any(String.class), any(Duration.class));
         verify(bucketB).set(any(String.class), any(Duration.class));
         verify(bucketA).delete();
