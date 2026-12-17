@@ -269,7 +269,8 @@ eagle:
     # 存在 RedissonClient 时通过集群 Topic 分发。
   log:
     cleanup:
-      enabled: true
+      # 由 sys_retention_batch 按类别、审批及保留例外归档。
+      enabled: false
       retention-days: 90
       cron: "0 0 2 * * ?"
   # ----- Redis 缓存区域独立 TTL(默认 30m,见 spring.cache.redis.time-to-live) -----

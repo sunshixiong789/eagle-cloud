@@ -82,6 +82,8 @@ public class TenantMembershipCommandImpl implements TenantMembershipCommand {
             syncDefaultTenantMembership(accountId, validateRoleIds(validTenantId, roleIds), false);
             return;
         }
+        tenantRepository.findByTenantIdForUpdate(validTenantId)
+                .orElseThrow(TenantErrorCode.TENANT_NOT_FOUND::toNotFoundException).assertAvailable(LocalDateTime.now());
         TenantMember member = tenantMemberRepository.findByTenantIdAndAccountIdWithRoles(validTenantId, accountId)
                 .orElseThrow(TenantErrorCode.TENANT_MEMBER_NOT_FOUND::toNotFoundException);
         member.assignRoles(validateRoleIds(validTenantId, roleIds));

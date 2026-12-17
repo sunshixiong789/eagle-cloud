@@ -1,5 +1,6 @@
 package com.eagle.system.file.interfaces.controller;
 
+import com.eagle.common.dto.StablePage;
 import com.eagle.system.file.application.service.FileApplicationService;
 import com.eagle.system.file.application.service.FileApplicationService.DownloadResource;
 import com.eagle.system.file.interfaces.dto.response.FileMetadataResponse;
@@ -131,5 +132,12 @@ public class FileController {
     private record UploadForm(
             @Schema(type = "string", format = "binary", description = "待上传文件") MultipartFile file
     ) {
+    }
+    @GetMapping({"/page", "/export"})
+    public StablePage<FileMetadataResponse> inventory(@RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size, @RequestParam(defaultValue = "id,asc") String sort) {
+        return StablePage.of(fileApplicationService.inventory(
+                StablePage.request(page, size, sort, java.util.Set.of("id", "originalName", "createTime")))
+                .map(FileMetadataResponse::of));
     }
 }

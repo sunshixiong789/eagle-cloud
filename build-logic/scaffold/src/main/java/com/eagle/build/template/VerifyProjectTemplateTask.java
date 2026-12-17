@@ -2,6 +2,8 @@ package com.eagle.build.template;
 
 import org.gradle.api.DefaultTask;
 import org.gradle.api.file.DirectoryProperty;
+import org.gradle.api.provider.Property;
+import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.OutputDirectory;
 import org.gradle.api.tasks.TaskAction;
@@ -20,6 +22,9 @@ public abstract class VerifyProjectTemplateTask extends DefaultTask {
 
     @Inject
     protected abstract ExecOperations getExecOperations();
+
+    @Input
+    public abstract Property<Boolean> getOfflineBuild();
 
     @Internal
     public abstract DirectoryProperty getRepoRootDir();
@@ -56,8 +61,8 @@ public abstract class VerifyProjectTemplateTask extends DefaultTask {
         String javaHomeProp = "-Dorg.gradle.java.home=" + System.getProperty("java.home");
 
         runGradle(targetPath, wrapper, javaHomeProp, List.of("-p", "build-logic", "test"));
-        runGradle(targetPath, wrapper, javaHomeProp, List.of("verifyServiceTemplate"));
-        runGradle(targetPath, wrapper, javaHomeProp, List.of("checkstyleMain", "test"));
+        runGradle(targetPath, wrapper, javaHomeProp, List.of("verifyServiceTemplate", "verifyModuleTemplate"));
+        runGradle(targetPath, wrapper, javaHomeProp, List.of("build", "jacocoTestCoverageVerification"));
     }
 
     private void runGradle(Path workingDir, String wrapper, String javaHomeProp, List<String> args) {
@@ -66,6 +71,10 @@ public abstract class VerifyProjectTemplateTask extends DefaultTask {
             List<String> cmd = new java.util.ArrayList<>();
             cmd.add(wrapper);
             cmd.add("--no-daemon");
+            cmd.add("--max-workers=2");
+            if (getOfflineBuild().get()) {
+                cmd.add("--offline");
+            }
             cmd.add(javaHomeProp);
             cmd.addAll(args);
             exec.setCommandLine(cmd);

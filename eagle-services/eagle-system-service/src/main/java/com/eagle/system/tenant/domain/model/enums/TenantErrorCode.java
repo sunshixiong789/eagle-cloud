@@ -3,7 +3,7 @@ package com.eagle.system.tenant.domain.model.enums;
 import com.eagle.common.exception.ErrorCode;
 
 /**
- * 租户管理模块错误码（41001–41013）。
+ * 租户管理模块错误码（41001–41015）。
  */
 public enum TenantErrorCode implements ErrorCode {
 
@@ -19,7 +19,9 @@ public enum TenantErrorCode implements ErrorCode {
     TENANT_LAST_OWNER_PROTECTED(41010, "error.tenant.last_owner_protected", "租户至少保留一名活跃所有者"),
     TENANT_MEMBER_LIMIT_EXCEEDED(41011, "error.tenant.member_limit_exceeded", "超出租户配额或角色数量限制"),
     TENANT_ACCESS_DENIED(41012, "error.tenant.access_denied", "无权访问该租户"),
-    TENANT_ROLE_SCOPE_MISMATCH(41013, "error.tenant.role_scope_mismatch", "所分配角色不属于当前租户");
+    TENANT_ROLE_SCOPE_MISMATCH(41013, "error.tenant.role_scope_mismatch", "所分配角色不属于当前租户"),
+    TENANT_CLOSURE_DENIED(41014, "error.tenant.closure_denied", "不符合租户注销或恢复条件"),
+    INVITATION_UNAVAILABLE(41015, "error.tenant.invitation_unavailable", "邀请已失效或不可用");
 
     private final ErrorCode.Meta meta;
 

@@ -139,6 +139,9 @@ namastack:
 # Eagle 单体聚合配置
 # ===========================================
 eagle:
+  outbox:
+    retention:
+      mode: managed
   deployment:
     mode: monolith
     replicas: ${EAGLE_DEPLOYMENT_REPLICAS:1}
@@ -279,7 +282,8 @@ eagle:
     user-prefix: /user
   log:
     cleanup:
-      enabled: true
+      # 由 sys_retention_batch 按类别、审批及保留例外归档。
+      enabled: false
       retention-days: 90
       cron: "0 0 2 * * ?"
   redis:

@@ -104,6 +104,77 @@ class TenantMemberConcurrencyTest {
 
     private TransactionTemplate transactionTemplate;
 
+    @MockitoBean
+    private com.eagle.system.tenant.domain.port.InvitationRolePort ordinaryRole;
+
+    @Autowired
+    private TenantInvitationApplicationService invitations;
+
+    @Test
+    @DisplayName("并发接受同一邀请只有一个成功，满额回滚后链接仍可用")
+    void shouldConsumeInvitationOnceWhenTwoAccountsCompete() throws Exception {
+        String tenant = "invite";
+        tenantRepository.save(Tenant.create(tenant, "测试", null, null, null, null, 1, null));
+        var issued = invitations.issue(tenant, 17L);
+        assertThat(issued.toString()).doesNotContain(issued.token());
+        var gate = new CyclicBarrier(2);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = pool.submit(() -> acceptAfterBarrier(issued.token(), 101L, gate));
+            var second = pool.submit(() -> acceptAfterBarrier(issued.token(), 102L, gate));
+            assertThat(first.get(15, TimeUnit.SECONDS)).isNotEqualTo(second.get(15, TimeUnit.SECONDS));
+        }
+        var remaining = invitations.issue(tenant, 17L);
+        assertThatThrownBy(() -> invitations.accept(remaining.token(), 103L)).isInstanceOf(DomainException.class);
+        var accepted = tenantMemberRepository.findAll().getFirst();
+        tenantMemberApplicationService.removeMember(tenant, accepted.getAccountId());
+        var view = invitations.accept(remaining.token(), 103L);
+        assertThat(view.owner()).isFalse();
+        assertThat(view.roleIds()).containsExactly(17L);
+        org.mockito.Mockito.verify(ordinaryRole, org.mockito.Mockito.atLeast(4)).requireOrdinaryRole(tenant, 17L);
+    }
+
+    @Test
+    @DisplayName("过期后仅允许受控导出与延期，不能通过普通更新绕开续期")
+    void shouldRequireRenewalWhenExportingExpiredTenant() {
+        String id = "expired";
+        var now = java.time.LocalDateTime.now();
+        var tenant = Tenant.create(id, "测试", null, null, null, now.minusDays(1), 2, null);
+        tenantRepository.save(tenant);
+        assertThatThrownBy(() -> tenant.updateInfo("rename", null, null, null, now.plusDays(1), null))
+                .isInstanceOf(ForbiddenException.class);
+        assertThat(tenantApplicationService.exportMembers(id, org.springframework.data.domain.PageRequest.of(0, 10)))
+                .isEmpty();
+        assertThat(tenantApplicationService.renew(id, now.plusDays(5)).state()).isEqualTo("ACTIVE");
+    }
+
+    private boolean acceptAfterBarrier(String token, Long user, CyclicBarrier barrier) throws Exception {
+        barrier.await(5, TimeUnit.SECONDS);
+        try {
+            invitations.accept(token, user);
+            return true;
+        } catch (DomainException rejected) {
+            assertThat(rejected.getErrorCode()).isEqualTo(TenantErrorCode.INVITATION_UNAVAILABLE);
+            return false;
+        }
+    }
+
+    @Test
+    @DisplayName("已撤销、伪造和租户注销冻结的邀请一律拒绝")
+    void shouldDenyAcceptanceWhenRevokedOrClosing() {
+        String tenant = "cancel";
+        tenantRepository.save(Tenant.create(tenant, "测试", null, null, null, null, 10, null));
+        var revoked = invitations.issue(tenant, 17L);
+        invitations.revoke(tenant, revoked.id());
+        assertThatThrownBy(() -> invitations.accept(revoked.token(), 104L)).isInstanceOf(DomainException.class);
+        assertThatThrownBy(() -> invitations.accept("unknown", 104L)).isInstanceOf(DomainException.class);
+        var pending = invitations.issue(tenant, 17L);
+        tenantApplicationService.transition(tenant, TenantApplicationService.Transition.REQUEST_CLOSURE);
+        assertThat(tenantApplicationService.lifecycle(tenant).state()).isEqualTo("CLOSING");
+        assertThatThrownBy(() -> invitations.accept(pending.token(), 104L)).isInstanceOf(ForbiddenException.class);
+        tenantApplicationService.transition(tenant, TenantApplicationService.Transition.CANCEL_CLOSURE);
+        assertThat(invitations.accept(pending.token(), 104L).owner()).isFalse();
+    }
+
     @BeforeEach
     void setUp() {
         transactionTemplate = new TransactionTemplate(transactionManager);
@@ -625,7 +696,7 @@ class TenantMemberConcurrencyTest {
     })
     @EntityScan(basePackageClasses = Tenant.class)
     @EnableJpaRepositories(basePackageClasses = TenantRepository.class)
-    @Import({TenantApplicationService.class, TenantMemberApplicationService.class, TenantMembershipCommandImpl.class})
+    @Import({TenantInvitationApplicationService.class, TenantApplicationService.class, TenantMemberApplicationService.class, TenantMembershipCommandImpl.class})
     static class TestApp {
     }
 }

@@ -63,6 +63,9 @@ public class OutboxMaintenance implements MeterBinder, SchedulingConfigurer {
 
     @Override
     public void configureTasks(ScheduledTaskRegistrar taskRegistrar) {
+        if (retention.mode() == OutboxRetentionProperties.Mode.MANAGED) {
+            return;
+        }
         Duration interval = retention.interval();
         taskRegistrar.addFixedDelayTask(new IntervalTask(this::purgeCompleted, interval, interval));
     }
@@ -71,6 +74,9 @@ public class OutboxMaintenance implements MeterBinder, SchedulingConfigurer {
      * 清理超过保留期的已完成记录。每批使用独立短事务认领并删除，连续排空积压直至不足一整批或达到单轮上限。
      */
     public void purgeCompleted() {
+        if (retention.mode() == OutboxRetentionProperties.Mode.MANAGED) {
+            return;
+        }
         var cutoff = Timestamp.from(clock.instant().minus(retention.completedAge()));
         int batchSize = retention.batchSize();
         int totalPurged = 0;

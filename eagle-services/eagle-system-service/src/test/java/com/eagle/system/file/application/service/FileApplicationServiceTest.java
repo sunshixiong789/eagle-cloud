@@ -1,5 +1,6 @@
 package com.eagle.system.file.application.service;
 
+import com.eagle.system.file.domain.port.FileScopePort;
 import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.ForbiddenException;
 import com.eagle.common.exception.NotFoundException;
@@ -57,17 +58,20 @@ class FileApplicationServiceTest {
     private FileUploadTransactions uploads;
     private FileApplicationService service;
 
+    private FileScopePort.Scope scope = Mockito.mock(FileScopePort.Scope.class);
+    private final FileScopePort scopes = () -> scope;
     private MockedStatic<SecurityUtils> securityMock;
 
     @BeforeEach
     void setUp() {
+        Mockito.lenient().when(scope.permits(any())).thenReturn(true);
         fileRepository = Mockito.mock(FileMetadataRepository.class);
         storageService = Mockito.mock(FileStoragePort.class);
         properties = new FileStorageProperties();
         properties.setBucket(BUCKET);
         properties.setMaxSizeMb(1);
         uploads = Mockito.mock(FileUploadTransactions.class);
-        service = new FileApplicationService(fileRepository, storageService, properties, uploads);
+        service = new FileApplicationService(fileRepository, storageService, properties, uploads, scopes);
 
         securityMock = Mockito.mockStatic(SecurityUtils.class);
         securityMock.when(SecurityUtils::getCurrentUserId).thenReturn(USER_ID);
@@ -331,5 +335,18 @@ class FileApplicationServiceTest {
             assertEquals(FileErrorCode.FILE_ACCESS_DENIED.getCode(), ex.getErrorCode().getCode());
             verify(fileRepository, never()).save(any());
         }
+    }
+    @Test
+    @DisplayName("跨租户即使拥有全部数据范围也禁止下载、查看和删除")
+    void shouldDenyForeignFileWhenAllGranted() {
+        var file = Mockito.mock(FileMetadata.class);
+        when(file.getTenantId()).thenReturn("other");
+        when(fileRepository.findByIdAndDeletedFalse(8L)).thenReturn(java.util.Optional.of(file));
+        when(fileRepository.findUploadStatus(8L, USER_ID.toString())).thenReturn(java.util.Optional.of(file));
+        scope = new FileScopePort.Scope("target", true, java.util.Set.of());
+        assertThrows(NotFoundException.class, () -> service.download(8L));
+        assertThrows(NotFoundException.class, () -> service.getUploadStatus(8L));
+        assertThrows(NotFoundException.class, () -> service.delete(8L));
+        verify(fileRepository, never()).save(any());
     }
 }

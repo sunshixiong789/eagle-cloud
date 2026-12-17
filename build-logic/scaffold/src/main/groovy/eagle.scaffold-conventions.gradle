@@ -1,3 +1,4 @@
+import com.eagle.build.scaffold.ModuleScaffold
 import com.eagle.build.scaffold.ScaffoldFeature
 import com.eagle.build.scaffold.ScaffoldMode
 import com.eagle.build.scaffold.ScaffoldServiceTask
@@ -21,6 +22,9 @@ abstract class VerifyServiceTemplateTask extends DefaultTask {
 
     @Input
     abstract Property<String> getEagleVersion()
+
+    @Input
+    abstract Property<Boolean> getOfflineBuild()
 
     @OutputDirectory
     abstract DirectoryProperty getSampleProjectDir()
@@ -73,11 +77,11 @@ abstract class VerifyServiceTemplateTask extends DefaultTask {
             specExec.workingDir = targetFile
             specExec.commandLine = [
                     wrapper,
-                    '--no-daemon',
+                    '--no-daemon', '--max-workers=2',
                     "-Dorg.gradle.java.home=${javaHome}",
                     'checkstyleMain',
                     'test'
-            ]
+            ] + (offlineBuild.get() ? ['--offline'] : [])
         }
     }
 }
@@ -104,7 +108,10 @@ tasks.register('publishPluginsToNexus') {
     dependsOn(gradle.includedBuild('build-logic').task(':publishAllPublicationsToNexusRepository'))
 }
 
+def offlineRequested = gradle.startParameter.offline
+
 tasks.register('verifyServiceTemplate', VerifyServiceTemplateTask) {
+    offlineBuild.set(offlineRequested)
     group = 'verification'
     description = 'Publishes convention plugins to staging, generates a sample standalone microservice, and runs checkstyleMain + test.'
     dependsOn(gradle.includedBuild('build-logic').task(':publishAllPublicationsToStagingRepository'))
@@ -120,8 +127,40 @@ tasks.register('exportProjectTemplate', ExportProjectTemplateTask) {
 }
 
 tasks.register('verifyProjectTemplate', VerifyProjectTemplateTask) {
+    offlineBuild.set(offlineRequested)
     group = 'verification'
-    description = 'Exports the repository to a multi-segment package sample project, audits for zero residuals, and runs build-logic test, verifyServiceTemplate, and checkstyleMain test.'
+    description = 'Exports the repository to a multi-segment package sample project, audits for zero residuals, and runs build-logic test, verifyServiceTemplate, verifyModuleTemplate, build and coverage verification.'
     repoRootDir.set(layout.projectDirectory)
+    outputs.upToDateWhen { false }
     sampleProjectDir.set(layout.buildDirectory.dir('verify-project-template/sample-project'))
+}
+def systemSourceRoot = layout.projectDirectory.dir('eagle-services/eagle-system-service/src/main/java')
+tasks.register('scaffoldModule') {
+    group = 'scaffolding'
+    description = 'Create a closed System module with -PmoduleName=orders -PmoduleLevel=L2.'
+    def moduleName = providers.gradleProperty('moduleName')
+    def moduleLevel = providers.gradleProperty('moduleLevel').orElse('L1')
+    doLast {
+        ModuleScaffold.generate(systemSourceRoot.asFile.toPath(), moduleName.get(), ModuleScaffold.Level.valueOf(moduleLevel.get()))
+    }
+}
+
+tasks.register('generateModuleSamples') {
+    def sample = layout.buildDirectory.dir('verify-module-template/src')
+    outputs.dir(sample)
+    doLast {
+        def root = sample.get().asFile
+        if (root.exists() && !root.deleteDir()) {
+            throw new GradleException('不能清理模块验证目录')
+        }
+        Files.createDirectories(root.toPath())
+        ModuleScaffold.Level.values().each { level ->
+            ModuleScaffold.generate(root.toPath(), 'modulesample' + level.ordinal(), level)
+        }
+    }
+}
+
+tasks.register('verifyModuleTemplate') {
+    group = 'verification'
+    dependsOn ':eagle-services:eagle-system-service:moduleTemplateBoundaryTest'
 }

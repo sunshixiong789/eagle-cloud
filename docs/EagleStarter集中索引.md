@@ -13,7 +13,7 @@
 |---|---|---|
 | **核心基础（必引）** | [eagle-common-starter](../eagle-starter/eagle-common-starter/USAGE.md) | 异常、领域事件、`DistributedLock` 接口、i18n、灰度/压测标记、告警 SPI、`@ApiDeprecation` |
 | **数据访问（JPA）** | [eagle-data-jpa-starter](../eagle-starter/eagle-data-jpa-starter/USAGE.md) | JPA 基类（`BaseAggregateRoot` / `BaseEntity`）、审计字段、批处理、PostgreSQL |
-| **缓存 / 锁 / 限流** | [eagle-redis-starter](../eagle-starter/eagle-redis-starter/USAGE.md) | Redisson + Caffeine、击穿 / 穿透防护、布隆过滤器 |
+| **缓存 / 锁 / 限流** | [eagle-redis-starter](../eagle-starter/eagle-redis-starter/USAGE.md) | Redisson 共享缓存、分布式锁、布隆过滤器 |
 | **消息队列** | [eagle-amqp-starter](../eagle-starter/eagle-amqp-starter/USAGE.md) | RabbitMQ 领域事件、重试、DLQ |
 | **事务发件箱** | [eagle-outbox-starter](../eagle-starter/eagle-outbox-starter/USAGE.md) | Namastack JDBC Outbox、记录保留清理与投递指标 |
 | **分布式 ID** | [eagle-id-generator-starter](../eagle-starter/eagle-id-generator-starter/USAGE.md) | Snowflake / UUID v7 / TSID / 业务单号 |

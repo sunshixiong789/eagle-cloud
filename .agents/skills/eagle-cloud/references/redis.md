@@ -142,3 +142,6 @@ Redis 连接走 Spring Boot 标准 `spring.data.redis.*`。
 ## 关联参考
 
 - `references/conventions.md` — 底座通用规范、DDD 分层、工程门禁与高频踩坑速查
+## 平台缓存边界
+
+共享业务快照走 Redis，Caffeine 只用于网关局部治理。字典 DICT_TYPE 和 DICT_TYPES 使用 v5 键，全局默认 TTL 为 30m，DASHBOARD_STATS 单独设为 5m。变更全局共享范围须同步处理旧键及回退窗口。

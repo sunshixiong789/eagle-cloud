@@ -652,3 +652,6 @@ Codex、Antigravity 等支持 `AGENTS.md` 与 `.agents/skills/` 标准的 AI 编
 ## License
 
 [Apache License 2.0](LICENSE)
+## 平台演进回归
+
+参阅 [P2 操作指南](docs/architecture/P2-操作指南.md) 了解生命周期、邀请、数据范围、稳定分页、归档策略、日志参考栈及模板门禁。跨域写入依据 [架构规则](.agents/rules/02-architecture.md) 和 [事件可靠性决策](docs/adr/0006-event-reliability.md)，缓存以 [缓存决策](docs/adr/0008-cache-infrastructure.md) 为准。

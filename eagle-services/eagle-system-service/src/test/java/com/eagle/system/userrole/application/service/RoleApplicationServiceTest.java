@@ -1,5 +1,10 @@
 package com.eagle.system.userrole.application.service;
 
+import com.eagle.system.tenant.query.TenantMembershipQuery;
+import com.eagle.common.tenant.TenantRuntime;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.test.util.ReflectionTestUtils;
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.NotFoundException;
@@ -38,6 +43,8 @@ class RoleApplicationServiceTest {
     RoleRepository roleRepository;
     @Mock
     UserRepository userRepository;
+    @Mock
+    TenantMembershipQuery members;
     @InjectMocks
     RoleApplicationService service;
 
@@ -156,5 +163,47 @@ class RoleApplicationServiceTest {
             AppException ex = assertThrows(DomainException.class, () -> service.disableRole(ID));
             assertEquals(SystemErrorCode.ROLE_SYSTEM_PROTECTED, ex.getErrorCode());
         }
+    }
+    @Test
+    @DisplayName("仅合并本租户有效角色，对自定义名单再次过滤失效成员")
+    void shouldFilterScopeWhenRolesOrOwnersBecomeInactive() {
+        String tenant = TenantRuntime.getDefaultTenantId();
+        Set<Long> ids = Set.of(11L, 12L, 13L, 14L);
+        when(members.findMemberRoleIdsByAccountIds(tenant, Set.of(1L))).thenReturn(Map.of(1L, ids));
+        Role self = businessRole();
+        Role custom = businessRole();
+        Role inactive = businessRole();
+        Role foreign = systemRole();
+        custom.configureScope(DataScope.CUSTOM, Set.of(2L, 3L));
+        inactive.configureScope(DataScope.ALL, Set.of());
+        inactive.disable();
+        for (Role role : java.util.List.of(self, custom, inactive)) {
+            ReflectionTestUtils.setField(role, "tenantId", tenant);
+        }
+        ReflectionTestUtils.setField(foreign, "tenantId", "other");
+        when(roleRepository.findAllById(ids)).thenReturn(java.util.List.of(self, custom, inactive, foreign));
+        when(members.findMemberRoleIdsByAccountIds(tenant, Set.of(1L, 2L, 3L)))
+                .thenReturn(Map.of(1L, ids, 2L, Set.of()));
+        var scope = service.resolveScope(tenant, 1L);
+        org.assertj.core.api.Assertions.assertThat(scope.owners()).containsExactlyInAnyOrder(1L, 2L);
+        assertFalse(scope.all());
+        assertFalse(service.resolveScope("other", 1L).all());
+        inactive.enable();
+        assertTrue(service.resolveScope(tenant, 1L).all());
+    }
+
+    @Test
+    @DisplayName("组织范围、空自定义名单及越权所有者均不可配置")
+    void shouldRejectInvalidOwnersWhenConfiguringScope() {
+        Role role = businessRole();
+        for (DataScope scope : Set.of(DataScope.DEPT, DataScope.DEPT_AND_CHILD, DataScope.CUSTOM)) {
+            assertThrows(DomainException.class, () -> role.configureScope(scope, Set.of()));
+        }
+        assertThrows(DomainException.class, () -> role.configureScope(DataScope.SELF, Set.of(1L)));
+        assertThrows(DomainException.class, () -> role.configureScope(DataScope.CUSTOM, Set.of(-1L)));
+        assertThrows(DomainException.class, () -> systemRole().configureScope(DataScope.SELF, Set.of()));
+        when(roleRepository.findById(ID)).thenReturn(java.util.Optional.of(role));
+        ReflectionTestUtils.setField(role, "tenantId", TenantRuntime.getDefaultTenantId());
+        assertThrows(DomainException.class, () -> service.configureScope(ID, DataScope.CUSTOM, Set.of(999L)));
     }
 }

@@ -1,0 +1,45 @@
+# 独立可选参考栈。EAGLE_ECS_DIR 仅包含业务 ECS 行日志，不挂载 Docker socket。
+services:
+  loki:
+    image: grafana/loki:3.5.7
+    profiles: [logs]
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - loki-data:/loki
+  alloy:
+    image: grafana/alloy:v1.11.3
+    profiles: [logs]
+    command: ["run", "--disable-reporting", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    depends_on: [loki]
+    volumes:
+      - ./observability/logs/config.alloy:/etc/alloy/config.alloy:ro
+      - ${EAGLE_ECS_DIR:?指定只读 ECS 日志目录}:/ecs:ro
+      - offsets:/var/lib/alloy/data
+  tempo:
+    image: grafana/tempo:2.8.2
+    profiles: [logs]
+    command: ["-config.file=/etc/tempo.yml"]
+    ports:
+      - "127.0.0.1:${EAGLE_LOGS_OTLP_PORT:-14318}:4318"
+    volumes:
+      - ./observability/tempo/tempo.yml:/etc/tempo.yml:ro
+      - traces:/var/tempo
+  grafana:
+    image: grafana/grafana:11.6.0
+    profiles: [logs]
+    depends_on: [loki, tempo]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?必须注入本地 Grafana 密码}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    ports:
+      - "127.0.0.1:${EAGLE_LOGS_UI_PORT:-3300}:3000"
+    volumes:
+      - ./observability/logs/datasources.yml:/etc/grafana/provisioning/datasources/logs.yml:ro
+networks:
+  default:
+    internal: true
+volumes:
+  loki-data:
+  traces:
+  offsets:

@@ -161,3 +161,6 @@ log.info("绑定手机号: phone={}", LogMask.phone(phone));
 
 - `references/conventions.md` — 底座通用规范、DDD 分层、异常与高频踩坑速查
 - `references/data-jpa.md` — `BaseAggregateRoot<T>`、`BaseEntity` 与事务/持久化规范
+## 分页
+
+新增分页接口使用 `StablePage.request` 校验页码、1–100 的大小及字段白名单，`StablePage.of` 映射已转换的 DTO 页。页码从 0 开始，保留旧 Page 接口直至调用方迁移。

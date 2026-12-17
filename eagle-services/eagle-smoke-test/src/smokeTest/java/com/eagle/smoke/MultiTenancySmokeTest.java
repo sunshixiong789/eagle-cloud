@@ -192,7 +192,8 @@ class MultiTenancySmokeTest {
 
         // 5. STOMP WebSocket 真实通道验证：t-alpha 令牌允许连接，但跨租户订阅 /topic/tenants/t-beta/... 被 STOMP ERROR 拒绝
         verifyStompTenantSubscriptionIsolation(gateway, aliceAlphaToken, tenantAlpha, tenantBeta);
-        verifyFileRoundTrip(gateway, aliceAlphaToken);
+        long fileId = verifyFileRoundTrip(gateway, aliceAlphaToken);
+        verifyPlatformContracts(gateway, adminToken, aliceAlphaToken, aliceBetaToken, fileId);
 
         // 预先验证每个目标实例与刷新客户端，防止把路由或客户端认证失败误判成撤权成功。
         List<URI> systems;
@@ -271,6 +272,7 @@ class MultiTenancySmokeTest {
         String editorToken = accessToken(refresh(refreshEndpoint, ordinary, 200));
         assertThat(jwtPayload(editorToken).path("roles").valueStream().map(JsonNode::asString))
                 .containsExactly("beta_editor");
+        verifyDataScope(gateway, adminToken, editorToken, tenantBeta, editor, aliceAccountId, fileId);
         send(HTTP, authorized(gateway, "/system/api/tenant/members", aliceAlphaToken), 200);
         var renewedGrant = switchTenant(gateway, aliceAlphaToken, tenantBeta);
         String renewedBeta = accessToken(renewedGrant);
@@ -736,6 +738,83 @@ class MultiTenancySmokeTest {
             assertThat(json(send(HTTP, authorized(gateway, batch, token), 200)).valueStream()
                     .map(item -> item.path("dictType").asString())).containsExactly("NOTICE_TYPE");
         }
+    }
+
+    private static void verifyDataScope(URI gateway, String admin, String token, String tenant,
+            long role, long actor, long foreign) throws Exception {
+        long own = verifyFileRoundTrip(gateway, token);
+        try (var database = SERVICES.systemDatabase(); var sql = database.prepareStatement("""
+                INSERT INTO sys_file(id,tenant_id,deleted,create_time,size,version,bucket,object_key,original_name,uploaded_by)
+                    VALUES(998812,?,false,now(),13,0,'smoke','other/fixture','other.txt','999999')
+                """)) {
+            sql.setString(1, tenant);
+            sql.executeUpdate();
+        }
+        String config = "/system/roles/" + role + "/data-scope";
+        send(HTTP, putJson(authorized(gateway, config, token), Map.of("scope", "ALL", "owners", List.of())), 403);
+        send(HTTP, putJson(authorized(gateway, config, admin).header("X-Tenant-Id", tenant),
+                Map.of("scope", "CUSTOM", "owners", List.of(999999L))), 400);
+        for (String range : List.of("SELF", "ALL", "CUSTOM")) {
+            boolean all = "ALL".equals(range);
+            send(HTTP, putJson(authorized(gateway, config, admin).header("X-Tenant-Id", tenant),
+                    Map.of("scope", range, "owners", "CUSTOM".equals(range) ? List.of(actor) : List.of())), 200);
+            for (String path : List.of("page", "export")) {
+                var items = json(send(HTTP, authorized(gateway, "/system/api/files/" + path, token), 200));
+                var ids = items.path("items").valueStream().map(row -> row.path("id").asLong()).toList();
+                assertThat(ids).contains(own).doesNotContain(foreign);
+                assertThat(ids.contains(998812L)).isEqualTo(all);
+            }
+            send(HTTP, authorized(gateway, "/system/api/files/" + foreign, token).DELETE(), 404);
+            send(HTTP, authorized(gateway, "/system/api/files/998812", token).DELETE(), all ? 400 : 404);
+        }
+        send(HTTP, authorized(gateway, "/system/api/files/" + own, token).DELETE(), 204);
+    }
+
+    private static void verifyPlatformContracts(URI gateway, String admin, String alpha, String beta, long file)
+            throws Exception {
+        for (String path : List.of("/page", "/export")) {
+            String url = "/system/api/files" + path;
+            assertThat(json(send(HTTP, authorized(gateway, url, alpha), 200)).path("items")
+                    .valueStream().map(row -> row.path("id").asLong())).contains(file);
+            assertThat(json(send(HTTP, authorized(gateway, url, beta), 200)).path("total").asLong()).isZero();
+        }
+        String resource = "/system/api/files/" + file;
+        send(HTTP, authorized(gateway, resource, beta), 404);
+        send(HTTP, authorized(gateway, resource, beta).DELETE(), 404);
+        String page = "/system/roles/page";
+        var roles = json(send(HTTP, authorized(gateway, page + "?size=1&sort=roleName,desc", alpha), 200));
+        assertThat(roles.path("items").size()).isOne();
+        assertThat(roles.path("page").asInt()).isZero();
+        assertThat(roles.path("total").asLong()).isEqualTo(roles.path("totalPages").asLong()).isPositive();
+        for (String query : List.of("size=101", "page=-1", "sort=password,asc")) {
+            assertThat(json(send(HTTP, authorized(gateway, page + "?" + query, alpha), 400))
+                    .path("errorCode").asInt()).isEqualTo(400);
+        }
+
+        String tenant = "t-invite";
+        String tenants = "/system/api/tenants";
+        String base = tenants + "/" + tenant;
+        send(HTTP, postJson(authorized(gateway, tenants, admin),
+                Map.of("tenantId", tenant, "name", "邀请测试", "maxMembers", 1)), 201);
+        String invites = "/system/api/tenant/invitations";
+        Long adminRole = findTenantRoleId(gateway, admin, tenant, "admin");
+        Long userRole = findTenantRoleId(gateway, admin, tenant, "user");
+        send(HTTP, postJson(authorized(gateway, invites, admin).header("X-Tenant-Id", tenant),
+                Map.of("roleId", adminRole)), 400);
+        var issued = send(HTTP, postJson(authorized(gateway, invites, admin).header("X-Tenant-Id", tenant),
+                Map.of("roleId", userRole)), 201);
+        assertThat(issued.headers().firstValue("Cache-Control")).hasValue("no-store");
+        String token = json(issued).path("token").asString();
+        send(HTTP, postJson(authorized(gateway, invites + "/accept", alpha), Map.of("token", token)), 200);
+        assertThat(json(send(HTTP, postJson(authorized(gateway, invites + "/accept", beta),
+                Map.of("token", token)), 400)).path("errorCode").asInt()).isEqualTo(41015);
+        String change = base + "/lifecycle/";
+        send(HTTP, postJson(authorized(gateway, change + "REQUEST_CLOSURE", admin), Map.of()), 200);
+        send(HTTP, postJson(authorized(gateway, base + "/activate", admin), Map.of()), 403);
+        send(HTTP, authorized(gateway, base + "/members/export", admin), 403);
+        send(HTTP, postJson(authorized(gateway, change + "CANCEL_CLOSURE", admin), Map.of()), 200);
+        assertThat(json(send(HTTP, authorized(gateway, base + "/members/export", admin), 200))
+                .path("total").asLong()).isOne();
     }
 
     private static long verifyFileRoundTrip(URI gateway, String token) throws Exception {

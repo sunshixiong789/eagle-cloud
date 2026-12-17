@@ -319,17 +319,17 @@ class TenantDomainTest {
     }
 
     @Test
-    @DisplayName("TenantErrorCode：应包含 41001–41013 且错误码唯一")
+    @DisplayName("TenantErrorCode：应包含 41001–41015 且错误码唯一")
     void shouldDefineAllTenantErrorCodesUniquely() {
         TenantErrorCode[] values = TenantErrorCode.values();
-        assertThat(values).hasSize(13);
+        assertThat(values).hasSize(15);
         Set<Integer> codes = Set.of(values).stream()
                 .map(TenantErrorCode::getCode)
                 .collect(Collectors.toSet());
-        assertThat(codes).hasSize(13);
+        assertThat(codes).hasSize(15);
         assertThat(codes).containsExactlyInAnyOrder(
                 41001, 41002, 41003, 41004, 41005, 41006, 41007,
-                41008, 41009, 41010, 41011, 41012, 41013
+                41008, 41009, 41010, 41011, 41012, 41013, 41014, 41015
         );
     }
 }

@@ -8,7 +8,7 @@
  * <p>
  * <strong>依赖约束</strong>
  * <ul>
- *   <li>仅依赖 {@code common}（共享内核：异常体系、基础 DTO、聚合根基类）</li>
+ *   <li>通过 {@code userrole::query} 读取有效数据范围</li>
  *   <li>不依赖 auth / base 模块：文件归属仅按 uploaded_by（user id）追踪，跨域查询走 Port</li>
  * </ul>
  *
@@ -16,7 +16,7 @@
  */
 @ApplicationModule(
         displayName = "文件管理模块",
-        allowedDependencies = {}
+        allowedDependencies = {"userrole::query"}
 )
 package com.eagle.system.file;
 

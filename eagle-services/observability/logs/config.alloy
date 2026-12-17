@@ -1,0 +1,47 @@
+local.file_match "ecs" {
+  path_targets = [{"__path__" = "/ecs/*.json", "job" = "eagle"}]
+}
+
+loki.source.file "ecs" {
+  targets    = local.file_match.ecs.targets
+  forward_to = [loki.process.safe.receiver]
+}
+
+// 原文、路径、异常、账号与参数一律不传出。白名单只保留可关联的事件。
+loki.process "safe" {
+  stage.json {
+    expressions = {
+      level = "\"log.level\" || level",
+      trace = "\"trace.id\" || traceId || trace_id",
+    }
+    drop_malformed = true
+  }
+  stage.template {
+    source = "safe"
+    template = "level={{ .level }} trace_id={{ .trace }}"
+  }
+  stage.output {
+    source = "safe"
+  }
+  stage.regex {
+    expression = "^level=(?P<severity>TRACE|DEBUG|INFO|WARN|ERROR) trace_id=[0-9a-f]{32}$"
+  }
+  stage.labels {
+    values = { severity = "severity" }
+  }
+  stage.match {
+    selector = "{job=\"eagle\",severity=\"\"}"
+    action = "drop"
+    drop_counter_reason = "unapproved_fields"
+  }
+  stage.label_drop {
+    values = ["filename"]
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

@@ -293,4 +293,17 @@ class OutboxMaintenanceTest {
                     .isEqualTo(OutboxMaintenance.Dialect.LIMIT_SKIP_LOCKED);
         }
     }
+    @Test
+    @DisplayName("托管归档不注册直接清理且禁止手工绕过")
+    void shouldSkipDirectPurgeWhenOwnerManagesRetention() {
+        var jdbc = mock(JdbcClient.class);
+        var tasks = mock(org.springframework.scheduling.config.ScheduledTaskRegistrar.class);
+        var policy = new OutboxRetentionProperties(Duration.ofDays(7), 100, Duration.ofMinutes(1),
+                OutboxRetentionProperties.Mode.MANAGED);
+        var maintenance = new OutboxMaintenance(jdbc, mock(TransactionOperations.class),
+                "outbox_record", policy, Clock.systemUTC());
+        maintenance.configureTasks(tasks);
+        maintenance.purgeCompleted();
+        verifyNoInteractions(jdbc, tasks);
+    }
 }

@@ -68,3 +68,6 @@
 
 - **验收后自动本地提交**：单个功能模块或独立任务完成开发，且 `checkstyleMain`、单测及架构校验全部通过后，自动仅暂存本次任务相关文件执行本地 `git commit`（使用带 scope 的 Conventional Commits），**不自动 `git push`**。
 - 提交前先看 `git status -s`，严禁把用户原有未提交无关改动、`.env`、密钥或构建产物带入提交；验收未通过或用户要求先不提交时保留工作区改动并汇报。
+## 模块生成与规则核验
+
+在仓库根目录执行 `./gradlew scaffoldModule -PmoduleName=orders -PmoduleLevel=L2`，再运行 `./gradlew verifyModuleTemplate`。L1 到 L3 只生成封闭结构，避免预设业务权限。跨服务写按 ADR-0005 和本仓架构规则核对，缓存按 ADR-0008 核对。运行 `python3 -B deploy/verification/rules.py` 检查说明漂移。

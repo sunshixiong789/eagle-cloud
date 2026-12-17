@@ -108,7 +108,7 @@ grant_type=sms_code&phone=13800001234&code=123456&client_id=eagleWeb
 
 ## 与 system-service 的集成
 
-`EAGLE_AUTHORIZATION_SYSTEM_ENABLED=true` 启用 System 授权查询和账号事件失败时的 HTTP 同步。仓库的联合部署 Compose 默认启用，独立运行默认关闭。独立运行时，初始化管理员具有本地管理权限。已有环境首次切换为独立运行时，使用现有管理员密码完成身份确认。
+`EAGLE_AUTHORIZATION_SYSTEM_ENABLED=true` 启用 System 授权查询。仓库的联合部署 Compose 默认启用，独立运行默认关闭。独立运行时，初始化管理员具有本地管理权限。已有环境首次切换为独立运行时，使用现有管理员密码完成身份确认。
 
 ```
 本服务发布 AMQP 集成事件（消费方各自声明 Message 类）：
@@ -117,7 +117,7 @@ grant_type=sms_code&phone=13800001234&code=123456&client_id=eagleWeb
 
 同步内部接口（/internal/**）：
   调用 GET lb://system/internal/authorization/{accountId}   → JWT 姓名 + 角色码
-  调用 POST/DELETE lb://system/internal/users/from-account → 账号事件 HTTP 兜底同步
+  账号事件由 Outbox 投递，发布失败必须重抛，禁止点对点 HTTP 兜底
   暴露 /internal/online-users/**、/internal/account-blacklist/**、/internal/accounts/**
   内部 API 契约：docs/contracts/internal/（由 InternalApiContractTest 双向守护）
 ```

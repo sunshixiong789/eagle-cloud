@@ -91,6 +91,9 @@ def migrate(cid, db, service):
     folder = ROOT / ("eagle-services/eagle-" + service + "-service/src/main/resources/db/migration") / service
     files = sorted(folder.glob("V*.sql"), key=lambda f: int(f.name[1:].split("__")[0]))
     for f in files:
+        if db == "legacy" and f.name.startswith("V202612180001"):
+            sql(cid, db, """INSERT INTO sys_tenant(tenant_id,name,status,create_time)
+                VALUES ('old','fixture','DELETED',now())""")
         if f.name.startswith("V202612160001"):
             sql(cid, db, """INSERT INTO oauth2_authorization
             (id, registered_client_id, principal_name, authorization_grant_type, refresh_token_value, access_token_metadata)
@@ -107,6 +110,10 @@ def migrate(cid, db, service):
 
 def exercise(cid):
     sql(cid, "postgres", "CREATE ROLE observer; CREATE ROLE reader; CREATE DATABASE auth; CREATE DATABASE system;")
+    sql(cid, "postgres", "CREATE DATABASE legacy;")
+    migrate(cid, "legacy", "system")
+    check(sql(cid, "legacy", """SELECT count(*) FROM sys_tenant WHERE tenant_id='old'
+        AND status='DELETED' AND closure_due_at IS NULL""") == "1", "历史终态丢失")
     for db in ("auth", "system"):
         migrate(cid, db, db)
     sql(cid, "auth", """
@@ -174,9 +181,55 @@ def exercise(cid):
         sql(cid, db, f"ALTER TABLE {table} DROP CONSTRAINT inject; {write};")
         check(sql(cid, db, state) != "ACTIVE", "恢复后写入未生效")
         sql(cid, db, f"UPDATE {table} SET recorded_at=now()-interval '100 days' WHERE relation_name='{business}' AND operation='INSERT'")
+        check(sql(cid, db, f"SELECT {name}_archive_changes()") == "0", "暂停时仍在移动")
+        sql(cid, db, f"UPDATE {name}_retention_policy SET paused=false WHERE kind='changes'")
         check(sql(cid, db, f"SELECT {name}_archive_changes(); SELECT {name}_archive_changes();") == "1\n0",
               "归档不幂等")
     sql(cid, "auth", "DELETE FROM oauth2_authorization WHERE id='pre';")
+
+
+def retention(cid):
+    for db, owner in [("system", "sys"), ("auth", "auth")]:
+        prefix = owner + "_retention"
+        sql(cid, db, """INSERT INTO eagle_audit_log(id,success,occurred_at)
+            SELECT g,true,now()-interval '200 days' FROM generate_series(31,34) AS g;
+            INSERT INTO eagle_audit_log(id,success,occurred_at) VALUES(35,true,now());""")
+        call = f"SELECT {prefix}_batch(:'request','audit',2,'OPS-18')"
+        first = "request=" + str(uuid.uuid4())
+        sql(cid, db, "SET ROLE reader;" + call, first, deny=True)
+        sql(cid, db, f"""UPDATE {prefix}_policy SET paused=false;
+            INSERT INTO {prefix}_hold VALUES ('audit','31','LEGAL');""")
+        check(sql(cid, db, "BEGIN;" + call + ";ROLLBACK", first) == "2", "未命中批量上限")
+        check(sql(cid, db, "SELECT count(*) FROM eagle_audit_log") == "5", "中断回滚失败")
+        check(sql(cid, db, call, first) == "2" and sql(cid, db, call, first) == "0", "未去重")
+        sql(cid, db, f"UPDATE {prefix}_policy SET paused=true WHERE kind='audit'")
+        second = "request=" + str(uuid.uuid4())
+        check(sql(cid, db, call, second) == "0", "未暂停")
+        sql(cid, db, f"UPDATE {prefix}_policy SET paused=false WHERE kind='audit'")
+        check(sql(cid, db, call, second) == "1", "续跑记录数异常")
+        check(sql(cid, db, "SELECT id FROM eagle_audit_log ORDER BY id") == "31\n35", "误删保留项")
+        sql(cid, db, f"DELETE FROM {prefix}_hold WHERE kind='audit' AND source_id='31'")
+        check(sql(cid, db, call, "request=" + str(uuid.uuid4())) == "1", "释放保留后漏行")
+        check(sql(cid, db, f"""SELECT sum(moved) FROM {prefix}_run
+              WHERE ticket='OPS-18' AND executed_by=session_user""") == "4", "操作审计缺失")
+        check(sql(cid, db, f"SELECT count(*) FROM {prefix}_archive WHERE kind='audit'") == "4", "归档不完整")
+    # 单体共享审计归档策略，Auth 不能绕过 System 的暂停或保留例外。
+    check(sql(cid, "auth", """BEGIN; CREATE TABLE sys_retention_policy(kind text);
+        UPDATE eagle_audit_log SET occurred_at=now()-interval '300 days';
+        SELECT auth_retention_batch(gen_random_uuid(),'audit',10,'OPS-18'); ROLLBACK;""") == "0",
+          "共享审计策略被绕过")
+    check(sql(cid, "system", """INSERT INTO sys_log(create_time,version,log_type,status,title)
+        VALUES(now()-interval '60 days',0,'LOGIN','SUCCESS','login'),
+              (now()-interval '60 days',0,'API_CALL','SUCCESS','api');
+        SELECT sys_retention_batch(gen_random_uuid(),'runtime',10,'OPS-19');
+        SELECT sys_retention_batch(gen_random_uuid(),'login',10,'OPS-19');
+        SELECT log_type FROM sys_log""") == "1\n0\nLOGIN", "登录和运行日志保留期串用")
+    check(sql(cid, "auth", """INSERT INTO outbox_record(id,status,record_key,record_type,payload,
+          created_at,completed_at,next_retry_at,failure_count,partition_no,handler_id)
+        SELECT v,v,'k','evt','{}',now()-interval '10 days',now()-interval '9 days',now(),0,0,'handler'
+          FROM (VALUES ('COMPLETED'),('FAILED')) t(v);
+        SELECT auth_retention_batch(gen_random_uuid(),'completed',10,'OPS-20');
+        SELECT count(*) FROM outbox_record WHERE id='FAILED'""") == "1\n1", "误删失败消息")
 
 
 def inventory(cid):
@@ -188,6 +241,9 @@ def inventory(cid):
                    "SELECT tenant_id,object_key,size FROM sys_file", "SELECT event_id,status FROM sys_dead_letter",
                    "SELECT * FROM user_message_failure", "SELECT * FROM sys_upload_replay",
                    "SELECT * FROM sys_change_audit ORDER BY seq", "SELECT * FROM sys_change_archive ORDER BY seq"]}
+    for db, name in (("system", "sys"), ("auth", "auth")):
+        queries[db] += [f"SELECT * FROM {name}_retention_{table} ORDER BY 1,2"
+                        for table in ["archive", "run", "hold", "policy"]]
     return {db: hashlib.sha256(sql(cid, db, ";\n".join(query)).encode()).hexdigest() for db, query in queries.items()}
 
 
@@ -195,6 +251,7 @@ def main():
     with ExitStack() as stack:
         pg, redis = (stack.enter_context(server(image)) for image in (PG, REDIS))
         exercise(pg)
+        retention(pg)
         store = stack.enter_context(object_store())
         expected = inventory(pg)
         docker("exec", redis, "redis-cli", "SET", "token:blacklist:old-session", "1", "EX", "3600")

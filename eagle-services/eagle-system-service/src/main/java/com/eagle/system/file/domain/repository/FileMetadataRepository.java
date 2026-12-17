@@ -1,5 +1,8 @@
 package com.eagle.system.file.domain.repository;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import java.util.Set;
 import com.eagle.system.file.domain.model.FileMetadata;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -28,4 +31,20 @@ public interface FileMetadataRepository extends JpaRepository<FileMetadata, Long
     @Query("select f from FileMetadata f where f.id = :id and (f.deleted = false or "
             + "(f.uploadedBy = :uploader and exists (select p.id from PendingFileUpload p where p.fileId = f.id)))")
     Optional<FileMetadata> findUploadStatus(Long id, @Nullable String uploader);
+    /**
+     * 查询租户可见文件。
+     * @param tenantId 目标租户
+     * @param page 分页及排序
+     * @return 未删除文件页
+     */
+    Page<FileMetadata> findByTenantIdAndDeletedFalse(String tenantId, Pageable page);
+
+    /**
+     * 查询租户内指定上传者的文件。
+     * @param tenantId 目标租户
+     * @param owners 允许的上传者
+     * @param page 分页及排序
+     * @return 授权范围内未删除文件页
+     */
+    Page<FileMetadata> findByTenantIdAndDeletedFalseAndUploadedByIn(String tenantId, Set<String> owners, Pageable page);
 }

@@ -28,4 +28,28 @@ psql -X 'service=system_operator' -v ON_ERROR_STOP=1 -v tenant_id="$TENANT_ID" -
 
 表里保留表名、动作、对象、时间、数据库登录主体和可用的业务操作者、租户及角色 ID。OAuth 授权 ID 只存 SHA-256。删除、关联表和系统任务的业务操作者可能为空，需结合切面审计、请求日志和运维会话确认。切面记录不保存异常文本，敏感操作也不记录参数或 User-Agent。
 
-归档操作员在各自数据库单独执行 `SELECT auth_archive_changes()` 或 `SELECT sys_archive_changes()`。每次事务最多搬移 500 条超过 90 天的记录，按返回数复查源表与归档表再继续。0 表示当前无可认领记录，若有并发锁稍后复查。归档保留数据，不自动销毁。出现保全要求时暂停归档，已归档记录仍纳入保全与备份。
+归档操作员在各自数据库单独执行 `SELECT auth_archive_changes()` 或 `SELECT sys_archive_changes()`。每次事务最多搬移 500 条超过 90 天的记录，按返回数复查源表与归档表再继续。0 也可能表示暂停、保留例外、重复请求或并发锁，检查策略和运行记录后再决定是否重跑。归档保留数据，不自动销毁。出现保全要求时暂停归档，已归档记录仍纳入保全与备份。
+## 所有者归档
+
+执行新迁移前停用旧版直接清理任务，停止仍会清理的旧节点。平台 Auth 和单体使用 `eagle.outbox.retention.mode=managed`，System 和单体关闭 `eagle.log.cleanup.enabled`。旧二进制回退时同样要隔离其删除权限，避免忽略新配置。按合同审批后逐类启用。未经审批保持暂停，并监控源表容量。当前实现将记录移动到同库归档，源表减少，但归档仍占用存储。归档库、导出、备份须采用与原数据同级的访问控制及加密策略。
+
+| 所有者 | 类别 | 最短保留 | 源数据 |
+|---|---|---|---|
+| Auth、System | changes | 90 天 | 关键变更转入原 change_archive，保留原序号 |
+| Auth、System | audit | 180 天 | 普通审计。单体共享表只由 System 处理 |
+| Auth | completed | 7 天 | 只移动有完成时间的 COMPLETED，失败和待投递记录保留 |
+| System | login | 90 天 | 登录、登出 |
+| System | runtime | 30 天 | 其他 sys_log 记录 |
+
+函数按调用者权限执行。仅向受控归档角色授予函数执行、策略和保留例外表所需的锁及读写权限、源表认领和删除权限、归档及运行台账写入权限。禁止向 Web 账号授予归档操作权限。以下示例使用独立 System 管理连接，`psql` 调用方提供审批单号、源表主键和本批 UUID。所有时间按 UTC，建议在作业级配置锁超时和语句超时。
+
+```sql
+INSERT INTO sys_retention_hold(kind, source_id, ticket) VALUES ('login', :'source_id', :'ticket');
+UPDATE sys_retention_policy SET keep_days=180, paused=false WHERE kind='login';
+SELECT sys_retention_batch(:'request_id'::uuid, 'login', 100, :'ticket');
+SELECT request_id, kind, ticket, executed_by, cutoff, moved
+  FROM sys_retention_run WHERE request_id=:'request_id'::uuid;
+UPDATE sys_retention_policy SET paused=true WHERE kind='login';
+```
+
+由所有者作业逐批提交，每批 1–500 行。重试同一批复用 UUID，核对台账。下一批换 UUID。源记录、归档和台账同事务，回滚后可以从未归档的最早记录续跑。暂停在当前批结束后生效。保全审批解除后按类别与主键移除例外，下一批会重新检查以前跳过的记录。Auth 使用 `auth_retention_*`。关闭租户的业务数据、文件对象、幂等窗口及关键审计归档不在自动销毁范围内。

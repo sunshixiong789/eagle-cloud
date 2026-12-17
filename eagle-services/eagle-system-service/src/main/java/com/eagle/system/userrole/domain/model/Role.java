@@ -1,5 +1,8 @@
 package com.eagle.system.userrole.domain.model;
 
+import com.eagle.common.exception.codes.CommonErrorCode;
+import java.util.Set;
+import java.util.stream.Collectors;
 import com.eagle.datajpa.base.TenantAuditableEntity;
 import com.eagle.system.userrole.domain.model.enums.DataScope;
 import com.eagle.system.userrole.domain.model.enums.RoleStatus;
@@ -60,6 +63,10 @@ public class Role extends TenantAuditableEntity {
     @Column(nullable = false, length = 20, comment = "数据范围")
     @Enumerated(EnumType.STRING)
     private DataScope dataScope = DataScope.SELF;
+
+    @Column(length = 2000)
+    @Nullable
+    private String customAccounts;
 
     @NotNull(message = "排序值不能为空")
     @Column(nullable = false, comment = "排序值")
@@ -168,5 +175,22 @@ public class Role extends TenantAuditableEntity {
      */
     public boolean isSystemRole() {
         return RoleType.SYSTEM.equals(this.roleType);
+    }
+    public void configureScope(DataScope scope, Set<Long> owners) {
+        ensureNotSystemRole();
+        if (scope == DataScope.DEPT || scope == DataScope.DEPT_AND_CHILD
+                || (scope == DataScope.CUSTOM) == owners.isEmpty()
+                || owners.size() > 100 || owners.stream().anyMatch(id -> id <= 0)) {
+            throw CommonErrorCode.INVALID_PARAMETER.toDomainException();
+        }
+        this.dataScope = scope;
+        this.customAccounts = owners.isEmpty() ? null : owners.stream().sorted()
+                .map(String::valueOf).collect(Collectors.joining(","));
+    }
+
+    public Set<Long> customOwners() {
+        String ids = customAccounts;
+        return ids == null ? Set.of() : java.util.Arrays.stream(ids.split(","))
+                .map(Long::valueOf).collect(Collectors.toUnmodifiableSet());
     }
 }

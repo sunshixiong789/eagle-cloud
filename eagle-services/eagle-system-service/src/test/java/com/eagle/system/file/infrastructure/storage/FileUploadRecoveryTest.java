@@ -1,5 +1,6 @@
 package com.eagle.system.file.infrastructure.storage;
 
+import com.eagle.system.file.domain.port.FileScopePort;
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantProperties;
@@ -66,6 +67,7 @@ class FileUploadRecoveryTest {
     @Autowired PendingFileUploadRepository pending;
     @Autowired TransactionTemplate transaction;
     @MockitoBean FileStoragePort storage;
+    @MockitoBean FileScopePort scopes;
 
     @AfterEach
     void clearTenant() {

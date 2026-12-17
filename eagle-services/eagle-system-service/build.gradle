@@ -67,3 +67,20 @@ tasks.named('processTestResources', ProcessResources) {
         into 'internal-contracts'
     }
 }
+// 只将样例加入独立边界测试的类路径，生产包及常规 test 不包含生成物。
+def samples = tasks.register('compileModuleSamples', JavaCompile) {
+    source rootProject.tasks.named('generateModuleSamples')
+    classpath = sourceSets.main.compileClasspath
+    destinationDirectory = layout.buildDirectory.dir('module-sample-classes')
+}
+tasks.register('moduleTemplateBoundaryTest', Test) {
+    dependsOn samples, testClasses
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath + files(samples)
+    useJUnitPlatform()
+    systemProperty 'verifyModuleSamples', 'true'
+    filter {
+        includeTestsMatching('*ModulithArchitectureTest*')
+        includeTestsMatching('*LayeredArchitectureTest*')
+    }
+}

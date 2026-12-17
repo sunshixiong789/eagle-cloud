@@ -151,7 +151,7 @@ public void markPaid() {
 - **`id` 必须全局唯一且稳定**：`outbox_record.handler_id` 会持久化到数据库，升级版本时不要随意改名，否则历史未完成记录会找不到处理器。
 - **透传持久化身份**：把领域事件里的 `identity.eventId()` 与 `identity.occurredOn()` 赋给对外的集成事件（`BaseEvent`），再调用 `DomainEventPublisher.publish(...)`。
 - **失败必须抛出异常**：不要在 `@OutboxHandler` 内 `try-catch` 后吞掉异常，否则 Outbox 会误以为投递成功并标记为 `COMPLETED`。
-- **支持可选兜底**：如果允许 MQ 不可用时走 HTTP 同步兜底，只有两条通道都失败时才抛异常。
+- **禁止点对点 HTTP 兜底**。发布失败必须重抛，交由 Outbox 重试。
 
 ```java
 @Slf4j
@@ -305,3 +305,6 @@ WHERE id = ? AND status = 'FAILED';
 - [eagle-amqp-starter USAGE.md](../eagle-amqp-starter/USAGE.md) — RabbitMQ 发布、消费与 DLQ 指南
 - [EagleStarter 集中索引](../../docs/EagleStarter集中索引.md) — 全仓 Starter 选型与依赖矩阵
 - `.agents/rules/02-architecture.md` — 领域事件与跨服务集成事件契约
+## 归档所有权
+
+独立 Starter 默认使用 DIRECT 定时清理。统一平台设置 `eagle.outbox.retention.mode=managed`，保留指标并停用直接清理。由 Auth 的 `auth_retention_batch` 按审批归档已完成记录，失败记录持续保留。

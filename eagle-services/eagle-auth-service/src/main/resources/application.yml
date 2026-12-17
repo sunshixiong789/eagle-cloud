@@ -214,6 +214,9 @@ namastack:
 # Eagle 业务配置（仅 auth 域相关）
 # ===========================================
 eagle:
+  outbox:
+    retention:
+      mode: managed
   auth:
     events:
       phone-changed:

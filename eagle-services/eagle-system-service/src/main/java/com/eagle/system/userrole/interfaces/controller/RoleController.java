@@ -1,5 +1,11 @@
 package com.eagle.system.userrole.interfaces.controller;
 
+import com.eagle.system.userrole.domain.model.enums.DataScope;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import com.eagle.common.dto.StablePage;
+import org.springframework.web.bind.annotation.RequestParam;
 import com.eagle.system.userrole.application.service.RoleApplicationService;
 import com.eagle.system.userrole.interfaces.dto.request.CreateRoleRequest;
 import com.eagle.system.userrole.interfaces.dto.request.RoleQueryRequest;
@@ -114,4 +120,19 @@ public class RoleController {
         roleApplicationService.disableRole(id);
     }
 
+
+    @GetMapping("/page")
+    public StablePage<RoleResponse> page(@RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size, @RequestParam(defaultValue = "id,asc") String sort) {
+        return StablePage.of(roleApplicationService.listRoles(
+                StablePage.request(page, size, sort, java.util.Set.of("id", "roleName"))).map(RoleResponse::of));
+    }
+    public record ScopeRequest(@NotNull DataScope scope,
+            @NotNull @Size(max = 100) java.util.Set<@NotNull @Positive Long> owners) {}
+
+    @PutMapping("/{id}/data-scope")
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
+    public void configureScope(@PathVariable Long id, @Valid @RequestBody ScopeRequest request) {
+        roleApplicationService.configureScope(id, request.scope(), request.owners());
+    }
 }

@@ -1,5 +1,6 @@
 package com.eagle.system.tenant.application.service;
 
+import com.eagle.system.tenant.application.dto.TenantMemberView;
 import com.eagle.common.tenant.TenantIdValidator;
 import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.datajpa.tenant.JpaTenantScope;
@@ -246,6 +247,39 @@ public class TenantApplicationService {
                 .toList();
     }
 
+    public record Lifecycle(String state, @Nullable LocalDateTime expiresAt, @Nullable LocalDateTime closureDueAt) {
+        static Lifecycle of(Tenant tenant, LocalDateTime now) {
+            return new Lifecycle(tenant.lifecycle(now), tenant.getExpireTime(), tenant.getClosureDueAt());
+        }
+    }
+
+    public enum Transition { REQUEST_CLOSURE, CANCEL_CLOSURE, COMPLETE_CLOSURE }
+
+    @Transactional(readOnly = true)
+    public Lifecycle lifecycle(String tenantId) {
+        return Lifecycle.of(findByTenantId(tenantId), LocalDateTime.now());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Lifecycle transition(String tenantId, Transition action) {
+        Tenant tenant = findByTenantIdForUpdate(tenantId);
+        var now = LocalDateTime.now();
+        switch (action) {
+            case REQUEST_CLOSURE -> tenant.requestClosure(now);
+            case CANCEL_CLOSURE -> tenant.cancelClosure(now);
+            case COMPLETE_CLOSURE -> tenant.completeClosure(now);
+        }
+        return Lifecycle.of(tenant, now);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Lifecycle renew(String tenantId, LocalDateTime until) {
+        Tenant tenant = findByTenantIdForUpdate(tenantId);
+        var now = LocalDateTime.now();
+        tenant.renew(until, now);
+        return Lifecycle.of(tenant, now);
+    }
+
     private Tenant findByTenantId(String tenantId) {
         String validTenantId = TenantIdValidator.validate(tenantId);
         return tenantRepository.findByTenantId(validTenantId)
@@ -264,5 +298,13 @@ public class TenantApplicationService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+    @Transactional(readOnly = true)
+    public Page<TenantMemberView> exportMembers(String tenantId, Pageable pageable) {
+        Tenant tenant = findByTenantId(tenantId);
+        if (!java.util.Set.of("ACTIVE", "EXPIRED").contains(tenant.lifecycle(LocalDateTime.now()))) {
+            throw TenantErrorCode.TENANT_SUSPENDED.toForbiddenException();
+        }
+        return tenantMemberRepository.findByTenantId(tenant.getTenantId(), pageable).map(TenantMemberView::of);
     }
 }

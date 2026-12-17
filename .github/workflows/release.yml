@@ -40,13 +40,27 @@ jobs:
           TAG="${REQUESTED_TAG:-${GITHUB_REF_NAME#v}}"
           PYTHONPATH=deploy/release python3 -B -c 'import candidate,sys; candidate.validate_version(sys.argv[1])' "$TAG"
           echo "version=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Check current architecture guidance
+        run: python3 -B deploy/verification/rules.py
       - name: Verify candidate gate
         run: python3 -B -m unittest discover -s deploy/release
       - name: Verify build-logic, template and coverage gates
         run: |
           ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" "-PeagleVersion=${{ steps.meta.outputs.version }}" -p build-logic test
-          ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" "-PeagleVersion=${{ steps.meta.outputs.version }}" verifyServiceTemplate verifyProjectTemplate
+          ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" "-PeagleVersion=${{ steps.meta.outputs.version }}" verifyServiceTemplate verifyModuleTemplate verifyProjectTemplate
           ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" "-PeagleVersion=${{ steps.meta.outputs.version }}" check jacocoTestCoverageVerification
+      - name: Save independent template gate reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: project-template-verification
+          path: |
+            build/verify-project-template/sample-project/**/build/test-results/**/*.xml
+            build/verify-project-template/sample-project/**/build/reports/tests/
+            build/verify-project-template/sample-project/**/build/reports/jacoco/test/*.xml
+            build/verify-project-template/sample-project/**/build/reports/checkstyle/
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload test reports on failure
         if: failure()
         uses: actions/upload-artifact@v7.0.2

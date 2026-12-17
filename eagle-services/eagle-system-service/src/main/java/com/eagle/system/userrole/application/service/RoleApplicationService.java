@@ -1,5 +1,9 @@
 package com.eagle.system.userrole.application.service;
 
+import com.eagle.common.exception.codes.CommonErrorCode;
+import com.eagle.system.userrole.domain.model.enums.DataScope;
+import com.eagle.system.userrole.application.query.DataScopeQuery;
+import java.util.HashSet;
 import com.eagle.audit.annotation.AuditLog;
 import com.eagle.common.tenant.TenantContextErrorCode;
 import com.eagle.common.tenant.TenantContextHolder;
@@ -29,7 +33,7 @@ import java.util.Set;
  */
 @Service
 @RequiredArgsConstructor
-public class RoleApplicationService {
+public class RoleApplicationService implements DataScopeQuery {
 
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
@@ -141,5 +145,43 @@ public class RoleApplicationService {
     private Role findRoleById(Long id) {
         return roleRepository.findById(id)
                 .orElseThrow(SystemErrorCode.ROLE_NOT_FOUND::toNotFoundException);
+    }
+    @Transactional
+    public void configureScope(Long id, DataScope scope, Set<Long> owners) {
+        String tenantId = resolveTargetTenantId();
+        Role role = findRoleById(id);
+        if (!tenantId.equals(role.getTenantId()) || owners.size() > 100 || (!owners.isEmpty()
+                && !tenantMembershipQuery.findMemberRoleIdsByAccountIds(tenantId, owners).keySet().containsAll(owners))) {
+            throw CommonErrorCode.INVALID_PARAMETER.toDomainException();
+        }
+        role.configureScope(scope, owners);
+        roleRepository.save(role);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Scope resolveScope(String tenantId, Long accountId) {
+        if (!tenantId.equals(resolveTargetTenantId())) {
+            return new Scope(false, Set.of());
+        }
+        Set<Long> ids = tenantMembershipQuery.findMemberRoleIdsByAccountIds(tenantId, Set.of(accountId))
+                .getOrDefault(accountId, Set.of());
+        Set<Long> owners = new HashSet<>();
+        for (Role role : roleRepository.findAllById(ids)) {
+            if (!role.isActive() || !tenantId.equals(role.getTenantId())) {
+                continue;
+            }
+            switch (role.getDataScope()) {
+                case ALL -> { return new Scope(true, Set.of()); }
+                case SELF -> owners.add(accountId);
+                case CUSTOM -> owners.addAll(role.customOwners());
+                case DEPT, DEPT_AND_CHILD -> { /* 暂无组织授权来源 */ }
+            }
+        }
+        if (!owners.isEmpty()) {
+            var active = tenantMembershipQuery.findMemberRoleIdsByAccountIds(tenantId, owners);
+            owners.retainAll(active.keySet());
+        }
+        return new Scope(false, owners);
     }
 }

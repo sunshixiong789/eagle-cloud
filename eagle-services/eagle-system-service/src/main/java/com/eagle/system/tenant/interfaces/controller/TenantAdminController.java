@@ -1,5 +1,8 @@
 package com.eagle.system.tenant.interfaces.controller;
 
+import com.eagle.common.dto.StablePage;
+import org.springframework.web.bind.annotation.RequestParam;
+import com.eagle.system.tenant.interfaces.dto.response.TenantMemberResponse;
 import com.eagle.system.tenant.application.service.TenantApplicationService;
 import com.eagle.system.tenant.interfaces.dto.request.CreateTenantRequest;
 import com.eagle.system.tenant.interfaces.dto.request.UpdateTenantRequest;
@@ -35,6 +38,24 @@ import org.springframework.web.bind.annotation.RestController;
 public class TenantAdminController {
 
     private final TenantApplicationService tenantApplicationService;
+
+    @GetMapping("/{tenantId}/lifecycle")
+    public TenantApplicationService.Lifecycle lifecycle(@PathVariable String tenantId) {
+        return tenantApplicationService.lifecycle(tenantId);
+    }
+
+    @PostMapping("/{tenantId}/lifecycle/{action}")
+    public TenantApplicationService.Lifecycle transition(@PathVariable String tenantId,
+            @PathVariable TenantApplicationService.Transition action) {
+        return tenantApplicationService.transition(tenantId, action);
+    }
+
+    public record Renewal(@jakarta.validation.constraints.NotNull java.time.LocalDateTime until) {}
+
+    @PostMapping("/{tenantId}/renew")
+    public TenantApplicationService.Lifecycle renew(@PathVariable String tenantId, @Valid @RequestBody Renewal request) {
+        return tenantApplicationService.renew(tenantId, request.until());
+    }
 
     /**
      * 创建租户。
@@ -113,5 +134,19 @@ public class TenantAdminController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void activateTenant(@Parameter(description = "租户业务编码") @PathVariable String tenantId) {
         tenantApplicationService.activateTenant(tenantId);
+    }
+
+    @GetMapping("/page")
+    public StablePage<TenantResponse> page(@RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size, @RequestParam(defaultValue = "id,asc") String sort) {
+        return StablePage.of(tenantApplicationService.listTenants(
+                StablePage.request(page, size, sort, java.util.Set.of("id", "tenantId"))).map(TenantResponse::of));
+    }
+
+    @GetMapping("/{tenantId}/members/export")
+    public StablePage<TenantMemberResponse> export(@PathVariable String tenantId, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size, @RequestParam(defaultValue = "id,asc") String sort) {
+        return StablePage.of(tenantApplicationService.exportMembers(tenantId,
+                StablePage.request(page, size, sort, java.util.Set.of("id", "accountId"))).map(TenantMemberResponse::of));
     }
 }

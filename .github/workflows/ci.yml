@@ -4,8 +4,6 @@ on:
   push:
     branches: [master]
     paths-ignore:
-      - '**/*.md'
-      - '.agents/**'
       - '.idea/**'
   pull_request:
   schedule:
@@ -65,13 +63,22 @@ jobs:
       - name: Verify build-logic and service scaffold template
         run: |
           ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" -p build-logic test
-          ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" verifyServiceTemplate
+          ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" verifyServiceTemplate verifyModuleTemplate
       - name: Build, verify coverage and stage Docker artifacts
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" build jacocoTestCoverageVerification stageBootJar
       - name: Verify cache and event catalog
         run: |
+          python3 -B deploy/verification/coverage_tiers.py
+          python3 -B deploy/verification/rules.py
           python3 -B deploy/verification/catalog.py
           python3 -B -m unittest discover -s deploy/verification
+      - name: Save ADR coverage comparison
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coverage-tiers
+          path: build/reports/coverage-tiers.md
+          if-no-files-found: error
+          retention-days: 30
       - name: Verify release gate
         run: python3 -B -m unittest discover -s deploy/release
       - name: Run Redis failure smoke tests
@@ -129,3 +136,31 @@ jobs:
         with:
           sarif_file: 'trivy-results.sarif'
           category: 'trivy-fs'
+
+  template-regression:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5.2.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6.0.0
+      - name: Build a clean exported project
+        run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" verifyProjectTemplate
+      - name: Save independent template gate reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: project-template-verification
+          path: |
+            build/verify-project-template/sample-project/**/build/test-results/**/*.xml
+            build/verify-project-template/sample-project/**/build/reports/tests/
+            build/verify-project-template/sample-project/**/build/reports/jacoco/test/*.xml
+            build/verify-project-template/sample-project/**/build/reports/checkstyle/
+          if-no-files-found: error
+          retention-days: 30

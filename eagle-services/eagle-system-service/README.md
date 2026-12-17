@@ -80,7 +80,7 @@ export CONSUL_TOKEN=<service-token>
 auth-service                         system-service
      │                                      │
      │  AMQP  account.registered / deleted  │
-     │ ───────────────────────────────────▶ │  创建 / 删除 User（含 HTTP /internal/users/from-account 兜底）
+     │ ───────────────────────────────────▶ │  创建 / 删除 User（消费端幂等，禁止点对点 HTTP 兜底）
      │                                      │
      │  HTTP  GET /internal/authorization/{id}
      │ ───────────────────────────────────▶ │  JWT claims（姓名 + 角色码）

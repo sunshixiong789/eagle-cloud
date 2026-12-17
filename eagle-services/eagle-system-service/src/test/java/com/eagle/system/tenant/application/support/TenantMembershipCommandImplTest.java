@@ -118,6 +118,8 @@ class TenantMembershipCommandImplTest {
     @Test
     @DisplayName("assignMemberRoles 应校验角色归属并更新既有成员角色")
     void shouldAssignMemberRolesWithValidation() {
+        when(tenantRepository.findByTenantIdForUpdate("t_acme"))
+                .thenReturn(Optional.of(Tenant.create("t_acme", "Acme", null, null, null, null, null, null)));
         TenantMember member = TenantMember.create("t_acme", 10L, false, Set.of(1L));
         when(tenantMemberRepository.findByTenantIdAndAccountIdWithRoles("t_acme", 10L))
                 .thenReturn(Optional.of(member));
@@ -253,5 +255,15 @@ class TenantMembershipCommandImplTest {
                 .countByTenantIdAndOwnerTrueAndStatus("t_deleted_tenant", TenantMemberStatus.ACTIVE);
         verify(tenantMemberRepository)
                 .countByTenantIdAndOwnerTrueAndStatus("t_multi_owner", TenantMemberStatus.ACTIVE);
+    }
+    @Test
+    @DisplayName("注销冻结时跨模块分配角色也不能写入")
+    void shouldRejectRoleAssignmentWhenClosing() {
+        Tenant tenant = Tenant.create("t_acme", "Acme", null, null, null, null, null, null);
+        tenant.requestClosure(java.time.LocalDateTime.now());
+        when(tenantRepository.findByTenantIdForUpdate("t_acme")).thenReturn(Optional.of(tenant));
+        assertThatThrownBy(() -> command.assignMemberRoles("t_acme", 10L, Set.of(5L)))
+                .isInstanceOf(com.eagle.common.exception.ForbiddenException.class);
+        verifyNoInteractions(tenantMemberRepository, roleValidationPort);
     }
 }

@@ -1,5 +1,8 @@
 package com.eagle.system.file.application.service;
 
+import com.eagle.system.file.domain.port.FileScopePort;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
 import com.eagle.common.exception.ServiceException;
 import com.eagle.common.tenant.TenantContextErrorCode;
 import com.eagle.common.tenant.TenantContextHolder;
@@ -47,6 +50,17 @@ public class FileApplicationService {
     private final FileStoragePort storageService;
     private final FileStorageProperties properties;
     private final FileUploadTransactions uploads;
+    private final FileScopePort scopes;
+
+    @Transactional(readOnly = true)
+    public Page<FileMetadata> inventory(Pageable page) {
+        var scope = scopes.current();
+        if (scope.all()) {
+            return fileRepository.findByTenantIdAndDeletedFalse(scope.tenantId(), page);
+        }
+        return scope.owners().isEmpty() ? Page.empty(page)
+                : fileRepository.findByTenantIdAndDeletedFalseAndUploadedByIn(scope.tenantId(), scope.owners(), page);
+    }
 
     /**
      * 上传文件。
@@ -121,6 +135,7 @@ public class FileApplicationService {
     public UploadReceipt getUploadStatus(Long id) {
         Long userId = SecurityUtils.getCurrentUserId();
         FileMetadata metadata = fileRepository.findUploadStatus(id, userId == null ? null : userId.toString())
+                .filter(file -> scopes.current().permits(file))
                 .orElseThrow(FileErrorCode.FILE_NOT_FOUND::toNotFoundException);
         return new UploadReceipt(metadata, metadata.isDeleted());
     }
@@ -142,6 +157,7 @@ public class FileApplicationService {
 
     private FileMetadata loadOrThrow(Long id) {
         return fileRepository.findByIdAndDeletedFalse(id)
+                .filter(file -> scopes.current().permits(file))
                 .orElseThrow(FileErrorCode.FILE_NOT_FOUND::toNotFoundException);
     }
 

@@ -12,6 +12,7 @@ dependencies {
     compileOnly 'org.springframework.security:spring-security-core'
     compileOnly 'org.springframework:spring-webmvc'
     compileOnly 'org.springframework.data:spring-data-commons'
+    testImplementation 'org.springframework.data:spring-data-commons'
     // 公开 DTO 带有 Jackson 注解，消费方编译时可见，运行时由应用提供 Jackson。
     compileOnlyApi 'tools.jackson.core:jackson-databind'
     compileOnly 'org.apache.tomcat.embed:tomcat-embed-core'

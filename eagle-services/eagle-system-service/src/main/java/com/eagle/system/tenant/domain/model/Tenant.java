@@ -72,6 +72,61 @@ public class Tenant extends BaseAggregateRoot<Tenant> {
     @Column(name = "max_members", comment = "最大成员配额")
     private Integer maxMembers;
 
+    @Nullable
+    @Column(name = "closure_due_at")
+    private LocalDateTime closureDueAt;
+
+    /** 旧读端仍以 SUSPENDED 拒绝业务访问，DELETED 永远表示已关闭。 */
+    public String lifecycle(LocalDateTime now) {
+        if (status == TenantStatus.DELETED) {
+            return "CLOSED";
+        }
+        if (closureDueAt != null) {
+            return "CLOSING";
+        }
+        return status == TenantStatus.ACTIVE && !isAvailable(now) ? "EXPIRED" : status.name();
+    }
+
+    public void renew(LocalDateTime until, LocalDateTime now) {
+        ensureNotDefaultTenant();
+        ensureNotDeleted();
+        if (!until.isAfter(now) || expireTime == null || !until.isAfter(expireTime)) {
+            throw CommonErrorCode.INVALID_PARAMETER.toDomainException();
+        }
+        expireTime = until;
+    }
+
+    public void requestClosure(LocalDateTime now) {
+        ensureNotDefaultTenant();
+        assertAvailable(now);
+        status = TenantStatus.SUSPENDED;
+        closureDueAt = now.plusDays(7);
+    }
+
+    public void cancelClosure(LocalDateTime now) {
+        if (status != TenantStatus.SUSPENDED || closureDueAt == null || !now.isBefore(closureDueAt)
+                || (expireTime != null && !expireTime.isAfter(now))) {
+            throw TenantErrorCode.TENANT_CLOSURE_DENIED.toDomainException();
+        }
+        status = TenantStatus.ACTIVE;
+        closureDueAt = null;
+    }
+
+    public void completeClosure(LocalDateTime now) {
+        if (status != TenantStatus.SUSPENDED || closureDueAt == null || now.isBefore(closureDueAt)) {
+            throw TenantErrorCode.TENANT_CLOSURE_DENIED.toDomainException();
+        }
+        closureDueAt = null;
+        markDeleted();
+    }
+
+    public void assertMutable() {
+        ensureNotDeleted();
+        if (expireTime != null && !expireTime.isAfter(LocalDateTime.now())) {
+            throw TenantErrorCode.TENANT_EXPIRED.toForbiddenException();
+        }
+    }
+
     /**
      * 创建业务租户并注册 {@link TenantCreatedEvent}。
      *
@@ -155,7 +210,7 @@ public class Tenant extends BaseAggregateRoot<Tenant> {
             @Nullable String contactPhone,
             @Nullable LocalDateTime expireTime,
             @Nullable Integer maxMembers) {
-        ensureNotDeleted();
+        assertMutable();
         if (name != null) {
             this.name = requireNonBlankName(name);
         }
@@ -169,6 +224,7 @@ public class Tenant extends BaseAggregateRoot<Tenant> {
             this.contactPhone = normalizeBlank(contactPhone);
         }
         if (expireTime != null) {
+            ensureNotDefaultTenant();
             this.expireTime = expireTime;
         }
         if (maxMembers != null) {
@@ -199,6 +255,9 @@ public class Tenant extends BaseAggregateRoot<Tenant> {
      */
     public void markDeleted() {
         ensureNotDefaultTenant();
+        if (closureDueAt != null) {
+            throw TenantErrorCode.TENANT_CLOSURE_DENIED.toDomainException();
+        }
         this.status = TenantStatus.DELETED;
     }
 
@@ -235,7 +294,7 @@ public class Tenant extends BaseAggregateRoot<Tenant> {
     }
 
     private void ensureNotDeleted() {
-        if (this.status == TenantStatus.DELETED) {
+        if (this.status == TenantStatus.DELETED || closureDueAt != null) {
             throw TenantErrorCode.TENANT_SUSPENDED.toForbiddenException();
         }
     }

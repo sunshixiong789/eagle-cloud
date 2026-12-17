@@ -85,3 +85,6 @@ public class OrderIntegrationEventPublisher {
 
 - 配合 RabbitMQ 外发同时读 `references/amqp.md`
 - 通用底座事件与分层约定见 `references/conventions.md`
+## 归档所有权
+
+独立 Starter 默认使用 DIRECT 定时清理。统一平台设置 `eagle.outbox.retention.mode=managed`，保留指标并停用直接清理。由 Auth 的 `auth_retention_batch` 按审批归档已完成记录，失败记录持续保留。
