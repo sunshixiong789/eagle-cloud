@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -94,8 +95,8 @@ class DependencyBudgetSmokeTest {
     }
 
     @Test
-    @DisplayName("八个外层事务同时开启独立内层事务，连接池保留四个空位且回滚相互独立")
-    void shouldPreserveHeadroomWhenTransactionsNest() throws Exception {
+    @DisplayName("外层并发从一个增至十个时每对嵌套事务占用两个连接，内层提交与外层回滚相互独立")
+    void shouldIsolateCommitsWhenNestedTransactionsFillPool() throws Exception {
         try (var db = new PostgreSQLContainer("postgres:16-alpine");
              var source = new HikariDataSource();
              var workers = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -111,42 +112,56 @@ class DependencyBudgetSmokeTest {
             var outer = new TransactionTemplate(manager);
             var inner = new TransactionTemplate(manager);
             inner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-            var acquired = new CountDownLatch(8);
-            var release = new CountDownLatch(1);
-            var jobs = new ArrayList<Future<?>>();
-            for (int i = 1; i <= 8; i++) {
-                int id = i;
-                jobs.add(workers.submit(() -> outer.executeWithoutResult(tx -> {
-                    jdbc.update("insert into nested_probe values (?)", -id);
-                    inner.executeWithoutResult(child -> {
-                        jdbc.update("insert into nested_probe values (?)", id);
-                        acquired.countDown();
-                        try {
-                            assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
-                        } catch (InterruptedException ex) {
-                            Thread.currentThread().interrupt();
-                            throw new IllegalStateException(ex);
-                        }
-                    });
-                    tx.setRollbackOnly();
-                })));
+            for (int concurrency : List.of(1, 4, 8, 10)) {
+                jdbc.execute("truncate nested_probe");
+                verifyNested(source, jdbc, workers, outer, inner, concurrency);
             }
-            try {
-                assertThat(acquired.await(12, TimeUnit.SECONDS)).isTrue();
-                var pool = source.getHikariPoolMXBean();
-                assertThat(pool.getActiveConnections()).isEqualTo(16);
-                assertThat(pool.getThreadsAwaitingConnection()).isZero();
-            } finally {
-                release.countDown();
-            }
-            for (var job : jobs) {
-                job.get(10, TimeUnit.SECONDS);
-            }
-            assertThat(jdbc.queryForList("select id from nested_probe order by id", Integer.class))
-                    .containsExactly(1, 2, 3, 4, 5, 6, 7, 8);
             System.out.println("P1_EVIDENCE nested outer=8 inner=8 active=16 max=20 waiting=0 committed=8 rolledBack=8");
             marker();
         }
+    }
+
+    private static void verifyNested(HikariDataSource source, JdbcTemplate jdbc, ExecutorService workers,
+                                     TransactionTemplate outer, TransactionTemplate inner, int concurrency) throws Exception {
+        long start = System.nanoTime();
+        var acquired = new CountDownLatch(concurrency);
+        var release = new CountDownLatch(1);
+        var jobs = new ArrayList<Future<?>>();
+        for (int i = 1; i <= concurrency; i++) {
+            int id = i;
+            jobs.add(workers.submit(() -> outer.executeWithoutResult(tx -> {
+                jdbc.update("insert into nested_probe values (?)", -id);
+                inner.executeWithoutResult(child -> {
+                    jdbc.update("insert into nested_probe values (?)", id);
+                    acquired.countDown();
+                    try {
+                        assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(ex);
+                    }
+                });
+                tx.setRollbackOnly();
+            })));
+        }
+        try {
+            assertThat(acquired.await(12, TimeUnit.SECONDS)).isTrue();
+            var pool = source.getHikariPoolMXBean();
+            assertThat(pool.getActiveConnections()).isEqualTo(2 * concurrency);
+            assertThat(pool.getThreadsAwaitingConnection()).isZero();
+            System.out.printf("CAP TX outer=%d active=%d waiting=%d acquireMs=%d%n", concurrency,
+                    pool.getActiveConnections(), pool.getThreadsAwaitingConnection(),
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+        } finally {
+            release.countDown();
+        }
+        for (var job : jobs) {
+            job.get(10, TimeUnit.SECONDS);
+        }
+        assertThat(jdbc.queryForList("select id from nested_probe order by id", Integer.class))
+                .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, concurrency).boxed().toList());
+        System.out.printf("CAP TX_DONE committed=%d rolledBack=%d elapsedMs=%d%n", concurrency, concurrency,
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
     }
 
     private static void marker() {
