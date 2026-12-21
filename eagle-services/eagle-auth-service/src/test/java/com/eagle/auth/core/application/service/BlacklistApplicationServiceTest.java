@@ -11,6 +11,8 @@ import com.eagle.auth.core.domain.model.enums.BlacklistType;
 import com.eagle.auth.core.domain.repository.AccountRepository;
 import com.eagle.auth.core.domain.repository.BlacklistRepository;
 import com.eagle.auth.core.domain.port.BlacklistCacheStore;
+import com.eagle.auth.core.domain.port.BlacklistCacheStore.Membership;
+import com.eagle.common.exception.codes.CommonErrorCode;
 import com.eagle.auth.core.config.AdminProperties;
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.DomainException;
@@ -28,6 +30,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -114,17 +118,87 @@ class BlacklistApplicationServiceTest {
     class IsBlack {
 
         @Test
+        @DisplayName("规则已提交但缓存漏写时由数据库拒绝并修复缓存")
+        void shouldEnforceCommittedRuleWhenCacheMissedWrite() {
+            var rule = Blacklist.create(BlacklistType.IP, "1.1.1.1", null, null, null, null);
+            when(cacheStore.membership(rule.getType(), rule.getValue())).thenReturn(Membership.ABSENT);
+            when(repository.findByTypeAndValue(rule.getType(), rule.getValue())).thenReturn(Optional.of(rule));
+            assertThat(service.isBlacklisted(rule.getType(), rule.getValue())).isTrue();
+            verify(cacheStore).add(rule.getType(), rule.getValue());
+        }
+
+        @Test
         @DisplayName("缓存未命中")
         void cacheMiss() {
-            when(cacheStore.isMember(BlacklistType.IP, "1.1.1.1")).thenReturn(false);
+            when(cacheStore.membership(BlacklistType.IP, "1.1.1.1")).thenReturn(Membership.ABSENT);
             assertFalse(service.isBlacklisted(BlacklistType.IP, "1.1.1.1"));
-            verify(repository, never()).findByTypeAndValue(any(), any());
+            verify(repository).findByTypeAndValue(BlacklistType.IP, "1.1.1.1");
+            verify(cacheStore, never()).remove(any(), any());
+        }
+
+        @Test
+        @DisplayName("缓存读取失败时依照数据库结果判断且不追加故障写入")
+        void shouldUseDatabaseWhenCacheIsUnknown() {
+            var type = BlacklistType.EMAIL;
+            String value = "probe@example.invalid";
+            when(cacheStore.membership(type, value)).thenReturn(Membership.UNKNOWN);
+            when(repository.findByTypeAndValue(type, value))
+                    .thenReturn(Optional.of(Blacklist.create(type, value, null, null, null, null)))
+                    .thenReturn(Optional.empty());
+            assertThat(service.isBlacklisted(type, value)).isTrue();
+            assertThat(service.isBlacklisted(type, value)).isFalse();
+            verify(cacheStore, never()).add(any(), any());
+            verify(cacheStore, never()).remove(any(), any());
+        }
+
+        @Test
+        @DisplayName("数据库失败时明确不可用且不以缓存作决定，恢复后可再次核对")
+        void shouldRejectWhenAuthoritativeLookupFails() {
+            when(repository.findByTypeAndValue(BlacklistType.IP, "1.1.1.1"))
+                    .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("offline"))
+                    .thenReturn(Optional.empty());
+            assertThatThrownBy(() -> service.isBlacklisted(BlacklistType.IP, "1.1.1.1"))
+                    .isInstanceOfSatisfying(com.eagle.common.exception.ServiceException.class,
+                            ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.SERVICE_UNAVAILABLE));
+            org.mockito.Mockito.verifyNoInteractions(cacheStore);
+            assertThat(service.isBlacklisted(BlacklistType.IP, "1.1.1.1")).isFalse();
+        }
+
+        @Test
+        @DisplayName("四个并发查询占满名单预算时立即拒绝，完成后释放名额")
+        void shouldBoundLookupsWhenDatabaseIsBusy() throws Exception {
+            var entered = new java.util.concurrent.CountDownLatch(4);
+            var release = new java.util.concurrent.CountDownLatch(1);
+            when(repository.findByTypeAndValue(any(), any())).thenAnswer(invocation -> {
+                entered.countDown();
+                assertThat(release.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                return Optional.empty();
+            });
+            when(cacheStore.membership(any(), any())).thenReturn(Membership.ABSENT);
+            try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                var running = java.util.stream.IntStream.range(0, 4)
+                        .mapToObj(i -> pool.submit(() -> service.isBlacklisted(BlacklistType.IP, "192.0.2." + i)))
+                        .toList();
+                try {
+                    assertThat(entered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                    assertThatThrownBy(() -> service.isBlacklisted(BlacklistType.IP, "192.0.2.5"))
+                            .isInstanceOfSatisfying(com.eagle.common.exception.ServiceException.class,
+                                    ex -> assertThat(ex.getErrorCode()).isEqualTo(CommonErrorCode.SERVICE_UNAVAILABLE));
+                    verify(repository, org.mockito.Mockito.times(4)).findByTypeAndValue(any(), any());
+                } finally {
+                    release.countDown();
+                }
+                for (var result : running) {
+                    assertThat(result.get()).isFalse();
+                }
+            }
+            assertThat(service.isBlacklisted(BlacklistType.IP, "192.0.2.6")).isFalse();
         }
 
         @Test
         @DisplayName("命中")
         void hit() {
-            when(cacheStore.isMember(BlacklistType.IP, "1.1.1.1")).thenReturn(true);
+            when(cacheStore.membership(BlacklistType.IP, "1.1.1.1")).thenReturn(Membership.PRESENT);
             when(repository.findByTypeAndValue(BlacklistType.IP, "1.1.1.1"))
                     .thenReturn(Optional.of(Blacklist.create(
                             BlacklistType.IP, "1.1.1.1", null, null, null, null)));
@@ -134,7 +208,7 @@ class BlacklistApplicationServiceTest {
         @Test
         @DisplayName("Db缺失时应清理缓存")
         void shouldEvictCacheWhenDbMissing() {
-            when(cacheStore.isMember(BlacklistType.IP, "1.1.1.1")).thenReturn(true);
+            when(cacheStore.membership(BlacklistType.IP, "1.1.1.1")).thenReturn(Membership.PRESENT);
             when(repository.findByTypeAndValue(BlacklistType.IP, "1.1.1.1"))
                     .thenReturn(Optional.empty());
 
@@ -158,7 +232,7 @@ class BlacklistApplicationServiceTest {
             Blacklist expiredSpy = org.mockito.Mockito.spy(expired);
             org.mockito.Mockito.doReturn(true).when(expiredSpy).isExpired(any());
 
-            when(cacheStore.isMember(BlacklistType.IP, "1.1.1.1")).thenReturn(true);
+            when(cacheStore.membership(BlacklistType.IP, "1.1.1.1")).thenReturn(Membership.PRESENT);
             when(repository.findByTypeAndValue(BlacklistType.IP, "1.1.1.1"))
                     .thenReturn(Optional.of(expiredSpy));
 

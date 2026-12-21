@@ -149,6 +149,19 @@ class LoginRateLimitFilterTest {
         }
 
         @Test
+        @DisplayName("黑名单权威查询不可用时返回 503 并终止登录")
+        void shouldReturn503WhenBlacklistUnavailable() throws Exception {
+            var request = new MockHttpServletRequest("POST", "/login");
+            var response = new MockHttpServletResponse();
+            when(requestIpResolver.resolve(request)).thenReturn("203.0.113.10");
+            doThrow(com.eagle.common.exception.codes.CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException())
+                    .when(blacklistChecker).checkLogin(null, null, "203.0.113.10", null);
+            filter.doFilterInternal(request, response, filterChain);
+            assertThat(response.getStatus()).isEqualTo(503);
+            verify(filterChain, never()).doFilter(request, response);
+        }
+
+        @Test
         @DisplayName("未命中限流和黑名单时放行至下一过滤器")
         void shouldPassThroughWhenAllowed() throws Exception {
             MockHttpServletRequest request = new MockHttpServletRequest("POST", "/login");

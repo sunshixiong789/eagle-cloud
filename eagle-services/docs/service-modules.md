@@ -36,6 +36,7 @@ System 与单体的用户 JWT 认证使用 `SystemJwtAuthenticationConverter`。
 ## 三、`eagle-auth-service` 模块与跨服务契约
 
 - **单一有界上下文**：业务代码全部位于 `com.eagle.auth.core`（`allowedDependencies = {}`），应用根包 `com.eagle.auth` 仅放 `EagleAuthApplication` 与 `@Modulithic` 声明，避免 `ApplicationModules.verify()` 将 DDD 四层误判为模块循环依赖。
+- **业务黑名单**按 `auth_blacklist(type, value)` 唯一键核实生效状态。每实例最多同时执行 4 个此类检查查询，超额或数据库不可读时拒绝继续并返回服务不可用错误码。登录过滤器将不可用映射为 HTTP 503。Redis 集合用于同步和修复，未命中、异常、旧值均不决定放行。提交后按当前规则同步，过时的新增事件不能取消新一轮会话。此策略与令牌 JTI 撤销分开。
 - **平级配置包**：`com.eagle.auth.core.config` 与四层平级存放 `@ConfigurationProperties` 绑定类，避免 `interfaces` / `application` 读取配置时触发跨层依赖告警。
 - **跨服务集成方式**：
   - **异步事件**：通过 Namastack Outbox（`@Externalized`、`@OutboxHandler`）从 `outbox_record` 投递到 RabbitMQ exchange `eagle_auth_events`（不设点对点 HTTP 兜底；已废弃的 `account.phone-changed` 默认关闭外发）。修改集成事件字段后，须执行 `./gradlew :eagle-services:eagle-auth-service:updateEventContracts` 同步 `docs/contracts/*.json`，并跑通两侧 `IntegrationEventContractTest`。

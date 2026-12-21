@@ -13,7 +13,7 @@
 | AnnouncementCache 活动公告 v1 | announcement，按租户，在同一查询时刻校验发布、到期与受众 | 60 秒，命中后即时排除过期项，发布或撤回后清除 | 2 个并发回源，反序列化或 Redis 故障时重建 |
 | AnnouncementCache 已读游标 v3 | user_announcement_cursor，租户和用户 | 10 秒，提交后 Lua 单调推进，旧长效键不读，固定 9 位小数 | 4 个并发回源，超过 1 秒的读不回填。提交后 Redis 拒写时按短 TTL 回源，回滚不改缓存 |
 | RemoteAuthorizationAdapter 授权快照 | System 当前授权，账号和可选租户独立 | 历史格式 24 小时，成功覆盖、404 清除 | 多租户或指定租户时远端不可用即拒绝，403 不降级。仅兼容关闭多租户时的无租户快照回退。单体进程内读取 |
-| RedisBlacklistCacheStore 风控名单 | Auth 表，全局按类型分组 | 集合无固定 TTL，启动预热、变更后同步 | 查询异常或未命中由权威源复核，故障不得授权 |
+| RedisBlacklistCacheStore 风控名单 | Auth 表，全局按类型分组 | 集合无固定 TTL，启动预热、变更后同步 | 逐次按唯一键核对权威源，限每实例 4 个并发检查。修复漏写或残留，权威源不可用时不得授权 |
 | OnlineUserAdapter 会话和撤销 | Auth 授权记录、账号会话索引、JTI 黑名单 | 会话按令牌有效期，撤销标记按剩余有效期，取不到 TTL 时 3600 秒 | 不按快照回源，故障须保留撤销事实，恢复后重查 |
 | RedisSmsCodeStore、SmsSendRateLimiter | 手机号、IP 的原子状态 | 发送间隔 60 秒，验证码 300 秒，IP 分钟和小时窗口 | Lua 条件取消或单次消费，不允许进程内兜底 |
 | LoginAttemptService | IP 计数和封禁 | 10 分钟窗口，5 次触发 30 分钟封禁 | 权威计数，不用其他租户或实例的本地快照 |

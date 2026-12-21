@@ -3,6 +3,8 @@ package com.eagle.auth.core.infrastructure.event;
 import com.eagle.auth.core.domain.event.BlacklistAddedEvent;
 import com.eagle.auth.core.domain.event.BlacklistRemovedEvent;
 import com.eagle.auth.core.domain.model.Account;
+import com.eagle.auth.core.domain.model.Blacklist;
+import com.eagle.auth.core.domain.repository.BlacklistRepository;
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
 import com.eagle.auth.core.domain.port.OnlineUserPort;
 import com.eagle.auth.core.domain.repository.AccountRepository;
@@ -28,6 +30,8 @@ import static org.mockito.Mockito.when;
 class BlacklistCacheSyncHandlerTest {
 
     @Mock
+    BlacklistRepository rules;
+    @Mock
     BlacklistCacheStore cacheStore;
     @Mock
     OnlineUserPort onlineUserPort;
@@ -46,6 +50,7 @@ class BlacklistCacheSyncHandlerTest {
             BlacklistAddedEvent event = new BlacklistAddedEvent(1L, BlacklistType.ACCOUNT_ID, "42", null);
             when(onlineUserPort.listJtisByAccount(42L)).thenReturn(List.of("jti-a", "jti-b"));
 
+            currentRule(event);
             handler.onAdded(event);
 
             verify(cacheStore).add(BlacklistType.ACCOUNT_ID, "42");
@@ -61,6 +66,7 @@ class BlacklistCacheSyncHandlerTest {
             when(accountRepository.findByPhone("13800138000")).thenReturn(Optional.of(account));
             when(onlineUserPort.listJtisByAccount(99L)).thenReturn(List.of("jti-x"));
 
+            currentRule(event);
             handler.onAdded(event);
 
             verify(cacheStore).add(BlacklistType.PHONE, "13800138000");
@@ -76,6 +82,7 @@ class BlacklistCacheSyncHandlerTest {
             when(accountRepository.findByWechatBindingUnionid("ox")).thenReturn(Optional.of(account));
             when(onlineUserPort.listJtisByAccount(7L)).thenReturn(List.of("jti-y"));
 
+            currentRule(event);
             handler.onAdded(event);
 
             verify(onlineUserPort).forceLogout("jti-y");
@@ -86,6 +93,7 @@ class BlacklistCacheSyncHandlerTest {
         void shouldSkipLogoutWhenIpType() {
             BlacklistAddedEvent event = new BlacklistAddedEvent(1L, BlacklistType.IP, "1.1.1.1", null);
 
+            currentRule(event);
             handler.onAdded(event);
 
             verify(cacheStore).add(BlacklistType.IP, "1.1.1.1");
@@ -98,6 +106,7 @@ class BlacklistCacheSyncHandlerTest {
         void shouldSkipLogoutWhenEmailType() {
             BlacklistAddedEvent event = new BlacklistAddedEvent(1L, BlacklistType.EMAIL, "x@y.com", null);
 
+            currentRule(event);
             handler.onAdded(event);
 
             verify(cacheStore).add(BlacklistType.EMAIL, "x@y.com");
@@ -110,6 +119,7 @@ class BlacklistCacheSyncHandlerTest {
         void shouldSkipLogoutWhenAccountIdValueNotNumeric() {
             BlacklistAddedEvent event = new BlacklistAddedEvent(1L, BlacklistType.ACCOUNT_ID, "not-a-number", null);
 
+            currentRule(event);
             handler.onAdded(event);
 
             verify(cacheStore).add(BlacklistType.ACCOUNT_ID, "not-a-number");
@@ -122,6 +132,7 @@ class BlacklistCacheSyncHandlerTest {
             BlacklistAddedEvent event = new BlacklistAddedEvent(1L, BlacklistType.PHONE, "13900139000", null);
             when(accountRepository.findByPhone("13900139000")).thenReturn(Optional.empty());
 
+            currentRule(event);
             handler.onAdded(event);
 
             verify(onlineUserPort, never()).forceLogout(any());
@@ -133,6 +144,7 @@ class BlacklistCacheSyncHandlerTest {
             BlacklistAddedEvent event = new BlacklistAddedEvent(1L, BlacklistType.ACCOUNT_ID, "42", null);
             when(onlineUserPort.listJtisByAccount(42L)).thenReturn(List.of());
 
+            currentRule(event);
             handler.onAdded(event);
 
             verify(onlineUserPort).listJtisByAccount(42L);
@@ -155,6 +167,32 @@ class BlacklistCacheSyncHandlerTest {
             verifyNoInteractions(onlineUserPort);
             verifyNoInteractions(accountRepository);
         }
+    }
+
+    @Test
+    @DisplayName("迟到的删除和历史新增事件不移除重建的规则或误踢新会话")
+    void shouldKeepNewRuleWhenOldEventsArriveLate() {
+        currentRule(new BlacklistAddedEvent(2L, BlacklistType.ACCOUNT_ID, "42", null));
+        handler.onRemoved(new BlacklistRemovedEvent(1L, BlacklistType.ACCOUNT_ID, "42"));
+        handler.onAdded(new BlacklistAddedEvent(1L, BlacklistType.ACCOUNT_ID, "42", null));
+        verify(cacheStore, org.mockito.Mockito.times(2)).add(BlacklistType.ACCOUNT_ID, "42");
+        verify(cacheStore, never()).remove(any(), any());
+        verifyNoInteractions(onlineUserPort);
+    }
+
+    @Test
+    @DisplayName("规则已移除时迟到的新增事件不再写入缓存或强制下线")
+    void shouldIgnoreAddWhenRuleAlreadyRemoved() {
+        handler.onAdded(new BlacklistAddedEvent(1L, BlacklistType.ACCOUNT_ID, "42", null));
+        verify(cacheStore).remove(BlacklistType.ACCOUNT_ID, "42");
+        verify(cacheStore, never()).add(any(), any());
+        verifyNoInteractions(onlineUserPort);
+    }
+
+    private void currentRule(BlacklistAddedEvent event) {
+        var active = org.mockito.Mockito.mock(Blacklist.class);
+        when(active.getId()).thenReturn(event.id());
+        when(rules.findByTypeAndValue(event.type(), event.value())).thenReturn(Optional.of(active));
     }
 
     private Account mockAccount(Long id) {

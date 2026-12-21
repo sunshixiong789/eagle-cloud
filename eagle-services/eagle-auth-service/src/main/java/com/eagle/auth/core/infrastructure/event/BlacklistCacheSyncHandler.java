@@ -6,6 +6,7 @@ import com.eagle.auth.core.domain.model.Account;
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
 import com.eagle.auth.core.domain.port.OnlineUserPort;
 import com.eagle.auth.core.domain.repository.AccountRepository;
+import com.eagle.auth.core.domain.repository.BlacklistRepository;
 import com.eagle.auth.core.domain.port.BlacklistCacheStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -36,6 +38,7 @@ import java.util.List;
 public class BlacklistCacheSyncHandler {
 
     private final BlacklistCacheStore cacheStore;
+    private final BlacklistRepository rules;
     private final OnlineUserPort onlineUserPort;
     private final AccountRepository accountRepository;
 
@@ -43,16 +46,27 @@ public class BlacklistCacheSyncHandler {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public void onAdded(BlacklistAddedEvent event) {
-        cacheStore.add(event.type(), event.value());
-        log.info("blacklist cache add: id={}, type={}", event.id(), event.type());
-        forceLogoutAffected(event.type(), event.value());
+        if (event.id().equals(syncCurrentRule(event.type(), event.value()))) {
+            forceLogoutAffected(event.type(), event.value());
+        }
     }
 
     @Async("taskExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onRemoved(BlacklistRemovedEvent event) {
-        cacheStore.remove(event.type(), event.value());
-        log.info("blacklist cache remove: id={}, type={}", event.id(), event.type());
+        syncCurrentRule(event.type(), event.value());
+    }
+
+    // 提交后的回调可能乱序。旧事件只能刷新当前规则，不应撤销新一轮会话。
+    private @Nullable Long syncCurrentRule(BlacklistType type, String value) {
+        var current = rules.findByTypeAndValue(type, value)
+                .filter(rule -> !rule.isExpired(LocalDateTime.now()));
+        if (current.isEmpty()) {
+            cacheStore.remove(type, value);
+            return null;
+        }
+        cacheStore.add(type, value);
+        return current.get().getId();
     }
 
     /**

@@ -5,6 +5,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import org.slf4j.LoggerFactory;
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
+import com.eagle.auth.core.domain.port.BlacklistCacheStore.Membership;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -56,7 +57,7 @@ class RedisBlacklistCacheStoreTest {
             when(setOperations.isMember("auth:blacklist:EMAIL", value)).thenThrow(failure);
             store.add(BlacklistType.EMAIL, value);
             store.remove(BlacklistType.EMAIL, value);
-            assertThat(store.isMember(BlacklistType.EMAIL, value)).isFalse();
+            assertThat(store.membership(BlacklistType.EMAIL, value)).isEqualTo(Membership.UNKNOWN);
             assertThat(capture.list).hasSize(3).allSatisfy(entry -> {
                 assertThat(entry.getFormattedMessage()).contains("EMAIL", "RedisConnectionFailureException")
                         .doesNotContain(value, "token-marker");
@@ -105,7 +106,7 @@ class RedisBlacklistCacheStoreTest {
     }
 
     @Test
-    @DisplayName("isMember 正确映射 true / false / null 与异常降级")
+    @DisplayName("区分集合命中、未命中与空结果或读取异常")
     void shouldCheckMembershipAndFallbackOnError() {
         when(setOperations.isMember("auth:blacklist:IP", "1.1.1.1")).thenReturn(Boolean.TRUE);
         when(setOperations.isMember("auth:blacklist:IP", "2.2.2.2")).thenReturn(Boolean.FALSE);
@@ -113,9 +114,9 @@ class RedisBlacklistCacheStoreTest {
         when(setOperations.isMember("auth:blacklist:IP", "4.4.4.4"))
                 .thenThrow(new RedisConnectionFailureException("redis down"));
 
-        assertThat(store.isMember(BlacklistType.IP, "1.1.1.1")).isTrue();
-        assertThat(store.isMember(BlacklistType.IP, "2.2.2.2")).isFalse();
-        assertThat(store.isMember(BlacklistType.IP, "3.3.3.3")).isFalse();
-        assertThat(store.isMember(BlacklistType.IP, "4.4.4.4")).isFalse();
+        assertThat(store.membership(BlacklistType.IP, "1.1.1.1")).isEqualTo(Membership.PRESENT);
+        assertThat(store.membership(BlacklistType.IP, "2.2.2.2")).isEqualTo(Membership.ABSENT);
+        assertThat(store.membership(BlacklistType.IP, "3.3.3.3")).isEqualTo(Membership.UNKNOWN);
+        assertThat(store.membership(BlacklistType.IP, "4.4.4.4")).isEqualTo(Membership.UNKNOWN);
     }
 }

@@ -25,12 +25,15 @@ public interface BlacklistCacheStore {
      */
     void remove(BlacklistType type, String value);
 
+    /** 仅描述缓存副本，不作为规则生效或失效的依据。 */
+    enum Membership { PRESENT, ABSENT, UNKNOWN }
+
     /**
-     * 判断黑名单条目是否命中缓存。
+     * 查询缓存副本以决定是否修复，不能据此跳过权威查询。
      *
      * @param type  黑名单维度类型
      * @param value 黑名单目标值
-     * @return 命中缓存时返回 {@code true}；未命中或缓存异常时返回 {@code false} 以便回退数据库查询
+     * @return 返回集合状态，读失败或无有效结果时返回 {@code UNKNOWN}
      */
-    boolean isMember(BlacklistType type, String value);
+    Membership membership(BlacklistType type, String value);
 }

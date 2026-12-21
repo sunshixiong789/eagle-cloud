@@ -42,13 +42,16 @@ public class RedisBlacklistCacheStore implements BlacklistCacheStore {
     }
 
     @Override
-    public boolean isMember(BlacklistType type, String value) {
+    public Membership membership(BlacklistType type, String value) {
         try {
             Boolean hit = redisTemplate.opsForSet().isMember(key(type), value);
-            return Boolean.TRUE.equals(hit);
+            if (hit == null) {
+                return Membership.UNKNOWN;
+            }
+            return hit ? Membership.PRESENT : Membership.ABSENT;
         } catch (Exception e) {
-            log.warn("blacklist cache check failed (fallback to DB): type={}, reason={}", type, e.getClass().getSimpleName());
-            return false;
+            log.warn("blacklist cache check failed (DB result retained): type={}, reason={}", type, e.getClass().getSimpleName());
+            return Membership.UNKNOWN;
         }
     }
 

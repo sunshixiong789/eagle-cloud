@@ -3,6 +3,7 @@ package com.eagle.auth.core.infrastructure.security;
 import com.eagle.common.dto.ErrorResult;
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.ErrorCode;
+import com.eagle.common.exception.codes.CommonErrorCode;
 import com.eagle.auth.core.application.support.BlacklistChecker;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import jakarta.servlet.FilterChain;
@@ -59,8 +60,10 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
         try {
             blacklistChecker.checkLogin(request.getParameter("username"), null, ip, null);
         } catch (AppException ex) {
-            log.warn("login blocked by blacklist, code={}", ex.getErrorCode().getCode());
-            writeError(request, response, HttpStatus.FORBIDDEN, ex.getErrorCode());
+            var status = ex.getErrorCode() == CommonErrorCode.SERVICE_UNAVAILABLE
+                    ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.FORBIDDEN;
+            log.warn("login blacklist check rejected, code={}", ex.getErrorCode().getCode());
+            writeError(request, response, status, ex.getErrorCode());
             return;
         }
         filterChain.doFilter(request, response);

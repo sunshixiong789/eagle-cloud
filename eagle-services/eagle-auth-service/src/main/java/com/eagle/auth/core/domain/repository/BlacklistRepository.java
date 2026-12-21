@@ -66,7 +66,7 @@ public interface BlacklistRepository extends JpaRepository<Blacklist, Long> {
      * @return 未过期的黑名单列表
      */
     @Query(value = "SELECT * FROM auth_blacklist " +
-            "WHERE expires_at IS NULL OR expires_at > :now",
+            "WHERE expires_at IS NULL OR expires_at >= :now",
             nativeQuery = true)
     List<Blacklist> findAllActiveForCacheWarmup(@Param("now") LocalDateTime now);
 }
