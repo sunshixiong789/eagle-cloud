@@ -330,7 +330,7 @@ final class LocalCapacityProbe {
         }
     }
 
-    private static double metric(String body, String name) {
+    static double metric(String body, String name) {
         return body.lines().filter(s -> s.startsWith(name + "{") || s.startsWith(name + " "))
                 .mapToDouble(s -> Double.parseDouble(s.substring(s.lastIndexOf(' ') + 1))).sum();
     }

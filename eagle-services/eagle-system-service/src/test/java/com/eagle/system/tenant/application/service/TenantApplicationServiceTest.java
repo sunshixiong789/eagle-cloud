@@ -225,4 +225,24 @@ class TenantApplicationServiceTest {
         assertThat(options.get(1).tenantId()).isEqualTo("0");
         assertThat(options.get(1).current()).isFalse();
     }
+
+    @Test
+    @DisplayName("建租户只映射已知唯一约束，保留角色初始化等其他数据库失败")
+    void shouldTranslateOnlyTenantDuplicatesWhenTransactionFails() {
+        var request = new CreateTenantCommand("t_acme", "Acme", null, null, null, null, 2, null);
+        for (var key : List.of("uk_tenant_tenant_id", "uk_tenant_domain", "uk_role_tenant_code", "other")) {
+            var sql = new java.sql.SQLException("fixture", key.equals("other") ? "23503" : "23505");
+            var failure = new IllegalStateException(new org.hibernate.exception.ConstraintViolationException(
+                    "fixture", sql, key.equals("other") ? "uk_tenant_domain" : key));
+            doThrow(failure).when(tenantRepository).save(any(Tenant.class));
+            var thrown = assertThatThrownBy(() -> service.createTenant(request));
+            if (key.startsWith("uk_tenant_")) {
+                thrown.isInstanceOf(ConflictException.class)
+                        .extracting(e -> ((ConflictException) e).getErrorCode()).isEqualTo(
+                                key.endsWith("_id") ? TenantErrorCode.TENANT_ALREADY_EXISTS : TenantErrorCode.TENANT_DOMAIN_EXISTS);
+            } else {
+                thrown.isSameAs(failure);
+            }
+        }
+    }
 }

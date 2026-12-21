@@ -74,7 +74,22 @@ public class TenantApplicationService {
      */
     public TenantView createTenant(CreateTenantCommand command) {
         String validTenantId = TenantIdValidator.validate(command.tenantId());
-        return JpaTenantScope.call(validTenantId, () -> executeCreateTenantInNewTx(validTenantId, command));
+        try {
+            return JpaTenantScope.call(validTenantId, () -> executeCreateTenantInNewTx(validTenantId, command));
+        } catch (RuntimeException failure) {
+            // 插入及提交都可能输掉并发查重，其他完整性错误仍交给原异常链处理。
+            for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+                if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
+                        && "23505".equals(violation.getSQLState())) {
+                    switch (violation.getConstraintName()) {
+                        case "uk_tenant_tenant_id" -> throw TenantErrorCode.TENANT_ALREADY_EXISTS.toConflictException();
+                        case "uk_tenant_domain" -> throw TenantErrorCode.TENANT_DOMAIN_EXISTS.toConflictException();
+                        case null, default -> throw failure;
+                    }
+                }
+            }
+            throw failure;
+        }
     }
 
     private TenantView executeCreateTenantInNewTx(String validTenantId, CreateTenantCommand command) {

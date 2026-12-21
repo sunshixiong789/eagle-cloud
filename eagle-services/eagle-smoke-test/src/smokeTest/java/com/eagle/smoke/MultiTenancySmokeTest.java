@@ -215,6 +215,7 @@ class MultiTenancySmokeTest {
         }
         verifyAnnouncementPrecision(gateway, tenantAlpha, aliceAccountId, aliceAlphaToken, aliceBetaToken, systems);
         verifyAnnouncementExpiry(systems, aliceAccountId, aliceAlphaToken, aliceBetaToken);
+        new TenantTransactionProbe(systems.getFirst(), adminToken).verify(gateway);
         systems = ScheduledAnnouncementProbe.verify(systems, adminToken, aliceAlphaToken, aliceBetaToken);
         if (SERVICES instanceof MonolithServices mono && mono.clustered()) {
             refreshEndpoint = systems.getLast();
@@ -1119,7 +1120,7 @@ class MultiTenancySmokeTest {
                 .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
     }
 
-    private static HttpRequest.Builder putJson(HttpRequest.Builder request, Map<String, ?> body) {
+    static HttpRequest.Builder putJson(HttpRequest.Builder request, Map<String, ?> body) {
         return request.header("Content-Type", "application/json")
                 .PUT(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
     }
