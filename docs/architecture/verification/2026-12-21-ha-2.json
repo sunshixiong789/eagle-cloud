@@ -1,0 +1,471 @@
+{
+  "mode": "ha",
+  "scope": "single_docker_engine",
+  "physical_host_verified": false,
+  "plan_sha256": "f4835b92f3897ec7aee2c599e22bac7468af21512b673f5d53c27ecd4cbd4ecc",
+  "budget": {
+    "maximum": 40,
+    "single_host": 20,
+    "background": 0,
+    "reserve": 20,
+    "unallocated": 40
+  },
+  "stages": {
+    "baseline": {
+      "spikes": 0,
+      "blocked": 0,
+      "batches": 0,
+      "slow": 0,
+      "seconds": 60,
+      "rate": 1,
+      "sockets": 0,
+      "maximum": 40,
+      "postgres": 100,
+      "pairs": 60,
+      "elapsedMs": 60006,
+      "errors": 0,
+      "read": {
+        "n": 45,
+        "p95": 68,
+        "p99": 100
+      },
+      "write": {
+        "n": 15,
+        "p95": 73,
+        "p99": 73
+      },
+      "peak_per_jvm": {
+        "cpu": 0.09568,
+        "memory": 600745768,
+        "active": 2,
+        "pending": 0,
+        "timeouts": 0
+      },
+      "actual_pairs_per_second": 0.9999
+    },
+    "step": {
+      "spikes": 0,
+      "blocked": 0,
+      "batches": 0,
+      "slow": 0,
+      "seconds": 120,
+      "rate": 2,
+      "sockets": 0,
+      "maximum": 40,
+      "postgres": 100,
+      "pairs": 240,
+      "elapsedMs": 120004,
+      "errors": 0,
+      "read": {
+        "n": 180,
+        "p95": 42,
+        "p99": 61
+      },
+      "write": {
+        "n": 60,
+        "p95": 47,
+        "p99": 48
+      },
+      "peak_per_jvm": {
+        "cpu": 0.0646,
+        "memory": 619112912,
+        "active": 2,
+        "pending": 0,
+        "timeouts": 0
+      },
+      "actual_pairs_per_second": 1.9999
+    },
+    "burst": {
+      "spikes": 0,
+      "blocked": 0,
+      "batches": 0,
+      "slow": 0,
+      "seconds": 30,
+      "rate": 4,
+      "sockets": 0,
+      "maximum": 40,
+      "postgres": 100,
+      "pairs": 120,
+      "elapsedMs": 30007,
+      "errors": 0,
+      "read": {
+        "n": 90,
+        "p95": 38,
+        "p99": 42
+      },
+      "write": {
+        "n": 30,
+        "p95": 45,
+        "p99": 75
+      },
+      "peak_per_jvm": {
+        "cpu": 0.0732,
+        "memory": 611660416,
+        "active": 2,
+        "pending": 0,
+        "timeouts": 0
+      },
+      "actual_pairs_per_second": 3.9991
+    },
+    "remainingA": {
+      "spikes": 10,
+      "blocked": 57,
+      "batches": 185,
+      "slow": 10,
+      "seconds": 300,
+      "rate": 2,
+      "sockets": 3,
+      "maximum": 20,
+      "postgres": 100,
+      "cycles": 291,
+      "files": 486,
+      "retries": 486,
+      "queued": 185,
+      "limited": 57,
+      "pairs": 600,
+      "elapsedMs": 300007,
+      "errors": 0,
+      "read": {
+        "n": 450,
+        "p95": 39,
+        "p99": 62
+      },
+      "write": {
+        "n": 150,
+        "p95": 43,
+        "p99": 63
+      },
+      "peak_per_jvm": {
+        "cpu": 0.1868,
+        "memory": 484600232,
+        "active": 4,
+        "pending": 0,
+        "timeouts": 0
+      },
+      "actual_pairs_per_second": 2.0
+    },
+    "remainingB": {
+      "spikes": 10,
+      "blocked": 56,
+      "batches": 185,
+      "slow": 10,
+      "seconds": 300,
+      "rate": 2,
+      "sockets": 3,
+      "maximum": 20,
+      "postgres": 100,
+      "cycles": 291,
+      "files": 486,
+      "retries": 486,
+      "queued": 185,
+      "limited": 56,
+      "pairs": 600,
+      "elapsedMs": 300009,
+      "errors": 0,
+      "read": {
+        "n": 450,
+        "p95": 39,
+        "p99": 68
+      },
+      "write": {
+        "n": 150,
+        "p95": 45,
+        "p99": 78
+      },
+      "peak_per_jvm": {
+        "cpu": 0.19634,
+        "memory": 595359344,
+        "active": 4,
+        "pending": 0,
+        "timeouts": 0
+      },
+      "actual_pairs_per_second": 1.9999
+    },
+    "soak": {
+      "spikes": 29,
+      "blocked": 174,
+      "batches": 518,
+      "slow": 29,
+      "seconds": 900,
+      "rate": 2,
+      "sockets": 3,
+      "maximum": 40,
+      "postgres": 100,
+      "cycles": 874,
+      "files": 1455,
+      "retries": 1455,
+      "queued": 518,
+      "limited": 174,
+      "pairs": 1800,
+      "elapsedMs": 900002,
+      "errors": 0,
+      "read": {
+        "n": 1350,
+        "p95": 38,
+        "p99": 70
+      },
+      "write": {
+        "n": 450,
+        "p95": 44,
+        "p99": 83
+      },
+      "peak_per_jvm": {
+        "cpu": 0.19658,
+        "memory": 531787328,
+        "active": 16,
+        "pending": 0,
+        "timeouts": 0
+      },
+      "actual_pairs_per_second": 2.0
+    }
+  },
+  "local_pauses": {
+    "remainingA": {
+      "verifiedMs": 320
+    },
+    "remainingB": {
+      "verifiedMs": 343
+    }
+  },
+  "local_rejoins": {
+    "remainingA": {
+      "entries": 2
+    },
+    "remainingB": {
+      "entries": 2
+    }
+  },
+  "checks": [
+    {
+      "phase": "warm",
+      "roles": 3,
+      "files": 3,
+      "recovered": 1,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "baseline",
+      "roles": 18,
+      "files": 3,
+      "recovered": 1,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "step",
+      "roles": 78,
+      "files": 3,
+      "recovered": 1,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "burst",
+      "roles": 108,
+      "files": 3,
+      "recovered": 1,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "remainingA",
+      "roles": 259,
+      "files": 490,
+      "recovered": 186,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "remainingA",
+      "roles": 261,
+      "files": 490,
+      "recovered": 186,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "remainingB",
+      "roles": 412,
+      "files": 977,
+      "recovered": 371,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "remainingB",
+      "roles": 414,
+      "files": 977,
+      "recovered": 371,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "soak",
+      "roles": 864,
+      "files": 2432,
+      "recovered": 923,
+      "missing": 0,
+      "pending": 0
+    }
+  ],
+  "diagnostics": {
+    "verified_requests": 6840,
+    "control_quota_ms": 768,
+    "control_read_ms": 35,
+    "sql_samples": 6697,
+    "max_driver_lag_ms": 105,
+    "max_db_rtt_ms": 92,
+    "max_lock_waiters": 14,
+    "max_io_waiters": 1,
+    "max_lock_query_ms": 290,
+    "safepoints": {
+      "A": 180,
+      "B": 149
+    },
+    "phases": {
+      "baseline": {
+        "requests": 120,
+        "slow_500ms": 0,
+        "longest": "baseline-31-quota",
+        "entry": "B",
+        "client_ms": 118,
+        "tomcat_ms": 113,
+        "nearby_db_rtt_ms": 2,
+        "nearby_lock_waiters": 0,
+        "overlapping_safepoint_us": 29584
+      },
+      "step": {
+        "requests": 480,
+        "slow_500ms": 0,
+        "longest": "step-66-quota",
+        "entry": "B",
+        "client_ms": 100,
+        "tomcat_ms": 91,
+        "nearby_db_rtt_ms": 1,
+        "nearby_lock_waiters": 0,
+        "overlapping_safepoint_us": 28218
+      },
+      "burst": {
+        "requests": 240,
+        "slow_500ms": 0,
+        "longest": "burst-93-quota",
+        "entry": "B",
+        "client_ms": 77,
+        "tomcat_ms": 73,
+        "nearby_db_rtt_ms": 1,
+        "nearby_lock_waiters": 0,
+        "overlapping_safepoint_us": 0
+      },
+      "remainingA": {
+        "requests": 1200,
+        "slow_500ms": 0,
+        "longest": "remainingA-12-quota",
+        "entry": "B",
+        "client_ms": 181,
+        "tomcat_ms": 148,
+        "nearby_db_rtt_ms": 2,
+        "nearby_lock_waiters": 12,
+        "overlapping_safepoint_us": 0
+      },
+      "remainingB": {
+        "requests": 1200,
+        "slow_500ms": 0,
+        "longest": "remainingB-12-quota",
+        "entry": "A",
+        "client_ms": 376,
+        "tomcat_ms": 309,
+        "nearby_db_rtt_ms": 2,
+        "nearby_lock_waiters": 12,
+        "overlapping_safepoint_us": 0
+      },
+      "soak": {
+        "requests": 3600,
+        "slow_500ms": 0,
+        "longest": "soak-1275-quota",
+        "entry": "A",
+        "client_ms": 322,
+        "tomcat_ms": 302,
+        "nearby_db_rtt_ms": 9,
+        "nearby_lock_waiters": 0,
+        "overlapping_safepoint_us": 0
+      }
+    },
+    "host_memory": {}
+  },
+  "boot_jar_sha256": "74b4381662a4d3bf30c62b9f9374fcdc177bf17737e96cd1adbbfb10172d5e9b",
+  "replayed_window": {
+    "remainingB-573-quota": {
+      "entry": "A",
+      "client_ms": 34,
+      "tomcat_ms": 33,
+      "status": 400
+    },
+    "remainingB-573-write": {
+      "entry": "A",
+      "client_ms": 27,
+      "tomcat_ms": 25,
+      "status": 201
+    },
+    "remainingB-574-quota": {
+      "entry": "A",
+      "client_ms": 33,
+      "tomcat_ms": 31,
+      "status": 400
+    },
+    "remainingB-574-read": {
+      "entry": "A",
+      "client_ms": 23,
+      "tomcat_ms": 22,
+      "status": 200
+    },
+    "remainingB-575-quota": {
+      "entry": "A",
+      "client_ms": 44,
+      "tomcat_ms": 41,
+      "status": 400
+    },
+    "remainingB-575-read": {
+      "entry": "A",
+      "client_ms": 28,
+      "tomcat_ms": 26,
+      "status": 200
+    },
+    "remainingB-576-quota": {
+      "entry": "A",
+      "client_ms": 41,
+      "tomcat_ms": 39,
+      "status": 400
+    },
+    "remainingB-576-read": {
+      "entry": "A",
+      "client_ms": 28,
+      "tomcat_ms": 26,
+      "status": 200
+    },
+    "remainingB-577-quota": {
+      "entry": "A",
+      "client_ms": 39,
+      "tomcat_ms": 38,
+      "status": 400
+    },
+    "remainingB-577-write": {
+      "entry": "A",
+      "client_ms": 30,
+      "tomcat_ms": 29,
+      "status": 201
+    },
+    "remainingB-578-quota": {
+      "entry": "A",
+      "client_ms": 45,
+      "tomcat_ms": 43,
+      "status": 400
+    },
+    "remainingB-578-read": {
+      "entry": "A",
+      "client_ms": 32,
+      "tomcat_ms": 30,
+      "status": 200
+    }
+  }
+}

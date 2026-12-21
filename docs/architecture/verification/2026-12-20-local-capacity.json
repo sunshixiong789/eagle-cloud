@@ -1,0 +1,508 @@
+{
+  "lite": {
+    "mode": "lite",
+    "scope": "single_docker_engine",
+    "physical_host_verified": false,
+    "plan_sha256": "f4835b92f3897ec7aee2c599e22bac7468af21512b673f5d53c27ecd4cbd4ecc",
+    "budget": {
+      "maximum": 20,
+      "single_host": 20,
+      "background": 0,
+      "reserve": 20,
+      "unallocated": 60
+    },
+    "stages": {
+      "baseline": {
+        "spikes": 0,
+        "blocked": 0,
+        "batches": 0,
+        "slow": 0,
+        "seconds": 60,
+        "rate": 1,
+        "sockets": 0,
+        "maximum": 20,
+        "postgres": 100,
+        "pairs": 60,
+        "elapsedMs": 60005,
+        "errors": 0,
+        "read": {
+          "n": 45,
+          "p95": 76,
+          "p99": 116
+        },
+        "write": {
+          "n": 15,
+          "p95": 102,
+          "p99": 102
+        },
+        "peak_per_jvm": {
+          "cpu": 0.38703,
+          "memory": 409250584,
+          "active": 2,
+          "pending": 0,
+          "timeouts": 0
+        },
+        "actual_pairs_per_second": 0.9999
+      },
+      "step": {
+        "spikes": 0,
+        "blocked": 0,
+        "batches": 0,
+        "slow": 0,
+        "seconds": 120,
+        "rate": 2,
+        "sockets": 0,
+        "maximum": 20,
+        "postgres": 100,
+        "pairs": 240,
+        "elapsedMs": 120003,
+        "errors": 0,
+        "read": {
+          "n": 180,
+          "p95": 46,
+          "p99": 73
+        },
+        "write": {
+          "n": 60,
+          "p95": 52,
+          "p99": 57
+        },
+        "peak_per_jvm": {
+          "cpu": 0.13025,
+          "memory": 417009176,
+          "active": 0,
+          "pending": 0,
+          "timeouts": 0
+        },
+        "actual_pairs_per_second": 2.0
+      },
+      "burst": {
+        "spikes": 0,
+        "blocked": 0,
+        "batches": 0,
+        "slow": 0,
+        "seconds": 30,
+        "rate": 4,
+        "sockets": 0,
+        "maximum": 20,
+        "postgres": 100,
+        "pairs": 120,
+        "elapsedMs": 30002,
+        "errors": 0,
+        "read": {
+          "n": 90,
+          "p95": 34,
+          "p99": 85
+        },
+        "write": {
+          "n": 30,
+          "p95": 58,
+          "p99": 95
+        },
+        "peak_per_jvm": {
+          "cpu": 0.12101,
+          "memory": 414097664,
+          "active": 0,
+          "pending": 0,
+          "timeouts": 0
+        },
+        "actual_pairs_per_second": 3.9997
+      },
+      "soak": {
+        "spikes": 30,
+        "blocked": 169,
+        "batches": 555,
+        "slow": 0,
+        "seconds": 900,
+        "rate": 2,
+        "sockets": 3,
+        "maximum": 20,
+        "postgres": 100,
+        "pairs": 1800,
+        "elapsedMs": 900000,
+        "errors": 0,
+        "read": {
+          "n": 1350,
+          "p95": 123,
+          "p99": 640
+        },
+        "write": {
+          "n": 450,
+          "p95": 188,
+          "p99": 539
+        },
+        "cycles": 883,
+        "files": 1438,
+        "retries": 1438,
+        "queued": 555,
+        "limited": 169,
+        "peak_per_jvm": {
+          "cpu": 0.75069,
+          "memory": 422100256,
+          "active": 3,
+          "pending": 0,
+          "timeouts": 0
+        },
+        "actual_pairs_per_second": 2.0
+      }
+    },
+    "local_pauses": {},
+    "local_rejoins": {},
+    "checks": [
+      {
+        "phase": "warm",
+        "roles": 2,
+        "files": 2,
+        "recovered": 1,
+        "missing": 0,
+        "pending": 0
+      },
+      {
+        "phase": "baseline",
+        "roles": 17,
+        "files": 2,
+        "recovered": 1,
+        "missing": 0,
+        "pending": 0
+      },
+      {
+        "phase": "step",
+        "roles": 77,
+        "files": 2,
+        "recovered": 1,
+        "missing": 0,
+        "pending": 0
+      },
+      {
+        "phase": "burst",
+        "roles": 107,
+        "files": 2,
+        "recovered": 1,
+        "missing": 0,
+        "pending": 0
+      },
+      {
+        "phase": "soak",
+        "roles": 557,
+        "files": 1440,
+        "recovered": 556,
+        "missing": 0,
+        "pending": 0
+      }
+    ]
+  },
+  "services": {
+    "mode": "services",
+    "scope": "single_docker_engine",
+    "physical_host_verified": false,
+    "plan_sha256": "f4835b92f3897ec7aee2c599e22bac7468af21512b673f5d53c27ecd4cbd4ecc",
+    "budget": {
+      "maximum": 80,
+      "single_host": 40,
+      "background": 0,
+      "reserve": 20,
+      "unallocated": 0
+    },
+    "stages": {
+      "baseline": {
+        "spikes": 0,
+        "blocked": 0,
+        "batches": 0,
+        "slow": 0,
+        "seconds": 60,
+        "rate": 1,
+        "sockets": 0,
+        "maximum": 80,
+        "postgres": 100,
+        "pairs": 60,
+        "elapsedMs": 60005,
+        "errors": 0,
+        "read": {
+          "n": 45,
+          "p95": 108,
+          "p99": 130
+        },
+        "write": {
+          "n": 15,
+          "p95": 155,
+          "p99": 155
+        },
+        "peak_per_jvm": {
+          "cpu": 0.36542,
+          "memory": 383865968,
+          "active": 1,
+          "pending": 0,
+          "timeouts": 0
+        },
+        "actual_pairs_per_second": 0.9999
+      },
+      "step": {
+        "spikes": 0,
+        "blocked": 0,
+        "batches": 0,
+        "slow": 0,
+        "seconds": 120,
+        "rate": 2,
+        "sockets": 0,
+        "maximum": 80,
+        "postgres": 100,
+        "pairs": 240,
+        "elapsedMs": 120004,
+        "errors": 0,
+        "read": {
+          "n": 180,
+          "p95": 70,
+          "p99": 86
+        },
+        "write": {
+          "n": 60,
+          "p95": 80,
+          "p99": 95
+        },
+        "peak_per_jvm": {
+          "cpu": 0.09191,
+          "memory": 395166008,
+          "active": 1,
+          "pending": 0,
+          "timeouts": 0
+        },
+        "actual_pairs_per_second": 1.9999
+      },
+      "burst": {
+        "spikes": 0,
+        "blocked": 0,
+        "batches": 0,
+        "slow": 0,
+        "seconds": 30,
+        "rate": 4,
+        "sockets": 0,
+        "maximum": 80,
+        "postgres": 100,
+        "pairs": 120,
+        "elapsedMs": 30004,
+        "errors": 0,
+        "read": {
+          "n": 90,
+          "p95": 73,
+          "p99": 78
+        },
+        "write": {
+          "n": 30,
+          "p95": 84,
+          "p99": 106
+        },
+        "peak_per_jvm": {
+          "cpu": 0.11326,
+          "memory": 390516192,
+          "active": 1,
+          "pending": 0,
+          "timeouts": 0
+        },
+        "actual_pairs_per_second": 3.9995
+      },
+      "remainingA": {
+        "spikes": 10,
+        "blocked": 54,
+        "batches": 185,
+        "slow": 10,
+        "seconds": 300,
+        "rate": 2,
+        "sockets": 3,
+        "maximum": 40,
+        "postgres": 100,
+        "cycles": 289,
+        "files": 484,
+        "retries": 484,
+        "queued": 185,
+        "limited": 54,
+        "pairs": 600,
+        "elapsedMs": 300005,
+        "errors": 0,
+        "read": {
+          "n": 450,
+          "p95": 58,
+          "p99": 103
+        },
+        "write": {
+          "n": 150,
+          "p95": 62,
+          "p99": 98
+        },
+        "peak_per_jvm": {
+          "cpu": 0.23334,
+          "memory": 399665720,
+          "active": 12,
+          "pending": 0,
+          "timeouts": 0
+        },
+        "actual_pairs_per_second": 2.0
+      },
+      "remainingB": {
+        "spikes": 10,
+        "blocked": 54,
+        "batches": 185,
+        "slow": 10,
+        "seconds": 300,
+        "rate": 2,
+        "sockets": 3,
+        "maximum": 40,
+        "postgres": 100,
+        "cycles": 289,
+        "files": 484,
+        "retries": 484,
+        "queued": 185,
+        "limited": 54,
+        "pairs": 600,
+        "elapsedMs": 300009,
+        "errors": 0,
+        "read": {
+          "n": 450,
+          "p95": 75,
+          "p99": 106
+        },
+        "write": {
+          "n": 150,
+          "p95": 87,
+          "p99": 183
+        },
+        "peak_per_jvm": {
+          "cpu": 0.75,
+          "memory": 425841280,
+          "active": 15,
+          "pending": 0,
+          "timeouts": 0
+        },
+        "actual_pairs_per_second": 1.9999
+      },
+      "soak": {
+        "spikes": 29,
+        "blocked": 174,
+        "batches": 518,
+        "slow": 29,
+        "seconds": 900,
+        "rate": 2,
+        "sockets": 3,
+        "maximum": 80,
+        "postgres": 100,
+        "cycles": 869,
+        "files": 1445,
+        "retries": 1445,
+        "queued": 518,
+        "limited": 174,
+        "pairs": 1800,
+        "elapsedMs": 900006,
+        "errors": 0,
+        "read": {
+          "n": 1350,
+          "p95": 76,
+          "p99": 110
+        },
+        "write": {
+          "n": 450,
+          "p95": 81,
+          "p99": 126
+        },
+        "peak_per_jvm": {
+          "cpu": 1.0,
+          "memory": 430441792,
+          "active": 18,
+          "pending": 0,
+          "timeouts": 0
+        },
+        "actual_pairs_per_second": 2.0
+      }
+    },
+    "local_pauses": {
+      "remainingA": {
+        "verifiedMs": 19293,
+        "jwks_reads": 1
+      },
+      "remainingB": {
+        "verifiedMs": 17638,
+        "jwks_reads": 1
+      }
+    },
+    "local_rejoins": {
+      "remainingA": {
+        "entries": 2
+      },
+      "remainingB": {
+        "entries": 2
+      }
+    },
+    "checks": [
+      {
+        "phase": "warm",
+        "roles": 3,
+        "files": 3,
+        "recovered": 1,
+        "missing": 0,
+        "pending": 0
+      },
+      {
+        "phase": "baseline",
+        "roles": 18,
+        "files": 3,
+        "recovered": 1,
+        "missing": 0,
+        "pending": 0
+      },
+      {
+        "phase": "step",
+        "roles": 78,
+        "files": 3,
+        "recovered": 1,
+        "missing": 0,
+        "pending": 0
+      },
+      {
+        "phase": "burst",
+        "roles": 108,
+        "files": 3,
+        "recovered": 1,
+        "missing": 0,
+        "pending": 0
+      },
+      {
+        "phase": "remainingA",
+        "roles": 259,
+        "files": 488,
+        "recovered": 186,
+        "missing": 0,
+        "pending": 0
+      },
+      {
+        "phase": "remainingA",
+        "roles": 261,
+        "files": 488,
+        "recovered": 186,
+        "missing": 0,
+        "pending": 0
+      },
+      {
+        "phase": "remainingB",
+        "roles": 412,
+        "files": 973,
+        "recovered": 371,
+        "missing": 0,
+        "pending": 0
+      },
+      {
+        "phase": "remainingB",
+        "roles": 414,
+        "files": 973,
+        "recovered": 371,
+        "missing": 0,
+        "pending": 0
+      },
+      {
+        "phase": "soak",
+        "roles": 864,
+        "files": 2418,
+        "recovered": 918,
+        "missing": 0,
+        "pending": 0
+      }
+    ]
+  }
+}

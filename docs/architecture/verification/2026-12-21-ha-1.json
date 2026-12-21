@@ -1,0 +1,508 @@
+{
+  "mode": "ha",
+  "scope": "single_docker_engine",
+  "physical_host_verified": false,
+  "plan_sha256": "f4835b92f3897ec7aee2c599e22bac7468af21512b673f5d53c27ecd4cbd4ecc",
+  "budget": {
+    "maximum": 40,
+    "single_host": 20,
+    "background": 0,
+    "reserve": 20,
+    "unallocated": 40
+  },
+  "stages": {
+    "baseline": {
+      "spikes": 0,
+      "blocked": 0,
+      "batches": 0,
+      "slow": 0,
+      "seconds": 60,
+      "rate": 1,
+      "sockets": 0,
+      "maximum": 40,
+      "postgres": 100,
+      "pairs": 60,
+      "elapsedMs": 60007,
+      "errors": 0,
+      "read": {
+        "n": 45,
+        "p95": 92,
+        "p99": 141
+      },
+      "write": {
+        "n": 15,
+        "p95": 110,
+        "p99": 110
+      },
+      "peak_per_jvm": {
+        "cpu": 0.17615,
+        "memory": 494462672,
+        "active": 2,
+        "pending": 0,
+        "timeouts": 0
+      },
+      "actual_pairs_per_second": 0.9999
+    },
+    "step": {
+      "spikes": 0,
+      "blocked": 0,
+      "batches": 0,
+      "slow": 0,
+      "seconds": 120,
+      "rate": 2,
+      "sockets": 0,
+      "maximum": 40,
+      "postgres": 100,
+      "pairs": 240,
+      "elapsedMs": 120004,
+      "errors": 0,
+      "read": {
+        "n": 180,
+        "p95": 81,
+        "p99": 211
+      },
+      "write": {
+        "n": 60,
+        "p95": 56,
+        "p99": 109
+      },
+      "peak_per_jvm": {
+        "cpu": 0.1117,
+        "memory": 587865584,
+        "active": 0,
+        "pending": 0,
+        "timeouts": 0
+      },
+      "actual_pairs_per_second": 1.9999
+    },
+    "burst": {
+      "spikes": 0,
+      "blocked": 0,
+      "batches": 0,
+      "slow": 0,
+      "seconds": 30,
+      "rate": 4,
+      "sockets": 0,
+      "maximum": 40,
+      "postgres": 100,
+      "pairs": 120,
+      "elapsedMs": 30002,
+      "errors": 0,
+      "read": {
+        "n": 90,
+        "p95": 37,
+        "p99": 78
+      },
+      "write": {
+        "n": 30,
+        "p95": 58,
+        "p99": 86
+      },
+      "peak_per_jvm": {
+        "cpu": 0.09305,
+        "memory": 544070064,
+        "active": 0,
+        "pending": 0,
+        "timeouts": 0
+      },
+      "actual_pairs_per_second": 3.9997
+    },
+    "remainingA": {
+      "spikes": 10,
+      "blocked": 54,
+      "batches": 185,
+      "slow": 10,
+      "seconds": 300,
+      "rate": 2,
+      "sockets": 3,
+      "maximum": 20,
+      "postgres": 100,
+      "cycles": 292,
+      "files": 487,
+      "retries": 487,
+      "queued": 185,
+      "limited": 54,
+      "pairs": 600,
+      "elapsedMs": 300002,
+      "errors": 0,
+      "read": {
+        "n": 450,
+        "p95": 42,
+        "p99": 129
+      },
+      "write": {
+        "n": 150,
+        "p95": 46,
+        "p99": 67
+      },
+      "peak_per_jvm": {
+        "cpu": 0.27025,
+        "memory": 531993992,
+        "active": 3,
+        "pending": 0,
+        "timeouts": 0
+      },
+      "actual_pairs_per_second": 2.0
+    },
+    "remainingB": {
+      "spikes": 10,
+      "blocked": 55,
+      "batches": 185,
+      "slow": 10,
+      "seconds": 300,
+      "rate": 2,
+      "sockets": 3,
+      "maximum": 20,
+      "postgres": 100,
+      "cycles": 291,
+      "files": 486,
+      "retries": 486,
+      "queued": 185,
+      "limited": 55,
+      "pairs": 600,
+      "elapsedMs": 300004,
+      "errors": 0,
+      "read": {
+        "n": 450,
+        "p95": 41,
+        "p99": 88
+      },
+      "write": {
+        "n": 150,
+        "p95": 51,
+        "p99": 69
+      },
+      "peak_per_jvm": {
+        "cpu": 0.23912,
+        "memory": 458676672,
+        "active": 4,
+        "pending": 0,
+        "timeouts": 0
+      },
+      "actual_pairs_per_second": 2.0
+    },
+    "soak": {
+      "spikes": 29,
+      "blocked": 174,
+      "batches": 518,
+      "slow": 29,
+      "seconds": 900,
+      "rate": 2,
+      "sockets": 3,
+      "maximum": 40,
+      "postgres": 100,
+      "cycles": 873,
+      "files": 1453,
+      "retries": 1453,
+      "queued": 518,
+      "limited": 174,
+      "pairs": 1800,
+      "elapsedMs": 900008,
+      "errors": 0,
+      "read": {
+        "n": 1350,
+        "p95": 58,
+        "p99": 81
+      },
+      "write": {
+        "n": 450,
+        "p95": 43,
+        "p99": 73
+      },
+      "peak_per_jvm": {
+        "cpu": 0.16864,
+        "memory": 513784248,
+        "active": 4,
+        "pending": 0,
+        "timeouts": 0
+      },
+      "actual_pairs_per_second": 2.0
+    }
+  },
+  "local_pauses": {
+    "remainingA": {
+      "verifiedMs": 337
+    },
+    "remainingB": {
+      "verifiedMs": 366
+    }
+  },
+  "local_rejoins": {
+    "remainingA": {
+      "entries": 2
+    },
+    "remainingB": {
+      "entries": 2
+    }
+  },
+  "checks": [
+    {
+      "phase": "warm",
+      "roles": 3,
+      "files": 3,
+      "recovered": 1,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "baseline",
+      "roles": 18,
+      "files": 3,
+      "recovered": 1,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "step",
+      "roles": 78,
+      "files": 3,
+      "recovered": 1,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "burst",
+      "roles": 108,
+      "files": 3,
+      "recovered": 1,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "remainingA",
+      "roles": 259,
+      "files": 491,
+      "recovered": 186,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "remainingA",
+      "roles": 261,
+      "files": 491,
+      "recovered": 186,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "remainingB",
+      "roles": 412,
+      "files": 978,
+      "recovered": 371,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "remainingB",
+      "roles": 414,
+      "files": 978,
+      "recovered": 371,
+      "missing": 0,
+      "pending": 0
+    },
+    {
+      "phase": "soak",
+      "roles": 864,
+      "files": 2431,
+      "recovered": 922,
+      "missing": 0,
+      "pending": 0
+    }
+  ],
+  "diagnostics": {
+    "verified_requests": 6840,
+    "control_quota_ms": 820,
+    "control_read_ms": 43,
+    "sql_samples": 6703,
+    "max_driver_lag_ms": 45,
+    "max_db_rtt_ms": 180,
+    "max_lock_waiters": 14,
+    "max_io_waiters": 0,
+    "max_lock_query_ms": 326,
+    "safepoints": {
+      "A": 191,
+      "B": 125
+    },
+    "phases": {
+      "baseline": {
+        "requests": 120,
+        "slow_500ms": 0,
+        "longest": "baseline-18-quota",
+        "entry": "B",
+        "client_ms": 270,
+        "tomcat_ms": 257,
+        "nearby_db_rtt_ms": 56,
+        "nearby_lock_waiters": 0,
+        "overlapping_safepoint_us": 0
+      },
+      "step": {
+        "requests": 480,
+        "slow_500ms": 2,
+        "longest": "step-95-quota",
+        "entry": "B",
+        "client_ms": 645,
+        "tomcat_ms": 640,
+        "nearby_db_rtt_ms": 180,
+        "nearby_lock_waiters": 0,
+        "overlapping_safepoint_us": 0
+      },
+      "burst": {
+        "requests": 240,
+        "slow_500ms": 0,
+        "longest": "burst-76-quota",
+        "entry": "B",
+        "client_ms": 95,
+        "tomcat_ms": 90,
+        "nearby_db_rtt_ms": 1,
+        "nearby_lock_waiters": 0,
+        "overlapping_safepoint_us": 0
+      },
+      "remainingA": {
+        "requests": 1200,
+        "slow_500ms": 0,
+        "longest": "remainingA-12-quota",
+        "entry": "B",
+        "client_ms": 474,
+        "tomcat_ms": 468,
+        "nearby_db_rtt_ms": 14,
+        "nearby_lock_waiters": 10,
+        "overlapping_safepoint_us": 0
+      },
+      "remainingB": {
+        "requests": 1200,
+        "slow_500ms": 0,
+        "longest": "remainingB-12-read",
+        "entry": "A",
+        "client_ms": 407,
+        "tomcat_ms": 364,
+        "nearby_db_rtt_ms": 3,
+        "nearby_lock_waiters": 2,
+        "overlapping_safepoint_us": 0
+      },
+      "soak": {
+        "requests": 3600,
+        "slow_500ms": 0,
+        "longest": "soak-1374-quota",
+        "entry": "A",
+        "client_ms": 170,
+        "tomcat_ms": 128,
+        "nearby_db_rtt_ms": 2,
+        "nearby_lock_waiters": 12,
+        "overlapping_safepoint_us": 0
+      }
+    },
+    "host_memory": {
+      "step-95-quota": {
+        "client_ms": 645,
+        "tomcat_ms": 640,
+        "swap_windows": [
+          [
+            -783,
+            225,
+            1785,
+            0
+          ],
+          [
+            225,
+            1229,
+            1472,
+            64260
+          ]
+        ]
+      },
+      "step-95-read": {
+        "client_ms": 599,
+        "tomcat_ms": 594,
+        "swap_windows": [
+          [
+            -783,
+            225,
+            1785,
+            0
+          ],
+          [
+            225,
+            1229,
+            1472,
+            64260
+          ]
+        ]
+      }
+    }
+  },
+  "boot_jar_sha256": "74b4381662a4d3bf30c62b9f9374fcdc177bf17737e96cd1adbbfb10172d5e9b",
+  "replayed_window": {
+    "remainingB-573-quota": {
+      "entry": "A",
+      "client_ms": 36,
+      "tomcat_ms": 34,
+      "status": 400
+    },
+    "remainingB-573-write": {
+      "entry": "A",
+      "client_ms": 28,
+      "tomcat_ms": 26,
+      "status": 201
+    },
+    "remainingB-574-quota": {
+      "entry": "A",
+      "client_ms": 43,
+      "tomcat_ms": 41,
+      "status": 400
+    },
+    "remainingB-574-read": {
+      "entry": "A",
+      "client_ms": 27,
+      "tomcat_ms": 25,
+      "status": 200
+    },
+    "remainingB-575-quota": {
+      "entry": "A",
+      "client_ms": 47,
+      "tomcat_ms": 45,
+      "status": 400
+    },
+    "remainingB-575-read": {
+      "entry": "A",
+      "client_ms": 35,
+      "tomcat_ms": 34,
+      "status": 200
+    },
+    "remainingB-576-quota": {
+      "entry": "A",
+      "client_ms": 51,
+      "tomcat_ms": 49,
+      "status": 400
+    },
+    "remainingB-576-read": {
+      "entry": "A",
+      "client_ms": 28,
+      "tomcat_ms": 24,
+      "status": 200
+    },
+    "remainingB-577-quota": {
+      "entry": "A",
+      "client_ms": 39,
+      "tomcat_ms": 37,
+      "status": 400
+    },
+    "remainingB-577-write": {
+      "entry": "A",
+      "client_ms": 30,
+      "tomcat_ms": 28,
+      "status": 201
+    },
+    "remainingB-578-quota": {
+      "entry": "A",
+      "client_ms": 37,
+      "tomcat_ms": 35,
+      "status": 400
+    },
+    "remainingB-578-read": {
+      "entry": "A",
+      "client_ms": 24,
+      "tomcat_ms": 22,
+      "status": 200
+    }
+  }
+}

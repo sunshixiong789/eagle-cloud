@@ -75,3 +75,55 @@ python3 -B deploy/verification/host_drill.py "$PLAN" --manifest "$MANIFEST" \
 | 连接池和嵌套事务 | 每库 `SHOW max_connections`、预留与其他会话，逐实例核对 `hikaricp_connections_max`、`hikaricp_connections_active`、`hikaricp_connections_pending`。归档同版 `failureSmokeTest` 嵌套事务结果和现场并发曲线 | 记录外层持有与内层 `REQUIRES_NEW` 同时占用的峰值、等待、超时及内外层提交/回滚结果。按[告警规则](../../eagle-services/observability/prometheus/alerts.yml)核实持续等待，不能用池上限替代实测 |
 
 P1-07 按两个多副本规格及两个退出方向逐轮复核。P1-13 另含精简单体的容量报告。关联[技术债清单](../../docs/architecture/Eagle-Cloud-技术债清单.md)前先查验外部证据。脚本和离线测试不自动改变状态。
+
+## R05–R07 的单机隔离复验
+
+[2026-12-21 高可用单体复验](../../docs/architecture/verification/2026-12-21-R06-R07.md) · [2026-12-20 本机结果、失败样本与曲线](../../docs/architecture/verification/2026-12-20-R05-R07.md)
+
+仅在本机 Docker Desktop 执行。三个显式 Gradle 任务新建各自的网络、数据库、缓存、应用和合成账号。控制器只操作 Testcontainers 返回的本轮资源。运行前确认当前 Docker 引擎为 `desktop-linux`，未设置指向远端的 `DOCKER_HOST`，没有其他高负载作业。不要传入线上入口、凭据或故障命令。预留一个半小时以上，按顺序执行，避免其他构建与负载相互干扰。
+
+```sh
+set -eu
+export DOCKER_CONTEXT=desktop-linux
+out=$(mktemp -d)
+./gradlew --offline --max-workers=2 :eagle-services:eagle-smoke-test:check :eagle-services:eagle-smoke-test:failureSmokeTest
+for mode in lite ha services; do
+  ./gradlew --offline --console=plain --max-workers=2 \
+    -PeagleSmokeMinioImage=coollabsio/minio:RELEASE.2025-04-22T22-12-26Z \
+    ":eagle-services:eagle-smoke-test:${mode}CapacityProbe" >"$out/$mode.log" 2>&1
+  python3 -B deploy/verification/capacity.py "$mode" "$out/$mode.log" \
+    --curves "$out/$mode.csv" >"$out/$mode.json"
+done
+```
+
+使用[计划样例](host-drill.example.json)的阶段时长、速率和并发预算。本地顺序为基线、阶梯、突发、暂停 A（`remainingA`）、暂停 B（`remainingB`）、长稳。精简单体跳过暂停。8 个工作线程中剩余不足 2 个空位或错过整个发送间隔时记录 `SATURATED`，不补发。`DRILL SLOW` 只记录时长达到 500 ms 的请求序号、操作、入口组、耗时和宿主负载读数，不记录请求内容。即使后续阶段通过，任何阶段失败都禁止整轮签收。只有清空暂存并完成对账后才继续采集后续阶段。
+
+应用请求经本轮单体或 Gateway 端口进入，双副本按请求分流。每对请求包括一次独立满员租户的成员拒绝与一次正常租户角色操作，每四次操作含一次创建和三次读取。每段结束用 PostgreSQL 按租户、ID 和角色编码核对已确认角色，按 ID 和大小核对文件、恢复记录及残留。读写样本包含端到端响应和业务结果检查。任意非预期状态、超时、计划速率未达到或样本缺失均使验收失败。
+
+- 长稳和单组阶段另设热租户。热租户占满本轮设定的两个 STOMP 席位，第三条连接被拒，正常租户保持连接。每次上传都用同一键再请求一次，断言返回原 ID。热租户的文件发布事务额外等待 180 ms。多副本规格还短暂停顿临时 MinIO，确认对象写入跨过停顿时间。精简单体使用本地卷，未注入块设备故障。
+- 暂存表触发器使特定样本在首次发布时回滚。将 36 个热租户任务和一个正常租户任务同时调至到期，超过 32 条扫描页。另以热租户行锁在同一应用实例制造 18 个并发写入，记录预期的 429。使用直连 System 的 STOMP 和并发写入来验证实例额度，正常租户的计时请求始终走 Gateway 或单体。触发器和时钟调整仅用于一次性数据库。仅检查匿名聚合指标，禁止归档原始容器日志和密钥。
+- 双副本在两个方向各暂停一组应用容器，驱动端显式选择剩余入口，使用原令牌核对读写及旧文件和跨租户拒绝。三服务另在一次性网络内启动[内部 Auth 入口](../../eagle-services/eagle-smoke-test/src/smokeTest/java/com/eagle/smoke/DrillAuthEntry.java)，只转发取公钥和机器令牌的请求。每个方向核对 Consul passing 实例数及存活组收到的 JWK 成功请求增量。暂停超过注销周期后，解冻并重启本轮退出的三个应用容器，等待注册恢复，刷新端口。恢复后两组重新读写。暂停耗时包含主动探测，未测独立负载均衡摘流、宿主机断电或现场告警。`physical_host_verified` 始终为 `false`。
+- `capacity.py` 输出数值摘要和可选 CSV。实例序号按本阶段实际参与的实例排列，三服务每组三行依次对应 Auth、System、Gateway。CPU 为 JVM 进程占用比，内存为 JVM 内存池使用字节。数据库提交、回滚按数据库累计，包含预期业务拒绝和故障注入。嵌套事务的独立验证在 `failureSmokeTest` XML 的 `CAP TX`、`CAP TX_DONE` 标记中。每 15 秒采一组资源快照，短时尖峰可能落在采样点之间。
+
+### 高可用单体的瞬时延迟诊断
+
+`haCapacityProbe` 在正式计时前使用一次性 PostgreSQL 连接锁住满员租户。确认业务请求确实在等该连接，正常租户读取完成后再持有至少 600 ms，随后释放并核对 Tomcat 耗时。两个对照请求不计入计划。每对计时请求增加合成序号；Tomcat 仅记录序号、耗时和状态码。结束时按请求和入口检验完整集合。重复、缺失、入口或状态不符都拒绝签收。
+
+独立控制连接约每 250 ms 查询一次 `pg_stat_activity`，记录调度延迟、往返时间及全库锁和 I/O 等待数。锁查询时长含执行时间。独立探针占用一个预留连接。只在对应 JVM 上匹配与请求相交、总时长至少 10 ms 的安全点。暂停另一组应用造成的日志跳变不属于存活组停顿。`capacity.py` 输出各段最慢样本，含普通请求和预期配额拒绝。单次 SQL 快照无法排除间隔内的短时锁等待。
+
+macOS 另可在上述演练前启动换页采样。在当前终端使用同一个 `out`，在 HA 完成后结束本轮采样，再执行带 `--vm-stat` 的汇总。仅适用于每 21 行重复累计值、共 22 列的 `vm_stat 1`。其他系统省略该可选文件。
+
+```sh
+vm_stat 1 | perl -MTime::HiRes=time -ne '$|=1; if (/^\s*\d/) { printf "%.0f %s", time()*1000, $_; }' >"$out/ha.vm" &
+monitor=$!
+trap 'kill "$monitor" 2>/dev/null || true' EXIT
+caffeinate -i ./gradlew --offline --console=plain --max-workers=2 \
+  -PeagleSmokeMinioImage=coollabsio/minio:RELEASE.2025-04-22T22-12-26Z \
+  :eagle-services:eagle-smoke-test:check :eagle-services:eagle-smoke-test:haCapacityProbe >"$out/ha.log" 2>&1
+kill "$monitor"
+trap - EXIT
+python3 -B deploy/verification/capacity.py ha "$out/ha.log" --vm-stat "$out/ha.vm" \
+  --curves "$out/ha-sampled.csv" >"$out/ha-sampled.json"
+```
+
+`host_memory` 仅列客户端耗时 ≥ 500 ms 的计时请求。`swap_windows` 各行依次为相对请求开始的起止毫秒、换入页数、换出页数。窗口可延伸到请求之外，多笔请求可能命中同一秒，不能相加或归因到单个进程。

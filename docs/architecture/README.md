@@ -2,7 +2,7 @@
 
 **P2 复验**　[R17–R19 公告到期、覆盖率门禁与 Redis 兼容性](verification/2026-12-17-reassessment-P2.md)
 
-**P1 复验**　[复评 P1 整改、验收范围和待验项](verification/2026-12-17-reassessment-P1.md)
+**P1 复验**　[R06、R07 高可用单体两轮复验](verification/2026-12-21-R06-R07.md) · [R05–R07 本机暂停、容量与租户混合长稳复验](verification/2026-12-20-R05-R07.md) · [复评 P1 整改、验收范围和待验项](verification/2026-12-17-reassessment-P1.md)
 
 **P0 复验**　[复评 R01–R04 整改、验证方法和证据边界](verification/2026-12-17-reassessment-P0.md)
 
