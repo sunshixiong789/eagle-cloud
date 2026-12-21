@@ -117,18 +117,6 @@ public interface TenantMemberRepository extends JpaRepository<TenantMember, Long
     void deleteByAccountId(Long accountId);
 
     /**
-     * 查询指定租户下处于目标状态的全部成员账号 ID 列表。
-     *
-     * @param tenantId 租户 ID
-     * @param status   成员状态
-     * @return 账号 ID 列表
-     */
-    @Query("SELECT m.accountId FROM TenantMember m WHERE m.tenantId = :tenantId AND m.status = :status")
-    List<Long> findAccountIdsByTenantIdAndStatus(
-            @Param("tenantId") String tenantId,
-            @Param("status") TenantMemberStatus status);
-
-    /**
      * 批量查询指定租户下若干账号处于目标状态的成员记录并预加载角色 ID 集合。
      *
      * @param tenantId   租户 ID
@@ -142,21 +130,6 @@ public interface TenantMemberRepository extends JpaRepository<TenantMember, Long
             @Param("tenantId") String tenantId,
             @Param("accountIds") Collection<Long> accountIds,
             @Param("status") TenantMemberStatus status);
-
-    /**
-     * 查询指定租户下持有某角色的处于目标状态的成员账号 ID 列表。
-     *
-     * @param tenantId 租户 ID
-     * @param status   成员状态
-     * @param roleId   角色 ID
-     * @return 账号 ID 列表
-     */
-    @Query("SELECT DISTINCT m.accountId FROM TenantMember m JOIN m.roleIds r "
-            + "WHERE m.tenantId = :tenantId AND m.status = :status AND r = :roleId")
-    List<Long> findAccountIdsByTenantIdAndStatusAndRoleId(
-            @Param("tenantId") String tenantId,
-            @Param("status") TenantMemberStatus status,
-            @Param("roleId") Long roleId);
 
     /** 查询所有成员对角色的引用，包括暂时停用但可恢复的成员。 */
     @Query("SELECT COUNT(m) > 0 FROM TenantMember m JOIN m.roleIds r WHERE m.tenantId = :tenantId AND r = :roleId")

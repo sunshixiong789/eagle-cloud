@@ -222,25 +222,22 @@ class TenantMembershipQueryImplTest {
     void shouldQueryMembersRolesAndActiveTenants() {
         TenantMember m1 = TenantMember.create("t_acme", 10L, true, Set.of(100L, 101L));
         TenantMember m2 = TenantMember.create("t_acme", 20L, false, Set.of(101L));
-        when(tenantMemberRepository.findAccountIdsByTenantIdAndStatus("t_acme", TenantMemberStatus.ACTIVE))
-                .thenReturn(List.of(10L, 20L));
         when(tenantMemberRepository.findByTenantIdAndAccountIdInAndStatusWithRoles(
                 eq("t_acme"), any(), eq(TenantMemberStatus.ACTIVE)))
                 .thenReturn(List.of(m1, m2));
-        when(tenantMemberRepository.findAccountIdsByTenantIdAndStatusAndRoleId(
-                "t_acme", TenantMemberStatus.ACTIVE, 101L))
-                .thenReturn(List.of(10L, 20L));
 
         Tenant active = Tenant.create("t_acme", "Acme", null, null, null, null, null, null);
         Tenant expired = Tenant.create("t_exp", "Exp", null, null, null,
                 LocalDateTime.now().minusDays(1), null, null);
         when(tenantRepository.findByStatus(TenantStatus.ACTIVE)).thenReturn(List.of(active, expired));
 
-        assertThat(query.findMemberAccountIds("t_acme")).containsExactlyInAnyOrder(10L, 20L);
+        assertThat(query.activeAccounts("t_acme", null)).isNotNull();
+        assertThat(query.activeAccounts("t_acme", 101L)).isNotNull();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> query.activeAccounts("", null))
+                .isInstanceOf(RuntimeException.class);
         Map<Long, Set<Long>> rolesMap = query.findMemberRoleIdsByAccountIds("t_acme", List.of(10L, 20L));
         assertThat(rolesMap.get(10L)).containsExactlyInAnyOrder(100L, 101L);
         assertThat(rolesMap.get(20L)).containsExactly(101L);
-        assertThat(query.findMemberAccountIdsByRoleId("t_acme", 101L)).containsExactlyInAnyOrder(10L, 20L);
         assertThat(query.findAllActiveTenantIds()).containsExactly("t_acme");
     }
 }

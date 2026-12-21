@@ -5,6 +5,7 @@ import com.eagle.common.tenant.TenantContextErrorCode;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.system.tenant.command.TenantMembershipCommand;
+import com.eagle.system.userrole.domain.port.MemberUserReads;
 import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.application.command.UpdateProfileCommand;
 import com.eagle.system.userrole.application.command.UpdateUserCommand;
@@ -76,6 +77,7 @@ public class UserApplicationService {
     private final AdminProperties adminProperties;
     private final TenantMembershipQuery tenantMembershipQuery;
     private final TenantMembershipCommand tenantMembershipCommand;
+    private final MemberUserReads members;
 
     /**
      * 更新用户档案信息
@@ -177,11 +179,7 @@ public class UserApplicationService {
                             defaultTenantId, pageAccountIds)));
         }
         String tenantId = requireActiveTenantId();
-        Set<Long> memberAccountIds = tenantMembershipQuery.findMemberAccountIds(tenantId);
-        if (memberAccountIds.isEmpty()) {
-            return Page.empty(sortedPageable);
-        }
-        Specification<User> tenantSpec = spec.and(UserSpecification.accountIdIn(memberAccountIds));
+        Specification<User> tenantSpec = spec.and(members.active(tenantId));
         return enrichUserPage(userPageLocalQuery.loadPage(
                 tenantSpec,
                 sortedPageable,
@@ -197,11 +195,7 @@ public class UserApplicationService {
             return userRepository.findUserSummaries(pageable);
         }
         String tenantId = requireActiveTenantId();
-        Set<Long> memberAccountIds = tenantMembershipQuery.findMemberAccountIds(tenantId);
-        if (memberAccountIds.isEmpty()) {
-            return Page.empty(pageable);
-        }
-        return userRepository.findUserSummariesByAccountIdIn(memberAccountIds, pageable);
+        return members.summaries(tenantId, pageable);
     }
 
     /**
@@ -316,10 +310,11 @@ public class UserApplicationService {
     }
 
     private Pageable withDefaultUserSort(Pageable pageable) {
-        if (pageable.isUnpaged() || pageable.getSort().isSorted()) {
+        if (pageable.isUnpaged() || pageable.getSort().getOrderFor("id") != null) {
             return pageable;
         }
-        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), DEFAULT_USER_SORT);
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                pageable.getSort().isSorted() ? pageable.getSort().and(Sort.by("id")) : DEFAULT_USER_SORT);
     }
 
     private String resolveTargetTenantId() {

@@ -20,6 +20,7 @@ import com.eagle.system.userrole.domain.port.AccountQueryPort;
 import com.eagle.system.userrole.domain.port.LoginHistoryPort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
+import com.eagle.system.userrole.domain.port.MemberUserReads;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -79,7 +80,7 @@ class AuthorizationQueryTenantTest {
                 userRepository, roleRepository,
                 new UserPageLocalQuery(userRepository, roleRepository),
                 loginHistoryPort, accountQueryPort, adminProperties,
-                tenantMembershipQuery, tenantMembershipCommand);
+                tenantMembershipQuery, tenantMembershipCommand, org.mockito.Mockito.mock(MemberUserReads.class));
     }
 
     @AfterEach

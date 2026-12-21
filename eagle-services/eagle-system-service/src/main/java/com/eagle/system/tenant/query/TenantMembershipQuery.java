@@ -1,6 +1,10 @@
 package com.eagle.system.tenant.query;
 
 import org.jspecify.annotations.Nullable;
+import jakarta.persistence.criteria.CommonAbstractCriteria;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Predicate;
 
 import java.util.Collection;
 import java.util.List;
@@ -16,6 +20,16 @@ import java.util.Set;
  * {@code tenant::command}。
  */
 public interface TenantMembershipQuery {
+
+    /** 返回租户内活跃成员的数据库筛选条件，角色为空时匹配任意角色，非法租户编码抛出业务异常。 */
+    ActiveAccounts activeAccounts(String tenantId, @Nullable Long roleId);
+
+    /** 在调用方本地只读查询中组合成员条件，不传输全部账号或暴露成员实体。 */
+    @FunctionalInterface
+    interface ActiveAccounts {
+        /** 根据构造器、外层查询和账号列创建相关子查询，返回成员存在条件。 */
+        Predicate matches(CriteriaBuilder builder, CommonAbstractCriteria query, Expression<Long> accountId);
+    }
 
     /**
      * 只读解析账号在目标租户或默认自动挑选策略下的授权上下文（不触发写库副作用）。
@@ -35,14 +49,6 @@ public interface TenantMembershipQuery {
             boolean isPlatformSuperAdmin);
 
     /**
-     * 查询指定租户下全部启用状态成员的账号 ID 集合。
-     *
-     * @param tenantId 租户业务编码
-     * @return 启用成员账号 ID 集合
-     */
-    Set<Long> findMemberAccountIds(String tenantId);
-
-    /**
      * 批量查询指定租户下启用状态成员各自绑定的角色 ID 集合。
      *
      * @param tenantId   租户业务编码
@@ -50,15 +56,6 @@ public interface TenantMembershipQuery {
      * @return 按账号 ID 索引的角色 ID 集合映射
      */
     Map<Long, Set<Long>> findMemberRoleIdsByAccountIds(String tenantId, Collection<Long> accountIds);
-
-    /**
-     * 查询指定租户下持有某角色的启用成员账号 ID 集合。
-     *
-     * @param tenantId 租户业务编码
-     * @param roleId   角色 ID
-     * @return 持有该角色的启用成员账号 ID 集合
-     */
-    Set<Long> findMemberAccountIdsByRoleId(String tenantId, Long roleId);
 
     /**
      * 查询全部处于激活且未过期状态的租户业务编码列表（供平台定时任务遍历）。

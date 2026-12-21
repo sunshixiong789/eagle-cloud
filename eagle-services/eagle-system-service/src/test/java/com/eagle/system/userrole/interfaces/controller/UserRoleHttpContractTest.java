@@ -15,6 +15,7 @@ import com.eagle.system.userrole.domain.port.AccountQueryPort;
 import com.eagle.system.userrole.domain.port.LoginHistoryPort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
+import com.eagle.system.userrole.domain.port.MemberUserReads;
 import com.eagle.system.userrole.interfaces.controller.internal.AuthorizationInternalController;
 import com.eagle.system.userrole.interfaces.dto.request.AssignRolesRequest;
 import org.junit.jupiter.api.AfterEach;
@@ -65,6 +66,7 @@ class UserRoleHttpContractTest {
     @Autowired RoleController roles;
     @Autowired AuthorizationInternalController authorization;
     @MockitoBean UserRepository userRepository;
+    @MockitoBean MemberUserReads members;
     @MockitoBean RoleWriteGuard writes;
     @MockitoBean RoleRepository roleRepository;
     @MockitoBean AccountQueryPort accounts;

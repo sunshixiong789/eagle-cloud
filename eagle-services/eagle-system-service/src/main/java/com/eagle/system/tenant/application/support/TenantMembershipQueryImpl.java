@@ -36,6 +36,22 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class TenantMembershipQueryImpl implements TenantMembershipQuery {
 
+    @Override
+    public ActiveAccounts activeAccounts(String tenantId, @Nullable Long roleId) {
+        String target = TenantIdValidator.validate(tenantId);
+        return (cb, query, accountId) -> {
+            var subquery = query.subquery(Integer.class);
+            var member = subquery.from(TenantMember.class);
+            var active = cb.and(cb.equal(member.get("tenantId"), target),
+                    cb.equal(member.get("status"), TenantMemberStatus.ACTIVE),
+                    cb.equal(member.get("accountId"), accountId));
+            if (roleId != null) {
+                active = cb.and(active, cb.equal(member.joinSet("roleIds"), roleId));
+            }
+            return cb.exists(subquery.select(cb.literal(1)).where(active));
+        };
+    }
+
     private final TenantRepository tenantRepository;
     private final TenantMemberRepository tenantMemberRepository;
 
@@ -52,13 +68,6 @@ public class TenantMembershipQueryImpl implements TenantMembershipQuery {
     }
 
     @Override
-    public Set<Long> findMemberAccountIds(String tenantId) {
-        String validTenantId = TenantIdValidator.validate(tenantId);
-        return Set.copyOf(tenantMemberRepository.findAccountIdsByTenantIdAndStatus(
-                validTenantId, TenantMemberStatus.ACTIVE));
-    }
-
-    @Override
     public Map<Long, Set<Long>> findMemberRoleIdsByAccountIds(String tenantId, Collection<Long> accountIds) {
         String validTenantId = TenantIdValidator.validate(tenantId);
         if (accountIds.isEmpty()) {
@@ -71,13 +80,6 @@ public class TenantMembershipQueryImpl implements TenantMembershipQuery {
             result.put(member.getAccountId(), Set.copyOf(member.getRoleIds()));
         }
         return Map.copyOf(result);
-    }
-
-    @Override
-    public Set<Long> findMemberAccountIdsByRoleId(String tenantId, Long roleId) {
-        String validTenantId = TenantIdValidator.validate(tenantId);
-        return Set.copyOf(tenantMemberRepository.findAccountIdsByTenantIdAndStatusAndRoleId(
-                validTenantId, TenantMemberStatus.ACTIVE, roleId));
     }
 
     @Override

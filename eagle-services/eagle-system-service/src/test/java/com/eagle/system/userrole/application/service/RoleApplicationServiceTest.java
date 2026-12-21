@@ -15,7 +15,7 @@ import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.enums.DataScope;
 import com.eagle.system.userrole.domain.model.enums.SystemErrorCode;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
-import com.eagle.system.userrole.domain.repository.UserRepository;
+import com.eagle.system.userrole.domain.port.MemberUserReads;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -45,7 +45,7 @@ class RoleApplicationServiceTest {
     @Mock
     RoleRepository roleRepository;
     @Mock
-    UserRepository userRepository;
+    MemberUserReads reads;
     @Mock
     TenantMembershipQuery members;
     @Mock

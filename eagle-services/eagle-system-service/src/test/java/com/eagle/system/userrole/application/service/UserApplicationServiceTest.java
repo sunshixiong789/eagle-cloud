@@ -22,6 +22,7 @@ import com.eagle.system.userrole.domain.port.AccountSnapshot;
 import com.eagle.system.userrole.domain.port.LoginHistoryPort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
+import com.eagle.system.userrole.domain.port.MemberUserReads;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -87,7 +88,7 @@ class UserApplicationServiceTest {
                 accountsPort,
                 adminProperties,
                 tenantMembershipQuery,
-                tenantMembershipCommand);
+                tenantMembershipCommand, org.mockito.Mockito.mock(MemberUserReads.class));
     }
 
     private User sampleUser() {
@@ -205,6 +206,24 @@ class UserApplicationServiceTest {
             Sort sort = pageableCaptor.getValue().getSort();
             assertEquals(Sort.Direction.DESC, sort.getOrderFor("createTime").getDirection());
             assertEquals(Sort.Direction.DESC, sort.getOrderFor("id").getDirection());
+        }
+
+        @Test
+        @DisplayName("同值排序补 ID 保持跨页稳定，保留调用方显式 ID 排序和不分页条件")
+        void shouldStabilizePageWhenSortMayContainTies() {
+            when(adminProperties.getUsername()).thenReturn("admin");
+            when(userRepository.findAll(ArgumentMatchers.<Specification<User>>notNull(),
+                    any(Pageable.class))).thenReturn(Page.empty());
+            var custom = PageRequest.of(1, 3, Sort.by("username"));
+            var explicit = PageRequest.of(1, 3, Sort.by("id").descending());
+            service.queryUsers(custom);
+            service.queryUsers(explicit);
+            service.queryUsers(Pageable.unpaged());
+            var pages = ArgumentCaptor.forClass(Pageable.class);
+            verify(userRepository, org.mockito.Mockito.times(3)).findAll(
+                    ArgumentMatchers.<Specification<User>>notNull(), pages.capture());
+            assertEquals(List.of(PageRequest.of(1, 3, Sort.by("username", "id")), explicit, Pageable.unpaged()),
+                    pages.getAllValues());
         }
 
         @Test

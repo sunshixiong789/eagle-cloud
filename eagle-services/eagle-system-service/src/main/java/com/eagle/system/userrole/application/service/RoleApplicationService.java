@@ -9,6 +9,7 @@ import com.eagle.audit.annotation.AuditLog;
 import com.eagle.common.tenant.TenantContextErrorCode;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
+import com.eagle.system.userrole.domain.port.MemberUserReads;
 import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.application.command.CreateRoleCommand;
 import com.eagle.system.userrole.application.command.RoleSearchQuery;
@@ -18,7 +19,6 @@ import com.eagle.system.userrole.domain.model.User;
 import com.eagle.system.userrole.domain.model.enums.SystemErrorCode;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.RoleSpecification;
-import com.eagle.system.userrole.domain.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -37,7 +37,7 @@ import java.util.Set;
 public class RoleApplicationService implements DataScopeQuery {
 
     private final RoleRepository roleRepository;
-    private final UserRepository userRepository;
+    private final MemberUserReads members;
     private final TenantMembershipQuery tenantMembershipQuery;
     private final RoleWriteGuard writes;
 
@@ -119,11 +119,7 @@ public class RoleApplicationService implements DataScopeQuery {
         roleRepository.findById(roleId)
                 .orElseThrow(SystemErrorCode.ROLE_NOT_FOUND::toNotFoundException);
         String tenantId = resolveTargetTenantId();
-        Set<Long> accountIds = tenantMembershipQuery.findMemberAccountIdsByRoleId(tenantId, roleId);
-        if (accountIds.isEmpty()) {
-            return Page.empty(pageable);
-        }
-        return userRepository.findByAccountIdIn(accountIds, pageable);
+        return members.byRole(tenantId, roleId, pageable);
     }
 
     private String resolveTargetTenantId() {

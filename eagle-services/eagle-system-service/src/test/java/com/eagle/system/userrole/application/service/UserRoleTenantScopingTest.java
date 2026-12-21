@@ -23,6 +23,7 @@ import com.eagle.system.userrole.domain.port.AccountQueryPort;
 import com.eagle.system.userrole.domain.port.LoginHistoryPort;
 import com.eagle.system.userrole.domain.repository.RoleRepository;
 import com.eagle.system.userrole.domain.repository.UserRepository;
+import com.eagle.system.userrole.domain.port.MemberUserReads;
 import com.eagle.system.userrole.domain.repository.UserSummary;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +71,7 @@ class UserRoleTenantScopingTest {
     @Mock
     private TenantMembershipCommand tenantMembershipCommand;
 
+    @Mock MemberUserReads reads;
     private AdminProperties adminProperties;
     private UserApplicationService userService;
     private RoleApplicationService roleService;
@@ -91,10 +93,10 @@ class UserRoleTenantScopingTest {
                 accountsPort,
                 adminProperties,
                 tenantMembershipQuery,
-                tenantMembershipCommand);
-        roleService = new RoleApplicationService(roleRepository, userRepository, tenantMembershipQuery, mock(RoleWriteGuard.class));
+                tenantMembershipCommand, reads);
+        roleService = new RoleApplicationService(roleRepository, reads, tenantMembershipQuery, mock(RoleWriteGuard.class));
         statisticsService = new UserRoleStatisticsApplicationService(
-                userRepository, roleRepository, adminProperties, accountsPort, tenantMembershipQuery);
+                userRepository, roleRepository, adminProperties, accountsPort, reads);
     }
 
     @AfterEach
@@ -111,7 +113,7 @@ class UserRoleTenantScopingTest {
         User alice = createUser(10L, 1001L, "alice");
         Role role = createRole(30L, "部门管理员", "dept_admin");
 
-        when(tenantMembershipQuery.findMemberAccountIds("t-alpha")).thenReturn(Set.of(1001L));
+        when(reads.active("t-alpha")).thenReturn(Specification.unrestricted());
         when(userRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(alice), pageable, 1));
         when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("t-alpha", Set.of(1001L)))
@@ -128,7 +130,7 @@ class UserRoleTenantScopingTest {
         assertThat(result.getContent().getFirst().roles())
                 .extracting(AssignedRoleView::roleCode)
                 .containsExactly("dept_admin");
-        verify(tenantMembershipQuery).findMemberAccountIds("t-alpha");
+        verify(reads).active("t-alpha");
     }
 
     @Test
@@ -136,12 +138,13 @@ class UserRoleTenantScopingTest {
     void shouldReturnEmptyPageWhenTenantHasNoMembers() {
         TenantContextHolder.setTenantId("t-empty");
         Pageable pageable = PageRequest.of(0, 10);
-        when(tenantMembershipQuery.findMemberAccountIds("t-empty")).thenReturn(Set.of());
+        when(reads.active("t-empty")).thenReturn(Specification.unrestricted());
+        when(userRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
 
         Page<UserView> result = userService.queryUsers(pageable);
 
         assertThat(result.isEmpty()).isTrue();
-        verifyNoInteractions(userRepository, accountsPort, loginHistoryPort);
+        verifyNoInteractions(accountsPort, loginHistoryPort);
     }
 
     @Test
@@ -158,8 +161,7 @@ class UserRoleTenantScopingTest {
         TenantContextHolder.setTenantId("t-alpha");
         Pageable pageable = PageRequest.of(0, 10);
         UserSummary summary = mock(UserSummary.class);
-        when(tenantMembershipQuery.findMemberAccountIds("t-alpha")).thenReturn(Set.of(1001L, 1002L));
-        when(userRepository.findUserSummariesByAccountIdIn(Set.of(1001L, 1002L), pageable))
+        when(reads.summaries("t-alpha", pageable))
                 .thenReturn(new PageImpl<>(List.of(summary), pageable, 1));
 
         Page<UserSummary> result = userService.queryUserSummaries(pageable);
@@ -207,9 +209,7 @@ class UserRoleTenantScopingTest {
         Pageable pageable = PageRequest.of(0, 10);
 
         when(roleRepository.findById(30L)).thenReturn(Optional.of(role));
-        when(tenantMembershipQuery.findMemberAccountIdsByRoleId("t-alpha", 30L))
-                .thenReturn(Set.of(1001L));
-        when(userRepository.findByAccountIdIn(Set.of(1001L), pageable))
+        when(reads.byRole("t-alpha", 30L, pageable))
                 .thenReturn(new PageImpl<>(List.of(member), pageable, 1));
 
         Page<User> result = roleService.getUsersByRoleId(30L, pageable);
@@ -222,10 +222,7 @@ class UserRoleTenantScopingTest {
     void shouldScopeUserRoleStatisticsToCurrentTenant() {
         TenantContextHolder.setTenantId("t-alpha");
         LocalDateTime since = LocalDateTime.of(2026, 12, 1, 0, 0);
-        when(tenantMembershipQuery.findMemberAccountIds("t-alpha")).thenReturn(Set.of(1001L, 1002L));
-        when(userRepository.countByAccountIdInAndUsernameNot(Set.of(1001L, 1002L), "root")).thenReturn(2L);
-        when(userRepository.countByAccountIdInAndCreateTimeSinceAndUsernameNot(
-                Set.of(1001L, 1002L), since, "root")).thenReturn(1L);
+        when(reads.counts("t-alpha", "root", since)).thenReturn(new MemberUserReads.Counts(2, 1));
         when(roleRepository.count()).thenReturn(4L);
         when(roleRepository.countByStatus(RoleStatus.NORMAL)).thenReturn(3L);
 
@@ -246,10 +243,21 @@ class UserRoleTenantScopingTest {
         assertThat(unbound).isEqualTo(new UserRoleStatisticsQuery.Counts(0L, 0L, 0L, 0L));
 
         TenantContextHolder.setTenantId("t-empty");
-        when(tenantMembershipQuery.findMemberAccountIds("t-empty")).thenReturn(Set.of());
+        when(reads.counts("t-empty", "root", since)).thenReturn(new MemberUserReads.Counts(0, 0));
         UserRoleStatisticsQuery.Counts empty = statisticsService.countSince(since);
         assertThat(empty).isEqualTo(new UserRoleStatisticsQuery.Counts(0L, 0L, 0L, 0L));
         verifyNoInteractions(accountsPort, userRepository);
+    }
+
+    @Test
+    @DisplayName("空白租户上下文不会退回全平台统计")
+    void shouldSkipAccountReadsWhenTenantIsBlank() {
+        try (var holder = org.mockito.Mockito.mockStatic(TenantContextHolder.class)) {
+            holder.when(TenantContextHolder::getTenantId).thenReturn("  ");
+            assertThat(statisticsService.countSince(LocalDateTime.now()))
+                    .isEqualTo(new UserRoleStatisticsQuery.Counts(0, 0, 0, 0));
+            verifyNoInteractions(accountsPort, userRepository, reads);
+        }
     }
 
     private User createUser(Long id, Long accountId, String username) {

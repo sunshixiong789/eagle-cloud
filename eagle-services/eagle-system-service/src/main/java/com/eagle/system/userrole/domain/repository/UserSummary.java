@@ -1,6 +1,7 @@
 package com.eagle.system.userrole.domain.repository;
 
 import java.time.LocalDateTime;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 用户列表查询投影（CQRS 读模型）
@@ -29,12 +30,12 @@ public interface UserSummary {
     /**
      * 邮箱
      */
-    String getEmail();
+    @Nullable String getEmail();
 
     /**
      * 真实姓名（来自嵌入值对象 UserProfile）
      */
-    String getFullName();
+    @Nullable String getFullName();
 
     /**
      * 账号创建时间
