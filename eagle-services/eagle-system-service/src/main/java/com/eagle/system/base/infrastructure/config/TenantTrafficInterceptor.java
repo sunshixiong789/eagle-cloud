@@ -5,9 +5,9 @@ import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -20,11 +20,11 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 /** 只接受鉴权后解析的租户；按实例限流，异步移交和异常退出均释放名额。 */
 @Component
 @Slf4j
-@RequiredArgsConstructor
 @EnableConfigurationProperties(TenantTrafficLimits.class)
 class TenantTrafficInterceptor implements WebMvcConfigurer, AsyncHandlerInterceptor {
 
@@ -32,7 +32,19 @@ class TenantTrafficInterceptor implements WebMvcConfigurer, AsyncHandlerIntercep
     private final Map<String, Window> windows = new HashMap<>();
     private final TenantTrafficLimits limits;
     private final ObjectMapper mapper;
+    private final LongSupplier monotonicSeconds;
     private long lastSweep;
+
+    @Autowired
+    TenantTrafficInterceptor(TenantTrafficLimits limits, ObjectMapper mapper) {
+        this(limits, mapper, () -> TimeUnit.NANOSECONDS.toSeconds(System.nanoTime()));
+    }
+
+    TenantTrafficInterceptor(TenantTrafficLimits limits, ObjectMapper mapper, LongSupplier monotonicSeconds) {
+        this.limits = limits;
+        this.mapper = mapper;
+        this.monotonicSeconds = monotonicSeconds;
+    }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
@@ -46,7 +58,7 @@ class TenantTrafficInterceptor implements WebMvcConfigurer, AsyncHandlerIntercep
             return true;
         }
         boolean export = request.getRequestURI().endsWith("/export");
-        if (acquire(tenant, export, TimeUnit.NANOSECONDS.toSeconds(System.nanoTime()))) {
+        if (acquire(tenant, export, monotonicSeconds.getAsLong())) {
             request.setAttribute(LEASE, new Lease(tenant, export));
             return true;
         }
