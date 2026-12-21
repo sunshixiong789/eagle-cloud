@@ -98,15 +98,20 @@ public class FileUploadTransactions {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public FileMetadata publish(Long id) {
-        writes.requireWritable();
+    public Optional<FileMetadata> publish(Long id) {
+        // 暂存已提交。停用或过期只阻止本次发布，恢复任务仍持有同一文件。
+        if (!writes.lockAndCheck()) {
+            return Optional.empty();
+        }
         if (pending.removeForPublication(id) == 0) {
             // 并发重放已发布时只读结果，避免把用户随后软删除的文件重新发布。
-            return files.findByIdAndDeletedFalse(id).orElseThrow(FileErrorCode.FILE_NOT_FOUND::toNotFoundException);
+            FileMetadata published = files.findByIdAndDeletedFalse(id)
+                    .orElseThrow(FileErrorCode.FILE_NOT_FOUND::toNotFoundException);
+            return Optional.of(published);
         }
         FileMetadata metadata = files.findById(id).orElseThrow();
         metadata.publishUpload();
-        return metadata;
+        return Optional.of(metadata);
     }
 
     public record Upload(FileMetadata metadata, byte[] payload) {}

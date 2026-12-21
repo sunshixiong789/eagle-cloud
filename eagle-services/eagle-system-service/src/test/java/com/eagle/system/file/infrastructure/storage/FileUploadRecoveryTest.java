@@ -1,5 +1,7 @@
 package com.eagle.system.file.infrastructure.storage;
 
+import com.eagle.resource.server.util.SecurityUtils;
+import com.eagle.system.file.interfaces.controller.FileController;
 import com.eagle.system.file.domain.port.FileWriteGuard;
 import com.eagle.system.file.domain.port.FileScopePort;
 import com.eagle.common.exception.NotFoundException;
@@ -77,13 +79,47 @@ class FileUploadRecoveryTest {
     }
 
     @Test
-    @DisplayName("预留后冻结使发布回滚，后台延后但不扣次数，解冻后仅发布一次")
+    @DisplayName("对象写入后租户冻结时返回原文件的 202，保持隐藏且不重复计费")
+    void shouldReturnPendingReceiptWhenTenantFreezesDuringStorage() {
+        var properties = new TenantProperties();
+        properties.setEnabled(true);
+        TenantRuntime.configureForTest(properties);
+        var controller = new FileController(service);
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "x.txt", "text/plain", new byte[]{1});
+        try (var security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::getCurrentUserId).thenReturn(42L);
+            TenantContextHolder.runAsTenant("receipt", () -> {
+                when(writes.lockAndCheck()).thenReturn(false);
+                var result = controller.upload(file, "frozen");
+                assertThat(result.getStatusCode().value()).isEqualTo(202);
+                Long id = result.getBody().id();
+                assertThat(result.getHeaders().getLocation()).hasToString("files/" + id + "/info");
+                assertThat(result.getHeaders().getFirst("Retry-After")).isEqualTo("300");
+                assertThat(files.findByIdAndDeletedFalse(id)).isEmpty();
+                when(writes.lockAndCheck()).thenReturn(true);
+                assertThat(controller.upload(file, "frozen").getBody().id()).isEqualTo(id);
+                assertThat(files.reservedBytes("receipt")).isEqualTo(1);
+                transaction.executeWithoutResult(tx -> pending.findByFileId(id).orElseThrow()
+                        .pauseUntil(LocalDateTime.now().minusMinutes(1)));
+                service.retryUpload(id);
+                service.retryUpload(id);
+                assertThat(controller.upload(file, "frozen").getStatusCode().value()).isEqualTo(201);
+                assertThat(files.findByIdAndDeletedFalse(id)).isPresent();
+                assertThat(files.reservedBytes("receipt")).isEqualTo(1);
+                verify(storage, times(2)).upload(any(), any(), any(), eq(1L), any());
+                transaction.executeWithoutResult(tx -> files.findById(id).orElseThrow().markDeleted());
+            });
+        }
+    }
+
+    @Test
+    @DisplayName("预留后冻结使发布暂停，后台延后但不扣次数，解冻后仅发布一次")
     void shouldKeepPendingWhenFrozenBeforePublication() {
         TenantContextHolder.runAsTenant("freeze", () -> {
             var metadata = FileMetadata.pendingUpload("bucket", "freeze/file", "f.txt", 1L, "text/plain", "42");
             Long id = uploads.reserve(metadata, new byte[]{1}).getId();
-            org.mockito.Mockito.doThrow(new IllegalStateException("frozen")).doNothing().when(writes).requireWritable();
-            assertThatThrownBy(() -> uploads.publish(id)).hasMessage("frozen");
+            when(writes.lockAndCheck()).thenReturn(false);
+            assertThat(uploads.publish(id)).isEmpty();
             transaction.executeWithoutResult(tx -> pending.findByFileId(id).orElseThrow()
                     .pauseUntil(LocalDateTime.now().minusMinutes(1)));
             when(writes.lockAndCheck()).thenReturn(false, true);
@@ -96,7 +132,7 @@ class FileUploadRecoveryTest {
                 task.pauseUntil(LocalDateTime.now().minusMinutes(1));
             });
             assertThat(uploads.claim(id)).isPresent();
-            assertThat(uploads.publish(id).isDeleted()).isFalse();
+            assertThat(uploads.publish(id).orElseThrow().isDeleted()).isFalse();
             assertThat(uploads.claim(id)).isEmpty();
             transaction.executeWithoutResult(tx -> files.findById(id).orElseThrow().markDeleted());
         });
@@ -128,7 +164,7 @@ class FileUploadRecoveryTest {
         });
         TenantContextHolder.runAsTenant("acme", () -> {
             transaction.executeWithoutResult(tx -> {
-                assertThat(uploads.publish(id).isDeleted()).isFalse();
+                assertThat(uploads.publish(id).orElseThrow().isDeleted()).isFalse();
                 tx.setRollbackOnly();
             });
             assertThat(files.findByIdAndDeletedFalse(id)).isEmpty();
@@ -159,7 +195,7 @@ class FileUploadRecoveryTest {
         TenantContextHolder.runAsTenant("acme", () -> {
             assertThat(files.findByIdAndDeletedFalse(id)).isPresent();
             assertThat(pending.count()).isZero();
-            assertThat(uploads.publish(id).getId()).isEqualTo(id);
+            assertThat(uploads.publish(id).orElseThrow().getId()).isEqualTo(id);
             transaction.executeWithoutResult(tx -> files.findById(id).orElseThrow().markDeleted());
             assertThatThrownBy(() -> uploads.publish(id)).isInstanceOf(NotFoundException.class);
         });

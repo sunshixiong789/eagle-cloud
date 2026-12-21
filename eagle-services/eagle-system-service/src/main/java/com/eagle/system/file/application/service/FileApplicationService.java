@@ -34,6 +34,7 @@ import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -139,7 +140,9 @@ public class FileApplicationService {
             }
         }
         try {
-            return new UploadReceipt(storeAndPublish(reserved, payload), false);
+            return storeAndPublish(reserved, payload)
+                    .map(published -> new UploadReceipt(published, false))
+                    .orElseGet(() -> new UploadReceipt(reserved, true));
         } catch (ServiceException | DataAccessException | TransactionException ex) {
             log.warn("文件已暂存，等待后台重试: id={}", reserved.getId(), ex);
             return new UploadReceipt(reserved, true);
@@ -161,7 +164,7 @@ public class FileApplicationService {
         uploads.claim(id).ifPresent(upload -> storeAndPublish(upload.metadata(), upload.payload()));
     }
 
-    private FileMetadata storeAndPublish(FileMetadata metadata, byte[] payload) {
+    private Optional<FileMetadata> storeAndPublish(FileMetadata metadata, byte[] payload) {
         storageService.upload(metadata.getBucket(), metadata.getObjectKey(), new ByteArrayInputStream(payload),
                 payload.length, metadata.getContentType());
         return uploads.publish(metadata.getId());

@@ -123,7 +123,7 @@ class FileApplicationServiceTest {
             when(uploads.publish(1L)).thenAnswer(invocation -> {
                 var saved = reservation.getValue();
                 saved.publishUpload();
-                return saved;
+                return Optional.of(saved);
             });
 
             FileMetadata response = service.upload(file).metadata();
@@ -160,7 +160,7 @@ class FileApplicationServiceTest {
             when(uploads.publish(1L)).thenAnswer(invocation -> {
                 var saved = reservation.getValue();
                 saved.publishUpload();
-                return saved;
+                return Optional.of(saved);
             });
 
             FileMetadata saved = TenantContextHolder.runAsTenant("t_acme", () -> service.upload(file).metadata());
