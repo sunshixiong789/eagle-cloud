@@ -50,11 +50,11 @@ class MultiTenancySmokeTest {
     private static final String REDIRECT_URI = "http://localhost:8080/auth/oauth2/callback";
 
     @AutoClose
-    private static final TenantSmokeEnvironment SERVICES = System.getProperty("eagle.smoke.monolithJar") == null
+    static final TenantSmokeEnvironment SERVICES = System.getProperty("eagle.smoke.monolithJar") == null
             ? new ProductionServices(true) : new MonolithServices();
 
     @AutoClose
-    private static final HttpClient HTTP = HttpClient.newBuilder()
+    static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .build();
 
@@ -592,7 +592,7 @@ class MultiTenancySmokeTest {
         }
     }
 
-    private static long registerAndAwaitUser(URI gateway, String username, String phone, String email)
+    static long registerAndAwaitUser(URI gateway, String username, String phone, String email)
             throws IOException, InterruptedException {
         var registerResp = send(HTTP, postJson(request(gateway, "/accounts/register"),
                 Map.of("username", username,
@@ -649,7 +649,7 @@ class MultiTenancySmokeTest {
         }
     }
 
-    private static Long findTenantRoleId(URI gateway, String adminToken, String tenantId, String roleCode)
+    static Long findTenantRoleId(URI gateway, String adminToken, String tenantId, String roleCode)
             throws IOException, InterruptedException {
         var rolesResp = json(send(HTTP, authorized(gateway, "/system/roles/query?roleCode=" + roleCode, adminToken)
                 .header("X-Tenant-Id", tenantId), 200));
@@ -886,7 +886,7 @@ class MultiTenancySmokeTest {
         return connectStomp(gateway, token, frames, "/system/ws-stomp");
     }
 
-    private static WebSocket connectStomp(URI gateway, String token, List<String> frames, String path) throws Exception {
+    static WebSocket connectStomp(URI gateway, String token, List<String> frames, String path) throws Exception {
         URI wsUri = URI.create("ws://" + gateway.getAuthority() + path);
         WebSocket.Listener listener = new WebSocket.Listener() {
             private final StringBuilder buffer = new StringBuilder();
@@ -985,7 +985,7 @@ class MultiTenancySmokeTest {
         return response;
     }
 
-    private static HttpResponse<String> switchTenant(URI gateway, String subjectToken, String targetTenantId)
+    static HttpResponse<String> switchTenant(URI gateway, String subjectToken, String targetTenantId)
             throws IOException, InterruptedException {
         var req = postForm(request(gateway, "/oauth2/token"), Map.of(
                 "grant_type", "tenant_switch",
@@ -995,7 +995,7 @@ class MultiTenancySmokeTest {
         return send(HTTP, req, 200);
     }
 
-    private static void awaitAdminAuthorization() throws IOException, InterruptedException {
+    static void awaitAdminAuthorization() throws IOException, InterruptedException {
         if (!(SERVICES instanceof ProductionServices services)) {
             // 单体不开放内部 HTTP 接口。先等待本地管理员投影，再通过 PKCE 校验实际权限。
             await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
@@ -1029,7 +1029,7 @@ class MultiTenancySmokeTest {
         return accessToken(send(HTTP, token, 200));
     }
 
-    private static String loginPkce(URI gateway, String username, String password)
+    static String loginPkce(URI gateway, String username, String password)
             throws IOException, InterruptedException, NoSuchAlgorithmException {
         byte[] random = new byte[48];
         new SecureRandom().nextBytes(random);
@@ -1091,7 +1091,7 @@ class MultiTenancySmokeTest {
         return HttpRequest.newBuilder(service.resolve(path)).timeout(Duration.ofSeconds(10));
     }
 
-    private static HttpRequest.Builder authorized(URI service, String path, String token) {
+    static HttpRequest.Builder authorized(URI service, String path, String token) {
         return request(service, path).header("Authorization", "Bearer " + token);
     }
 
@@ -1107,7 +1107,7 @@ class MultiTenancySmokeTest {
                 .collect(Collectors.joining("&"));
     }
 
-    private static HttpRequest.Builder postJson(HttpRequest.Builder request, Map<String, ?> body) {
+    static HttpRequest.Builder postJson(HttpRequest.Builder request, Map<String, ?> body) {
         return request.header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
     }
@@ -1130,7 +1130,7 @@ class MultiTenancySmokeTest {
         return JSON.readTree(response.body());
     }
 
-    private static String accessToken(HttpResponse<String> response) {
+    static String accessToken(HttpResponse<String> response) {
         String token = json(response).path("access_token").asString();
         assertThat(token.isBlank()).as("OAuth2 响应包含 access_token").isFalse();
         return token;
@@ -1195,7 +1195,7 @@ class MultiTenancySmokeTest {
         }
     }
 
-    private static HttpRequest.Builder attachment(URI node, String path, String token, String tenant, String key, int size) {
+    static HttpRequest.Builder attachment(URI node, String path, String token, String tenant, String key, int size) {
         String body = "--upload\r\nContent-Disposition: form-data; name=\"file\"; filename=\"size.txt\"\r\n"
                 + "Content-Type: text/plain\r\n\r\n" + "x".repeat(size) + "\r\n--upload--\r\n";
         return authorized(node, path, token).header("X-Tenant-Id", tenant).header("Idempotency-Key", key)

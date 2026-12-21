@@ -267,6 +267,10 @@ final class ReliabilityProbe {
 
     // 本地就绪早于注册中心下一次轮询。用无副作用的读请求确认实际入口恢复，绝不重试发令牌。
     static void awaitHealthyRoutes(HttpClient client, ProductionServices cluster, int count) {
+        awaitHealthyRoutes(client, cluster, count, cluster.gateway());
+    }
+
+    static void awaitHealthyRoutes(HttpClient client, ProductionServices cluster, int count, URI entry) {
         long start = System.nanoTime();
         await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
             for (String service : List.of("auth", "system", "gateway-server")) {
@@ -279,7 +283,7 @@ final class ReliabilityProbe {
                 assertThat(healthy.valueStream().map(n -> n.path("Service").path("Address").asString()))
                         .doesNotContain("").doesNotHaveDuplicates();
             }
-            send(client, HttpRequest.newBuilder(cluster.gateway().resolve("/oauth2/jwks"))
+            send(client, HttpRequest.newBuilder(entry.resolve("/oauth2/jwks"))
                     .timeout(Duration.ofSeconds(10)), 200);
         });
         System.out.printf("P1_EVIDENCE discovery replicasPerService=%d elapsedMs=%d%n",

@@ -198,3 +198,33 @@ tasks.named('check') {
     dependsOn tasks.named('compileFailureSmokeTestJava'), tasks.named('checkstyleFailureSmokeTest')
     dependsOn tasks.named('compileSmokeTestJava'), tasks.named('checkstyleSmokeTest')
 }
+
+// 显式长稳演练独立于常规测试，复用同一套制品输入和容器生命周期。
+['lite', 'ha', 'services'].each { mode ->
+    def inputs = objects.newInstance(mode == 'services' ? SmokeTestInputs : MonolithSmokeInputs)
+    if (mode == 'services') {
+        inputs.authJar.from(serviceJars.auth)
+        inputs.systemJar.from(serviceJars.system)
+        inputs.gatewayJar.from(serviceJars.gateway)
+        inputs.postgresInitScript.set(rootProject.layout.projectDirectory.file('eagle-services/postgres-init/init-databases.sql'))
+    } else {
+        inputs.monolithJar.from(serviceJars.monolith)
+    }
+    inputs.dockerfile.set(rootProject.layout.projectDirectory.file('eagle-services/Dockerfile'))
+    tasks.register("${mode}CapacityProbe", JavaExec) {
+        group = 'verification'
+        description = "Run the isolated ${mode} tenant capacity and soak scenario."
+        classpath = sourceSets.smokeTest.runtimeClasspath
+        mainClass = 'com.eagle.smoke.LocalCapacityProbe'
+        maxHeapSize = '384m'
+        jvmArgs '-XX:ActiveProcessorCount=2'
+        jvmArgumentProviders.add(inputs)
+        environment 'EAGLE_RELIABILITY', 'true'
+        systemProperty 'eagle.smoke.monolithHa', (mode == 'ha').toString()
+        systemProperty 'eagle.smoke.minioImage', providers.gradleProperty('eagleSmokeMinioImage')
+                .getOrElse('quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z')
+        systemProperty 'eagle.smoke.startupTimeout', providers.gradleProperty('eagleSmokeStartupTimeout').getOrElse('PT5M')
+        args mode, rootProject.file('deploy/verification/host-drill.example.json').absolutePath
+        timeout = Duration.ofMinutes(55)
+    }
+}

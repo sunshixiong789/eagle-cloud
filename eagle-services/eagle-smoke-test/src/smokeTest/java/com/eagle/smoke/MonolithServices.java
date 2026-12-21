@@ -117,6 +117,14 @@ final class MonolithServices extends TenantSmokeEnvironment {
                 : List.of(endpoint(app, 18080));
     }
 
+    GenericContainer<?> objectStore() {
+        return minio;
+    }
+
+    List<GenericContainer<?>> applicationGroup(boolean second) {
+        return List.of(second ? peer : app);
+    }
+
     @Override
     GenericContainer<?> cache() {
         return redis;

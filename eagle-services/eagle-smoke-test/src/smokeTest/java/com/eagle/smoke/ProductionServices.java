@@ -151,6 +151,25 @@ final class ProductionServices extends TenantSmokeEnvironment {
                 .forEach(container -> container.withEnv("EAGLE_TENANT_ENABLED", tenantEnabled));
     }
 
+    private final GenericContainer<?> authEntry = new GenericContainer<>("eclipse-temurin:25-jre-alpine")
+            .withNetwork(network).withNetworkAliases("drill-auth")
+            .withCopyFileToContainer(MountableFile.forClasspathResource("com/eagle/smoke/DrillAuthEntry.class"),
+                    "/app/com/eagle/smoke/DrillAuthEntry.class")
+            .withCommand("java", "-Xmx64m", "-Dsun.net.inetaddr.ttl=1", "-cp", "/app", "com.eagle.smoke.DrillAuthEntry")
+            .waitingFor(Wait.forLogMessage(".*internal entry ready.*\\n", 1));
+
+    void startInternalEntry() {
+        authEntry.start();
+        String base = "http://drill-auth:9090/oauth2/";
+        Stream.of(system, systemPeer).forEach(node -> node.withEnv("EAGLE_OAUTH_JWK_SET_URI", base + "jwks"));
+        Stream.of(system, systemPeer, auth, authPeer).forEach(node -> node.withEnv("EAGLE_OAUTH_TOKEN_URI", base + "token"));
+    }
+
+    long jwksReads(boolean second) {
+        String marker = second ? "served auth-b GET 200" : "served auth GET 200";
+        return authEntry.getLogs().lines().filter(marker::equals).count();
+    }
+
     void start(Path workDir) throws IOException, InterruptedException {
         Path keyStore = generateKeyStore(workDir);
         signingKey = MountableFile.forHostPath(keyStore, 0644);
@@ -217,6 +236,14 @@ final class ProductionServices extends TenantSmokeEnvironment {
         return List.of(authManagement(), systemManagement(), gatewayManagement(),
                 endpoint(authPeer, AUTH_MANAGEMENT_PORT), endpoint(systemPeer, SYSTEM_MANAGEMENT_PORT),
                 endpoint(gatewayPeer, GATEWAY_MANAGEMENT_PORT));
+    }
+
+    GenericContainer<?> objectStore() {
+        return minio;
+    }
+
+    List<GenericContainer<?>> applicationGroup(boolean second) {
+        return second ? List.of(gatewayPeer, systemPeer, authPeer) : List.of(gateway, system, auth);
     }
 
     @Override
@@ -345,7 +372,7 @@ final class ProductionServices extends TenantSmokeEnvironment {
 
     @Override
     public void close() {
-        try (network; postgres; redis; rabbit; consul; minio; sms; system; auth; gateway; systemPeer; authPeer; gatewayPeer) {
+        try (network; postgres; redis; rabbit; consul; minio; sms; authEntry; system; auth; gateway; systemPeer; authPeer; gatewayPeer) {
             // 按启动的相反顺序关闭服务和基础设施。
         }
     }
