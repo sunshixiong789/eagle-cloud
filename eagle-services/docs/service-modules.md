@@ -39,7 +39,7 @@ System 与单体的用户 JWT 认证使用 `SystemJwtAuthenticationConverter`。
 - **业务黑名单**按 `auth_blacklist(type, value)` 唯一键核实生效状态。每实例最多同时执行 4 个此类检查查询，超额或数据库不可读时拒绝继续并返回服务不可用错误码。登录过滤器将不可用映射为 HTTP 503。Redis 集合用于同步和修复，未命中、异常、旧值均不决定放行。提交后按当前规则同步，过时的新增事件不能取消新一轮会话。此策略与令牌 JTI 撤销分开。
 - **平级配置包**：`com.eagle.auth.core.config` 与四层平级存放 `@ConfigurationProperties` 绑定类，避免 `interfaces` / `application` 读取配置时触发跨层依赖告警。
 - **跨服务集成方式**：
-  - **异步事件**：通过 Namastack Outbox（`@Externalized`、`@OutboxHandler`）从 `outbox_record` 投递到 RabbitMQ exchange `eagle_auth_events`（不设点对点 HTTP 兜底；已废弃的 `account.phone-changed` 默认关闭外发）。修改集成事件字段后，须执行 `./gradlew :eagle-services:eagle-auth-service:updateEventContracts` 同步 `docs/contracts/*.json`，并跑通两侧 `IntegrationEventContractTest`。
+  - **异步事件**：通过 Namastack Outbox（`@Externalized`、`@OutboxHandler`）从 `outbox_record` 投递到 RabbitMQ。带姓名的注册只发往 [System 专用交换机](../eagle-auth-service/README.md#管理员创建用户档案) `eagle_system_profiles`，其余沿用 `eagle_auth_events`（不设点对点 HTTP 兜底；已废弃的 `account.phone-changed` 默认关闭外发）。修改集成事件字段后，须执行 `./gradlew :eagle-services:eagle-auth-service:updateEventContracts` 同步 `docs/contracts/*.json`，并跑通两侧 `IntegrationEventContractTest`。
   - **内部 HTTP 端点**：通过 OAuth2 `client_credentials` + `InternalServiceSecurity` 保护 `/internal/**` 端点，供 `eagle-system-service` 各业务域（`userrole`、`operations`）通过各自 ACL 客户端调用；`auth` 自身通过 `EagleOAuth2RestServiceClientFactory` 调用 `system` 的 `/internal/authorization/{accountId}`。
 
 ## 四、`eagle-gateway-service`（Gateway WebMVC）、`eagle-monolith-service` 与 `eagle-smoke-test`
@@ -96,3 +96,7 @@ System 与单体的用户 JWT 认证使用 `SystemJwtAuthenticationConverter`。
 - `.agents/rules/07-checklist.md` — 必跑命令与自检清单
 - `.agents/rules/08-quality.md` — 守护机制现状与质量上限
 - `.agents/rules/09-gateway.md` — Gateway WebMVC 边界与 Filter 顺序
+
+### 成员分页与统计
+
+在同库部署的 System 内，`tenant::query` 的 `TenantMembershipQuery.activeAccounts` 通过公开的 Criteria 条件表达活跃成员范围和可选角色，成员实体留在租户模块。`userrole` 的 `MemberUserReads` 适配器把条件应用到本地用户查询，数据库执行筛选、排序、分页和聚合。用户列表仅按当前页账号批量加载角色。新查询应保持租户范围和稳定排序，不能先收集完整租户的账号集合。可运行[成员规模诊断](../../deploy/verification/README.md#成员规模与生成服务验证)对照执行计划。

@@ -1,8 +1,8 @@
 # Eagle Cloud 2.x 架构与交付
 
-**二次复评进度**　[S01–S03 三项 P0](verification/2026-12-21-S01-S03.md)与 [S04–S09 六项 P1](verification/2026-12-21-S04-S09.md)均已通过本机验收。[P0 实测](verification/2026-12-21-S01-S03.json) · [P1 实测](verification/2026-12-21-S04-S09.json)。下文复评数量为整改前基线。剩余 S10–S16 共 7 项 P2。R05、R06 物理双机另列待验，尚未批准生产切流。
+**二次复评进度**　[S01–S03 三项 P0](verification/2026-12-21-S01-S03.md)、[S04–S09 六项 P1](verification/2026-12-21-S04-S09.md)、[S10–S16 七项 P2](verification/2026-12-21-S10-S16.md)均已通过本机验收。[P0 实测](verification/2026-12-21-S01-S03.json) · [P1 实测](verification/2026-12-21-S04-S09.json) · [P2 实测](verification/2026-12-21-S10-S16.json)。下文复评数量为整改前基线。R05、R06 物理双机另列待验，尚未批准生产切流。
 
-**最新复评**　2026-12-21 · `14a5678b` · [17 维二次复评与 S01–S16 关闭条件](Eagle-Cloud-二次复评.md) · [本机实测数据](verification/2026-12-21-review.json)。P0 有 3 项、P1 有 6 项、P2 有 7 项。R05、R06 物理双机另列待验。
+**最新复评**　2026-12-21 · `14a5678b` · [17 维二次复评与 S01–S16 关闭条件](Eagle-Cloud-二次复评.md) · [本机实测数据](verification/2026-12-21-review.json)。初始清单包含 3 项 P0、6 项 P1 和 7 项 P2。R05、R06 物理双机另列待验。
 
 **P2 复验**　[R17–R19 公告到期、覆盖率门禁与 Redis 兼容性](verification/2026-12-17-reassessment-P2.md)
 

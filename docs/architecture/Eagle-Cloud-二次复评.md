@@ -1,6 +1,6 @@
 # Eagle Cloud 整改后二次复评
 
-**二次复评进度**　[S01–S03 三项 P0](verification/2026-12-21-S01-S03.md)与 [S04–S09 六项 P1](verification/2026-12-21-S04-S09.md)均已通过本机验收。[P0 实测](verification/2026-12-21-S01-S03.json) · [P1 实测](verification/2026-12-21-S04-S09.json)。下文复评数量为整改前基线。剩余 S10–S16 共 7 项 P2。R05、R06 物理双机另列待验，尚未批准生产切流。
+**二次复评进度**　[S01–S03 三项 P0](verification/2026-12-21-S01-S03.md)、[S04–S09 六项 P1](verification/2026-12-21-S04-S09.md)、[S10–S16 七项 P2](verification/2026-12-21-S10-S16.md)均已通过本机验收。[P0 实测](verification/2026-12-21-S01-S03.json) · [P1 实测](verification/2026-12-21-S04-S09.json) · [P2 实测](verification/2026-12-21-S10-S16.json)。下文复评数量为整改前基线。R05、R06 物理双机另列待验，尚未批准生产切流。
 
 2026-12-21 · 基线 `14a5678b` · [本轮实测数据](verification/2026-12-21-review.json) · [上一轮 17 维复评](Eagle-Cloud-整改后复评.md) · [生产验收标准](Eagle-Cloud-生产验收标准.md)
 

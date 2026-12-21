@@ -125,3 +125,27 @@ Gradle 需提前缓存依赖。上面只选取一条端到端用例在三种规�
 - `rss_kib` 和 `peak_rss_kib` 分别取该时点容器内 Java 主进程的 VmRSS 与 VmHWM。内存单位为 KiB，不代表整台主机、容器所有进程、Java 堆上限或业务满载内存。比较不同方案前应固定资源、JVM 参数、数据规模和启动并发，重复取样。
 - `monolith_file_recovery_ms` 来自单体用例的 A08 行，并用于区分精简单体和高可用单体。计时从调用停止写入实例到原文件校验和新文件读写完成，包含停机开销，精简版还包括重启时间。两种规格的报告对调、记录缺失或超出 300 秒均拒收。未覆盖真实主机故障。
 - 恢复演练在两个租户下用同一账号放置同名同大小、内容不同的文件，按恢复后的成员和对象键读取本地文件与 MinIO。`tenant_file_sha256` 保存逐租户摘要，`file_sha256` 延续原 blue 文件字段。按全库恢复核对，未提供单租户时间点恢复。
+
+## 文件恢复告警
+
+System 和单体从共享库定时读取已耗尽且租约到期的数量 `eagle_file_recovery_exhausted` 与最老任务年龄 `eagle_file_recovery_oldest_seconds`。采样失败保留上次结果，采集目标失联另查可用性告警。按安装隔离采集范围，同一安装按服务取最大值，避免把多副本的同一积压相加。`EagleFileRecoveryExhausted` 持续 15 秒触发，清零后保留 2 分钟以容忍滚动重启。
+
+生产需接通 Alertmanager。配置 Prometheus 的 `receivers/alertmanagers.json`，把[专用示例](../../eagle-services/observability/prometheus/file-recovery.alertmanager.yml)中的子路由和接收器合并到现有配置，保留其他告警的根路由。此示例的 `other-rules` 不发送通知。按 `alertname` 和 `service` 分组，保留初次等待 10 秒、分组间隔 30 秒、持续故障每 4 小时提醒及 `send_resolved`。通过只读挂载 `/run/secrets/file-recovery-url` 提供接收地址，单次超时 5 秒。由 Alertmanager 重试临时失败，接收端需按组和状态幂等处理超时后的重投。上线前用测试接收器核对一组告警和恢复，再接入值班渠道。
+
+执行 `python3 -B deploy/verification/telemetry.py --files` 在本地隔离网络验证 503、超时、持久积压、两副本陆续重启和清空。演练缩短时序，通知不含文件、凭据或租户信息。
+
+## 成员规模与生成服务验证
+
+在仓库根目录以 JDK 25 和本机 Docker 运行。两项分别使用一次性容器，测量延迟时避免同时启动其他负载。
+
+```bash
+./gradlew :eagle-services:eagle-system-service:stageBootJar
+python3 -B deploy/verification/membership.py
+
+./gradlew verifyServiceTemplate
+./gradlew -p build/verify-service-template/eagle-sample-service bootJar
+./gradlew -p build/verify-service-template/eagle-sample-service/build/minimal bootJar
+python3 -B deploy/verification/service_discovery.py
+```
+
+成员诊断从 System 包加载实际适配器，在历史库装载合成数据，应用全部迁移后对比千、万、十万成员。输出页内传递的键数、语句占位符数、当前线程累计分配字节及小租户查询 P95，完整执行计划保存在 `build/reports/membership-plans.log`。分配字节不代表存活堆大小。服务探针分别验证两份生成包的 Consul 注册、异常重启、双副本扩容与摘除。

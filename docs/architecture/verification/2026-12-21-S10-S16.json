@@ -1,0 +1,426 @@
+{
+  "date": "2026-12-21",
+  "baseline": "f1b2a5dc7f5f90dfd24b3fc04bb4c3c0342eff1d",
+  "scope": "desktop-linux 本机隔离验收。上版为实验样本，未执行远端发布、生产切流或物理双机故障演练。",
+  "unit": {
+    "modules": 19,
+    "tests": 1604,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "build_logic": {
+    "tests": 16,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "python": {
+    "release": 21,
+    "verification": 51
+  },
+  "smoke": {
+    "lite": {
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "47b8770e979dfeb1fae40aa86460a8a44e52df85d4a549bf60af126ea84f1cdd",
+      "start": "2026-12-21T07:06:03.565Z",
+      "observations": [
+        "S10 profiles=3",
+        "S11 rejected=5 persistedInvalid=0 targetedBroadcast=0",
+        "S04 replicas=1 notifications=1 early=0",
+        "R07 samples=60 p95Ms=84 p99Ms=97 errors=0",
+        "R07 samples=20 p95Ms=145 p99Ms=150 errors=0",
+        "upload freeze accepted=202 refused=403 pending=0 files=1 originalContent=true claims=1 published=1 closed=403"
+      ]
+    },
+    "ha": {
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "0413e684c78c6537628db069e64350b71469b719fb786cb83e4af36988a0fd92",
+      "start": "2026-12-21T07:31:02.834Z",
+      "observations": [
+        "S10 profiles=3",
+        "S11 rejected=5 persistedInvalid=0 targetedBroadcast=0",
+        "S04 replicas=2 notifications=2 early=0",
+        "R07 samples=60 p95Ms=58 p99Ms=77 errors=0",
+        "R07 samples=20 p95Ms=92 p99Ms=92 errors=0",
+        "upload freeze accepted=202 refused=403 pending=0 files=1 originalContent=true claims=1 published=1 closed=403"
+      ]
+    },
+    "services": {
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "2e88cc0ad933591f861b159d21c9850608b2a39948ca11e2a4a66bdc86334f5c",
+      "start": "2026-12-21T07:20:28.171Z",
+      "observations": [
+        "S10 profiles=3",
+        "S11 rejected=5 persistedInvalid=0 targetedBroadcast=0",
+        "S04 replicas=2 notifications=2 early=0",
+        "R07 samples=60 p95Ms=182 p99Ms=312 errors=0",
+        "R07 samples=20 p95Ms=266 p99Ms=347 errors=0",
+        "upload freeze accepted=202 refused=403 pending=0 files=1 originalContent=true claims=1 published=1 closed=403"
+      ]
+    }
+  },
+  "upgrade": {
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "xml_sha256": "118a970d8567b3088a13928e96434113a8f94dec23ab62bfab1457a2b40b871e",
+    "start": "2026-12-21T07:20:09.135Z",
+    "observations": []
+  },
+  "ha_first_attempt": {
+    "tests": 4,
+    "failures": 1,
+    "errors": 0,
+    "skipped": 0,
+    "xml_sha256": "553898726223e1df10204a428f1790b1dafc476ec104116dc35ae06106f15ea1",
+    "start": "2026-12-21T07:11:02.031Z",
+    "observations": [
+      "S10 profiles=3",
+      "S11 rejected=5 persistedInvalid=0 targetedBroadcast=0",
+      "S04 replicas=2 notifications=2 early=0",
+      "R07 samples=60 p95Ms=148 p99Ms=239 errors=0",
+      "R07 samples=20 p95Ms=559 p99Ms=709 errors=0"
+    ],
+    "reason": "普通写 P95 超过 500 ms。当时有多项本机作业并行，未证实唯一原因。"
+  },
+  "S12": {
+    "lite": [
+      "S12 retained=1 payload=OK resumed=1 S13 metrics=2 exhausted=1"
+    ],
+    "postgres": "保留一条审计，拒绝已保留任务重新入队，重启后原始载荷一致",
+    "migration": "V202612210002__retain_closed_uploads.sql"
+  },
+  "S13": {
+    "restarted": 2,
+    "receipts": [
+      "recovery 503",
+      "recovery timeout",
+      "recovery 200 firing",
+      "recovery 200 resolved"
+    ],
+    "source": "合成双副本和本地通知端点，实际 Prometheus 与 Alertmanager，缩短窗口",
+    "existing_rules": {
+      "targets": 2,
+      "receipts": [
+        "EagleReadyDegraded warning firing",
+        "EagleServiceDown secondary:8080 firing",
+        "EagleReadyDegraded warning resolved",
+        "EagleServiceDown secondary:8080 resolved",
+        "EagleHighP99Latency monolith firing",
+        "EagleHighP99Latency monolith resolved"
+      ],
+      "firing_seconds": 63.02,
+      "resolved_seconds": 5.68,
+      "latency_fired_seconds": 181.8,
+      "latency_resolved_seconds": 22.93
+    }
+  },
+  "S14": {
+    "consul": [
+      {
+        "sample": "minimal",
+        "registrations": [
+          1,
+          1,
+          2,
+          1
+        ],
+        "same_address": true
+      },
+      {
+        "sample": "eagle-sample-service",
+        "registrations": [
+          1,
+          1,
+          2,
+          1
+        ],
+        "same_address": true
+      }
+    ],
+    "template_build_files": 1629,
+    "final_export_files": 1632,
+    "residuals": 0
+  },
+  "S15": {
+    "postgres": "16-alpine",
+    "page_size": 20,
+    "plan_sha256": "16fc0ad0c240438e45b43f145db49d5411182b214ead04e7ca2b6de9a66cbe92",
+    "units": "bytes 是当前线程累计分配量。旧值仅含全量 ID 读取，新值含 9 条查询。small_p95_ms 为小租户分页，不是线上容量。",
+    "runs": [
+      {
+        "members": 1000,
+        "legacy_ids": 1000,
+        "page_keys": 20,
+        "legacy_id_bytes": 176760,
+        "current_read_bytes": 530960,
+        "bindings": [
+          5,
+          3,
+          22,
+          5,
+          3,
+          4,
+          2,
+          4,
+          4
+        ],
+        "small_p95_ms": 34.96,
+        "plans": {
+          "legacy_ids": {
+            "rows": 1000,
+            "operators": [
+              "Bitmap Heap Scan on sys_tenant_member",
+              "Bitmap Index Scan on idx_tenant_member_tenant_status"
+            ]
+          },
+          "user_page": {
+            "rows": 20,
+            "operators": [
+              "Limit",
+              "Sort",
+              "Hash Join",
+              "Seq Scan on sys_user u1_0",
+              "Hash",
+              "Bitmap Heap Scan on sys_tenant_member tm1_0",
+              "Bitmap Index Scan on idx_tenant_member_tenant_status"
+            ]
+          },
+          "role_page": {
+            "rows": 20,
+            "operators": [
+              "Limit",
+              "Sort",
+              "Nested Loop",
+              "HashAggregate",
+              "Hash Join",
+              "Seq Scan on sys_tenant_member_role ri1_0",
+              "Hash",
+              "Bitmap Heap Scan on sys_tenant_member tm1_0",
+              "Bitmap Index Scan on idx_tenant_member_tenant_status",
+              "Index Scan using sys_user_account_id_key on sys_user u1_0"
+            ]
+          },
+          "statistics": {
+            "rows": 1,
+            "operators": [
+              "Aggregate",
+              "Hash Join",
+              "Seq Scan on sys_user u1_0",
+              "Hash",
+              "Bitmap Heap Scan on sys_tenant_member tm1_0",
+              "Bitmap Index Scan on idx_tenant_member_tenant_status"
+            ]
+          }
+        }
+      },
+      {
+        "members": 10000,
+        "legacy_ids": 10000,
+        "page_keys": 20,
+        "legacy_id_bytes": 1801992,
+        "current_read_bytes": 729696,
+        "bindings": [
+          5,
+          3,
+          22,
+          5,
+          3,
+          4,
+          2,
+          4,
+          4
+        ],
+        "small_p95_ms": 35.8,
+        "plans": {
+          "legacy_ids": {
+            "rows": 10000,
+            "operators": [
+              "Bitmap Heap Scan on sys_tenant_member",
+              "Bitmap Index Scan on idx_tenant_member_tenant_status"
+            ]
+          },
+          "user_page": {
+            "rows": 20,
+            "operators": [
+              "Limit",
+              "Sort",
+              "Hash Join",
+              "Seq Scan on sys_user u1_0",
+              "Hash",
+              "Bitmap Heap Scan on sys_tenant_member tm1_0",
+              "Bitmap Index Scan on idx_tenant_member_tenant_status"
+            ]
+          },
+          "role_page": {
+            "rows": 20,
+            "operators": [
+              "Limit",
+              "Sort",
+              "Hash Semi Join",
+              "Seq Scan on sys_user u1_0",
+              "Hash",
+              "Hash Join",
+              "Seq Scan on sys_tenant_member_role ri1_0",
+              "Hash",
+              "Bitmap Heap Scan on sys_tenant_member tm1_0",
+              "Bitmap Index Scan on idx_tenant_member_tenant_status"
+            ]
+          },
+          "statistics": {
+            "rows": 1,
+            "operators": [
+              "Aggregate",
+              "Hash Join",
+              "Seq Scan on sys_user u1_0",
+              "Hash",
+              "Bitmap Heap Scan on sys_tenant_member tm1_0",
+              "Bitmap Index Scan on idx_tenant_member_tenant_status"
+            ]
+          }
+        }
+      },
+      {
+        "members": 100000,
+        "legacy_ids": 100000,
+        "page_keys": 20,
+        "legacy_id_bytes": 17608792,
+        "current_read_bytes": 618416,
+        "bindings": [
+          5,
+          3,
+          22,
+          5,
+          3,
+          4,
+          2,
+          4,
+          4
+        ],
+        "small_p95_ms": 51.0,
+        "plans": {
+          "legacy_ids": {
+            "rows": 100000,
+            "operators": [
+              "Seq Scan on sys_tenant_member"
+            ]
+          },
+          "user_page": {
+            "rows": 20,
+            "operators": [
+              "Limit",
+              "Gather Merge",
+              "Sort",
+              "Parallel Hash Join",
+              "Parallel Seq Scan on sys_user u1_0",
+              "Parallel Hash",
+              "Parallel Seq Scan on sys_tenant_member tm1_0"
+            ]
+          },
+          "role_page": {
+            "rows": 20,
+            "operators": [
+              "Limit",
+              "Gather Merge",
+              "Sort",
+              "Parallel Hash Semi Join",
+              "Parallel Seq Scan on sys_user u1_0",
+              "Parallel Hash",
+              "Hash Join",
+              "Parallel Seq Scan on sys_tenant_member tm1_0",
+              "Hash",
+              "Seq Scan on sys_tenant_member_role ri1_0"
+            ]
+          },
+          "statistics": {
+            "rows": 1,
+            "operators": [
+              "Finalize Aggregate",
+              "Gather",
+              "Partial Aggregate",
+              "Parallel Hash Join",
+              "Parallel Seq Scan on sys_tenant_member tm1_0",
+              "Parallel Hash",
+              "Parallel Seq Scan on sys_user u1_0"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "S16": {
+    "fixture": "本地模拟已推广且已过 40 天的上版。镜像由基线源码实际构建。摘要仅供本机实验核对。",
+    "version": "2.0.0-P2.1",
+    "commit": "f1b2a5dc7f5f90dfd24b3fc04bb4c3c0342eff1d",
+    "images": {
+      "auth": {
+        "digest": "sha256:1d3c7fccadb2929384428920913d3b637cce3d62db8bfe31df6bcc6f6f3fa038",
+        "id": "sha256:dcfb2aad4648f0ac13323456e5067b7152a21c79eeaaa568f8022df309bf6558"
+      },
+      "gateway": {
+        "digest": "sha256:c3d9434b5fd1a62acbc74e5d3dfeb849418c73247f2da242c3ed20512127c690",
+        "id": "sha256:7afadb67a82bc950b70742e0df2b04bb8903f12d5c5956db6fef5cad5c6552ae"
+      },
+      "monolith": {
+        "digest": "sha256:5b24a3ce6b082de7e4ac222d7cd3913aacfdb7739bb695aca9887619258d3013",
+        "id": "sha256:c7375d2803ddf36d962093c2986a3552a1a2803f866a75f7d34d797a0c470734"
+      },
+      "system": {
+        "digest": "sha256:041b94ef296faac37d9a636ca54dbaf5269bb3b61df619cbfab9c5bb1dc6693f",
+        "id": "sha256:cf8cef84b7de2a2378c9c2f5a0f9a2d91a112f9e58c00f94b8c555baa5960cb8"
+      }
+    },
+    "archive": "sha256:7e973387e2ff2c275ad62b9cc0ade17d9b0aad5dee25c930a04c0491d6ba4a43",
+    "manifest_sha256": "38d38f69a98230bc6ded0a2eeb8ddd04af9ccbd6f0e5c194a437c0af696b0a0f",
+    "rejected": [
+      "not-promoted",
+      "missing",
+      "version",
+      "identity",
+      "checksum"
+    ],
+    "restore_cli_exit_codes": {
+      "absent": 1,
+      "mismatch": 1,
+      "valid": 0
+    },
+    "rollback": {
+      "lite": {
+        "images": [
+          "monolith"
+        ],
+        "probe": [
+          "S16 mode=lite previousWrite=1 currentRead=200"
+        ]
+      },
+      "ha": {
+        "images": [
+          "monolith"
+        ],
+        "probe": [
+          "S16 mode=ha previousWrite=1 currentRead=200"
+        ]
+      },
+      "services": {
+        "images": [
+          "auth",
+          "system"
+        ],
+        "probe": [
+          "S16 mode=services previousWrite=1 currentRead=200"
+        ]
+      }
+    }
+  }
+}

@@ -1,10 +1,10 @@
 # Eagle Cloud 2.x 技术债清单
 
-**二次复评进度**　[S01–S03 三项 P0](verification/2026-12-21-S01-S03.md)与 [S04–S09 六项 P1](verification/2026-12-21-S04-S09.md)均已通过本机验收。[P0 实测](verification/2026-12-21-S01-S03.json) · [P1 实测](verification/2026-12-21-S04-S09.json)。下文复评数量为整改前基线。剩余 S10–S16 共 7 项 P2。R05、R06 物理双机另列待验，尚未批准生产切流。
+**二次复评进度**　[S01–S03 三项 P0](verification/2026-12-21-S01-S03.md)、[S04–S09 六项 P1](verification/2026-12-21-S04-S09.md)、[S10–S16 七项 P2](verification/2026-12-21-S10-S16.md)均已通过本机验收。[P0 实测](verification/2026-12-21-S01-S03.json) · [P1 实测](verification/2026-12-21-S04-S09.json) · [P2 实测](verification/2026-12-21-S10-S16.json)。下文复评数量为整改前基线。R05、R06 物理双机另列待验，尚未批准生产切流。
 
 [评审证据](Eagle-Cloud-架构评审报告.md) · [执行顺序](Eagle-Cloud-架构演进路线图.md) · [生产验收](Eagle-Cloud-生产验收标准.md)
 
-**2026-12-21 二次复评**　[按风险排序的 S01–S16](Eagle-Cloud-二次复评.md)及[本机实测](verification/2026-12-21-review.json)以 `14a5678b` 为基线。3 项 P0 优先处理[文件回执](Eagle-Cloud-二次复评.md#s01)、[业务黑名单](Eagle-Cloud-二次复评.md#s02)和[切流前部署检查](Eagle-Cloud-二次复评.md#s03)。其余 6 项 P1、7 项 P2 按适用条件复验。R05、R06 的物理双机验收保留待验，独立追踪。
+**2026-12-21 二次复评**　[按风险排序的 S01–S16](Eagle-Cloud-二次复评.md)及[本机实测](verification/2026-12-21-review.json)以 `14a5678b` 为基线。当时列出的 3 项 P0 涉及[文件回执](Eagle-Cloud-二次复评.md#s01)、[业务黑名单](Eagle-Cloud-二次复评.md#s02)和[切流前部署检查](Eagle-Cloud-二次复评.md#s03)。P0 与其余 6 项 P1、7 项 P2 已按各自的关闭条件通过本机验收。R05、R06 的物理双机验收保留待验，独立追踪。
 
 **复评 P2 后续**　[R17–R19 整改和本机验收](verification/2026-12-17-reassessment-P2.md)已完成。保留逐包覆盖率差距，RC1 游标跨版本切换须先停写，未授权直接滚动。
 
