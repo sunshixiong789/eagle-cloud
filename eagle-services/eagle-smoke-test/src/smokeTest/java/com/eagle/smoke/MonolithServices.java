@@ -161,6 +161,26 @@ final class MonolithServices extends TenantSmokeEnvironment {
         }
     }
 
+    void restoreDatabase() throws Exception {
+        if (clustered || peer.isRunning()) {
+            throw new IllegalStateException("恢复演练仅限临时 Lite 实例");
+        }
+        app.stop();
+        RecoveryAcceptanceProbe.stageUploads();
+        var result = postgres.execInContainer("sh", "-ec", """
+                pg_dump -U eagle -Fc -f /tmp/snapshot eagle_monolith
+                createdb -U eagle restored
+                pg_restore -U eagle --exit-on-error -d restored /tmp/snapshot
+                psql -U eagle -d postgres -v ON_ERROR_STOP=1 -c 'alter database eagle_monolith rename to original'
+                psql -U eagle -d postgres -v ON_ERROR_STOP=1 -c 'alter database restored rename to eagle_monolith'
+                """);
+        if (result.getExitCode() != 0) {
+            throw new IllegalStateException("临时数据库恢复失败 " + result.getStderr());
+        }
+        app.start();
+        verifyImage("monolith", app);
+    }
+
     boolean clustered() {
         return clustered;
     }

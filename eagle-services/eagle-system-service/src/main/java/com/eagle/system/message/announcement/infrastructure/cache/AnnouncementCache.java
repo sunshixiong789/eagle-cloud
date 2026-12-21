@@ -32,7 +32,7 @@ import java.util.Locale;
  *
  * <p>缓存模型（Cache-Aside）：
  * <ul>
- *   <li>{@code announcement:active:v1}：当前所有有效公告的 JSON 列表，TTL {@value #ACTIVE_CACHE_TTL_SECONDS}s</li>
+ *   <li>{@code announcement:active:v2:}：当前所有有效公告的 JSON 列表，TTL {@value #ACTIVE_CACHE_TTL_SECONDS}s</li>
  *   <li>{@code announcement:cursor:v3:{userId}}：固定宽度本地时间，仅缓存 10 秒，拒写时按短窗口回源，不读取旧长效键</li>
  * </ul>
  *
@@ -52,7 +52,7 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class AnnouncementCache implements AnnouncementCachePort {
 
-    static final String ACTIVE_KEY = "announcement:active:v1";
+    static final String ACTIVE_KEY = "announcement:active:v2:";
     static final String CURSOR_KEY_PREFIX = "announcement:cursor:v3:";
     static final long ACTIVE_CACHE_TTL_SECONDS = 60;
     static final long CURSOR_CACHE_TTL_SECONDS = 10;
@@ -111,8 +111,9 @@ public class AnnouncementCache implements AnnouncementCachePort {
 
     @Override
     public void invalidateActiveCache() {
-        redissonClient.getBucket(activeKey()).delete();
-        log.debug("announcement active cache invalidated: key={}", activeKey());
+        String key = activeKey();
+        redissonClient.getBucket(key).delete();
+        log.debug("announcement active cache invalidated: key={}", key);
     }
 
     @Override
@@ -154,7 +155,11 @@ public class AnnouncementCache implements AnnouncementCachePort {
     }
 
     private String activeKey() {
-        return TenantRedisKeyResolver.qualify(ACTIVE_KEY);
+        String tenant = com.eagle.common.tenant.TenantRuntime.isEnabled()
+                ? com.eagle.common.tenant.TenantContextHolder.getTenantId()
+                : com.eagle.datajpa.tenant.JpaTenantScope.singleTenantIdentifier();
+        long revision = announcementRepository.revision(java.util.Objects.requireNonNull(tenant));
+        return TenantRedisKeyResolver.qualify(ACTIVE_KEY + revision);
     }
 
     private String cursorKey(Long userId) {

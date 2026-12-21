@@ -21,7 +21,7 @@ class AnnouncementPublicationJob {
     private final AnnouncementAdminApplicationService publications;
     private long after;
 
-    @Scheduled(fixedDelay = 1000)
+    @Scheduled(scheduler = "publicationScheduler", fixedDelay = 1000)
     public void publishDue() {
         var batch = TenantContextHolder.runIgnoringTenant(
                 () -> repository.findDue(LocalDateTime.now(), after, PageRequest.of(0, 64)));

@@ -108,9 +108,10 @@ class AnnouncementQueryApplicationServiceTest {
         }
 
         @Test
-        @DisplayName("已读标记：游标 ≥ publish_time 的视为已读")
+        @DisplayName("已确认的公告在列表中标记已读")
         void readMarksByCursor() {
             when(announcementCache.getCursor(USER_ID)).thenReturn(T2);
+            receipts(T2, Set.of(1L, 2L));
 
             List<UserAnnouncementItem> result = service.listForUser(USER_ID, Set.of("admin"), Set.of());
 
@@ -136,7 +137,8 @@ class AnnouncementQueryApplicationServiceTest {
                     "x", "x", TargetType.ROLE,
                     TargetFilter.ofRoles(List.of("admin")).toJson(), T2, null);
             when(announcementCache.loadActive(T3)).thenReturn(List.of(all, adminOnly));
-            when(announcementCache.getCursor(USER_ID)).thenReturn(T1); // 已读 T1，未读晚于 T1 的
+            when(announcementCache.getCursor(USER_ID)).thenReturn(T1);
+            receipts(T1, Set.of(1L));
 
             long unread = service.countUnread(USER_ID, Set.of("admin"), Set.of());
 
@@ -190,6 +192,7 @@ class AnnouncementQueryApplicationServiceTest {
                 new AnnouncementSnapshot(5L, AnnouncementCategory.SYSTEM, "待发布", "x", TargetType.ALL,
                         null, T3.plusSeconds(1), null));
         when(announcementCache.getCursor(USER_ID)).thenReturn(T1);
+        receipts(T1, Set.of(1L));
         var before = T3.minusNanos(1000);
         when(announcementCache.loadActive(before)).thenReturn(active);
         var early = serviceAt(before);
@@ -207,7 +210,7 @@ class AnnouncementQueryApplicationServiceTest {
             assertThat(current.listForUser(USER_ID, roles, tags)).extracting(item -> item.snapshot().id()).containsExactly(1L);
             current.markAllRead(USER_ID, roles, tags);
         }
-        verify(announcementCache, org.mockito.Mockito.times(2)).setCursor(USER_ID, T1);
+        verify(announcementCache, org.mockito.Mockito.times(3)).setCursor(USER_ID, T2.plusHours(2));
     }
 
     @Test
@@ -233,6 +236,7 @@ class AnnouncementQueryApplicationServiceTest {
     @DisplayName("无缓存时读取已保存的游标，较旧的存量公告不能让游标倒退")
     void shouldPreserveStoredCursorWhenOnlyOlderItemsRemain() {
         var cursor = UserAnnouncementCursor.initial(USER_ID, T2);
+        cursor.acknowledge(Set.of(1L), Set.of(1L));
         when(cursorRepository.findByUserId(USER_ID)).thenReturn(Optional.of(cursor));
         when(announcementCache.loadActive(T3)).thenReturn(List.of(
                 new AnnouncementSnapshot(1L, AnnouncementCategory.SYSTEM, "保留", "x", TargetType.ALL, null, T1, null)));
@@ -240,5 +244,27 @@ class AnnouncementQueryApplicationServiceTest {
         service.markAllRead(USER_ID, Set.of(), Set.of());
         verify(cursorRepository).save(cursor);
         assertThat(cursor.getLastReadPublishTime()).isEqualTo(T2);
+    }
+
+    private void receipts(LocalDateTime time, Set<Long> ids) {
+        var cursor = UserAnnouncementCursor.initial(USER_ID, time);
+        cursor.acknowledge(ids, ids);
+        when(cursorRepository.findByUserId(USER_ID)).thenReturn(Optional.of(cursor));
+    }
+
+    @Test
+    @DisplayName("同一时间补录、较早补录和新增受众均不能继承旧读位")
+    void shouldKeepNewlyVisibleItemsUnreadWhenCursorIsAhead() {
+        receipts(T2, Set.of(8L));
+        when(announcementCache.getCursor(USER_ID)).thenReturn(T2);
+        when(announcementCache.loadActive(T3)).thenReturn(List.of(
+                new AnnouncementSnapshot(8L, AnnouncementCategory.SYSTEM, "旧", "x", TargetType.ALL, null, T2, null),
+                new AnnouncementSnapshot(7L, AnnouncementCategory.SYSTEM, "同", "x", TargetType.ALL, null, T2, null),
+                new AnnouncementSnapshot(6L, AnnouncementCategory.SYSTEM, "补", "x", TargetType.ALL, null, T1, null),
+                new AnnouncementSnapshot(5L, AnnouncementCategory.SYSTEM, "角色", "x", TargetType.ROLE,
+                        TargetFilter.ofRoles(List.of("admin")).toJson(), T1, null)));
+        assertThat(service.countUnread(USER_ID, Set.of(), Set.of())).isEqualTo(2);
+        service.markAllRead(USER_ID, Set.of(), Set.of());
+        assertThat(service.countUnread(USER_ID, Set.of("admin"), Set.of())).isOne();
     }
 }

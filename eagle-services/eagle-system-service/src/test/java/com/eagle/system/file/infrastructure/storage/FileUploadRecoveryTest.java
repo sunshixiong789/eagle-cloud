@@ -81,6 +81,33 @@ class FileUploadRecoveryTest {
     void enableTenant() {
         when(writes.lockAndCheck()).thenReturn(WRITABLE);
         when(writes.lockForReservation()).thenAnswer(invocation -> TenantContextHolder.getTenantId());
+        when(scopes.current()).thenAnswer(call ->
+                new FileScopePort.Scope(TenantContextHolder.getTenantId(), true, java.util.Set.of()));
+    }
+
+    @Test
+    @DisplayName("自定义范围不含本人时拒绝首次、无键和同键上传，暂存与额度均不变")
+    void shouldRejectBeforeReservationWhenUploaderIsOutOfScope() {
+        var properties = new TenantProperties();
+        properties.setEnabled(true);
+        TenantRuntime.configureForTest(properties);
+        var body = new org.springframework.mock.web.MockMultipartFile("file", "x.txt", "text/plain", new byte[]{1});
+        try (var security = org.mockito.Mockito.mockStatic(SecurityUtils.class)) {
+            security.when(SecurityUtils::getCurrentUserId).thenReturn(42L);
+            TenantContextHolder.runAsTenant("custom", () -> {
+                when(scopes.current()).thenReturn(new FileScopePort.Scope("custom", false, java.util.Set.of("99")));
+                for (String key : new String[]{null, "same", "same"}) {
+                    assertThatThrownBy(() -> service.upload(body, key))
+                            .isInstanceOf(com.eagle.common.exception.ForbiddenException.class);
+                }
+                assertThat(files.reservedBytes("custom")).isZero();
+                assertThat(files.count()).isZero();
+                assertThat(pending.count()).isZero();
+                org.mockito.Mockito.verifyNoInteractions(storage);
+            });
+        } finally {
+            TenantRuntime.reset();
+        }
     }
 
     @Test

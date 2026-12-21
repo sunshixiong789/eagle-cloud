@@ -1,5 +1,7 @@
 package com.eagle.auth.core.application.service;
 
+import com.eagle.auth.core.application.support.BlacklistCacheReconciler;
+
 import com.eagle.common.exception.ConflictException;
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.auth.core.application.command.AddBlacklistCommand;
@@ -20,7 +22,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.junit.jupiter.api.BeforeEach;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
@@ -52,8 +55,45 @@ class BlacklistApplicationServiceTest {
     AccountRepository accountRepository;
     @Mock
     AdminProperties adminProperties;
-    @InjectMocks
     BlacklistApplicationService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new BlacklistApplicationService(repository,
+                new BlacklistCacheReconciler(cacheStore, new SimpleMeterRegistry(), Runnable::run),
+                accountRepository, adminProperties);
+    }
+
+    @Test
+    @DisplayName("缓存阻塞时仅保留四个任务，权威判定无需等待，缓存异常后归还名额")
+    void shouldBoundRepairsWhenCacheStalls() throws Exception {
+        var registry = new SimpleMeterRegistry();
+        var repairs = new BlacklistCacheReconciler(cacheStore, registry);
+        service = new BlacklistApplicationService(repository, repairs, accountRepository, adminProperties);
+        var entered = new java.util.concurrent.CountDownLatch(4);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        when(cacheStore.membership(any(), any())).thenAnswer(i -> {
+            entered.countDown();
+            release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            throw new IllegalStateException();
+        });
+        try {
+            for (int i = 0; i < 8; i++) {
+                assertThat(service.isBlacklisted(BlacklistType.IP, "192.0.2." + i)).isFalse();
+            }
+            assertThat(entered.await(3, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThat(registry.get("eagle.blacklist.repair.active").gauge().value()).isEqualTo(4);
+            assertThat(registry.get("eagle.blacklist.repair.skipped").counter().count()).isEqualTo(4);
+        } finally {
+            release.countDown();
+        }
+        org.mockito.Mockito.verify(cacheStore, org.mockito.Mockito.timeout(3000).times(4)).membership(any(), any());
+        long until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+        while (registry.get("eagle.blacklist.repair.active").gauge().value() > 0 && System.nanoTime() < until) {
+            Thread.sleep(5);
+        }
+        assertThat(registry.get("eagle.blacklist.repair.failures").counter().count()).isEqualTo(4);
+    }
 
     @Nested
     @DisplayName("addToBlacklist")
@@ -83,6 +123,20 @@ class BlacklistApplicationServiceTest {
                     () -> service.addToBlacklist(new AddBlacklistCommand(
                             BlacklistType.PHONE, "13800138000", null, null, 99L, "admin")));
             verify(repository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("账号已不存在时仍拒绝重复规则，不读取缓存或误判管理员")
+        void shouldRejectDuplicateWhenAccountHasBeenRemoved() {
+            var type = BlacklistType.ACCOUNT_ID;
+            when(accountRepository.findById(903L)).thenReturn(Optional.empty());
+            when(repository.findByTypeAndValue(type, "903"))
+                    .thenReturn(Optional.of(Blacklist.create(type, "903", null, null, null, null)));
+            var failure = assertThrows(ConflictException.class, () -> service.addToBlacklist(
+                    new AddBlacklistCommand(type, "903", null, null, 99L, "operator")));
+            assertEquals(AuthErrorCode.BLACKLIST_DUPLICATE, failure.getErrorCode());
+            verify(repository, never()).save(any());
+            org.mockito.Mockito.verifyNoInteractions(cacheStore);
         }
 
         @Test

@@ -82,6 +82,11 @@ public class MessageRealtimePushListener {
     @Async("taskExecutor")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAnnouncementPublished(AnnouncementPublishedEvent event) {
+        // 等待事务提交和异步分派可能跨过截止时间。
+        var deadline = event.getExpireTime();
+        if (deadline != null && !deadline.isAfter(java.time.LocalDateTime.now())) {
+            return;
+        }
         // 仅 ALL 全员公告走 WebSocket 实时广播；ROLE/TAG 定向公告不上 WS，防止越权泄漏。
         if (!event.isBroadcastToAll()) {
             log.debug("announcement broadcast skipped (non-ALL target): id={}, target={}",

@@ -10,11 +10,15 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /**
  * 用户公告读位游标。
  *
- * <p>每租户每用户一行——记录当前用户在该租户下已读到的最大公告 {@code publishTime}。
+ * <p>每租户每用户一行——读位按实际可见的 ID 集合推进。最大时间仅作快速排除。
  *
  * @author sunshixiong
  */
@@ -33,6 +37,22 @@ public class UserAnnouncementCursor extends TenantAuditableEntity {
     @Column(name = "last_read_publish_time", nullable = false,
             comment = "已读到的最大公告 publish_time（含）")
     private LocalDateTime lastReadPublishTime;
+
+    @Column(name = "read_ids", nullable = false, columnDefinition = "text")
+    private String readIds = "";
+
+    public Set<Long> receipts() {
+        return readIds.isEmpty() ? Set.of() : Arrays.stream(readIds.split(","))
+                .map(Long::valueOf).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** 清除已撤回、过期记录。暂时失去受众资格的既有回执仍保留。 */
+    public void acknowledge(Set<Long> active, Set<Long> visible) {
+        var ids = new TreeSet<>(receipts());
+        ids.retainAll(active);
+        ids.addAll(visible);
+        readIds = ids.stream().map(String::valueOf).collect(Collectors.joining(","));
+    }
 
     public static UserAnnouncementCursor initial(Long userId, LocalDateTime time) {
         UserAnnouncementCursor c = new UserAnnouncementCursor();

@@ -91,8 +91,8 @@ final class ReliabilityProbe {
         send(client, authorized(env.gateway(), "/system/dashboard/stats", admin).header(TENANT, "t-alpha"), 200);
         send(client, authorized(env.gateway(), "/system/announcements/unread-count", alice), 200);
         var cache = env.cache();
-        for (String pattern : List.of("*DICT_TYPE::v5:NOTICE_TYPE", "*DICT_TYPES::v5:2:*NOTICE_TYPE*",
-                "*t:t-alpha:DASHBOARD_STATS::v4", "*t:t-alpha:announcement:active:v1", "*t:t-alpha:announcement:cursor:v3:*")) {
+        for (String pattern : List.of("*DICT_TYPE::v5:NOTICE_TYPE:*", "*DICT_TYPES::v5:2:*NOTICE_TYPE*",
+                "*t:t-alpha:DASHBOARD_STATS::v4", "*t:t-alpha:announcement:active:v2:" + MultiTenancySmokeTest.activeRevision(), "*t:t-alpha:announcement:cursor:v3:*")) {
             var keys = cache.execInContainer("redis-cli", "--no-auth-warning", "-a", env.cachePassword(),
                     "--scan", "--pattern", pattern);
             String key = keys.getStdout().strip();
@@ -101,7 +101,7 @@ final class ReliabilityProbe {
                     env.cachePassword(), "TTL", key).getStdout().strip());
             long expected = switch (pattern) {
                 case "*t:t-alpha:DASHBOARD_STATS::v4" -> 300;
-                case "*t:t-alpha:announcement:active:v1" -> 60;
+                case String name when name.contains("announcement:active:") -> 60;
                 case "*t:t-alpha:announcement:cursor:v3:*" -> 10;
                 default -> 1800;
             };

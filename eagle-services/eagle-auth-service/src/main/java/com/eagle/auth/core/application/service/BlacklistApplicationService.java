@@ -1,5 +1,7 @@
 package com.eagle.auth.core.application.service;
 
+import com.eagle.auth.core.application.support.BlacklistCacheReconciler;
+
 import com.eagle.auth.core.application.command.AddBlacklistCommand;
 import com.eagle.auth.core.application.command.BlacklistQuery;
 import com.eagle.auth.core.domain.AuthErrorCode;
@@ -8,7 +10,6 @@ import com.eagle.auth.core.domain.model.Blacklist;
 import com.eagle.auth.core.domain.model.enums.BlacklistType;
 import com.eagle.auth.core.domain.repository.AccountRepository;
 import com.eagle.auth.core.domain.repository.BlacklistRepository;
-import com.eagle.auth.core.domain.port.BlacklistCacheStore;
 import com.eagle.auth.core.config.AdminProperties;
 import com.eagle.common.exception.codes.CommonErrorCode;
 import com.eagle.common.util.CacheLoadBudget;
@@ -34,7 +35,7 @@ import java.time.LocalDateTime;
 public class BlacklistApplicationService {
 
     private final BlacklistRepository repository;
-    private final BlacklistCacheStore cacheStore;
+    private final BlacklistCacheReconciler reconciler;
     private final AccountRepository accountRepository;
     private final AdminProperties adminProperties;
     private final CacheLoadBudget ruleLoads = new CacheLoadBudget(4);
@@ -109,12 +110,7 @@ public class BlacklistApplicationService {
             log.warn("黑名单权威查询不可用 type={}, reason={}", type, ex.getClass().getSimpleName());
             throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException();
         }
-        var cached = cacheStore.membership(type, value);
-        if (active && cached == BlacklistCacheStore.Membership.ABSENT) {
-            cacheStore.add(type, value);
-        } else if (!active && cached == BlacklistCacheStore.Membership.PRESENT) {
-            cacheStore.remove(type, value);
-        }
+        reconciler.reconcile(type, value, active);
         return active;
     }
 

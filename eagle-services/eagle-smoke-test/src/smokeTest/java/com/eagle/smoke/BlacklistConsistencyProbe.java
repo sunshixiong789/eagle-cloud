@@ -28,7 +28,7 @@ final class BlacklistConsistencyProbe {
             var response = send(HTTP, postJson(HttpRequest.newBuilder(node.resolve("/accounts/register")),
                     registration), 500);
             assertThat(json(response).path("errorCode").asInt()).isEqualTo(11041);
-            assertThat(member("SISMEMBER", email)).isTrue();
+            await().atMost(Duration.ofSeconds(10)).until(() -> member("SISMEMBER", email));
         }
         send(HTTP, authorized(gateway, path + "/" + id, admin).DELETE(), 204);
         await().atMost(Duration.ofSeconds(10)).until(() -> !member("SISMEMBER", email));
@@ -36,7 +36,7 @@ final class BlacklistConsistencyProbe {
         var allowed = send(HTTP, postJson(HttpRequest.newBuilder(gateway.resolve("/accounts/register")),
                 registration), 201);
         assertThat(json(allowed).path("accountId").asLong()).isPositive();
-        assertThat(member("SISMEMBER", email)).isFalse();
+        await().atMost(Duration.ofSeconds(10)).until(() -> !member("SISMEMBER", email));
         System.out.printf("blacklist consistency nodes=%d missingRepaired=true staleRemoved=true%n", authNodes.size());
     }
 

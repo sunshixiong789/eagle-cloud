@@ -22,7 +22,7 @@ class FileUploadRecovery {
     private final FileApplicationService files;
     private final Clock clock;
 
-    @Scheduled(fixedDelayString = "${eagle.file.recovery-delay:PT1M}")
+    @Scheduled(scheduler = "fileRecoveryScheduler", fixedDelayString = "${eagle.file.recovery-delay:PT1M}")
     public void retryPendingUploads() {
         var tasks = TenantContextHolder.runIgnoringTenant(
                 () -> pending.findDue(LocalDateTime.now(clock), PageRequest.of(0, 32)));

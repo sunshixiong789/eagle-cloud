@@ -117,7 +117,7 @@ public class DictApplicationService {
      * @return 字典视图（含字典项树）
      */
     // 全局共享从 v5 起，避免复用切换租户模式前的旧快照。
-    @Cacheable(value = "DICT_TYPE", key = "'v5:' + #dictType")
+    @Cacheable(value = "DICT_TYPE", key = "'v5:' + #dictType + ':' + @dictionaryRevision.current()")
     @Transactional(readOnly = true)
     public DictView getDictByType(String dictType) {
         return dictLoads.load(() -> loadSingle(dictType));
@@ -139,7 +139,7 @@ public class DictApplicationService {
      * @param dictTypes 字典类型列表，逗号分隔或集合
      * @return 字典视图列表（含字典项树）
      */
-    @Cacheable(value = "DICT_TYPES", key = "'v5:' + #dictTypes.size() + ':' + #dictTypes.toString()")
+    @Cacheable(value = "DICT_TYPES", key = "'v5:' + #dictTypes.size() + ':' + #dictTypes.toString() + ':' + @dictionaryRevision.current()")
     @Transactional(readOnly = true)
     public List<DictView> getDictByTypes(List<String> dictTypes) {
         return dictLoads.load(() -> loadBatch(dictTypes));

@@ -50,7 +50,7 @@ public class FileUploadTransactions {
 
     @Transactional(rollbackFor = Exception.class)
     public Reservation reserveOnce(FileMetadata metadata, byte[] payload, String key, String digest) {
-        String tenant = writes.lockForReservation();
+        String tenant = authorizeReservation(metadata);
         var existing = files.findByTenantIdAndUploadedByAndUploadKeyHash(tenant, metadata.getUploadedBy(), key);
         if (existing.isPresent()) {
             FileMetadata first = existing.get();
@@ -69,7 +69,16 @@ public class FileUploadTransactions {
 
     @Transactional(rollbackFor = Exception.class)
     public FileMetadata reserve(FileMetadata metadata, byte[] payload) {
-        return save(writes.lockForReservation(), metadata, payload);
+        return save(authorizeReservation(metadata), metadata, payload);
+    }
+
+    private String authorizeReservation(FileMetadata metadata) {
+        String tenant = writes.lockForReservation();
+        // 与回执、下载共用同一范围。包括同键重试，先鉴权再查询已存在的文件。
+        if (!scopes.current().permitsUploader(tenant, metadata.getUploadedBy())) {
+            throw FileErrorCode.FILE_ACCESS_DENIED.toForbiddenException();
+        }
+        return tenant;
     }
 
     private FileMetadata save(String tenant, FileMetadata metadata, byte[] payload) {

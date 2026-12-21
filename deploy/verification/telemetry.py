@@ -31,12 +31,15 @@ import json
 fast = total = 0
 delayed = True
 ready = True
+sampling = True
 backlog = 0
 attempts = 0
 class Receiver(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def do_GET(self):
-        global fast,total,delayed,ready,backlog
+        global fast,total,delayed,ready,backlog,sampling
+        if self.path in ('/stall','/resume'):
+            sampling = self.path == '/resume'
         if self.path == '/clear':
             backlog = 0
         if self.path in ('/disable', '/enable', '/actuator/health/readiness', '/oauth2/jwks'):
@@ -54,6 +57,7 @@ class Receiver(BaseHTTPRequestHandler):
         self.send_header("Content-Type","text/plain; version=0.0.4")
         self.end_headers()
         self.wfile.write((f'eagle_file_recovery_exhausted {backlog}\\n'
+                          f'eagle_file_recovery_last_success_seconds {int(time.time()) if sampling else 0}\\n'
                           f'eagle_file_recovery_oldest_seconds {backlog*123}\\n'
                           f'http_server_requests_seconds_bucket{{le="0.5"}} {fast}\\n'
                           f'http_server_requests_seconds_bucket{{le="2"}} {total}\\n'
@@ -62,6 +66,9 @@ class Receiver(BaseHTTPRequestHandler):
         body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         for alert in body['alerts']:
             labels=alert['labels']
+            if labels['alertname']=='EagleFileRecoverySamplingStale':
+                print('sampling 200',alert['status'],flush=True)
+                continue
             if labels['alertname']=='EagleFileRecoveryExhausted':
                 global attempts
                 attempts+=1
@@ -249,14 +256,25 @@ def main(profile=None):
             for cid in (first, other):
                 docker("restart", "-t", "1", cid)
                 time.sleep(6)
-            time.sleep(12)
-            for name in ("primary", "secondary"):
+            def toggle(name, action):
                 docker("exec", sink, "python", "-c", "import urllib.request as u;u.urlopen('http://" +
-                       name + ":8080/clear')")
+                       name + ":8080/" + action + "')")
+            toggle("primary", "stall")
+            wait(lambda: "sampling 200 firing" in receipts(), 65)
+            toggle("secondary", "stall")
+            time.sleep(23)
+            check("recovery 200 resolved" not in receipts(), "全部采样停更被误判为清零")
+            toggle("secondary", "clear")
+            toggle("secondary", "resume")
             wait(lambda: "recovery 200 resolved" in receipts(), 90)
+            check("sampling 200 resolved" not in receipts(), "陈旧副本未恢复")
+            toggle("primary", "clear")
+            toggle("primary", "resume")
+            wait(lambda: "sampling 200 resolved" in receipts(), 65)
             time.sleep(7)
             lines = receipts()
-            check(lines == ["recovery 503", "recovery timeout", "recovery 200 firing", "recovery 200 resolved"],
+            check(lines == ["recovery 503", "recovery timeout", "recovery 200 firing",
+                            "sampling 200 firing", "recovery 200 resolved", "sampling 200 resolved"],
                   "文件通知回执不匹配 " + str(lines))
             print(json.dumps(dict(restarted=2, receipts=lines)))
             return

@@ -80,7 +80,7 @@ public class Announcement extends TenantBaseAggregateRoot<Announcement> {
         if (publishTime == null) {
             throw AnnouncementErrorCode.ANNOUNCEMENT_INVALID.toDomainException();
         }
-        if (expireTime != null && !expireTime.isAfter(publishTime)) {
+        if (expireTime != null && (!expireTime.isAfter(publishTime) || !expireTime.isAfter(now))) {
             throw AnnouncementErrorCode.ANNOUNCEMENT_INVALID.toDomainException();
         }
         Announcement a = new Announcement();
@@ -140,7 +140,7 @@ public class Announcement extends TenantBaseAggregateRoot<Announcement> {
     }
 
     private void publishEvent() {
-        registerEvent(new AnnouncementPublishedEvent(getId(), category, targetType, title, content));
+        registerEvent(new AnnouncementPublishedEvent(getId(), category, targetType, title, content, expireTime));
     }
 
     /** 公告对当前请求是否仍有效（未撤回 + 未过期 + 已发布）。 */

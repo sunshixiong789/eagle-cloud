@@ -58,7 +58,7 @@ class AnnouncementCacheTenantTest {
     void shouldShortenCacheWhenNextPublicationIsNear() {
         var time = LocalDateTime.of(2026, 12, 21, 12, 0);
         RBucket<String> active = mock(RBucket.class);
-        when(redissonClient.<String>getBucket("announcement:active:v1")).thenReturn(active);
+        when(redissonClient.<String>getBucket("announcement:active:v2:0")).thenReturn(active);
         when(announcementRepository.nextPublication(any())).thenReturn(java.util.Optional.of(time.plusSeconds(9)));
         cache.loadActive(time);
         cache.loadActive(time.plusSeconds(8));
@@ -76,7 +76,7 @@ class AnnouncementCacheTenantTest {
     @Test
     @DisplayName("快照 Redis 不可用时从仓储读取，回填失败仍返回查询结果")
     void shouldLoadSnapshotWhenRedisFails() {
-        when(redissonClient.getBucket("announcement:active:v1"))
+        when(redissonClient.getBucket("announcement:active:v2:0"))
                 .thenThrow(new org.redisson.client.RedisException("offline"));
         when(announcementRepository.findAllActive(any())).thenReturn(List.of());
         assertThat(cache.loadActive(LocalDateTime.of(2026, 12, 9, 10, 0))).isEmpty();
@@ -145,7 +145,7 @@ class AnnouncementCacheTenantTest {
         RBucket<String> activeBucket = mock(RBucket.class);
         RScript script = mock(RScript.class);
         when(redissonClient.getScript(StringCodec.INSTANCE)).thenReturn(script);
-        when(redissonClient.<String>getBucket("announcement:active:v1")).thenReturn(activeBucket);
+        when(redissonClient.<String>getBucket("announcement:active:v2:0")).thenReturn(activeBucket);
         when(announcementRepository.findAllActive(any())).thenReturn(List.of());
 
         List<AnnouncementSnapshot> active = cache.loadActive(LocalDateTime.of(2026, 12, 9, 10, 0));
@@ -165,8 +165,8 @@ class AnnouncementCacheTenantTest {
         RBucket<String> bucketB = mock(RBucket.class);
         RScript script = mock(RScript.class);
         when(redissonClient.getScript(StringCodec.INSTANCE)).thenReturn(script);
-        when(redissonClient.<String>getBucket("t:t_a:announcement:active:v1")).thenReturn(bucketA);
-        when(redissonClient.<String>getBucket("t:t_b:announcement:active:v1")).thenReturn(bucketB);
+        when(redissonClient.<String>getBucket("t:t_a:announcement:active:v2:0")).thenReturn(bucketA);
+        when(redissonClient.<String>getBucket("t:t_b:announcement:active:v2:0")).thenReturn(bucketB);
 
         Announcement annA = Announcement.publish(
                 AnnouncementCategory.SYSTEM, "租户A公告", "内容A", TargetType.ALL, null,
@@ -189,5 +189,36 @@ class AnnouncementCacheTenantTest {
         verify(bucketA).delete();
         verifyAdvance(script, "t:t_a:announcement:cursor:v3:42", "2026-12-09T10:00:00.000000000");
         verifyAdvance(script, "t:t_b:announcement:cursor:v3:42", "2026-12-09T11:00:00.000000000");
+    }
+
+    @Test
+    @DisplayName("公告失效失败后最多两个并发回源，释放后正常读取")
+    void shouldLimitLoadsWhenInvalidationFails() throws Exception {
+        var entered = new java.util.concurrent.CountDownLatch(2);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        when(redissonClient.getBucket("announcement:active:v2:0"))
+                .thenThrow(new org.redisson.client.RedisException("offline"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(cache::invalidateActiveCache)
+                .isInstanceOf(org.redisson.client.RedisException.class);
+        when(announcementRepository.findAllActive(any())).thenAnswer(call -> {
+            entered.countDown();
+            release.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            return List.of();
+        });
+        var asOf = LocalDateTime.now();
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var one = pool.submit(() -> cache.loadActive(asOf));
+            var two = pool.submit(() -> cache.loadActive(asOf));
+            try {
+                assertThat(entered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> cache.loadActive(asOf))
+                        .isInstanceOf(com.eagle.common.exception.ServiceException.class);
+            } finally {
+                release.countDown();
+            }
+            assertThat(one.get()).isEmpty();
+            assertThat(two.get()).isEmpty();
+            assertThat(cache.loadActive(asOf)).isEmpty();
+        }
     }
 }

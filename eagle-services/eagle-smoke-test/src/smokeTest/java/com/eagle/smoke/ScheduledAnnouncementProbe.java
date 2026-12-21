@@ -63,11 +63,37 @@ final class ScheduledAnnouncementProbe {
             assertThat(frames.stream().noneMatch(f -> f.contains("targeted-schedule-probe")
                     || f.contains("withdrawn-schedule-probe"))).isTrue();
             verifyAudience(primary, writer, admin, alpha, beta, frames);
+            verifyLatePublications(primary, writer, admin, alpha, frames);
             System.out.printf("S04 replicas=%d notifications=%d early=0%n", nodes.size(), nodes.size());
             return nodes;
         } finally {
             socket.abort();
         }
+    }
+
+    private static void verifyLatePublications(URI primary, URI writer, String admin, String alpha,
+                                               List<String> frames) throws Exception {
+        var now = LocalDateTime.now(ZONE).withNano(0);
+        for (var end : List.of(now.minusHours(1), now)) {
+            var body = Map.of("title", "expired-t08", "content", "expired-t08", "category", "SYSTEM",
+                    "targetType", "ALL", "publishTime", now.minusHours(2).toString(), "expireTime", end.toString());
+            var request = postJson(authorized(writer, ADMIN, admin).header("X-Tenant-Id", "t-alpha"), body);
+            assertThat(HTTP.send(request.build(), java.net.http.HttpResponse.BodyHandlers.ofString()).statusCode())
+                    .isBetween(400, 499);
+        }
+        var start = now.minusMinutes(1);
+        schedule(writer, admin, "initial", "ALL", start);
+        send(HTTP, authorized(primary, LIST + "/read-all", alpha).POST(HttpRequest.BodyPublishers.noBody()), 200);
+        schedule(writer, admin, "same", "ALL", start);
+        schedule(writer, admin, "late", "ALL", start.minusMinutes(1));
+        await().atMost(Duration.ofSeconds(8)).until(() -> frames.stream()
+                .filter(s -> s.contains("same-schedule-probe") || s.contains("late-schedule-probe")).count() == 2);
+        assertThat(frames).noneMatch(s -> s.contains("expired-t08"));
+        assertThat(json(send(HTTP, authorized(primary, LIST + "/unread-count", alpha), 200))
+                .path("count").asLong()).isEqualTo(2);
+        assertThat(json(send(HTTP, authorized(primary, LIST, alpha), 200)).valueStream()
+                .filter(item -> !item.path("isRead").asBoolean()).count()).isEqualTo(2);
+        System.out.println("T08 expiredFrames=0 T09 sameTimeAndLateUnread=2");
     }
 
     private static void verifyAudience(URI primary, URI writer, String admin, String alpha, String beta,

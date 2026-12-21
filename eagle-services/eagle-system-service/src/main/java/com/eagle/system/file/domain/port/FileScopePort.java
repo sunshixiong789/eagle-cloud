@@ -17,7 +17,11 @@ public interface FileScopePort {
         }
 
         public boolean permits(FileMetadata file) {
-            return tenantId.equals(file.getTenantId()) && (all || owners.contains(file.getUploadedBy()));
+            return permitsUploader(file.getTenantId(), file.getUploadedBy());
+        }
+
+        public boolean permitsUploader(@org.jspecify.annotations.Nullable String tenant, String uploader) {
+            return tenantId.equals(tenant) && (all || owners.contains(uploader));
         }
     }
 }

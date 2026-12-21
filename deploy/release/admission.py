@@ -10,9 +10,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 if __package__:
-    from .candidate import validate_release, require
+    from .candidate import validate_release, require, validate_previous, migrations
 else:
-    from candidate import validate_release, require
+    from candidate import validate_release, require, validate_previous, migrations
 
 SPLIT = ("gateway", "auth", "system")
 
@@ -52,6 +52,7 @@ def approved_inputs(path, mode):
     require(hashlib.sha256(raw).hexdigest() == os.environ.get("EAGLE_APPROVAL_SHA256"),
             "缺少独立签收或签收摘要不符")
     approval = json.loads(raw)
+    require(approval.get("purpose", "deploy") == "deploy", "回退许可不可用于新部署")
     now = int(time.time())
     require(approval["mode"] == mode and approval["approved"] is True and approval["reviewer"].strip()
             and approval["approved_at"] <= now < approval["expires_at"], "生产签收未通过、已过期或规格不符")
@@ -61,6 +62,11 @@ def approved_inputs(path, mode):
     require(manifest["promoted"] is True and manifest["started"] <= manifest["finished"] <= approval["approved_at"],
             "候选未完成推广或时间不符")
     validate_release(manifest, manifest["reports"], now)
+    check_witnesses(path, mode, approval)
+    return manifest, approval
+
+
+def check_witnesses(path, mode, approval):
     if mode != "lite":
         for item in ("P1-07", "P1-13"):
             evidence = path.with_name(item + ".json").read_bytes()
@@ -70,7 +76,45 @@ def approved_inputs(path, mode):
                     and witness["item"] == item and witness["accepted"] is True
                     and witness["reviewer"].strip() and witness["evidence_uri"].strip(),
                     "跨主机验收未通过或不属于本候选")
-    return manifest, approval
+
+
+def rollback_inputs(path, mode):
+    """只接受受保护的在役版本及其原始上版。审批和复演均有独立的时效与用途。"""
+    def load(filename, digest):
+        raw = path.with_name(filename).read_bytes()
+        require(hashlib.sha256(raw).hexdigest() == digest, f"{filename} 摘要不符")
+        return json.loads(raw)
+
+    approval = load(path.name, os.environ.get("EAGLE_ROLLBACK_SHA256"))
+    now = int(time.time())
+    require(approval["purpose"] == "rollback" and approval["mode"] == mode
+            and approval["approved"] is True and approval["reviewer"].strip()
+            and approval["approved_at"] <= now < approval["expires_at"] <= approval["approved_at"] + 3600,
+            "回退审批无效、规格错误或超出一小时时间窗")
+    source = approval["source_sha256"]
+    require(source == os.environ.get("EAGLE_DEPLOYED_SHA256"), "在役版本不符")
+    current = load("deployed.json", source)
+    target = approval["verified_sha256"]
+    require(current["promoted"] is True and current["previous"]["manifest_sha256"] == target
+            and current["migrations"] == migrations(), "在役迁移或原回退目标不符")
+    previous = load("verified.json", target)
+    proof = load("rollback-evidence.json", approval["evidence_sha256"])
+    require(proof["mode"] == mode and proof["source_sha256"] == source and proof["target_sha256"] == target
+            and proof["migrations"] == current["migrations"] and proof["topology"] == approval.get("kubernetes", {})
+            and current["finished"] <= proof["started"] <= proof["finished"] <= approval["approved_at"]
+            and now - proof["started"] <= 86400, "复验版本、拓扑、迁移或时效不符")
+    for name in ("current_data", "migration", "pending_events", "topology", "return_to_current"):
+        result = proof["checks"][name]
+        raw = path.with_name("rollback-" + name + ".log").read_bytes()
+        require(result["passed"] is True and result["evidence_uri"].strip() and raw.strip()
+                and hashlib.sha256(raw).hexdigest() == result["sha256"], f"回退复验未通过 {name}")
+    kubernetes_topology(approval)
+    check_witnesses(path, mode, approval)
+    registry = current["images"]["monolith"]["ref"].rsplit("/", 1)[0]
+    verified = validate_previous(path.with_name("verified.json").read_bytes(), current["sha"],
+                                 current["version"], registry, target)
+    require(verified == current["previous"], "回退摘要与在役清单不符")
+    return previous, approval
 
 
 def verify_docker(manifest, containers, names):
@@ -214,10 +258,12 @@ def main():
     parser.add_argument("mode", choices=("lite", "ha", "services"))
     parser.add_argument("action", choices=("helm-values", "compose-env", "docker", "kubernetes"))
     parser.add_argument("--service", choices=SPLIT + ("monolith",))
+    parser.add_argument("--rollback", action="store_true", help="仅允许独立签收的原摘要回退")
     parser.add_argument("--namespace")
     parser.add_argument("--context", help="指定 kubectl 上下文，省略时沿用当前上下文")
     args = parser.parse_args()
-    manifest, approval = approved_inputs(args.approval, args.mode)
+    gate = rollback_inputs if args.rollback else approved_inputs
+    manifest, approval = gate(args.approval, args.mode)
     names = SPLIT if args.mode == "services" else ("monolith",)
     if args.action == "helm-values":
         require(args.service in names, "服务与批准规格不符")

@@ -55,26 +55,26 @@ public class AnnouncementQueryApplicationService {
     /** 当前用户应见公告（按 publish_time 降序），含已读标记。 */
     @Transactional(readOnly = true)
     public List<UserAnnouncementItem> listForUser(Long userId, Set<String> userRoles, Set<String> userTags) {
-        List<AnnouncementSnapshot> visible = filterVisible(userRoles, userTags, now());
-        LocalDateTime cursor = resolveCursor(userId);
+        List<AnnouncementSnapshot> visible = visibleNow(userRoles, userTags);
+        Set<Long> receipts = resolveReceipts(userId, visible);
         return visible.stream()
                 .sorted((a, b) -> b.publishTime().compareTo(a.publishTime()))
-                .map(s -> new UserAnnouncementItem(s, !s.publishTime().isAfter(cursor)))
+                .map(s -> new UserAnnouncementItem(s, receipts.contains(s.id())))
                 .toList();
     }
 
     /** 当前用户的未读公告数。 */
     @Transactional(readOnly = true)
     public long countUnread(Long userId, Set<String> userRoles, Set<String> userTags) {
-        List<AnnouncementSnapshot> visible = filterVisible(userRoles, userTags, now());
-        LocalDateTime cursor = resolveCursor(userId);
+        List<AnnouncementSnapshot> visible = visibleNow(userRoles, userTags);
+        Set<Long> receipts = resolveReceipts(userId, visible);
         return visible.stream()
-                .filter(s -> s.publishTime().isAfter(cursor))
+                .filter(s -> !receipts.contains(s.id()))
                 .count();
     }
 
     /**
-     * 推进当前用户游标到最新一条可见公告的 publish_time。
+     * 只确认本次操作实际可见的公告，补录或后来新增的同一时刻公告保持未读。
      *
      * <p>没有可见公告时不写游标。已有游标只能前进，不能以请求时间替代发布时间。
      */
@@ -82,7 +82,8 @@ public class AnnouncementQueryApplicationService {
     public void markAllRead(Long userId, Set<String> userRoles, Set<String> userTags) {
         writes.requireWritable();
         var asOf = now();
-        List<AnnouncementSnapshot> visible = filterVisible(userRoles, userTags, asOf);
+        var active = announcementCache.loadActive(asOf);
+        var visible = filterVisible(active, userRoles, userTags, asOf);
         if (visible.isEmpty()) {
             return;
         }
@@ -93,18 +94,29 @@ public class AnnouncementQueryApplicationService {
 
         UserAnnouncementCursor cursor = cursorRepository.findByUserId(userId)
                 .orElseGet(() -> UserAnnouncementCursor.initial(userId, maxPublishTime));
+        cursor.acknowledge(ids(active), ids(visible));
         cursor.advanceTo(maxPublishTime);
         cursorRepository.save(cursor);
         announcementCache.setCursor(userId, cursor.getLastReadPublishTime());
         log.info("user announcement cursor advanced: userId={}, time={}", userId, cursor.getLastReadPublishTime());
     }
 
-    private List<AnnouncementSnapshot> filterVisible(Set<String> userRoles, Set<String> userTags,
+    private static Set<Long> ids(List<AnnouncementSnapshot> items) {
+        return items.stream().map(AnnouncementSnapshot::id).collect(java.util.stream.Collectors.toSet());
+    }
+
+    private List<AnnouncementSnapshot> visibleNow(Set<String> roles, Set<String> tags) {
+        var asOf = now();
+        return filterVisible(announcementCache.loadActive(asOf), roles, tags, asOf);
+    }
+
+    private List<AnnouncementSnapshot> filterVisible(List<AnnouncementSnapshot> active,
+                                                     Set<String> userRoles, Set<String> userTags,
                                                      LocalDateTime asOf) {
         Set<String> roles = userRoles == null ? Set.of() : userRoles;
         Set<String> tags = userTags == null ? Set.of() : userTags;
         // 一个请求只取一次时间。快照可能跨越到期点，命中和回源均按数据库的左闭右开区间判断。
-        return announcementCache.loadActive(asOf).stream()
+        return active.stream()
                 .filter(s -> !s.publishTime().isAfter(asOf) && (s.expireTime() == null || s.expireTime().isAfter(asOf)))
                 .filter(s -> isVisibleTo(s, roles, tags))
                 .toList();
@@ -120,22 +132,17 @@ public class AnnouncementQueryApplicationService {
         };
     }
 
-    /**
-     * 取用户游标——优先 Redis；缓存未命中回 DB；都没有则视为 epoch 起点（=全部未读）。
-     */
-    private LocalDateTime resolveCursor(Long userId) {
+    private Set<Long> resolveReceipts(Long userId, List<AnnouncementSnapshot> visible) {
         LocalDateTime cached = announcementCache.getCursor(userId);
-        if (cached != null) {
-            return cached;
+        if (cached != null && visible.stream().allMatch(s -> s.publishTime().isAfter(cached))) {
+            return Set.of();
         }
         long started = System.nanoTime();
-        LocalDateTime fromDb = cursorLoads.load(() -> cursorRepository.findByUserId(userId)
-                .map(UserAnnouncementCursor::getLastReadPublishTime)
-                .orElse(LocalDateTime.of(1970, 1, 1, 0, 0)));
-        // 慢查询不回填，避免将过期前的旧快照重新延长一个完整窗口。
-        if (System.nanoTime() - started < java.util.concurrent.TimeUnit.SECONDS.toNanos(1)) {
-            announcementCache.setCursor(userId, fromDb);
+        var cursor = cursorLoads.load(() -> cursorRepository.findByUserId(userId));
+        if (cached == null && System.nanoTime() - started < java.util.concurrent.TimeUnit.SECONDS.toNanos(1)) {
+            announcementCache.setCursor(userId, cursor.map(UserAnnouncementCursor::getLastReadPublishTime)
+                    .orElse(LocalDateTime.of(1970, 1, 1, 0, 0)));
         }
-        return fromDb;
+        return cursor.map(UserAnnouncementCursor::receipts).orElse(Set.of());
     }
 }

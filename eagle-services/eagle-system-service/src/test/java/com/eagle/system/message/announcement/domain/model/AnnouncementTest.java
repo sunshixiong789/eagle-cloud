@@ -22,6 +22,15 @@ class AnnouncementTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 5, 21, 12, 0);
 
+    @Test
+    @DisplayName("已过期和恰到期的即时公告都必须拒绝")
+    void shouldRejectExpiredWhenPublishing() {
+        for (var end : List.of(NOW, NOW.minusSeconds(1))) {
+            assertThrows(DomainException.class, () -> Announcement.publish(AnnouncementCategory.SYSTEM,
+                    "t", "c", TargetType.ALL, null, NOW.minusHours(1), end, NOW));
+        }
+    }
+
     @Nested
     @DisplayName("publish")
     class Publish {
@@ -184,6 +193,6 @@ class AnnouncementTest {
 
     private Announcement publishAll(LocalDateTime publishTime, LocalDateTime expireTime) {
         return Announcement.publish(AnnouncementCategory.SYSTEM, "t", "c",
-                TargetType.ALL, null, publishTime, expireTime);
+                TargetType.ALL, null, publishTime, expireTime, publishTime.minusSeconds(1));
     }
 }

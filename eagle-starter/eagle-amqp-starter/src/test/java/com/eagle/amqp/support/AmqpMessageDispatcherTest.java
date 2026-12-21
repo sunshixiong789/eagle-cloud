@@ -4,6 +4,9 @@ import com.eagle.amqp.listener.AbstractAmqpListener;
 import com.eagle.amqp.listener.AbstractDlqListener;
 import com.eagle.amqp.properties.AmqpProperties;
 import com.eagle.common.event.BaseEvent;
+import com.eagle.common.tenant.TenantContextHolder;
+import com.eagle.common.tenant.TenantProperties;
+import com.eagle.common.tenant.TenantRuntime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -122,6 +125,36 @@ class AmqpMessageDispatcherTest {
         ArgumentCaptor<SampleEvent> event = ArgumentCaptor.forClass(SampleEvent.class);
         verify(deadLetters).accept(event.capture(), eq(attempts));
         assertThat(event.getValue().getEventId()).isEqualTo(EVENT_ID);
+    }
+
+    @Test
+    @DisplayName("死信正文或回落头部的租户无效时隔离原件，恢复外层租户并继续处理全局事件")
+    void shouldQuarantineInvalidTenantWhenDeadLetterIsParseable() {
+        var props = new TenantProperties();
+        props.setEnabled(true);
+        TenantRuntime.configureForTest(props);
+        TenantContextHolder.setTenantId("outer");
+        try {
+            var rows = new java.util.HashMap<String, byte[]>();
+            var target = new SampleDlqListener(deadLetters);
+            var quarantine = new DeadLetterQuarantine((id, queue, bytes) -> rows.putIfAbsent(id, bytes) == null,
+                    null, queue -> { throw new AssertionError(queue); });
+            var guarded = new AmqpMessageDispatcher(new ObjectMapper(), quarantine);
+            var invalid = message("{\"tenantId\":\"bad id\",\"eventId\":\"body\"}");
+            var header = message(VALID_JSON);
+            header.getMessageProperties().setHeader(TenantRuntime.getHeaderName(), "bad id");
+            for (var item : List.of(invalid, header, invalid, header)) {
+                guarded.dispatch(target, item);
+                assertThat(TenantContextHolder.getTenantId()).isEqualTo("outer");
+            }
+            assertThat(rows.values()).containsExactlyInAnyOrder(invalid.getBody(), header.getBody());
+            verifyNoInteractions(deadLetters);
+            guarded.dispatch(target, message(VALID_JSON));
+            verify(deadLetters).accept(any(), org.mockito.ArgumentMatchers.anyInt());
+        } finally {
+            TenantContextHolder.clear();
+            TenantRuntime.reset();
+        }
     }
 
     @Test

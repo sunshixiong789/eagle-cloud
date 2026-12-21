@@ -211,6 +211,23 @@ tasks.named('check') {
         inputs.monolithJar.from(serviceJars.monolith)
     }
     inputs.dockerfile.set(rootProject.layout.projectDirectory.file('eagle-services/Dockerfile'))
+    tasks.register("${mode}RecoveryProbe", JavaExec) {
+        group = 'verification'
+        description = "Run isolated ${mode} rollback, recovery and cache fault probes."
+        classpath = sourceSets.smokeTest.runtimeClasspath
+        mainClass = 'com.eagle.smoke.RecoveryAcceptanceProbe'
+        maxHeapSize = '384m'
+        jvmArgs '-XX:ActiveProcessorCount=2'
+        jvmArgumentProviders.add(inputs)
+        environment 'EAGLE_RELIABILITY', 'true'
+        systemProperty 'eagle.smoke.monolithHa', (mode == 'ha').toString()
+        systemProperty 'eagle.smoke.task', mode
+        systemProperty 'eagle.smoke.minioImage', providers.gradleProperty('eagleSmokeMinioImage')
+                .getOrElse('quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z')
+        systemProperty 'eagle.smoke.startupTimeout', 'PT5M'
+        args mode
+        timeout = Duration.ofMinutes(25)
+    }
     tasks.register("${mode}CapacityProbe", JavaExec) {
         group = 'verification'
         description = "Run the isolated ${mode} tenant capacity and soak scenario."

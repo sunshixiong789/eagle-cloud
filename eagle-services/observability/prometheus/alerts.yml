@@ -1,16 +1,35 @@
 groups:
   - name: eagle-cloud-core
     rules:
-      # 两个副本读取同一数据库。短暂采集空窗不应被当作恢复。
+      # 只汇总仍在采样的副本。默认每分钟采样一次，允许两次抖动和一次抓取延迟。
+      - record: eagle:file_recovery:fresh
+        expr: |
+          max by (service) (eagle_file_recovery_exhausted
+            and on (job, instance, service) (time() - eagle_file_recovery_last_success_seconds < 150))
+      - alert: EagleFileRecoverySamplingStale
+        expr: |
+          count by (service) ((up{job=~"eagle-(system|monolith)"} == 1)
+            unless on (job, instance, service) (time() - eagle_file_recovery_last_success_seconds < 150)) > 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "文件恢复采样停更 ({{ $labels.service }})"
+          description: "{{ $value }} 个副本未提供有效样本。检查采样失败计数和调度器，禁止据此判定积压清零。"
+
+      # 全部样本未知期间保持已经触发的故障，直至至少一个副本取得有效零值。
       - alert: EagleFileRecoveryExhausted
-        expr: max by (service) (eagle_file_recovery_exhausted) > 0
+        expr: |
+          (eagle:file_recovery:fresh > 0)
+          or on (service) (max by (service) (ALERTS{alertname="EagleFileRecoveryExhausted",alertstate="firing"})
+            unless on (service) eagle:file_recovery:fresh)
         for: 15s
         keep_firing_for: 2m
         labels:
           severity: critical
         annotations:
           summary: "文件自动恢复耗尽 ({{ $labels.service }})"
-          description: "待人工处理 {{ $value }} 项。最早暂存年龄见 eagle_file_recovery_oldest_seconds。"
+          description: "采样有效时查看 eagle:file_recovery:fresh 获取积压量。全部停更时保留原告警。"
 
       - alert: EagleServiceDown
         expr: up{job=~"eagle-.+"} == 0

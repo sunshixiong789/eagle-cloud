@@ -58,7 +58,12 @@ class DictApplicationServiceTest {
 
     @TestConfiguration(proxyBeanMethods = false)
     @EnableCaching
-    static class CacheConfiguration {}
+    static class CacheConfiguration {
+        @org.springframework.context.annotation.Bean
+        com.eagle.system.dictionary.infrastructure.DictionaryRevision dictionaryRevision() {
+            return org.mockito.Mockito.mock(com.eagle.system.dictionary.infrastructure.DictionaryRevision.class);
+        }
+    }
 
     @Test
     @DisplayName("批查仅命中部分字典时，创建缺失字典在提交后失效，回滚保持原快照")
@@ -229,5 +234,64 @@ class DictApplicationServiceTest {
         assertThat(changed.name()).isEqualTo("新标签");
         assertThat(second.getName()).isEqualTo("末项");
         verify(dictRepository).saveAndFlush(dict);
+    }
+
+    @Test
+    @DisplayName("字典查询在失效后才完成时，单查和批查都只能回填旧代次")
+    void shouldKeepLateResultInOldGenerationWhenDictionaryChanges() {
+        var caches = new ConcurrentMapCacheManager("DICT_TYPE", "DICT_TYPES");
+        var version = new java.util.concurrent.atomic.AtomicLong();
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.register(CacheConfiguration.class);
+            context.registerBean(ConcurrentMapCacheManager.class, () -> caches);
+            context.registerBean(DictApplicationService.class, () -> service);
+            context.refresh();
+            var revision = context.getBean(com.eagle.system.dictionary.infrastructure.DictionaryRevision.class);
+            when(revision.current()).thenAnswer(call -> version.get());
+            var cached = context.getBean(DictApplicationService.class);
+            var type = DictType.USER_STATUS;
+            var original = sampleDict();
+            var after = Dict.create(type, "变更后", null, null);
+            ReflectionTestUtils.setField(after, "id", DICT_ID);
+            when(dictRepository.findByDictType(type)).thenAnswer(call -> {
+                version.incrementAndGet();
+                return Optional.of(original);
+            }).thenReturn(Optional.of(after));
+            when(dictRepository.findByDictTypeIn(List.of(type))).thenAnswer(call -> {
+                version.incrementAndGet();
+                return List.of(original);
+            }).thenReturn(List.of(after));
+            assertThat(cached.getDictByType(type.name()).dictName()).isEqualTo("用户状态");
+            assertThat(cached.getDictByType(type.name()).dictName()).isEqualTo("变更后");
+            assertThat(cached.getDictByTypes(List.of(type.name())).getFirst().dictName()).isEqualTo("用户状态");
+            assertThat(cached.getDictByTypes(List.of(type.name())).getFirst().dictName()).isEqualTo("变更后");
+        }
+    }
+
+    @Test
+    @DisplayName("失效后跨租户单查和批查共享四个回源名额，过载时立即失败")
+    void shouldBoundConcurrentLoadsWhenEvictionMisses() throws Exception {
+        var blocked = new java.util.concurrent.CountDownLatch(4);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var dict = sampleDict();
+        when(dictRepository.findByDictType(DictType.USER_STATUS)).thenAnswer(call -> {
+            blocked.countDown();
+            release.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            return Optional.of(dict);
+        });
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var running = java.util.stream.IntStream.range(0, 4)
+                    .mapToObj(n -> pool.submit(() -> service.getDictByType("USER_STATUS"))).toList();
+            try {
+                assertThat(blocked.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                assertThrows(com.eagle.common.exception.ServiceException.class,
+                        () -> service.getDictByTypes(List.of("USER_STATUS")));
+            } finally {
+                release.countDown();
+            }
+            for (var call : running) {
+                assertThat(call.get().dictName()).isEqualTo("用户状态");
+            }
+        }
     }
 }

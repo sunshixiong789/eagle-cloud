@@ -68,8 +68,13 @@ public class AmqpMessageDispatcher {
             try {
                 tenantId = AmqpTenantContextSupport.resolveTenantId(event, message);
             } catch (RuntimeException e) {
-                log.warn("[AMQP] invalid tenant id rejected: eventId={}", event.getEventId(), e);
-                throw new AmqpRejectAndDontRequeueException("invalid tenant id", e);
+                // 租户解析失败时不可信任正文、事件 ID 或异常文本。最终 DLQ 没有下一跳。
+                message.getMessageProperties().setContentType("application/octet-stream");
+                if (listener instanceof AbstractDlqListener<?> dlq) {
+                    quarantine.capture(dlq.resolveDlqName(), message.getBody());
+                    return;
+                }
+                throw new AmqpRejectAndDontRequeueException("invalid tenant id");
             }
             if (tenantId != null) {
                 TenantContextHolder.setTenantId(tenantId);

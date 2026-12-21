@@ -59,8 +59,11 @@ class MultiTenancySmokeTest {
             .build();
 
     @BeforeAll
-    static void startServices(@TempDir Path workDir) throws IOException, InterruptedException {
+    static void startServices(@TempDir Path workDir) throws Exception {
         SERVICES.start(workDir);
+        if (SERVICES instanceof ProductionServices cluster) {
+            InvalidTenantProbe.verify(cluster);
+        }
     }
 
     @Test
@@ -222,6 +225,7 @@ class MultiTenancySmokeTest {
         if (SERVICES instanceof MonolithServices mono && mono.clustered()) {
             refreshEndpoint = systems.getLast();
         }
+        verifyDeniedUpload(gateway, systems, adminToken, aliceAccountId);
         verifyUploadRetry(systems, adminToken, tenantAlpha, tenantBeta);
         verifyTenantPressure(gateway, systems.getFirst(), adminToken, aliceAlphaToken, aliceBetaToken);
         BlacklistConsistencyProbe.verify(gateway, adminToken, SERVICES instanceof ProductionServices cluster
@@ -684,8 +688,9 @@ class MultiTenancySmokeTest {
                             (?, 'SYSTEM', 'ALL', '晚', 'b', timestamp '2026-01-01 10:00:00.123457', false, now(), 0)
                      """);
              var cursor = conn.prepareStatement("""
-                     INSERT INTO user_announcement_cursor (tenant_id, user_id, last_read_publish_time, create_time, version)
-                     VALUES (?, ?, timestamp '2026-01-01 10:00:00.123456', now(), 0)
+                     INSERT INTO user_announcement_cursor (tenant_id, user_id, last_read_publish_time, create_time, version, read_ids)
+                     VALUES (?, ?, timestamp '2026-01-01 10:00:00.123456', now(), 0,
+                             (select id::text from announcement where tenant_id='t-alpha' and title='早'))
                      """)) {
             insert.setString(1, tenant);
             insert.setString(2, tenant);
@@ -886,7 +891,7 @@ class MultiTenancySmokeTest {
                 .POST(HttpRequest.BodyPublishers.ofString(multipart));
     }
 
-    private static long verifyFileRoundTrip(URI gateway, String token) throws Exception {
+    static long verifyFileRoundTrip(URI gateway, String token) throws Exception {
         var upload = send(HTTP, fileUpload(gateway, token), 201);
         long id = json(upload).path("id").asLong();
         assertThat(id).isPositive();
@@ -1100,7 +1105,7 @@ class MultiTenancySmokeTest {
         return request.uri().resolve(response.headers().firstValue("Location").orElseThrow());
     }
 
-    private static HttpRequest.Builder request(URI service, String path) {
+    static HttpRequest.Builder request(URI service, String path) {
         return HttpRequest.newBuilder(service.resolve(path)).timeout(Duration.ofSeconds(10));
     }
 
@@ -1213,6 +1218,40 @@ class MultiTenancySmokeTest {
                 + "Content-Type: text/plain\r\n\r\n" + "x".repeat(size) + "\r\n--upload--\r\n";
         return authorized(node, path, token).header("X-Tenant-Id", tenant).header("Idempotency-Key", key)
                 .header("Content-Type", "multipart/form-data; boundary=upload").POST(HttpRequest.BodyPublishers.ofString(body));
+    }
+
+    private static void verifyDeniedUpload(URI gateway, List<URI> nodes, String admin, long owner) throws Exception {
+        String tenant = "t-alpha";
+        send(HTTP, postJson(authorized(gateway, "/system/roles", admin).header("X-Tenant-Id", tenant),
+                Map.of("roleName", "验收角色", "roleCode", "review_role", "roleDesc", "review", "sortOrder", 1)), 201);
+        long actor = registerAndAwaitUser(gateway, "mt-scope", "13911112223", "mt-scope@example.com");
+        long role = findTenantRoleId(gateway, admin, tenant, "review_role");
+        send(HTTP, putJson(authorized(gateway, "/system/roles/" + role + "/data-scope", admin)
+                .header("X-Tenant-Id", tenant), Map.of("scope", "CUSTOM", "owners", List.of(owner))), 200);
+        send(HTTP, postJson(authorized(gateway, "/system/api/tenant/members", admin).header("X-Tenant-Id", tenant),
+                Map.of("accountId", actor, "roleIds", List.of(role), "owner", false)), 201);
+        String token = accessToken(switchTenant(gateway, loginPkce(gateway, "mt-scope", "Password#12345"), tenant));
+        String key = UUID.randomUUID().toString();
+        var calls = List.of(nodes.getFirst(), nodes.getLast()).stream().map(node ->
+                HTTP.sendAsync(attachment(node, "/api/files", token, tenant, key, 31).build(),
+                        HttpResponse.BodyHandlers.ofString())).toList();
+        for (var call : calls) {
+            var response = call.get(30, TimeUnit.SECONDS);
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(403);
+            assertThat(json(response).path("errorCode").asInt()).isEqualTo(40008);
+        }
+        send(HTTP, attachment(nodes.getLast(), "/api/files", token, tenant, key, 31), 403);
+        try (var db = SERVICES.systemDatabase(); var sql = db.prepareStatement(
+                "select count(*), coalesce(sum(size),0) from sys_file where tenant_id=? and uploaded_by=?")) {
+            sql.setString(1, tenant);
+            sql.setString(2, Long.toString(actor));
+            try (var rows = sql.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getLong(1)).isZero();
+                assertThat(rows.getLong(2)).isZero();
+            }
+        }
+        System.out.println("T04 excludedUploader=403 concurrent=2 retry=403 files=0 bytes=0");
     }
 
     private static void verifyUploadRetry(List<URI> nodes, String token, String alpha, String beta) throws Exception {
@@ -1405,11 +1444,18 @@ class MultiTenancySmokeTest {
         }
     }
 
+    static long activeRevision() throws Exception {
+        try (var db = SERVICES.systemDatabase(); var sql = db.createStatement();
+             var row = sql.executeQuery("select revision from sys_snapshot_revision where scope='announcement:t-alpha'")) {
+            return row.next() ? row.getLong(1) : 0;
+        }
+    }
+
     private static void verifyAnnouncementExpiry(List<URI> systems, long accountId, String alpha, String beta)
             throws Exception {
         var redis = SERVICES.cache();
         var keys = redis.execInContainer("redis-cli", "--no-auth-warning", "-a", SERVICES.cachePassword(),
-                "--scan", "--pattern", "*t:t-alpha:announcement:active:v1");
+                "--scan", "--pattern", "*t:t-alpha:announcement:active:v2:" + activeRevision());
         String key = keys.getStdout().strip();
         assertThat(key).isNotEmpty().doesNotContain("\n");
         // 与应用容器的 TZ 对齐。只在植入样本时清一次缓存，之后确认 Redis 仍保留原快照。
@@ -1429,6 +1475,7 @@ class MultiTenancySmokeTest {
             String count = list + "/unread-count";
             assertThat(json(send(HTTP, authorized(primary, count, alpha), 200)).path("count").asLong()).isOne();
             assertThat(json(send(HTTP, authorized(peer, list, alpha), 200)).size()).isEqualTo(3);
+            key = key.substring(0, key.lastIndexOf(':') + 1) + activeRevision();
             long initial = activeTtl(key);
             await().atMost(Duration.ofSeconds(15)).pollInterval(Duration.ofMillis(150)).until(() -> {
                 try (var rows = sql.executeQuery("""

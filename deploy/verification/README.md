@@ -126,13 +126,20 @@ Gradle 需提前缓存依赖。上面只选取一条端到端用例在三种规�
 - `monolith_file_recovery_ms` 来自单体用例的 A08 行，并用于区分精简单体和高可用单体。计时从调用停止写入实例到原文件校验和新文件读写完成，包含停机开销，精简版还包括重启时间。两种规格的报告对调、记录缺失或超出 300 秒均拒收。未覆盖真实主机故障。
 - 恢复演练在两个租户下用同一账号放置同名同大小、内容不同的文件，按恢复后的成员和对象键读取本地文件与 MinIO。`tenant_file_sha256` 保存逐租户摘要，`file_sha256` 延续原 blue 文件字段。按全库恢复核对，未提供单租户时间点恢复。
 
+## 暂存恢复、快照与回退复验
+
+- `python3 -B deploy/verification/recovery.py` 对真实临时 PostgreSQL、Redis、MinIO 和本地文件执行备份还原。暂存需按租户和文件 ID 匹配元数据并核验哈希、字节、发布状态、次数、租约、永久保留时间及台账。负例在回滚事务内执行。数据还原耗时不包括应用重启。
+- `./gradlew :eagle-services:eagle-smoke-test:liteRecoveryProbe` 另测停写、备份、还原到新数据库、重启真实应用、旧文件下载和新读写，记录到业务可用为止的时间。`haRecoveryProbe` 使用两个单体实例检查迟到的 Redis 回填，`servicesRecoveryProbe` 走三服务入口。三项任务在各自的一次性环境核对注册权威判定、连接池、缓存故障与普通读写分位数。只有显式指定上版镜像时才做兼容演练，见[独立签收](../release/README.md#归档回退的独立签收)。
+- 公告 `read_ids` 只记录点击全部已读时可见的 ID，补录、迟提交和获得角色后首次可见的内容需要重新确认。迁移只继承旧读位内已生效、未撤回的全员公告，旧版无法还原历史角色与标签，定向信息会重新提示。停写后升级，回退到旧应用前暂停公告发布和已读操作，防止旧应用写入缺失回执。公告 `active:v2` 和字典 `v5` 读时都需按数据库代次选键。禁止跳过迁移或复用其他数据库的 Redis 空间，恢复数据库时重建相应快照。
+- 文件恢复、文件指标、预约发布各占一个独立的固定延迟任务。黑名单缓存修复最多四个在途任务，满额时仍按数据库结论执行。观察 `eagle_blacklist_repair_active`、`eagle_blacklist_repair_skipped_total` 与 `eagle_blacklist_repair_failures_total`，同时核对缓存写入失败日志。
+
 ## 文件恢复告警
 
-System 和单体从共享库定时读取已耗尽且租约到期的数量 `eagle_file_recovery_exhausted` 与最老任务年龄 `eagle_file_recovery_oldest_seconds`。采样失败保留上次结果，采集目标失联另查可用性告警。按安装隔离采集范围，同一安装按服务取最大值，避免把多副本的同一积压相加。`EagleFileRecoveryExhausted` 持续 15 秒触发，清零后保留 2 分钟以容忍滚动重启。
+System 和单体从共享库定时读取已耗尽且租约到期的数量 `eagle_file_recovery_exhausted` 与最老任务年龄 `eagle_file_recovery_oldest_seconds`。采样失败保留上次结果，同时检查 `eagle_file_recovery_last_success_seconds` 和 `eagle_file_recovery_sample_failures_total`。首次未成功时最后成功时间为零、积压值未知。按安装隔离采集范围，`eagle:file_recovery:fresh` 只对最近 150 秒内成功采样的副本按服务取最大值。该阈值匹配默认每分钟一次的调度，变更周期时同步调整。抓取正常但任一副本缺失有效时间戳会触发 `EagleFileRecoverySamplingStale`。全部停更时已触发的积压告警保持，直至出现有效零值。实例失联另查可用性告警。`EagleFileRecoveryExhausted` 持续 15 秒触发，清零后保留 2 分钟以容忍滚动重启。
 
 生产需接通 Alertmanager。配置 Prometheus 的 `receivers/alertmanagers.json`，把[专用示例](../../eagle-services/observability/prometheus/file-recovery.alertmanager.yml)中的子路由和接收器合并到现有配置，保留其他告警的根路由。此示例的 `other-rules` 不发送通知。按 `alertname` 和 `service` 分组，保留初次等待 10 秒、分组间隔 30 秒、持续故障每 4 小时提醒及 `send_resolved`。通过只读挂载 `/run/secrets/file-recovery-url` 提供接收地址，单次超时 5 秒。由 Alertmanager 重试临时失败，接收端需按组和状态幂等处理超时后的重投。上线前用测试接收器核对一组告警和恢复，再接入值班渠道。
 
-执行 `python3 -B deploy/verification/telemetry.py --files` 在本地隔离网络验证 503、超时、持久积压、两副本陆续重启和清空。演练缩短时序，通知不含文件、凭据或租户信息。
+执行 `python3 -B deploy/verification/telemetry.py --files` 在本地隔离网络验证 503、超时、持久积压、两副本陆续重启、逐一停止采样、全部停更、单一新鲜零值及最终恢复。演练缩短时序，通知不含文件、凭据或租户信息。
 
 ## 成员规模与生成服务验证
 

@@ -8,7 +8,7 @@ route:
   routes:
     - receiver: file-recovery
       matchers:
-        - 'alertname="EagleFileRecoveryExhausted"'
+        - 'alertname=~"EagleFileRecovery(Exhausted|SamplingStale)"'
 receivers:
   - name: other-rules
   - name: file-recovery

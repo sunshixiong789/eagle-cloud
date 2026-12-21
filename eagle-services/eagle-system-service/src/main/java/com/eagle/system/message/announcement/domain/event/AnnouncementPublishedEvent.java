@@ -4,6 +4,9 @@ import com.eagle.common.event.BaseEvent;
 import com.eagle.system.message.announcement.domain.model.AnnouncementCategory;
 import com.eagle.system.message.announcement.domain.model.TargetType;
 import lombok.Getter;
+import org.jspecify.annotations.Nullable;
+
+import java.time.LocalDateTime;
 
 /**
  * 公告发布领域事件。
@@ -24,9 +27,17 @@ public class AnnouncementPublishedEvent extends BaseEvent {
     private final TargetType targetType;
     private final String title;
     private final String content;
+    private final @Nullable LocalDateTime expireTime;
 
     public AnnouncementPublishedEvent(Long announcementId, AnnouncementCategory category,
                                       TargetType targetType, String title, String content) {
+        this(announcementId, category, targetType, title, content, null);
+    }
+
+    public AnnouncementPublishedEvent(Long announcementId, AnnouncementCategory category,
+                                      TargetType targetType, String title, String content,
+                                      @Nullable LocalDateTime expireTime) {
+        this.expireTime = expireTime;
         this.announcementId = announcementId;
         this.category = category;
         this.targetType = targetType;

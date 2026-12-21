@@ -34,6 +34,14 @@ class MessageRealtimePushListenerTest {
     @Mock
     private BusinessMetrics metrics;
 
+    @Test
+    @DisplayName("提交和异步等待跨过到期点时禁止全员广播")
+    void shouldSkipBroadcastWhenExpiredAfterCommit() {
+        listener.onAnnouncementPublished(new AnnouncementPublishedEvent(2L, AnnouncementCategory.SYSTEM,
+                TargetType.ALL, "标题", "正文", java.time.LocalDateTime.now().minusSeconds(1)));
+        verifyNoInteractions(sessionManager);
+    }
+
     @InjectMocks
     private MessageRealtimePushListener listener;
 

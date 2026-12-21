@@ -94,6 +94,17 @@ def migrate(cid, db, service):
         if db == "legacy" and f.name.startswith("V202612180001"):
             sql(cid, db, """INSERT INTO sys_tenant(tenant_id,name,status,create_time)
                 VALUES ('old','fixture','DELETED',now())""")
+        if db == "legacy" and f.name.startswith("V202612210003"):
+            sql(cid, db, """
+                INSERT INTO user_announcement_cursor(tenant_id,user_id,last_read_publish_time,create_time,version)
+                    VALUES ('blue',72,timestamp '2026-01-01 01:01:01',now(),0);
+                INSERT INTO announcement(id,tenant_id,category,target_type,title,content,publish_time,
+                                         revoked,publication_pending,create_time,version)
+                SELECT id,tenant,'SYSTEM',audience,'fixture','x',timestamp '2026-01-01 01:01:01',
+                       false,pending,now(),0
+                FROM (VALUES (1,'blue','ALL',false),(2,'red','ALL',false),(3,'blue','ALL',true),
+                             (4,'blue','ROLE',false)) AS a(id,tenant,audience,pending);
+            """)
         if f.name.startswith("V202612160001"):
             sql(cid, db, """INSERT INTO oauth2_authorization
             (id, registered_client_id, principal_name, authorization_grant_type, refresh_token_value, access_token_metadata)
@@ -114,6 +125,8 @@ def exercise(cid):
     migrate(cid, "legacy", "system")
     check(sql(cid, "legacy", """SELECT count(*) FROM sys_tenant WHERE tenant_id='old'
         AND status='DELETED' AND closure_due_at IS NULL""") == "1", "历史终态丢失")
+    check(sql(cid, "legacy", "SELECT read_ids FROM user_announcement_cursor WHERE user_id=72") == "1",
+          "旧读位迁移越过租户、受众或预约边界")
     for db in ("auth", "system"):
         migrate(cid, db, db)
     sql(cid, "auth", """
@@ -145,6 +158,11 @@ def exercise(cid):
     sql(cid, "system", """
         INSERT INTO sys_pending_file_upload(tenant_id,file_id,payload,retry_at,create_time,version,recovery_attempts)
         VALUES ('blue',901,decode('01','hex'),now()-interval '1 minute',now(),0,8);
+        INSERT INTO sys_file(id,tenant_id,deleted,create_time,size,version,bucket,object_key,original_name,
+                             uploaded_by,content_type,content_hash)
+            SELECT id,tenant,true,now(),1,0,'smoke',tenant||'/'||id,'staged.txt','72','text/plain',
+                   encode(sha256(decode(payload,'hex')),'hex')
+            FROM (VALUES (901,'blue','01'), (902,'closed','02'), (903,'blue','03')) AS data(id,tenant,payload);
         GRANT SELECT ON sys_upload_operations TO reader;""")
     check(sql(cid, "system", "SET ROLE reader; SELECT exhausted FROM sys_upload_operations") == "t",
           "预算耗尽未显示")
@@ -155,7 +173,8 @@ def exercise(cid):
     check(sql(cid, "system", "SELECT count(*) FROM sys_upload_replay") == "1", "补偿审计不唯一")
     sql(cid, "system", """
         INSERT INTO sys_pending_file_upload(tenant_id,file_id,payload,retry_at,create_time,version,recovery_attempts)
-        VALUES ('closed',902,decode('02','hex'),now()-interval '1 minute',now(),0,8);
+        VALUES ('closed',902,decode('02','hex'),now()-interval '1 minute',now(),0,8),
+               ('blue',903,decode('03','hex'),now()-interval '1 minute',now(),0,8);
         UPDATE sys_pending_file_upload SET retained_at=now() WHERE file_id=902;
         UPDATE sys_pending_file_upload SET retained_at=retained_at WHERE file_id=902;""")
     check(sql(cid, "system", operation("upload"), "file_id=902", "ticket=OPS-902", "tenant_id=closed",
@@ -307,19 +326,51 @@ def retention(cid):
         SELECT count(*) FROM outbox_record WHERE id='FAILED'""") == "1\n1", "误删失败消息")
 
 
-def inventory(cid):
+def inventory(cid, mutation=""):
     queries = {
         "auth": ["SELECT id,status FROM auth_account ORDER BY id", "SELECT count(*) FROM oauth2_authorization",
                  "SELECT id,status,payload FROM outbox_record ORDER BY id", "SELECT * FROM eagle_account_event_replay", "SELECT * FROM auth_replayed_snapshot",
                  "SELECT * FROM auth_change_audit ORDER BY seq", "SELECT * FROM auth_change_archive ORDER BY seq"],
         "system": ["SELECT tenant_id,status FROM sys_tenant ORDER BY tenant_id", "SELECT tenant_id,account_id,owner FROM sys_tenant_member ORDER BY tenant_id,account_id",
-                   "SELECT tenant_id,object_key,size FROM sys_file ORDER BY tenant_id,id", "SELECT event_id,status FROM sys_dead_letter",
+                   """SELECT tenant_id,id,deleted,size,bucket,object_key,original_name,uploaded_by,
+                             content_type,content_hash,upload_key_hash,version FROM sys_file ORDER BY tenant_id,id""",
+                   """SELECT p.tenant_id,p.file_id,encode(sha256(p.payload),'hex'),octet_length(p.payload),
+                             p.recovery_attempts,p.retry_at,p.retained_at,p.create_time,p.version,
+                             f.id IS NOT NULL AS associated
+                      FROM sys_pending_file_upload p LEFT JOIN sys_file f
+                        ON f.tenant_id=p.tenant_id AND f.id=p.file_id ORDER BY p.tenant_id,p.file_id""",
+                   "SELECT * FROM sys_upload_recovery_log ORDER BY seq",
+                   "SELECT tenant_id,sum(size) FROM sys_file GROUP BY tenant_id ORDER BY tenant_id", "SELECT event_id,status FROM sys_dead_letter",
                    "SELECT * FROM user_message_failure", "SELECT * FROM sys_upload_replay",
                    "SELECT * FROM sys_change_audit ORDER BY seq", "SELECT * FROM sys_change_archive ORDER BY seq"]}
     for db, name in (("system", "sys"), ("auth", "auth")):
         queries[db] += [f"SELECT * FROM {name}_retention_{table} ORDER BY 1,2"
                         for table in ["archive", "run", "hold", "policy"]]
-    return {db: hashlib.sha256(sql(cid, db, ";\n".join(query)).encode()).hexdigest() for db, query in queries.items()}
+    def digest(db, queries):
+        statement = ";\n".join(queries)
+        if mutation and db == "system":
+            statement = "BEGIN; " + mutation + "; " + statement + "; ROLLBACK;"
+        return hashlib.sha256(sql(cid, db, statement).encode()).hexdigest()
+    return {db: digest(db, query) for db, query in queries.items()}
+
+
+def verify_uploads(cid, expected):
+    check(sql(cid, "system", """
+        SELECT p.tenant_id,p.file_id,p.recovery_attempts,p.retained_at IS NOT NULL
+        FROM sys_pending_file_upload p JOIN sys_file f ON f.tenant_id=p.tenant_id AND f.id=p.file_id
+        WHERE f.deleted AND f.size=octet_length(p.payload) AND f.content_hash=encode(sha256(p.payload),'hex')
+        ORDER BY p.file_id""") == "blue|901|0|f\nclosed|902|8|t\nblue|903|8|f", "暂存与文件元数据关联或预算异常")
+    check(sql(cid, "system", """SELECT count(*) FROM sys_upload_recovery_log l JOIN sys_pending_file_upload p
+        USING (tenant_id,file_id) WHERE l.state='RETAINED' AND p.retained_at IS NOT NULL""") == "1",
+          "永久保留凭证缺失")
+    for change in ("UPDATE sys_pending_file_upload SET payload=decode('04','hex') WHERE file_id=901",
+                   "DELETE FROM sys_upload_recovery_log WHERE file_id=902 AND state='RETAINED'",
+                   "UPDATE sys_pending_file_upload SET tenant_id='red' WHERE file_id=903",
+                   "UPDATE sys_file SET deleted=false WHERE id=901",
+                   "UPDATE sys_pending_file_upload SET recovery_attempts=0 WHERE file_id=903",
+                   "UPDATE sys_pending_file_upload SET retained_at=NULL WHERE file_id=902"):
+        check(inventory(cid, change) != expected, "对账漏检 " + change)
+    check(inventory(cid) == expected, "负向验证未回滚")
 
 
 def main():
@@ -331,11 +382,11 @@ def main():
         # 同一账号加入两租户，原始文件名、大小相同，内容不同，防止恢复时只按账号或文件名覆盖。
         sql(pg, "system", """
             INSERT INTO sys_tenant(tenant_id,name,status,create_time,max_members)
-                VALUES ('red','fixture-red','ACTIVE',now(),5);
+                VALUES ('red','fixture-red','ACTIVE',now(),5), ('closed','fixture-closed','DELETED',now(),5);
             INSERT INTO sys_tenant_member(tenant_id,account_id,status,owner,joined_at,create_time)
                 VALUES ('red',72,'ACTIVE',true,now(),now());
             INSERT INTO sys_file(id,tenant_id,deleted,create_time,size,version,bucket,object_key,original_name,uploaded_by)
-                VALUES(902,'red',false,now(),13,0,'smoke','red/fixture','example.txt','72');""")
+                VALUES(904,'red',false,now(),13,0,'smoke','red/fixture','example.txt','72');""")
         store = stack.enter_context(object_store())
         expected = inventory(pg)
         docker("exec", redis, "redis-cli", "SET", "token:blacklist:old-session", "1", "EX", "3600")
@@ -367,6 +418,7 @@ def main():
         docker("restart", cache)
         wait(cache, REDIS)
         check(expected == inventory(target), "数据库恢复对账异常")
+        verify_uploads(target, expected)
         for tenant, expected_payload in PAYLOADS.items():
             # 按恢复后的成员和文件元数据寻址，校验两种存储都返回该租户的内容。
             key = sql(target, "system", """SELECT f.object_key FROM sys_file f
@@ -386,7 +438,7 @@ def main():
         sizes = sum(map(len, objects.values()))
         hashes = {tenant: hashlib.sha256(value).hexdigest() for tenant, value in objects.items()}
         check(len(set(hashes.values())) == len(PAYLOADS), "不同租户恢复成了同一内容")
-        print(json.dumps(dict(database_hash=expected, file_sha256=hashes["blue"], tenant_file_sha256=hashes,
+        print(json.dumps(dict(negative_controls=6, staged=3, database_hash=expected, file_sha256=hashes["blue"], tenant_file_sha256=hashes,
               backup_bytes=sum(map(len,dumps.values()))+len(rdb)+len(files)+sizes, minio_bytes=sizes,
               rpo_seconds=round(start-snapshot,3), rto_seconds=round(elapsed,3), after_snapshot_changes_excluded=2)))
 

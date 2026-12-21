@@ -20,6 +20,11 @@ import java.util.Optional;
 @Repository
 public interface AnnouncementRepository extends JpaRepository<Announcement, Long> {
 
+    /** 获取当前租户已提交的公告快照代次，尚未变更时返回零。 */
+    @Query(value = "select coalesce((select revision from sys_snapshot_revision "
+            + "where scope = concat('announcement:', :tenant)), 0)", nativeQuery = true)
+    long revision(@Param("tenant") String tenant);
+
     /** 加载缓存所需的全部活跃公告（未撤回、已发布、未过期），按 publish_time 升序。 */
     @Query("""
             SELECT a FROM Announcement a

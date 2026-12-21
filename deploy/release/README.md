@@ -81,3 +81,13 @@ CI 与正式候选调用同一份 [专项清单](quality.py)。标签流水线�
 
 - 已设置 `EAGLE_PREVIOUS_ARCHIVE_DIGEST=sha256:…` 时，标签流水线直接按该不可变摘要读取归档，即使 Actions 运行制品已过 30 天也不依赖它。未设置时才按 `EAGLE_PREVIOUS_RUN_ID` 获取唯一清单。任何一路失败都停止，不自动改信其他来源。
 - 读取归档不运行归档镜像。两条路径都走 `load_previous`，检查独立受信摘要、推广状态、版本和提交差异、同仓库四个摘要、OCI 标签和 ID，然后按原有门禁实跑回退写入与当前版本读取。手动派发仅供隔离验收。
+
+### 归档回退的独立签收
+
+新部署继续用原有 24 小时候选门禁。过期归档只允许回退到在役清单的 `previous`。回退不重打标签、不重新构建目标镜像、不执行数据库降级。摘流后暂停写入，先保存在役清单、迁移记录、未完成事件及对象清单。恢复前确认旧应用能读写当前 Schema，不兼容时停止回退。
+
+1. 在隔离环境按归档流程取回目标 `verified.json` 和四个镜像，使用独立发布记录中的 `EAGLE_PREVIOUS_SHA256`。在**在役版本**的源码目录执行 `python3 -B deploy/release/rehearse_rollback.py verified.json lite`，按需要选 `ha` 或 `services`。脚本检查本机镜像的仓储摘要、配置 ID、提交及版本标签。Lite 会恢复临时数据库并停当前、启上版、写入、停上版、重启当前后复查。HA 和三服务的本机兼容演练使用临时上版实例，不能代替实际入口和跨主机切换。正式复验需提供在役四个 `EAGLE_IMAGE_*`、`EAGLE_ID_*` 及 `EAGLE_CANDIDATE_SHA`，使用适用规格的隔离环境补齐真实拓扑、积压事件处理和切换证据。
+2. 将在役原件 `deployed.json`、目标原件 `verified.json` 放在专用签收目录。在 `rollback-evidence.json` 中写入 `source_sha256`、`target_sha256`、`mode`、`started`、`finished`、与在役原件一致的 `migrations`、与签收一致的 `topology`（Lite 为 `{}`）和 `checks`。所有时间为 Unix 秒。复验开始后 24 小时内生效。
+3. `checks` 必须有 `current_data`、`migration`、`pending_events`、`topology`、`return_to_current` 五项。每项为包含 `passed=true`、`evidence_uri` 和 `sha256` 的对象，摘要绑定同目录的 `rollback-<项名>.log` 脱敏原始证据。复核人逐项核对授权、已确认写入、待办无丢失或重复、迁移兼容、流量拓扑和回切结果。工具只核验材料绑定，不替复核人认定现场结果。
+4. 独立签收 `rollback.json` 必须包含 `purpose=rollback`、`approved=true`、`reviewer`、`mode`、`approved_at`、`expires_at`、在役 `source_sha256`、目标 `verified_sha256` 和复验 `evidence_sha256`。签收窗口最多一小时。高可用规格还需原有 `kubernetes`、`external` 和绑定目标摘要的两份跨主机见证。由受保护的部署记录下发 `EAGLE_DEPLOYED_SHA256`，独立审批方下发 `EAGLE_ROLLBACK_SHA256`，均不得从待验目录自取。
+5. 执行 `python3 -B deploy/release/admission.py rollback.json lite compose-env --rollback` 生成原摘要引用，或对相应规格使用 `helm-values --service <名称> --rollback`。切回后仍在同一窗口内执行 `docker --rollback` 或 `kubernetes --namespace <命名空间> --rollback` 子命令核对实例，复核业务读写和待办后才恢复接流。任一证据失效、规格改变或窗口结束均重新签收。普通批准文件与回退文件不能互换。
