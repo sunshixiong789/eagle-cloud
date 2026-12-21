@@ -3,10 +3,11 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import time
+from dataclasses import dataclass
+from pathlib import Path
 
 if __package__:
     from .candidate import validate_release, require
@@ -16,7 +17,37 @@ else:
 SPLIT = ("gateway", "auth", "system")
 
 
+@dataclass(frozen=True)
+class Topology:
+    replicas: int = 2
+    nodes: int = 2
+
+
+def kubernetes_topology(approval):
+    mode = approval["mode"]
+    if mode == "lite":
+        return {"monolith": Topology(1, 1)}
+    require(mode in ("ha", "services"), "未知 Kubernetes 部署规格")
+    names = SPLIT if mode == "services" else ("monolith",)
+    values = approval.get("kubernetes")
+    require(isinstance(values, dict) and set(values) == set(names), "缺少或多出 Kubernetes 服务签收")
+    result = {}
+    for name in names:
+        policy = values[name]
+        require(isinstance(policy, dict) and set(policy) == {"minReplicas", "minNodes"},
+                f"{name} 签收的拓扑字段不符")
+        replicas, nodes = policy["minReplicas"], policy["minNodes"]
+        require(type(replicas) is int and type(nodes) is int and replicas >= nodes >= 2,
+                f"{name} 签收的副本或节点下限不符")
+        result[name] = Topology(replicas, nodes)
+    return result
+
+
 def approved(path, mode):
+    return approved_inputs(path, mode)[0]
+
+
+def approved_inputs(path, mode):
     raw = path.read_bytes()
     require(hashlib.sha256(raw).hexdigest() == os.environ.get("EAGLE_APPROVAL_SHA256"),
             "缺少独立签收或签收摘要不符")
@@ -39,7 +70,7 @@ def approved(path, mode):
                     and witness["item"] == item and witness["accepted"] is True
                     and witness["reviewer"].strip() and witness["evidence_uri"].strip(),
                     "跨主机验收未通过或不属于本候选")
-    return manifest
+    return manifest, approval
 
 
 def verify_docker(manifest, containers, names):
@@ -67,7 +98,7 @@ def app_container(containers, app):
     return matches[0]
 
 
-def verify_rollout(manifest, name, deployment, replicasets, pods):
+def verify_rollout(manifest, name, deployment, replicasets, pods, topology=Topology()):
     app = "eagle-" + name + "-service"
     target = manifest["images"][name]
     ref = target["ref"]
@@ -80,7 +111,7 @@ def verify_rollout(manifest, name, deployment, replicasets, pods):
             and status.get("observedGeneration") == generation, f"{app} 部署未就绪或控制器代次落后")
     require(app_container(spec["template"]["spec"]["containers"], app)["image"] == ref,
             f"{app} 部署模板与批准镜像不符")
-    require(type(desired) is int and desired > 0 and len(pods) == desired
+    require(type(desired) is int and desired >= topology.replicas and len(pods) == desired
             and all(status.get(key) == desired for key in ("replicas", "updatedReplicas", "readyReplicas", "availableReplicas"))
             and not status.get("unavailableReplicas") and not status.get("terminatingReplicas"),
             f"{app} 滚动尚未完成或副本数量不符")
@@ -93,6 +124,7 @@ def verify_rollout(manifest, name, deployment, replicasets, pods):
             f"{app} 当前 ReplicaSet 归属、版本或镜像不符")
     uid = current[0]["metadata"]["uid"]
     seen = set()
+    nodes = set()
     for pod in pods:
         state = pod.get("status", {})
         pod_id = pod["metadata"].get("uid")
@@ -101,14 +133,43 @@ def verify_rollout(manifest, name, deployment, replicasets, pods):
                 and [c.get("status") for c in state.get("conditions", []) if c.get("type") == "Ready"] == ["True"],
                 f"{app} Pod 归属异常或整体未就绪")
         seen.add(pod_id)
+        node = pod["spec"].get("nodeName")
+        require(isinstance(node, str) and node and node == node.strip(), f"{app} 缺少实际调度节点")
+        nodes.add(node)
         declared = app_container(pod["spec"]["containers"], app)
         runtime = app_container(state.get("containerStatuses", []), app)
         image = runtime.get("imageID", "").split("://")[-1]
         require(declared["image"] == ref and runtime.get("ready") is True
                 and image in (ref, ref.split("@")[1], target["id"]), f"{app} 存在未就绪或混装的副本")
+    require(len(nodes) >= topology.nodes, f"{app} 独立调度节点不足")
+    return nodes
 
 
-def verify_kubernetes(manifest, names, namespace, context=None):
+def verify_hosts(app, nodes, topology, read):
+    if topology.nodes == 1:
+        return
+    hosts = set()
+    for name in sorted(nodes):
+        node = read("node", name)
+        meta = node["metadata"]
+        host = meta.get("labels", {}).get("kubernetes.io/hostname")
+        ready = [c["status"] for c in node.get("status", {}).get("conditions", []) if c.get("type") == "Ready"]
+        require(meta.get("name") == name and not meta.get("deletionTimestamp") and ready == ["True"]
+                and isinstance(host, str) and host and host == host.strip(), f"{app} 节点未就绪或缺少主机标识")
+        hosts.add(host)
+    require(len(hosts) >= topology.nodes, f"{app} 独立主机不足")
+
+
+def verify_autoscaling(app, autoscalers, topology):
+    for hpa in autoscalers:
+        spec = hpa["spec"]
+        target = spec["scaleTargetRef"]
+        if target["kind"] == "Deployment" and target["name"] == app:
+            minimum = spec.get("minReplicas", 1)
+            require(type(minimum) is int and minimum >= topology.replicas, f"{app} HPA 缩容下限不足")
+
+
+def verify_kubernetes(manifest, names, namespace, context=None, *, policies):
     kube = ["kubectl", "--context", context] if context else ["kubectl"]
 
     def read(*args):
@@ -124,16 +185,27 @@ def verify_kubernetes(manifest, names, namespace, context=None):
         labels = ",".join(f"{key}={value}" for key, value in selector.items())
         replicasets = read("replicasets", "-l", labels)
         pods = read("pods", "-l", labels)
-        verify_rollout(manifest, name, deployment, replicasets["items"], pods["items"])
-        checked[app] = deployment["metadata"]["resourceVersion"]
+        policy = policies[name]
+        nodes = verify_rollout(manifest, name, deployment, replicasets["items"], pods["items"], policy)
+        verify_hosts(app, nodes, policy, read)
+        checked[app] = (deployment["metadata"]["resourceVersion"], labels,
+                        {p["metadata"]["uid"]: p["metadata"]["resourceVersion"] for p in pods["items"]})
     # 多服务检查期间任一部署再变更，整批重查，避免拼接不同次发布的状态。
-    for app, version in checked.items():
-        require(version and read("deployment", app)["metadata"].get("resourceVersion") == version,
+    autoscalers = read("horizontalpodautoscalers.autoscaling")["items"]
+    for name in names:
+        app = "eagle-" + name + "-service"
+        verify_autoscaling(app, autoscalers, policies[name])
+        version, labels, versions = checked[app]
+        latest = read("pods", "-l", labels)["items"]
+        require(len(latest) == len(versions) and all(versions.values())
+                and {p["metadata"]["uid"]: p["metadata"]["resourceVersion"] for p in latest} == versions
+                and version and read("deployment", app)["metadata"].get("resourceVersion") == version,
                 f"{app} 核验期间发生变更，请重新核验")
 
 
-def helm_values(manifest, name):
-    return {"image": {"approvedRef": manifest["images"][name]["ref"], "run": manifest["run"]}}
+def helm_values(manifest, name, topology=Topology()):
+    return {"image": {"approvedRef": manifest["images"][name]["ref"], "run": manifest["run"]},
+            "topology": {"minReplicas": topology.replicas, "minNodes": topology.nodes}}
 
 
 def main():
@@ -145,11 +217,11 @@ def main():
     parser.add_argument("--namespace")
     parser.add_argument("--context", help="指定 kubectl 上下文，省略时沿用当前上下文")
     args = parser.parse_args()
-    manifest = approved(args.approval, args.mode)
+    manifest, approval = approved_inputs(args.approval, args.mode)
     names = SPLIT if args.mode == "services" else ("monolith",)
     if args.action == "helm-values":
         require(args.service in names, "服务与批准规格不符")
-        print(json.dumps(helm_values(manifest, args.service)))
+        print(json.dumps(helm_values(manifest, args.service, kubernetes_topology(approval)[args.service])))
     elif args.action == "compose-env":
         for name in names:
             repo, digest = manifest["images"][name]["ref"].split("@sha256:")
@@ -159,7 +231,7 @@ def main():
         verify_docker(manifest, items, names)
     else:
         require(args.namespace and re.fullmatch("[a-z0-9][a-z0-9-]*", args.namespace), "请指定命名空间")
-        verify_kubernetes(manifest, names, args.namespace, args.context)
+        verify_kubernetes(manifest, names, args.namespace, args.context, policies=kubernetes_topology(approval))
 
 
 if __name__ == "__main__":

@@ -3,6 +3,11 @@ fullnameOverride: ""
 
 replicaCount: 2
 
+# 生产使用签收包生成的最后一份 values，固定副本和 HPA 共用下限。
+topology:
+  minReplicas: 2
+  minNodes: 2
+
 image:
   approvedRef: ""
   run: ""

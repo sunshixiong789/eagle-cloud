@@ -73,7 +73,7 @@ def fixture_manifest(folder):
     return dict(manifest, reports=reports)
 
 
-def fixture_approval(folder, manifest):
+def fixture_approval(folder, manifest, **options):
     def write(name, body):
         raw = json.dumps(body).encode()
         (folder / name).write_bytes(raw)
@@ -83,7 +83,7 @@ def fixture_approval(folder, manifest):
                 accepted=True, reviewer="fixture", evidence_uri="fixture")) for k in ("P1-07", "P1-13")}
     now = int(time.time())
     return write("approval.json", dict(approved=True, reviewer="fixture", verified_sha256=verified,
-                 mode="services", external=external, approved_at=now, expires_at=now + 60))
+                 mode="services", external=external, approved_at=now, expires_at=now + 60, **options))
 
 
 
@@ -295,25 +295,90 @@ class PromotionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             admission.verify_rollout(self.manifest, name, deployment, replicasets, pods)
 
-    def rollout(self):
-        app = "eagle-system-service"
-        ref = admission.helm_values(self.manifest, "system")["image"]["approvedRef"]
+    def rollout(self, name="system", nodes=("node-a", "node-b")):
+        app = f"eagle-{name}-service"
+        ref = admission.helm_values(self.manifest, name)["image"]["approvedRef"]
         labels = {"app.kubernetes.io/name": app}
         container = dict(name=app, image=ref)
         revision = {admission.REVISION: "5"}
+        count = len(nodes)
         deployment = dict(
             metadata=dict(name=app, uid="deploy", resourceVersion="123", generation=12, annotations=revision),
-            spec=dict(replicas=2, selector=dict(matchLabels=labels),
+            spec=dict(replicas=count, selector=dict(matchLabels=labels),
                       template=dict(spec=dict(containers=[container.copy()]))),
-            status=dict(observedGeneration=12, replicas=2, updatedReplicas=2, readyReplicas=2, availableReplicas=2))
+            status=dict(observedGeneration=12, replicas=count, updatedReplicas=count, readyReplicas=count, availableReplicas=count))
         rs = dict(metadata=dict(uid="rs", annotations=revision.copy(),
                                 ownerReferences=[dict(controller=True, kind="Deployment", uid="deploy")]),
-                  spec=dict(replicas=2, template=dict(spec=dict(containers=[container.copy()]))))
-        pods = [dict(metadata=dict(uid=str(i), ownerReferences=[dict(controller=True, kind="ReplicaSet", uid="rs")]),
-                     spec=dict(containers=[container.copy()]),
+                  spec=dict(replicas=count, template=dict(spec=dict(containers=[container.copy()]))))
+        pods = [dict(metadata=dict(uid=str(i), resourceVersion=str(i + 5), ownerReferences=[dict(controller=True, kind="ReplicaSet", uid="rs")]),
+                     spec=dict(containers=[container.copy()], nodeName=node),
                      status=dict(phase="Running", conditions=[dict(type="Ready", status="True")],
-                                 containerStatuses=[dict(name=app, imageID=ref, ready=True)])) for i in range(2)]
+                                 containerStatuses=[dict(name=app, imageID=ref, ready=True)])) for i, node in enumerate(nodes)]
         return deployment, [rs], pods
+
+    def test_ready_replicas_must_span_nodes_even_after_scale_down(self):
+        for name in (*admission.SPLIT, "monolith"):
+            admission.verify_rollout(self.manifest, name, *self.rollout(name))
+            for nodes in [("a",), ("a", "a"), ("a", None), ("a", " "), ("a", "a", "a")]:
+                with self.subTest(name=name, nodes=nodes), self.assertRaises(ValueError):
+                    admission.verify_rollout(self.manifest, name, *self.rollout(name, nodes))
+
+    def test_approved_topology_is_bound_to_envelope_and_each_service(self):
+        manifest = dict(self.manifest, reports=self.reports)
+        policies = {name: dict(minReplicas=2, minNodes=2) for name in admission.SPLIT}
+        policies["system"] = dict(minReplicas=3, minNodes=3)
+        checksum = fixture_approval(self.folder, manifest, kubernetes=policies)
+        path = self.folder / "approval.json"
+        with patch.dict(os.environ, EAGLE_APPROVAL_SHA256=checksum):
+            candidate, approval = admission.approved_inputs(path, "services")
+            rules = admission.kubernetes_topology(approval)
+            values = admission.helm_values(candidate, "system", rules["system"])
+            self.assertEqual(values["topology"], policies["system"])
+            for nodes in [("a", "b"), ("a", "a", "b")]:
+                with self.assertRaises(ValueError):
+                    admission.verify_rollout(candidate, "system", *self.rollout(nodes=nodes), rules["system"])
+            admission.verify_rollout(candidate, "system", *self.rollout(nodes=("a", "b", "c")), rules["system"])
+            approval["kubernetes"]["system"]["minNodes"] = 2
+            path.write_text(json.dumps(approval))
+            with self.assertRaisesRegex(ValueError, "签收摘要"):
+                admission.approved_inputs(path, "services")
+
+    def test_incomplete_or_weak_ha_policy_cannot_relax_signed_limits(self):
+        for spec in [None, {}, {"system": {}}, {"monolith": dict(minReplicas=1, minNodes=1)},
+                     {"monolith": dict(minReplicas=2, minNodes=1)},
+                     {"monolith": dict(minReplicas=2, minNodes=3)},
+                     {"monolith": dict(minReplicas="2", minNodes=2)},
+                     {"monolith": dict(minReplicas=2, minNodes=True)}]:
+            with self.subTest(spec=spec), self.assertRaises(ValueError):
+                admission.kubernetes_topology(dict(mode="ha", kubernetes=spec))
+        with self.assertRaises(ValueError):
+            admission.kubernetes_topology(dict(mode="services", kubernetes={"system": dict(minReplicas=2, minNodes=2)}))
+        rule = dict(minReplicas=2, minNodes=2)
+        ha = admission.kubernetes_topology(dict(mode="ha", kubernetes={"monolith": rule}))
+        lite = admission.kubernetes_topology(dict(mode="lite"))
+        resources = self.rollout("monolith", ("a",))
+        admission.verify_rollout(self.manifest, "monolith", *resources, lite["monolith"])
+        with self.assertRaises(ValueError):
+            admission.verify_rollout(self.manifest, "monolith", *resources, ha["monolith"])
+
+    def test_hpa_cannot_scale_below_signed_replica_floor(self):
+        spec = dict(scaleTargetRef=dict(kind="Deployment", name="eagle-system-service"))
+        for minimum in (1, None, 2):
+            item = dict(spec=dict(spec, minReplicas=minimum)) if minimum else dict(spec=spec)
+            with self.subTest(minimum=minimum), self.assertRaisesRegex(ValueError, "HPA"):
+                admission.verify_autoscaling("eagle-system-service", [item], admission.Topology(3, 2))
+        admission.verify_autoscaling("eagle-system-service", [dict(spec=dict(spec, minReplicas=3))],
+                                     admission.Topology(3, 2))
+
+    def test_current_ha_rollout_rejects_missing_node_and_stale_host_distribution(self):
+        policy = admission.Topology(3, 2)
+        resources = self.rollout("monolith", ("a", "b", "a"))
+        admission.verify_rollout(self.manifest, "monolith", *resources, policy)
+        del resources[2][0]["spec"]["nodeName"]
+        with self.assertRaisesRegex(ValueError, "调度节点"):
+            admission.verify_rollout(self.manifest, "monolith", *resources, policy)
+        with self.assertRaisesRegex(ValueError, "副本数量"):
+            admission.verify_rollout(self.manifest, "monolith", *self.rollout("monolith"), policy)
 
     def test_incomplete_rollouts_cannot_pass_with_old_healthy_containers(self):
         for path, value in [
@@ -327,7 +392,7 @@ class PromotionTest(unittest.TestCase):
             ("1.0.spec.template.spec.containers.0.image", "wrong"),
             ("2.0.metadata.ownerReferences.0.uid", "old-rs"), ("2.0.metadata.uid", "1"),
             ("2.0.metadata.deletionTimestamp", "now"), ("2.0.status.phase", "Pending"),
-            ("2.0.status.conditions", []), ("2.0.status.conditions.0.status", "False"),
+            ("2.0.spec.nodeName", ""), ("2.0.status.conditions", []), ("2.0.status.conditions.0.status", "False"),
             ("2.0.status.containerStatuses.0.ready", False), ("2.0.status.containerStatuses", []),
             ("2.0.spec.containers.0.image", "wrong")
         ]:
@@ -341,17 +406,38 @@ class PromotionTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     admission.verify_rollout(self.manifest, "system", *resources)
 
-    def test_change_during_kubernetes_read_requires_fresh_check(self):
-        deployment, replicasets, pods = self.rollout()
-        for final_version in ("123", "124"):
-            final = dict(deployment, metadata=dict(deployment["metadata"], resourceVersion=final_version))
-            outputs = [json.dumps(item) for item in (deployment, dict(items=replicasets), dict(items=pods), final)]
-            with patch.object(admission.subprocess, "check_output", side_effect=outputs) as run:
-                if final_version == "123":
-                    admission.verify_kubernetes(self.manifest, ["system"], "local", "local-only")
-                    self.assertEqual(len(run.call_args_list), 4)
+    def test_kubernetes_requires_distinct_ready_hosts_and_stable_replicas(self):
+        def node(name):
+            return dict(metadata=dict(name=name, labels={"kubernetes.io/hostname": name}),
+                        status=dict(conditions=[dict(type="Ready", status="True")]))
+
+        for case in ("ok", "same-host", "missing-label", "not-ready", "deleting", "rescheduled", "changed"):
+            deployment, replicasets, pods = self.rollout()
+            final = copy.deepcopy(deployment)
+            latest = copy.deepcopy(pods)
+            second = node("node-b")
+            if case == "changed":
+                final["metadata"]["resourceVersion"] = "124"
+            elif case == "rescheduled":
+                latest[-1]["metadata"]["uid"] = "new"
+            elif case == "same-host":
+                second["metadata"]["labels"]["kubernetes.io/hostname"] = "node-a"
+            elif case == "missing-label":
+                second["metadata"]["labels"].clear()
+            elif case == "not-ready":
+                second["status"]["conditions"][0]["status"] = "False"
+            elif case == "deleting":
+                second["metadata"]["deletionTimestamp"] = "now"
+            outputs = [json.dumps(item) for item in (deployment, dict(items=replicasets), dict(items=pods),
+                       node("node-a"), second, dict(items=[]), dict(items=latest), final)]
+            with self.subTest(case=case), patch.object(admission.subprocess, "check_output", side_effect=outputs) as run:
+                policies = {"system": admission.Topology()}
+                if case == "ok":
+                    admission.verify_kubernetes(self.manifest, ["system"], "local", "local-only", policies=policies)
+                    self.assertEqual(len(run.call_args_list), len(outputs))
                     for call in run.call_args_list:
                         self.assertEqual(call.args[0][:5], ["kubectl", "--context", "local-only", "-n", "local"])
                 else:
-                    with self.assertRaisesRegex(ValueError, "核验期间"):
-                        admission.verify_kubernetes(self.manifest, ["system"], "local")
+                    error = "核验期间" if case in ("changed", "rescheduled") else "节点|主机"
+                    with self.assertRaisesRegex(ValueError, error):
+                        admission.verify_kubernetes(self.manifest, ["system"], "local", policies=policies)

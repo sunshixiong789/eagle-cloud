@@ -1,6 +1,11 @@
 {{- $name := include "eagle-service.name" . -}}
 {{- $stateful := or (eq $name "eagle-auth-service") (eq $name "eagle-system-service") (gt (int .Values.database.allocated) 0) -}}
 {{- $replicas := ternary .Values.autoscaling.maxReplicas .Values.replicaCount .Values.autoscaling.enabled -}}
+{{- $minimum := ternary .Values.autoscaling.minReplicas .Values.replicaCount .Values.autoscaling.enabled -}}
+{{- $nodes := int .Values.topology.minNodes -}}
+{{- if or (lt $nodes 1) (and (lt $nodes 2) (ne $name "eagle-monolith-service")) (lt (int .Values.topology.minReplicas) $nodes) (lt (int $minimum) (int .Values.topology.minReplicas)) -}}
+{{- fail "replica or node count below approved topology" -}}
+{{- end -}}
 {{- if or (lt (int .Values.rollingExtra) 0) (lt (int $replicas) 1) (and .Values.autoscaling.enabled (lt (int $replicas) (int .Values.autoscaling.minReplicas))) -}}
 {{- fail "invalid replica or rolling budget" -}}
 {{- end -}}
@@ -33,6 +38,16 @@ spec:
         eagle.cloud/gray: {{ .Values.grayTag | quote }}
         {{- end }}
     spec:
+      {{- if gt $nodes 1 }}
+      topologySpreadConstraints:
+        - topologyKey: kubernetes.io/hostname
+          maxSkew: 1
+          minDomains: {{ $nodes }}
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              {{- include "eagle-service.selectorLabels" . | nindent 14 }}
+      {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:

@@ -31,6 +31,22 @@ python3 -B deploy/release/candidate.py 2.0.0-RC1 127.0.0.1:55167
 4. `ha` 与 `services` 另需 `approval.json` 的 `external` 映射，键为 `P1-07` 和 `P1-13`，值分别是同目录 `P1-07.json` 和 `P1-13.json` 的文件摘要。每份签收记录必须包含相应的 `item`、`mode`、`verified_sha256`、`reviewer`、`evidence_uri` 与 `accepted=true`。签收人独立检查外部证据，脚本只验证签收绑定。计划或本机模拟输出无法代替跨主机签收。
 5. 使用[Compose](../../eagle-services/docs/production-compose.md)或 [Helm](../helm/README.md) 入口。`admission.py` 在候选版本仓库根目录执行，检查迁移和报告，输出部署所需镜像或核对实际运行实例。部署前先核对清单，部署后在每台主机或目标集群执行运行核对，再允许接入流量。单体 Docker 检查约定容器名 `eagle-monolith` 并要求健康检查。保留可回退的已批准版本，超出签收窗口时由发布控制方重新组织验收。
 
+### Kubernetes 签收下限
+
+`ha` 和 `services` 的 `helm-values`、`kubernetes` 操作还会读取受同一摘要保护的 `approval.json` 中的 `kubernetes` 对象。下方是三服务的字段示例。每个服务分别登记最少 Ready 副本数和最少独立主机数。根据现场容量验收提高下限，两个值须为整数且 `minReplicas >= minNodes >= 2`。
+
+```json
+{
+  "kubernetes": {
+    "gateway": {"minReplicas": 2, "minNodes": 2},
+    "auth": {"minReplicas": 2, "minNodes": 2},
+    "system": {"minReplicas": 2, "minNodes": 2}
+  }
+}
+```
+
+高可用单体仅登记 `monolith`。缺少此字段的旧签收包须补齐并重新签收，继续保留原有两份外部见证。Lite 采用单副本、单节点下限。Compose 和 Docker 核验沿用原流程。签收内容和真实调度的核对步骤见 [Helm 部署](../helm/README.md)。
+
 ## 运行要求
 
 - 精简单体将命名卷挂到 `/data/eagle/storage`，保留持久化数据库、Redis 和签名密钥。多副本单体显式设置 `EAGLE_DEPLOYMENT_REPLICAS` 为副本数，自动扩缩时填上限。配置默认值 1 只适用于单副本，应用无法自行发现未声明的副本。多副本单体和独立 System 的生产配置都须选择 `EAGLE_STORAGE_TYPE=minio` 并共享桶、端点与凭据。
