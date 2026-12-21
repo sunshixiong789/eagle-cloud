@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  * 与 auth-service 端 {@code com.eagle.auth.core.infrastructure.event.integration
  * .AccountRegisteredIntegrationEvent} 字段对齐;两侧各自维护,新增字段保持向后兼容。
  * <p>
- * topic {@code eagle_auth_events},tag {@code account.registered}。
+ * topic {@code eagle_auth_events} 或仅用于真实姓名建档的 {@code eagle_system_profiles},tag {@code account.registered}。
  */
 @Getter
 @Setter
@@ -27,4 +27,5 @@ public class AccountRegisteredMessage extends BaseEvent {
     private @Nullable String nickname;
     private @Nullable String avatar;
     private @Nullable String email;
+    private @Nullable String name;
 }

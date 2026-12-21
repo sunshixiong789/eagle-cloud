@@ -22,7 +22,7 @@ final class IntegrationEventContractSamples {
     static Map<String, Object> events() {
         return Map.of(
                 "AccountRegistered", new AccountRegisteredIntegrationEvent(
-                        1001L, "alice", "13800001234", "Alice", "https://cdn/a.png", "alice@example.com"),
+                        1001L, "alice", "13800001234", "Alice", "https://cdn/a.png", "alice@example.com", "样例姓名"),
                 "AccountDeleted", new AccountDeletedIntegrationEvent(1001L),
                 "AccountPhoneChanged", new AccountPhoneChangedIntegrationEvent(1001L, "13900005678"));
     }

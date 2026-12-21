@@ -215,6 +215,7 @@ class MultiTenancySmokeTest {
         }
         verifyAnnouncementPrecision(gateway, tenantAlpha, aliceAccountId, aliceAlphaToken, aliceBetaToken, systems);
         verifyAnnouncementExpiry(systems, aliceAccountId, aliceAlphaToken, aliceBetaToken);
+        AccountReplayProbe.verifyProfiles(gateway, adminToken);
         new TenantTransactionProbe(systems.getFirst(), adminToken).verify(gateway);
         systems = ScheduledAnnouncementProbe.verify(systems, adminToken, aliceAlphaToken, aliceBetaToken);
         if (SERVICES instanceof MonolithServices mono && mono.clustered()) {

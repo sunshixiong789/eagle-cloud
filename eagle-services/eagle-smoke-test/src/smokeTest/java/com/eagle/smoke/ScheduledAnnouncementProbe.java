@@ -62,11 +62,45 @@ final class ScheduledAnnouncementProbe {
             assertThat(frames.stream().filter(f -> f.contains("schedule-probe")).count()).isEqualTo(nodes.size());
             assertThat(frames.stream().noneMatch(f -> f.contains("targeted-schedule-probe")
                     || f.contains("withdrawn-schedule-probe"))).isTrue();
+            verifyAudience(primary, writer, admin, alpha, beta, frames);
             System.out.printf("S04 replicas=%d notifications=%d early=0%n", nodes.size(), nodes.size());
             return nodes;
         } finally {
             socket.abort();
         }
+    }
+
+    private static void verifyAudience(URI primary, URI writer, String admin, String alpha, String beta,
+                                       List<String> frames) throws Exception {
+        Map<String, Object> body = new java.util.HashMap<>(Map.of("title", "audience-invalid", "content", "test",
+                "category", "SYSTEM", "targetType", "ROLE"));
+        for (var filter : List.of(Map.of(), Map.of("roles", List.of()), Map.of("roles", List.of("admin", " ")),
+                Map.of("roles", List.of(" admin")), Map.of("tags", List.of("vip")))) {
+            if (filter.containsKey("tags")) {
+                body.put("targetType", "TAG");
+            }
+            if (!filter.isEmpty()) {
+                body.put("targetFilter", filter);
+            }
+            var req = postJson(authorized(writer, ADMIN, admin).header("X-Tenant-Id", "t-alpha"), body);
+            var result = HTTP.send(req.build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertThat(result.statusCode()).as(result.body()).isBetween(400, 499);
+        }
+        try (var db = SERVICES.systemDatabase(); var stmt = db.createStatement();
+             var rows = stmt.executeQuery("select count(*) from announcement where title='audience-invalid'")) {
+            assertThat(rows.next()).isTrue();
+            assertThat(rows.getLong(1)).isZero();
+        }
+        body.put("title", "audience-admin");
+        body.put("targetType", "ROLE");
+        body.put("targetFilter", Map.of("roles", List.of("admin")));
+        send(HTTP, postJson(authorized(writer, ADMIN, admin).header("X-Tenant-Id", "t-alpha"), body), 200);
+        await().atMost(Duration.ofSeconds(8)).untilAsserted(() ->
+                assertThat(send(HTTP, authorized(primary, LIST, alpha), 200).body()).contains("audience-admin"));
+        assertThat(send(HTTP, authorized(primary, LIST, beta), 200).body()).doesNotContain("audience-admin");
+        Thread.sleep(1200);
+        assertThat(frames.stream().noneMatch(f -> f.contains("audience-"))).isTrue();
+        System.out.println("S11 rejected=5 persistedInvalid=0 targetedBroadcast=0");
     }
 
     private static void verifyVisible(URI node, String alpha, String beta) throws Exception {

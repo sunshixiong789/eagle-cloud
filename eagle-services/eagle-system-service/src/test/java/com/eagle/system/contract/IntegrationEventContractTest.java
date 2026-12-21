@@ -46,6 +46,7 @@ class IntegrationEventContractTest {
         assertThat(msg.getUsername()).as("username").isNotBlank();
         assertThat(msg.getPhone()).as("phone").isNotBlank();
         assertThat(msg.getNickname()).as("nickname").isNotBlank();
+        assertThat(msg.getName()).isEqualTo("样例姓名");
         assertThat(msg.getEmail()).as("email").isNotBlank();
         assertThat(msg.getEventVersion()).as("eventVersion 用于协议版本判断").isNotBlank();
         assertThat(msg.getEventId()).as("eventId 是幂等 key").isNotBlank();

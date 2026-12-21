@@ -186,3 +186,9 @@ docker build -f eagle-services/Dockerfile \
 ```
 
 compose 库名固定 `DB_NAME=eagle_auth`。引导参数与 ACL 见 [`../docs/consul-config.md`](../docs/consul-config.md)。
+
+## 管理员创建用户档案
+
+`POST /accounts` 的 `name` 与 `nickname` 分别限 64 字符。姓名仅由 System 管理，Auth 仅在建档事件和必要的重试记录内携带。无姓名时保留 `eagle_auth_events` 上原有 `account.registered` 契约。带姓名时只发往 `eagle_system_profiles` 同名路由，避免通配订阅者收到姓名。单体经同一契约进程内投递。既有档案和注销墓碑优先，重复和晚到事件不更新资料。旧账号需通过档案更新入口更正。
+
+先升级 System 消费者并确认受限交换机、绑定、死信与回放权限，再升级 Auth。只授权 Auth 发布、System 用户域消费，运维侧只读脱敏状态，限制原文、死信与备份访问并按资料保留策略清理。回退前先暂停带姓名建号并排空相关 Outbox 与队列，避免旧发布器忽略新字段。

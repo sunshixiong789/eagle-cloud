@@ -256,7 +256,7 @@ public class Account extends BaseAggregateRoot<Account> {
             registerEvent(new AccountRegisteredEvent(
                     getId(), username, phone,
                     profileHints.nickname(), profileHints.avatar(),
-                    profileHints.email()
+                    profileHints.email(), profileHints.name()
             ));
             profileHints = null;
         }

@@ -80,8 +80,8 @@ public class AccountEventApplicationService {
             return;
         }
         UserProfile profile = null;
-        if (event.getNickname() != null || event.getAvatar() != null) {
-            profile = new UserProfile(event.getAvatar(), event.getNickname(), null, null, null);
+        if (event.getName() != null || event.getNickname() != null || event.getAvatar() != null) {
+            profile = new UserProfile(event.getAvatar(), event.getNickname(), event.getName(), null, null);
         }
         User user = User.createForAccount(accountId, username, event.getPhone(), profile);
         if (event.getEmail() != null) {

@@ -2,6 +2,7 @@ package com.eagle.smoke;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.URI;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -36,6 +37,37 @@ final class AccountReplayProbe {
             assertThat(stmt.executeUpdate("DELETE FROM auth_account WHERE id=920005")).isOne();
             verify(auth, system, false, environment instanceof MonolithServices);
         }
+    }
+
+    static void verifyProfiles(URI gateway, String admin) throws Exception {
+        for (String variant : java.util.List.of("only", "both", "legacy")) {
+            String username = "profile-" + variant;
+            Map<String, String> body = new HashMap<>(Map.of("username", username, "password", "Test-" + UUID.randomUUID()));
+            if (!"legacy".equals(variant)) {
+                body.put("name", "验收姓名");
+            }
+            if (!"only".equals(variant)) {
+                body.put("nickname", "验收昵称");
+            }
+            var request = MultiTenancySmokeTest.authorized(gateway, "/accounts", admin);
+            var response = MultiTenancySmokeTest.send(MultiTenancySmokeTest.HTTP,
+                    MultiTenancySmokeTest.postJson(request, body), 201);
+            long account = JSON.readTree(response.body()).path("accountId").asLong();
+            assertThat(account).isPositive();
+            try (var db = MultiTenancySmokeTest.SERVICES.systemDatabase();
+                 var read = db.prepareStatement("select name,nickname from sys_user where account_id=?")) {
+                read.setLong(1, account);
+                await().atMost(Duration.ofSeconds(40)).untilAsserted(() -> {
+                    try (var rows = read.executeQuery()) {
+                        assertThat(rows.next()).isTrue();
+                        assertThat(rows.getString(1)).isEqualTo(body.get("name"));
+                        assertThat(rows.getString(2)).isEqualTo(body.get("nickname"));
+                        assertThat(rows.next()).isFalse();
+                    }
+                });
+            }
+        }
+        System.out.println("S10 profiles=3");
     }
 
     private static void verifyCorruptSource(Connection auth, Connection system) throws Exception {

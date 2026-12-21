@@ -102,9 +102,9 @@ public class AccountRegisteredDlqListener extends AbstractDlqListener<AccountReg
             String payload = objectMapper.writeValueAsString(event);
             deadLetters.save(
                     event.getEventId(),
-                    AccountRegisteredConsumer.TOPIC,
+                    getOriginalTopic(),
                     AccountRegisteredConsumer.TAG,
-                    AccountRegisteredConsumer.CONSUMER_GROUP,
+                    getOriginalConsumerGroup(),
                     totalAttempts,
                     payload,
                     "用户与角色模块 User 创建失败 - 详见 MDC traceId 关联的业务异常");

@@ -99,7 +99,7 @@ public class AccountApplicationService {
                 throw AuthErrorCode.PHONE_ALREADY_BOUND.toConflictException();
             });
         }
-        ProfileHints hints = new ProfileHints(nickname, null, email);
+        ProfileHints hints = new ProfileHints(nickname, null, email, name);
         Account account = Account.create(
                 username, passwordEncoder.encode(rawPassword), phone, hints);
         return accountRepository.save(account).getId();

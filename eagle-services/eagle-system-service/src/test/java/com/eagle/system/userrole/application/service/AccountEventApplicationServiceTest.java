@@ -47,6 +47,28 @@ class AccountEventApplicationServiceTest {
     private TenantMembershipCommand tenantMembershipCommand;
     private AccountEventApplicationService service;
 
+    @Test
+    @DisplayName("仅姓名也会创建资料，重复和晚到建档不得覆盖后续修改")
+    void shouldPreserveEditedProfileWhenRegistrationArrivesLate() {
+        var event = new AccountRegisteredMessage();
+        event.setAccountId(100L);
+        event.setUsername("alice");
+        event.setName("建档姓名");
+        when(userRepository.existsByAccountId(100L)).thenReturn(false, true, true);
+        service.onAccountRegistered(event);
+        var saved = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(saved.capture());
+        var user = saved.getValue();
+        assertThat(user.getProfile().getName()).isEqualTo("建档姓名");
+        user.updateProfile(user.getProfile().update("手工修改", "新昵称", null));
+        service.onAccountRegistered(event);
+        event.setName(null);
+        service.onAccountRegistered(event);
+        verify(userRepository).save(any(User.class));
+        assertThat(user.getProfile().getName()).isEqualTo("手工修改");
+        assertThat(user.getProfile().getNickname()).isEqualTo("新昵称");
+    }
+
     @BeforeEach
     void setUp() {
         service = new AccountEventApplicationService(

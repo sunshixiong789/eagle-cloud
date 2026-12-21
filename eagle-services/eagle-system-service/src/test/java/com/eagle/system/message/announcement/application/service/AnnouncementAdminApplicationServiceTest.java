@@ -4,6 +4,9 @@ import com.eagle.system.message.announcement.application.command.PublishAnnounce
 import com.eagle.system.message.announcement.domain.model.Announcement;
 import com.eagle.system.message.announcement.domain.model.AnnouncementCategory;
 import com.eagle.system.message.announcement.domain.model.TargetType;
+import com.eagle.system.message.announcement.domain.model.TargetFilter;
+
+import java.util.List;
 import com.eagle.system.message.announcement.domain.repository.AnnouncementRepository;
 import com.eagle.system.message.domain.port.MessageWriteGuard;
 import org.junit.jupiter.api.DisplayName;
@@ -23,6 +26,20 @@ class AnnouncementAdminApplicationServiceTest {
     private final AnnouncementRepository repository = mock(AnnouncementRepository.class);
     private final MessageWriteGuard writes = mock(MessageWriteGuard.class);
     private final AnnouncementAdminApplicationService service = new AnnouncementAdminApplicationService(repository, writes);
+
+    @Test
+    @DisplayName("拒绝空角色、混入空白的角色和标签预约，历史记录不受影响")
+    void shouldRejectUnusableAudienceWhenPublishing() {
+        for (var filter : java.util.Arrays.asList(null, TargetFilter.empty(), TargetFilter.ofTags(List.of("vip")),
+                TargetFilter.ofRoles(List.of("admin", " ")), TargetFilter.ofRoles(List.of(" admin")))) {
+            for (var type : List.of(TargetType.TAG, TargetType.ROLE)) {
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.publish(new PublishAnnouncementCommand(
+                        AnnouncementCategory.SYSTEM, "t", "c", type, filter, LocalDateTime.of(2100, 1, 1, 0, 0), null)))
+                        .isInstanceOf(com.eagle.common.exception.DomainException.class);
+            }
+        }
+        org.mockito.Mockito.verifyNoInteractions(repository);
+    }
 
     @Test
     @DisplayName("预约持久化不触发即时发布，撤回与发布复核使用同一把锁")

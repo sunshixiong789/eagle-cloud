@@ -37,6 +37,7 @@ public record CreateAccountRequest(
         @Schema(description = "昵称", example = "小张")
         String nickname,
 
+        @Size(max = 64, message = "真实姓名长度不能超过64个字符")
         @Schema(description = "真实姓名", example = "张三")
         String name
 ) {

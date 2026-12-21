@@ -44,10 +44,11 @@ public class AuthIntegrationEventPublisher {
     public void onAccountRegistered(AccountRegisteredEvent event) {
         AccountRegisteredIntegrationEvent integration = new AccountRegisteredIntegrationEvent(
                 event.accountId(), event.username(), event.phone(),
-                event.nickname(), event.avatar(), event.email());
+                event.nickname(), event.avatar(), event.email(), event.name());
         restoreIdentity(integration, event.identity());
         try {
-            publisher.publish(TOPIC, "account.registered", integration);
+            // 建档信息只投递一次，独立 exchange 避免通配订阅收到真实姓名。
+            publisher.publish(event.name() == null ? TOPIC : "eagle_system_profiles", "account.registered", integration);
             log.debug("published account.registered, accountId={}", event.accountId());
         } catch (RuntimeException mqEx) {
             log.error("AMQP publish failed for account.registered, accountId={} — retaining in outbox for retry",

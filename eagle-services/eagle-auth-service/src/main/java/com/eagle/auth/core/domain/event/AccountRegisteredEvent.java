@@ -31,10 +31,16 @@ public record AccountRegisteredEvent(
 
         // 邮箱（可选，传入时写入 User）
         @Nullable String email,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String name,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable AccountEventIdentity identity
 ) {
     public AccountRegisteredEvent(Long accountId, String username, @Nullable String phone, @Nullable String nickname,
                                   @Nullable String avatar, @Nullable String email) {
-        this(accountId, username, phone, nickname, avatar, email, AccountEventIdentity.create());
+        this(accountId, username, phone, nickname, avatar, email, null);
+    }
+
+    public AccountRegisteredEvent(Long accountId, String username, @Nullable String phone, @Nullable String nickname,
+                                  @Nullable String avatar, @Nullable String email, @Nullable String name) {
+        this(accountId, username, phone, nickname, avatar, email, name, AccountEventIdentity.create());
     }
 }

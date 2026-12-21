@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
  * 事件发布后自动清除，不持久化到数据库。
  *
  * @param nickname 昵称（微信登录或管理员填写）
+ * @param name 管理员录入的真实姓名，仅供 System 首次建档
  * @param avatar   头像 URL（微信登录时携带）
  * @param email    邮箱（管理员创建时填写）
  * @author sunshixiong
@@ -17,8 +18,12 @@ import org.jspecify.annotations.Nullable;
 public record ProfileHints(
         @Nullable String nickname,
         @Nullable String avatar,
-        @Nullable String email
+        @Nullable String email,
+        @Nullable String name
 ) {
+    public ProfileHints(@Nullable String nickname, @Nullable String avatar, @Nullable String email) {
+        this(nickname, avatar, email, null);
+    }
 
     /**
      * 无资料提示。

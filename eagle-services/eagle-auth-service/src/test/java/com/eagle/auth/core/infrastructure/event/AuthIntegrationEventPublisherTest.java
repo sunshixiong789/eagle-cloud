@@ -32,6 +32,16 @@ class AuthIntegrationEventPublisherTest {
     private DomainEventPublisher publisher;
     private AuthIntegrationEventPublisher bridge;
 
+    @Test
+    @DisplayName("带真实姓名的建档只写入专用交换机，公共订阅不收副本")
+    void shouldPublishOnlyToProfileExchangeWhenNameIsPresent() {
+        bridge.onAccountRegistered(new AccountRegisteredEvent(42L, "abc", null, null, null, null, "样例"));
+        var captor = ArgumentCaptor.forClass(AccountRegisteredIntegrationEvent.class);
+        verify(publisher).publish(eq("eagle_system_profiles"), eq("account.registered"), captor.capture());
+        assertThat(captor.getValue().getName()).isEqualTo("样例");
+        org.mockito.Mockito.verifyNoMoreInteractions(publisher);
+    }
+
     @BeforeEach
     void setUp() {
         bridge = new AuthIntegrationEventPublisher(publisher);

@@ -3,6 +3,7 @@ package com.eagle.system.message.announcement.application.service;
 import com.eagle.system.message.domain.port.MessageWriteGuard;
 import com.eagle.system.message.announcement.application.command.PublishAnnouncementCommand;
 import com.eagle.system.message.announcement.domain.model.Announcement;
+import com.eagle.system.message.announcement.domain.model.TargetType;
 import com.eagle.system.message.announcement.domain.repository.AnnouncementRepository;
 import com.eagle.system.message.announcement.domain.model.AnnouncementErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +38,15 @@ public class AnnouncementAdminApplicationService {
     @Transactional
     public Announcement publish(PublishAnnouncementCommand cmd) {
         writes.requireWritable();
+        // 仅限制新发布，历史 TAG 快照仍可读取、撤回。
+        if (cmd.targetType() == TargetType.TAG) {
+            throw AnnouncementErrorCode.TAG_UNAVAILABLE.toDomainException();
+        }
+        var filter = cmd.targetFilter();
+        if (cmd.targetType() == TargetType.ROLE && (filter == null || filter.roles().isEmpty()
+                || filter.roles().stream().anyMatch(role -> role.isBlank() || !role.equals(role.strip())))) {
+            throw AnnouncementErrorCode.ROLE_REQUIRED.toDomainException();
+        }
         LocalDateTime now = LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         LocalDateTime publishTime = cmd.publishTime() == null ? now : cmd.publishTime();
         Announcement a = Announcement.publish(
