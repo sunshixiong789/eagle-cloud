@@ -52,6 +52,21 @@ class AnnouncementCacheTenantTest {
         cache = new AnnouncementCache(redissonClient, announcementRepository, new ObjectMapper());
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("预约前预热的空快照在生效前失效，临界时刻不回填")
+    void shouldShortenCacheWhenNextPublicationIsNear() {
+        var time = LocalDateTime.of(2026, 12, 21, 12, 0);
+        RBucket<String> active = mock(RBucket.class);
+        when(redissonClient.<String>getBucket("announcement:active:v1")).thenReturn(active);
+        when(announcementRepository.nextPublication(any())).thenReturn(java.util.Optional.of(time.plusSeconds(9)));
+        cache.loadActive(time);
+        cache.loadActive(time.plusSeconds(8));
+        var ttl = org.mockito.ArgumentCaptor.forClass(Duration.class);
+        verify(active).set(eq("[]"), ttl.capture());
+        assertThat(ttl.getValue()).isPositive().isLessThan(Duration.ofSeconds(9));
+    }
+
     @AfterEach
     void tearDown() {
         TenantContextHolder.clear();

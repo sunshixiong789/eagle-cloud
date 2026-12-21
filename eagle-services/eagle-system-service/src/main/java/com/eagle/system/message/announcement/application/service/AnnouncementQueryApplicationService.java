@@ -76,18 +76,20 @@ public class AnnouncementQueryApplicationService {
     /**
      * 推进当前用户游标到最新一条可见公告的 publish_time。
      *
-     * <p>若用户当前应见公告中没有比已有游标更新的，{@code save} 也仍执行（保证游标存在），
-     * 但不必 {@code advanceTo}。
+     * <p>没有可见公告时不写游标。已有游标只能前进，不能以请求时间替代发布时间。
      */
     @Transactional
     public void markAllRead(Long userId, Set<String> userRoles, Set<String> userTags) {
         writes.requireWritable();
         var asOf = now();
         List<AnnouncementSnapshot> visible = filterVisible(userRoles, userTags, asOf);
+        if (visible.isEmpty()) {
+            return;
+        }
         LocalDateTime maxPublishTime = visible.stream()
                 .map(AnnouncementSnapshot::publishTime)
                 .max(LocalDateTime::compareTo)
-                .orElse(asOf);
+                .orElseThrow();
 
         UserAnnouncementCursor cursor = cursorRepository.findByUserId(userId)
                 .orElseGet(() -> UserAnnouncementCursor.initial(userId, maxPublishTime));

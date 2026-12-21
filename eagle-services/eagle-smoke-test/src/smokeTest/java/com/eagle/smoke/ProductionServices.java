@@ -215,6 +215,13 @@ final class ProductionServices extends TenantSmokeEnvironment {
         verifyImage("system", system);
     }
 
+    URI restartSystemPeer() {
+        systemPeer.stop();
+        systemPeer.start();
+        verifyImage("system", systemPeer);
+        return systemPeer();
+    }
+
     void startPeers() {
         Startables.deepStart(Stream.of(authPeer, systemPeer, gatewayPeer)).join();
         verifyImage("system", systemPeer);

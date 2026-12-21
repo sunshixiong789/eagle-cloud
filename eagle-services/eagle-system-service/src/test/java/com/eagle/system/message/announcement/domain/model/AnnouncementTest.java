@@ -147,6 +147,29 @@ class AnnouncementTest {
                 event -> assertThat(event.getAnnouncementId()).isEqualTo(10L));
     }
 
+    @Test
+    @DisplayName("预约入库仅发刷新事件，到点复核后只产生一次发布事件，撤回和过期不发正文")
+    void shouldPublishOnceWhenScheduleBecomesActive() throws Exception {
+        for (String state : List.of("active", "revoked", "expired")) {
+            var item = Announcement.publish(AnnouncementCategory.SYSTEM, "t", "c", TargetType.ALL, null,
+                    NOW, NOW.plusSeconds(2), NOW.minusSeconds(5));
+            ReflectionTestUtils.setField(item, "id", 12L);
+            ReflectionTestUtils.invokeMethod(item, "onPostPersist");
+            Collection<?> events = (Collection<?>) findDomainEventsMethod(item.getClass()).invoke(item);
+            assertThat(events).extracting(e -> e.getClass().getSimpleName()).containsExactly("AnnouncementScheduledEvent");
+            assertThat(item.activateIfDue(NOW.minusNanos(1))).isFalse();
+            if ("revoked".equals(state)) {
+                item.revoke();
+            }
+            assertThat(item.activateIfDue("expired".equals(state) ? NOW.plusSeconds(2) : NOW))
+                    .isEqualTo(!"revoked".equals(state));
+            assertThat(item.activateIfDue(NOW.plusSeconds(1))).isFalse();
+            assertThat(events.stream().filter(e -> e instanceof
+                    com.eagle.system.message.announcement.domain.event.AnnouncementPublishedEvent).count())
+                    .isEqualTo("active".equals(state) ? 1 : 0);
+        }
+    }
+
     private static Method findDomainEventsMethod(Class<?> type) {
         for (Class<?> current = type; current != null; current = current.getSuperclass()) {
             for (Method method : current.getDeclaredMethods()) {

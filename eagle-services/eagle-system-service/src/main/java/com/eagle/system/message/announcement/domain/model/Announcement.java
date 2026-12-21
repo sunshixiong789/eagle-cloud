@@ -1,7 +1,9 @@
 package com.eagle.system.message.announcement.domain.model;
 
 import com.eagle.datajpa.base.TenantBaseAggregateRoot;
+import com.eagle.system.message.announcement.domain.event.AnnouncementPublishedEvent;
 import com.eagle.system.message.announcement.domain.event.AnnouncementRevokedEvent;
+import com.eagle.system.message.announcement.domain.event.AnnouncementScheduledEvent;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -63,9 +65,18 @@ public class Announcement extends TenantBaseAggregateRoot<Announcement> {
     @Column(name = "revoked", nullable = false, comment = "是否已撤回")
     private boolean revoked;
 
+    @Column(name = "publication_pending", nullable = false, comment = "预约公告尚未到点处理")
+    private boolean publicationPending;
+
     public static Announcement publish(AnnouncementCategory category, String title, String content,
                                        TargetType targetType, @Nullable TargetFilter targetFilter,
                                        LocalDateTime publishTime, @Nullable LocalDateTime expireTime) {
+        return publish(category, title, content, targetType, targetFilter, publishTime, expireTime, LocalDateTime.now());
+    }
+
+    public static Announcement publish(AnnouncementCategory category, String title, String content,
+                                       TargetType targetType, @Nullable TargetFilter targetFilter,
+                                       LocalDateTime publishTime, @Nullable LocalDateTime expireTime, LocalDateTime now) {
         if (publishTime == null) {
             throw AnnouncementErrorCode.ANNOUNCEMENT_INVALID.toDomainException();
         }
@@ -82,6 +93,7 @@ public class Announcement extends TenantBaseAggregateRoot<Announcement> {
         a.publishTime = publishTime;
         a.expireTime = expireTime;
         a.revoked = false;
+        a.publicationPending = publishTime.isAfter(now);
         return a;
     }
 
@@ -91,6 +103,7 @@ public class Announcement extends TenantBaseAggregateRoot<Announcement> {
             return;
         }
         this.revoked = true;
+        this.publicationPending = false;
         registerEvent(new AnnouncementRevokedEvent(getId()));
     }
 
@@ -107,8 +120,27 @@ public class Announcement extends TenantBaseAggregateRoot<Announcement> {
      */
     @PostPersist
     private void onPostPersist() {
-        registerEvent(new com.eagle.system.message.announcement.domain.event
-                .AnnouncementPublishedEvent(getId(), category, targetType, title, content));
+        if (publicationPending) {
+            registerEvent(new AnnouncementScheduledEvent(getId()));
+        } else {
+            publishEvent();
+        }
+    }
+
+    /** 调用方持行锁。到期任务只消费一次，已撤回或过期时不发送正文。 */
+    public boolean activateIfDue(LocalDateTime now) {
+        if (!publicationPending || publishTime.isAfter(now)) {
+            return false;
+        }
+        publicationPending = false;
+        if (isActiveAt(now)) {
+            publishEvent();
+        }
+        return true;
+    }
+
+    private void publishEvent() {
+        registerEvent(new AnnouncementPublishedEvent(getId(), category, targetType, title, content));
     }
 
     /** 公告对当前请求是否仍有效（未撤回 + 未过期 + 已发布）。 */

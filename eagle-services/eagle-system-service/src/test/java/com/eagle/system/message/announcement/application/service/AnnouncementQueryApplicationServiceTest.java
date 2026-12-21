@@ -164,15 +164,14 @@ class AnnouncementQueryApplicationServiceTest {
         }
 
         @Test
-        @DisplayName("无可见公告：仍持久化 now 游标避免重复处理")
-        void emptyActiveStillSaves() {
+        @DisplayName("无可见公告时不推进游标，避免漏显的预约公告被误读")
+        void shouldKeepCursorWhenNoItemsVisible() {
             when(announcementCache.loadActive(T3)).thenReturn(List.of());
-            when(cursorRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
-            when(cursorRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
             service.markAllRead(USER_ID, Set.of(), Set.of());
 
-            verify(cursorRepository).save(any(UserAnnouncementCursor.class));
+            org.mockito.Mockito.verifyNoInteractions(cursorRepository);
+            verify(announcementCache, org.mockito.Mockito.never()).setCursor(any(), any());
         }
     }
 
@@ -209,6 +208,25 @@ class AnnouncementQueryApplicationServiceTest {
             current.markAllRead(USER_ID, roles, tags);
         }
         verify(announcementCache, org.mockito.Mockito.times(2)).setCursor(USER_ID, T1);
+    }
+
+    @Test
+    @DisplayName("预热预约快照后生效前不可见且不推进游标，生效时未读，到期即隐藏")
+    void shouldRespectBothBoundariesWhenScheduledItemIsCached() {
+        var snapshot = new AnnouncementSnapshot(8L, AnnouncementCategory.SYSTEM, "预约", "正文",
+                TargetType.ALL, null, T2, T2.plusSeconds(3));
+        when(announcementCache.loadActive(any())).thenReturn(List.of(snapshot));
+        when(announcementCache.getCursor(USER_ID)).thenReturn(T1);
+        var early = serviceAt(T2.minusNanos(1000));
+        assertThat(early.listForUser(USER_ID, Set.of(), Set.of())).isEmpty();
+        early.markAllRead(USER_ID, Set.of(), Set.of());
+        org.mockito.Mockito.verifyNoInteractions(cursorRepository);
+        for (var time : List.of(T2, T2.plusSeconds(1))) {
+            var current = serviceAt(time);
+            assertThat(current.countUnread(USER_ID, Set.of(), Set.of())).isOne();
+            assertThat(current.listForUser(USER_ID, Set.of(), Set.of())).containsExactly(new UserAnnouncementItem(snapshot, false));
+        }
+        assertThat(serviceAt(T2.plusSeconds(3)).countUnread(USER_ID, Set.of(), Set.of())).isZero();
     }
 
     @Test

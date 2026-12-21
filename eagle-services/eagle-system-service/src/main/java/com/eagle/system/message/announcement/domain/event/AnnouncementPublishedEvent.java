@@ -8,7 +8,7 @@ import lombok.Getter;
 /**
  * 公告发布领域事件。
  *
- * <p>由 {@code Announcement#onPostPersist} 注册到聚合根，事务提交后由缓存失效监听器
+ * <p>由公告聚合在即时发布或预约到点时注册，事务提交后由缓存失效监听器
  * 与实时推送模块订阅处理。
  *
  * <p>通过 {@link #isBroadcastToAll()} 与 {@link #getCategoryName()} 向跨模块订阅方暴露最小语义，

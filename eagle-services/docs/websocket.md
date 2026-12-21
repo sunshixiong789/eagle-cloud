@@ -8,4 +8,8 @@
 - 当开启多租户（`eagle.tenant.enabled=true`）时，`JwtWebSocketChannelInterceptor` 在 `CONNECT`/`STOMP` 帧校验 JWT `tenant_id` 并生成 `{tenantId}:{userId}` Principal，在 `SUBSCRIBE` 拦截跨租户或未隔离 `/topic/**` 订阅（要求 `/topic/tenants/{tenantId}/announcements` 与 `/topic/tenants/{tenantId}/public`），并通过 `ExecutorChannelInterceptor` 在消息投递线程绑定与恢复 `TenantContextHolder`。
 - 多租户模式下每个实例按鉴权后的租户计数，`eagle.websocket.tenant-session-limit` 默认 100。满额后新连接收到 STOMP ERROR，断线事件按会话 ID 释放额度。代理层另行限制未鉴权握手及空闲连接。
 
+预约公告提交时只失效所属租户的快照。用户列表按发布时间和过期时间实时判断，预热快照的有效期受下一次生效时间限制。每个副本按秒扫描数据库中的待发布标识，在租户内锁定公告、复核撤回和到期状态。成功提交的全员公告沿原事件通道通知一次，角色和标签公告不向公共主题推送。离线、重启或传输失败时客户端重连后应重新读取列表与未读数。已读游标只推进到可见公告的最大发布时间。
+
+升级前应核对旧版本尚未生效的预约。旧版本已在插入时触发过广播，迁移不会补发历史事件。升级期间暂停新建预约，避免旧写入端提前发送正文。所有副本升级后恢复预约。
+
 客户端订阅、连接示例与消息契约见 [WebSocket API](../eagle-system-service/docs/websocket-api.md)。

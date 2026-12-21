@@ -37,11 +37,12 @@ public class AnnouncementAdminApplicationService {
     @Transactional
     public Announcement publish(PublishAnnouncementCommand cmd) {
         writes.requireWritable();
-        LocalDateTime publishTime = cmd.publishTime() == null ? LocalDateTime.now() : cmd.publishTime();
+        LocalDateTime now = LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        LocalDateTime publishTime = cmd.publishTime() == null ? now : cmd.publishTime();
         Announcement a = Announcement.publish(
                 cmd.category(), cmd.title(), cmd.content(),
                 cmd.targetType(), cmd.targetFilter(),
-                publishTime, cmd.expireTime()
+                publishTime, cmd.expireTime(), now
         );
         Announcement saved = announcementRepository.save(a);
         // 广播与缓存失效事件由 Announcement#onPostPersist (@PostPersist) 注册，Spring Data 在 save() 期间发布——
@@ -54,11 +55,21 @@ public class AnnouncementAdminApplicationService {
     @Transactional
     public void revoke(Long announcementId) {
         writes.requireWritable();
-        Announcement a = announcementRepository.findById(announcementId)
+        Announcement a = announcementRepository.lockForPublication(announcementId)
                 .orElseThrow(() -> AnnouncementErrorCode.ANNOUNCEMENT_NOT_FOUND.toNotFoundException());
         a.revoke();
         announcementRepository.save(a);
         log.info("announcement revoked: id={}", announcementId);
+    }
+
+    @Transactional
+    public void activate(Long id) {
+        writes.requireWritable();
+        announcementRepository.lockForPublication(id).ifPresent(announcement -> {
+            if (announcement.activateIfDue(LocalDateTime.now())) {
+                announcementRepository.save(announcement);
+            }
+        });
     }
 
     @Transactional(readOnly = true)

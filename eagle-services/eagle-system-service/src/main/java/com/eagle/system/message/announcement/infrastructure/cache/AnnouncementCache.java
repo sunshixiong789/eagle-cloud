@@ -88,11 +88,20 @@ public class AnnouncementCache implements AnnouncementCachePort {
             log.warn("公告快照读取失败，将限流回源，原因={}", ex.getClass().getSimpleName());
         }
         return activeLoads.load(() -> {
+            long started = System.nanoTime();
+            var boundary = announcementRepository.nextPublication(asOf);
             List<AnnouncementSnapshot> snapshots = announcementRepository.findAllActive(asOf)
                     .stream().map(AnnouncementSnapshot::of).toList();
             try {
-                redissonClient.<String>getBucket(key).set(objectMapper.writeValueAsString(snapshots),
-                        Duration.ofSeconds(ACTIVE_CACHE_TTL_SECONDS));
+                String json = objectMapper.writeValueAsString(snapshots);
+                // 预留写入与时钟偏差窗口。临近生效时跳过回填，不能把空快照缓存到生效之后。
+                Duration ttl = boundary.map(next -> Duration.between(asOf, next)
+                                .minusNanos(System.nanoTime() - started).minusSeconds(1))
+                        .orElse(Duration.ofSeconds(ACTIVE_CACHE_TTL_SECONDS));
+                if (ttl.toMillis() > 0) {
+                    redissonClient.<String>getBucket(key).set(json,
+                            Duration.ofMillis(Math.min(ttl.toMillis(), ACTIVE_CACHE_TTL_SECONDS * 1000)));
+                }
             } catch (RedisException | tools.jackson.core.JacksonException ex) {
                 log.warn("公告快照写入失败，返回权威数据，原因={}", ex.getClass().getSimpleName());
             }

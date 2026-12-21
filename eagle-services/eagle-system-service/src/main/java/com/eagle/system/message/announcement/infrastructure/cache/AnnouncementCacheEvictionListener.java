@@ -5,6 +5,7 @@ import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.system.message.announcement.application.port.AnnouncementCachePort;
 import com.eagle.system.message.announcement.domain.event.AnnouncementPublishedEvent;
 import com.eagle.system.message.announcement.domain.event.AnnouncementRevokedEvent;
+import com.eagle.system.message.announcement.domain.event.AnnouncementScheduledEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -33,6 +34,11 @@ public class AnnouncementCacheEvictionListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAnnouncementRevoked(AnnouncementRevokedEvent event) {
         evictSafely("revoked", event.getAnnouncementId(), event.getTenantId());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onAnnouncementScheduled(AnnouncementScheduledEvent event) {
+        evictSafely("scheduled", event.getAnnouncementId(), event.getTenantId());
     }
 
     private void evictSafely(String action, @Nullable Long announcementId, @Nullable String tenantId) {

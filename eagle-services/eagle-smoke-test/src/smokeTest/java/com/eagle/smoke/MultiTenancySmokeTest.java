@@ -215,6 +215,10 @@ class MultiTenancySmokeTest {
         }
         verifyAnnouncementPrecision(gateway, tenantAlpha, aliceAccountId, aliceAlphaToken, aliceBetaToken, systems);
         verifyAnnouncementExpiry(systems, aliceAccountId, aliceAlphaToken, aliceBetaToken);
+        systems = ScheduledAnnouncementProbe.verify(systems, adminToken, aliceAlphaToken, aliceBetaToken);
+        if (SERVICES instanceof MonolithServices mono && mono.clustered()) {
+            refreshEndpoint = systems.getLast();
+        }
         verifyUploadRetry(systems, adminToken, tenantAlpha, tenantBeta);
         verifyTenantPressure(gateway, systems.getFirst(), adminToken, aliceAlphaToken, aliceBetaToken);
         BlacklistConsistencyProbe.verify(gateway, adminToken, SERVICES instanceof ProductionServices cluster

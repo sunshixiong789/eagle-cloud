@@ -1,0 +1,90 @@
+package com.eagle.smoke;
+
+import java.net.URI;
+import java.net.http.HttpRequest;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+
+import static com.eagle.smoke.MultiTenancySmokeTest.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+final class ScheduledAnnouncementProbe {
+    private static final String ADMIN = "/admin/announcements";
+    private static final String LIST = "/announcements";
+    private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
+
+    static List<URI> verify(List<URI> nodes, String admin, String alpha, String beta) throws Exception {
+        var primary = nodes.getFirst();
+        var writer = nodes.getLast();
+        var frames = new CopyOnWriteArrayList<String>();
+        var socket = connectStomp(primary, alpha, frames, "/ws-stomp");
+        try {
+            await().atMost(Duration.ofSeconds(6)).until(() -> frames.stream().anyMatch(f -> f.startsWith("CONNECTED")));
+            socket.sendText("SUBSCRIBE\nid:scheduled\ndestination:/topic/tenants/t-alpha/announcements\n\n\u0000", true)
+                    .get(4, TimeUnit.SECONDS);
+            var due = LocalDateTime.now(ZONE).withNano(0).plusSeconds(9);
+            schedule(writer, admin, "future", "ALL", due);
+            schedule(writer, admin, "targeted", "ROLE", due);
+            long removed = schedule(writer, admin, "withdrawn", "ALL", due);
+            send(HTTP, authorized(writer, ADMIN + "/" + removed, admin).header("X-Tenant-Id", "t-alpha").DELETE(), 200);
+            for (var node : nodes) {
+                assertThat(send(HTTP, authorized(node, LIST, alpha), 200).body()).doesNotContain("schedule-probe");
+            }
+            send(HTTP, authorized(primary, LIST + "/read-all", alpha).POST(HttpRequest.BodyPublishers.noBody()), 200);
+            assertThat(LocalDateTime.now(ZONE)).isBefore(due);
+            while (LocalDateTime.now(ZONE).isBefore(due.minusNanos(100_000_000))) {
+                assertThat(frames.stream().noneMatch(f -> f.contains("schedule-probe"))).isTrue();
+                Thread.sleep(40);
+            }
+            await().atMost(Duration.ofSeconds(2)).until(() -> !LocalDateTime.now(ZONE).isBefore(due));
+            verifyVisible(primary, alpha, beta);
+            await().atMost(Duration.ofSeconds(8)).until(() -> frames.stream().anyMatch(f -> f.contains("future-schedule-probe")));
+            if (nodes.size() == 2) {
+                schedule(writer, admin, "restart", "ALL", LocalDateTime.now(ZONE).plusSeconds(6));
+                if (SERVICES instanceof ProductionServices cluster) {
+                    writer = cluster.restartSystemPeer();
+                } else {
+                    var mono = (MonolithServices) SERVICES;
+                    mono.stopWriter();
+                    writer = mono.startPeer();
+                }
+                nodes = List.of(primary, writer);
+                await().atMost(Duration.ofSeconds(10)).until(() -> frames.stream().anyMatch(f -> f.contains("restart-schedule-probe")));
+                assertThat(send(HTTP, authorized(writer, LIST, alpha), 200).body()).contains("restart-schedule-probe");
+            }
+            Thread.sleep(2100);
+            assertThat(frames.stream().filter(f -> f.contains("schedule-probe")).count()).isEqualTo(nodes.size());
+            assertThat(frames.stream().noneMatch(f -> f.contains("targeted-schedule-probe")
+                    || f.contains("withdrawn-schedule-probe"))).isTrue();
+            System.out.printf("S04 replicas=%d notifications=%d early=0%n", nodes.size(), nodes.size());
+            return nodes;
+        } finally {
+            socket.abort();
+        }
+    }
+
+    private static void verifyVisible(URI node, String alpha, String beta) throws Exception {
+        var result = send(HTTP, authorized(node, LIST, alpha), 200);
+        assertThat(result.body()).contains("future-schedule-probe").doesNotContain("withdrawn-schedule-probe", "targeted-schedule-probe");
+        assertThat(json(send(HTTP, authorized(node, LIST + "/unread-count", alpha), 200)).path("count").asLong()).isOne();
+        assertThat(send(HTTP, authorized(node, LIST, beta), 200).body()).doesNotContain("schedule-probe");
+    }
+
+    private static long schedule(URI node, String admin, String label, String type, LocalDateTime due) throws Exception {
+        Map<String, Object> body = new java.util.HashMap<>(Map.of(
+                "title", label + "-schedule-probe", "content", label + "-schedule-probe-body",
+                "category", "SYSTEM", "targetType", type, "publishTime", due.toString(),
+                "expireTime", due.plusMinutes(4).toString()));
+        if ("ROLE".equals(type)) {
+            body.put("targetFilter", Map.of("roles", List.of("user")));
+        }
+        return json(send(HTTP, postJson(authorized(node, ADMIN, admin).header("X-Tenant-Id", "t-alpha"),
+                body), 200)).path("id").asLong();
+    }
+}
