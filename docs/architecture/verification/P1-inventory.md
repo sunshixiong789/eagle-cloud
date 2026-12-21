@@ -9,7 +9,7 @@
 | 区域与当前键 | 权威源及范围 | 有效期及失效 | 回源和失败处理 |
 |---|---|---|---|
 | `DICT_TYPE` 单查 v5、`DICT_TYPES` 批查 v5 | System 字典表，全局 | 默认 1800 秒，创建、变更、删除在提交后清两区，旧版本键自然到期 | 共用 4 个回源许可。读和填充异常降级，清除失败显式上报 |
-| `DASHBOARD_STATS` v3 | operations 汇总查询，按当前租户 | `eagle.redis.cache-ttls` 300 秒，允许短时滞后 | 最多 2 个并发聚合，读或填充异常时返回实际查询结果 |
+| `DASHBOARD_STATS` v4 | operations 汇总查询，在线人数按当前租户去重，平台管理员也遵循此范围 | `eagle.redis.cache-ttls` 300 秒，允许短时滞后 | 最多 2 个并发聚合，读或填充异常时返回实际查询结果 |
 | AnnouncementCache 活动公告 v1 | announcement，按租户，在同一查询时刻校验发布、到期与受众 | 60 秒，命中后即时排除过期项，发布或撤回后清除 | 2 个并发回源，反序列化或 Redis 故障时重建 |
 | AnnouncementCache 已读游标 v3 | user_announcement_cursor，租户和用户 | 10 秒，提交后 Lua 单调推进，旧长效键不读，固定 9 位小数 | 4 个并发回源，超过 1 秒的读不回填。提交后 Redis 拒写时按短 TTL 回源，回滚不改缓存 |
 | RemoteAuthorizationAdapter 授权快照 | System 当前授权，账号和可选租户独立 | 历史格式 24 小时，成功覆盖、404 清除 | 多租户或指定租户时远端不可用即拒绝，403 不降级。仅兼容关闭多租户时的无租户快照回退。单体进程内读取 |

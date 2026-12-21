@@ -137,6 +137,32 @@ class MonitorTenantScopingTest {
         verify(onlineSessions).forceLogout("tok-b1");
     }
 
+    @Test
+    @DisplayName("平台全局列表不影响租户看板，切换和撤权后按当前租户去重计数")
+    void shouldCountOnlySelectedTenantWhenPlatformAdminChangesScope() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 9, 10, 0);
+        when(onlineSessions.listOnlineUsers()).thenReturn(List.of(
+                snapshot("a", 101L, "alice", now, "t-alpha"),
+                snapshot("a2", 101L, "alice", now, "t-alpha"),
+                snapshot("b", 201L, "bob", now, "t-beta"),
+                snapshot("c", 202L, "charlie", now, "t-beta"),
+                snapshot("old", 301L, "legacy", now, null)));
+        setAuth("root", "root", "ROLE_super_admin");
+        TenantContextHolder.setTenantId("t-alpha");
+        assertThat(service.listOnlineUsers().totalCount()).isEqualTo(4);
+        assertThat(service.countOnlineUsers()).isEqualTo(1);
+        TenantContextHolder.setTenantId("t-beta");
+        assertThat(service.countOnlineUsers()).isEqualTo(2);
+        TenantContextHolder.clear();
+        assertThat(service.countOnlineUsers()).isZero();
+        TenantContextHolder.setTenantId("t-alpha");
+        setAuth("root", "new", "ROLE_admin");
+        assertThat(service.listOnlineUsers().totalCount()).isEqualTo(1);
+        assertThat(service.countOnlineUsers()).isEqualTo(1);
+        TenantRuntime.reset();
+        assertThat(service.countOnlineUsers()).isEqualTo(4);
+    }
+
     private void setAuth(String username, String jti, String authority) {
         Jwt jwt = Jwt.withTokenValue("token")
                 .header("alg", "none")

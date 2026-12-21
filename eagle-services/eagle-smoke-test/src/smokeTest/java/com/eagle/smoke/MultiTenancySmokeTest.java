@@ -213,6 +213,7 @@ class MultiTenancySmokeTest {
             systems = List.of(gateway);
             refreshEndpoint = gateway;
         }
+        verifyDashboardScope(systems, adminToken, aliceAlphaToken);
         verifyAnnouncementPrecision(gateway, tenantAlpha, aliceAccountId, aliceAlphaToken, aliceBetaToken, systems);
         verifyAnnouncementExpiry(systems, aliceAccountId, aliceAlphaToken, aliceBetaToken);
         AccountReplayProbe.verifyProfiles(gateway, adminToken);
@@ -310,6 +311,9 @@ class MultiTenancySmokeTest {
                         .header("X-Tenant-Id", tenantAlpha),
                 Map.of("roleIds", List.of(alphaUserRoleId), "owner", true)), 200);
         assertRevoked(systems, "demote", members, aliceAlphaToken);
+        for (URI system : systems) {
+            send(HTTP, authorized(system, "/dashboard/stats", aliceAlphaToken), 401);
+        }
         send(HTTP, authorized(gateway, "/system/api/tenant/members", aliceAlphaToken), 401);
         var reducedGrant = refresh(refreshEndpoint, alphaGrant, 200);
         var reducedToken = accessToken(reducedGrant);
@@ -1262,6 +1266,36 @@ class MultiTenancySmokeTest {
             assertThat(rows.next()).isTrue();
             assertThat(rows.getInt(1)).isEqualTo(3);
             assertThat(rows.getLong(2)).isEqualTo(18L * mb - 1);
+        }
+    }
+
+    private static void verifyDashboardScope(List<URI> systems, String platform, String tenant) throws Exception {
+        var first = systems.getFirst();
+        var peer = systems.getLast();
+        var monitor = "/monitor/online-users";
+        long local = json(send(HTTP, authorized(peer, monitor, tenant), 200)).path("totalCount").asLong();
+        long global = json(send(HTTP, authorized(first, monitor, platform).header("X-Tenant-Id", "t-alpha"), 200))
+                .path("totalCount").asLong();
+        assertThat(local).isOne();
+        assertThat(global).isGreaterThan(local);
+        for (boolean platformFirst : List.of(true, false)) {
+            var callers = platformFirst ? List.of(platform, tenant) : List.of(tenant, platform);
+            for (int i = 0; i < callers.size(); i++) {
+                var node = i == 0 ? first : peer;
+                var stats = json(send(HTTP, authorized(node, "/dashboard/stats", callers.get(i))
+                        .header("X-Tenant-Id", "t-alpha"), 200));
+                assertThat(stats.path("onlineUserCount").asLong()).isEqualTo(local);
+            }
+            var key = SERVICES.cache().execInContainer("redis-cli", "--no-auth-warning", "-a", SERVICES.cachePassword(),
+                    "--scan", "--pattern", "*t:t-alpha:DASHBOARD_STATS::v4").getStdout().strip();
+            assertThat(key).isNotEmpty().doesNotContain("\n");
+            if (platformFirst) {
+                // 只清除本次租户的卡片，让另一身份先填充。
+                assertThat(SERVICES.cache().execInContainer("redis-cli", "--no-auth-warning", "-a",
+                        SERVICES.cachePassword(), "DEL", key).getStdout().strip()).isEqualTo("1");
+            }
+            System.out.printf("T01 instances=%d platformFirst=%b global=%d local=%d card=%d%n",
+                    systems.size(), platformFirst, global, local, local);
         }
     }
 

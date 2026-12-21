@@ -32,9 +32,9 @@ public class DashboardApplicationService {
      *
      * @return 统计数据
      */
-    // Redis 快照含应用层 DTO 类名，升级 key 至 v3 隔离旧缓存反序列化。
+    // v3 可能混入平台全局人数，切换键后旧快照仅等待 TTL 到期。
     // 不在外层开启只读事务：本方法聚合了远程在线会话与 auth 账号计数查询，各本地查询自行管理短事务。
-    @Cacheable(value = "DASHBOARD_STATS", key = "'v3'")
+    @Cacheable(value = "DASHBOARD_STATS", key = "'v4'")
     public DashboardStatsView getStats() {
         return dashboardLoads.load(() -> loadStats());
     }

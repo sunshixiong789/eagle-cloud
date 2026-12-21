@@ -36,7 +36,7 @@ public class DashboardController {
      *
      * @return 仪表盘统计数据
      */
-    @Operation(summary = "获取统计卡片数据")
+    @Operation(summary = "获取统计卡片数据", description = "启用多租户时，在线人数仅统计当前选中租户，含平台管理员访问。")
     @GetMapping("/stats")
     public DashboardStatsResponse getStats() {
         return DashboardStatsResponse.of(dashboardService.getStats());

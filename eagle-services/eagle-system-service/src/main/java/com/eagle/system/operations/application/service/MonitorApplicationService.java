@@ -45,7 +45,9 @@ public class MonitorApplicationService {
      * tokenId 字段保留,管理员仍可针对该会话强制下线。
      */
     public OnlineUserListView listOnlineUsers() {
-        List<OnlineUserSnapshot> infos = scopedOnlineSessions();
+        var sessions = onlineSessions.listOnlineUsers();
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        var infos = isPlatformSuperAdmin(auth) ? sessions : tenantSessions(sessions);
         List<OnlineUserView> users = infos.stream()
                 .collect(Collectors.toMap(
                         this::onlineUserDedupKey,
@@ -68,13 +70,13 @@ public class MonitorApplicationService {
     }
 
     /**
-     * 按账号去重后的当前在线用户数。
+     * 租户看板按账号去重计数。平台管理员选中租户时也只统计该租户，全局查询走在线列表。
      * <p>仅返回数量，不构建完整 DTO 列表，供 Dashboard 等聚合接口复用。
      * 下游 auth-service 不可达 / 熔断开路时，{@link OnlineSessionPort} 已降级为空列表，
      * 此处自然得到 0，调用方无需额外处理。
      */
     public long countOnlineUsers() {
-        return scopedOnlineSessions().stream()
+        return tenantSessions(onlineSessions.listOnlineUsers()).stream()
                 .map(this::onlineUserDedupKey)
                 .distinct()
                 .count();
@@ -136,13 +138,8 @@ public class MonitorApplicationService {
         return serviceDiscoveryProbe.listServices();
     }
 
-    private List<OnlineUserSnapshot> scopedOnlineSessions() {
-        List<OnlineUserSnapshot> infos = onlineSessions.listOnlineUsers();
+    private List<OnlineUserSnapshot> tenantSessions(List<OnlineUserSnapshot> infos) {
         if (!TenantRuntime.isEnabled()) {
-            return infos;
-        }
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (isPlatformSuperAdmin(auth)) {
             return infos;
         }
         String currentTenantId = TenantContextHolder.getTenantId();
