@@ -25,7 +25,7 @@ python3 -B deploy/release/candidate.py 2.0.0-RC1 127.0.0.1:55167
 
 ## 版本推广与生产准入
 
-1. 暂存时不传 `--promote`。`verified.json` 的 `promoted=false` 只供验收，不能用于生产。正式标签工作流使用受保护的 `EAGLE_PREVIOUS_RUN_ID` 和 `EAGLE_PREVIOUS_SHA256` 下载并核对历史 `verified.json`。需保留原构建制品和四个回退镜像，若历史归档失效，应从可信归档恢复。缺少真实回退目标时停止推广。
+1. 暂存时不传 `--promote`。`verified.json` 的 `promoted=false` 只供验收，不能用于生产。正式标签工作流优先按[持久回退基线](#持久回退基线)的受保护摘要读取历史 `verified.json`，未指定归档时使用受保护的 `EAGLE_PREVIOUS_RUN_ID`。两条路径都要验证 `EAGLE_PREVIOUS_SHA256` 并保留四个回退镜像。缺少真实回退目标时停止推广。
 2. 受控推广传入 `--previous /path/to/verified.json --promote`。验收启用 `EAGLE_RELIABILITY`，重拉核对四个上版镜像，分别实跑单体及 Auth、System 回退。核对本批 XML、实际镜像 ID、每个迁移文件哈希、读写和退出后样本、混合负载、文件恢复、20 笔已确认写入零丢失及 300 秒内恢复。仅完整推广后原子写出当前批次的成功清单。验证环境仅有实例退出证据。推广中断时旧清单及其摘要继续有效，不按标签重组版本。
 3. 生产签收针对选定的 `lite`、`ha` 或 `services`。发布控制方核对原始报告与生产验收标准后，在受控目录放置 `verified.json` 和 `approval.json`。后者字段为 `approved=true`、`mode`、`reviewer`、`approved_at`、`expires_at`、`verified_sha256`。时间均为 Unix 秒，摘要均为文件原始字节的 SHA-256 小写十六进制。由独立受保护渠道向部署作业注入 `EAGLE_APPROVAL_SHA256`，只允许绑定已批准的 `approval.json`。禁止从待部署目录自行提取这个信任根。默认候选证据自验收开始起 24 小时有效，过期后需重新验收。历史镜像作为回退测试输入时不受此窗口限制。
 4. `ha` 与 `services` 另需 `approval.json` 的 `external` 映射，键为 `P1-07` 和 `P1-13`，值分别是同目录 `P1-07.json` 和 `P1-13.json` 的文件摘要。每份签收记录必须包含相应的 `item`、`mode`、`verified_sha256`、`reviewer`、`evidence_uri` 与 `accepted=true`。签收人独立检查外部证据，脚本只验证签收绑定。计划或本机模拟输出无法代替跨主机签收。
@@ -56,3 +56,12 @@ CI 与正式候选调用同一份 [专项清单](quality.py)。标签流水线�
 - `build/candidate/<运行标识>/quality/checks.json` 保存检查命令、提交、随机运行标识、结果和各项日志的 SHA-256。任何命令失败立即中止。取消或中断留下的片段不能进入推广。
 - 从实际暂存的四个 JAR 计算摘要，专项前后必须相同。镜像构建使用临时上下文中的副本，按副本重新计算摘要。`manifest.json` 和 `verified.json` 记录专项及整体摘要，推广前复算日志摘要，按 JAR、候选镜像和各模式运行回执逐一核对。
 - 故障组、上一版回退、运行实例与外部审批仍分别校验。历史清单可按原受控摘要作为回退输入。新生产签收只接受含完整专项证据的清单，旧清单不能直接作为新候选放行。
+
+## 持久回退基线
+
+在 GitHub 配置 `production-release` 受保护环境，限定受保护版本标签并要求发布审批。审批人从独立的变更记录核对旧版本、Git 提交、四个镜像摘要和原始推广清单的 SHA-256，设置环境变量 `EAGLE_PREVIOUS_SHA256`。首个基线使用既有正式推广记录，审批后对已核对的原件执行 `python3 -B deploy/release/archive.py retain ghcr.io/OWNER verified.json --sha OLD_COMMIT`，核对回读摘要后保存归档摘要。尚无历史版本时先按组织的首次投产流程独立验收并审批归档，禁止把试运行的 `promoted=false` 改成真，标签工作流没有免回退开关。
+
+工作流每次正式推广后把四个原摘要另挂 `rollback-<清单哈希>` 标签，清单单独保存到同组织 `eagle-release-archive` 仓库并按摘要回读。五个仓库须独立于 Actions 制品设置保留与备份，禁止清理仍在服、可回退或有审计保留要求的版本。归档失败不得签收，保留原基线，恢复后对已推广的原件补做留存。发布摘要中的两个值需经复核后更新到下一轮环境。
+
+- 已设置 `EAGLE_PREVIOUS_ARCHIVE_DIGEST=sha256:…` 时，标签流水线直接按该不可变摘要读取归档，即使 Actions 运行制品已过 30 天也不依赖它。未设置时才按 `EAGLE_PREVIOUS_RUN_ID` 获取唯一清单。任何一路失败都停止，不自动改信其他来源。
+- 读取归档不运行归档镜像。两条路径都走 `load_previous`，检查独立受信摘要、推广状态、版本和提交差异、同仓库四个摘要、OCI 标签和 ID，然后按原有门禁实跑回退写入与当前版本读取。手动派发仅供隔离验收。

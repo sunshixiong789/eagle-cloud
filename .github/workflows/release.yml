@@ -117,6 +117,7 @@ jobs:
             "-PnexusPassword=$NEXUS_PASSWORD"
 
   candidates:
+    environment: ${{ github.event_name == 'push' && 'production-release' || 'candidate' }}
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 110
@@ -148,10 +149,16 @@ jobs:
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
+          ARCHIVE_DIGEST: ${{ vars.EAGLE_PREVIOUS_ARCHIVE_DIGEST }}
           PREVIOUS_RUN: ${{ vars.EAGLE_PREVIOUS_RUN_ID }}
           EAGLE_PREVIOUS_SHA256: ${{ vars.EAGLE_PREVIOUS_SHA256 }}
         run: |
-          [[ "$PREVIOUS_RUN" =~ ^[0-9]+$ && "$EAGLE_PREVIOUS_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$EAGLE_PREVIOUS_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          if [[ -n "$ARCHIVE_DIGEST" ]]; then
+            python3 -B deploy/release/archive.py restore "ghcr.io/$GITHUB_REPOSITORY_OWNER" "$RUNNER_TEMP/rollback.json" --digest "$ARCHIVE_DIGEST"
+            exit 0
+          fi
+          [[ "$PREVIOUS_RUN" =~ ^[0-9]+$ ]]
           gh run download "$PREVIOUS_RUN" --pattern 'candidate-evidence-*' --dir "$RUNNER_TEMP/previous"
           mapfile -t previous < <(find "$RUNNER_TEMP/previous" -type f -name verified.json)
           [[ ${#previous[@]} == 1 ]]
@@ -168,6 +175,12 @@ jobs:
             trap 'docker stop "$registry"' EXIT
             python3 -B deploy/release/candidate.py "$VERSION" 127.0.0.1:5050
           fi
+      - name: Retain promoted manifest and rollback images
+        if: github.event_name == 'push'
+        run: |
+          mapfile -t manifests < <(find build/candidate -type f -name verified.json)
+          [[ ${#manifests[@]} == 1 ]]
+          python3 -B deploy/release/archive.py retain "ghcr.io/$GITHUB_REPOSITORY_OWNER" "${manifests[0]}" --sha "$GITHUB_SHA"
       - name: Archive image digests and per-mode evidence
         if: always()
         uses: actions/upload-artifact@v7.0.2

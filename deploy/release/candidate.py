@@ -212,10 +212,10 @@ def migrations():
     return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(paths)}
 
 
-def load_previous(path, sha, version):
-    raw = path.read_bytes()
+def validate_previous(raw, sha, version, registry, trusted_checksum):
+    require(re.fullmatch(r"(127\.0\.0\.1:[0-9]+|ghcr\.io/[a-z0-9-]+)", registry), "回退仓库无效")
     checksum = hashlib.sha256(raw).hexdigest()
-    require(checksum == os.environ.get("EAGLE_PREVIOUS_SHA256"), "回退清单与受保护的摘要不符")
+    require(checksum == trusted_checksum, "回退清单与受保护的摘要不符")
     previous = json.loads(raw)
     require(previous["promoted"] is True and previous["sha"] != sha and previous["version"] != version
             and re.fullmatch("[0-9a-f]{40}", previous["sha"]) and set(previous["images"]) == set(PORTS),
@@ -225,10 +225,16 @@ def load_previous(path, sha, version):
     for name in PORTS:
         image = previous["images"][name]
         ref = image["ref"]
-        require(re.fullmatch(r"[a-z0-9./:_-]+/eagle-" + name + "-service@" + DIGEST, ref)
-                and check_image(ref, previous["sha"], previous["version"]) == image["id"], "上版镜像不符")
+        require(re.fullmatch(re.escape(f"{registry}/eagle-{name}-service@") + DIGEST, ref)
+                and re.fullmatch(DIGEST, image["id"]), "上版镜像引用无效")
         result["images"][name] = {"ref": ref, "id": image["id"]}
+    for image in result["images"].values():
+        require(check_image(image["ref"], previous["sha"], previous["version"]) == image["id"], "上版镜像不符")
     return result
+
+
+def load_previous(path, sha, version, registry):
+    return validate_previous(path.read_bytes(), sha, version, registry, os.environ.get("EAGLE_PREVIOUS_SHA256"))
 
 
 def validate_release(manifest, reports, now):
@@ -288,7 +294,7 @@ def main():
     require(not read("git", "status", "--porcelain"), "候选构建要求已提交的干净工作区")
     require(sha == os.environ.get("GITHUB_SHA", sha), "签出版本不一致")
     require(not args.promote or args.previous, "推广必须提供 --previous")
-    previous = load_previous(args.previous, sha, args.version) if args.previous else None
+    previous = load_previous(args.previous, sha, args.version, registry) if args.previous else None
     nonce = uuid.uuid4().hex
     gradle = ["./gradlew", "--max-workers=2", "-PeagleVersion=" + args.version]
     if os.environ.get("JAVA_HOME"):

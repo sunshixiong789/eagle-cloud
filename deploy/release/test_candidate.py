@@ -235,7 +235,7 @@ class PromotionTest(unittest.TestCase):
         path.write_text("{}")
         with patch.dict(os.environ, EAGLE_PREVIOUS_SHA256="e" * 64), patch.object(c, "check_image") as check:
             with self.assertRaises(ValueError):
-                c.load_previous(path, self.manifest["sha"], self.manifest["version"])
+                c.load_previous(path, self.manifest["sha"], self.manifest["version"], "ghcr.io/example")
             check.assert_not_called()
 
     def test_unsigned_or_staged_release_and_expired_approval_are_rejected(self):
