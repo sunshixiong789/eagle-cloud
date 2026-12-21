@@ -1,0 +1,502 @@
+{
+  "codeCommit": "e8dab828f93392452bcc02c5b8b41c133eeb6981",
+  "stagedJarsSha256": {
+    "auth": "7393be36baf04f1fde60b4a0ea7b52e54875aeddcf73b936893ed86a2aa61800",
+    "gateway": "5864f2f430b547e3f95c50f7372890c490cf51c8325277210f0db92a55b878d8",
+    "monolith": "8529454f4e42a4fc5ab1e3afaf531535259eb28d1b1de4718c5830f536fa777c",
+    "system": "efd1b618f02f417f2ba9ca3164a81fda1a52157ddd293f844c3aab03c13f9a19"
+  },
+  "reviewBase": "0d6133d5dcfbc702c138b211d24e3af2129f3c13",
+  "date": "2026-12-21",
+  "docker": "desktop-linux",
+  "productionApproved": false,
+  "pendingPhysicalHosts": [
+    "R05",
+    "R06"
+  ],
+  "T01": {
+    "lite": {
+      "task": "monolithSmokeTest",
+      "instancesChecked": 1,
+      "junitXmlSha256": "83c5dee1e76d8717f6587399fb728655b3c28c93754ac5c5f2914d803cc950cb",
+      "testsPassed": 4,
+      "observations": [
+        {
+          "platformFirst": true,
+          "platformMonitor": 2,
+          "tenantMonitor": 1,
+          "dashboard": 1
+        },
+        {
+          "platformFirst": false,
+          "platformMonitor": 2,
+          "tenantMonitor": 1,
+          "dashboard": 1
+        }
+      ],
+      "cacheEvictedBetweenOrders": true,
+      "demotedTokenDashboardStatus": 401
+    },
+    "ha": {
+      "task": "monolithHaSmokeTest",
+      "instancesChecked": 2,
+      "junitXmlSha256": "d9e3f7cfc2bd1f1d8ae55f539a5c97724b7b034c9275836d02b91bfc9c253b7b",
+      "testsPassed": 4,
+      "observations": [
+        {
+          "platformFirst": true,
+          "platformMonitor": 2,
+          "tenantMonitor": 1,
+          "dashboard": 1
+        },
+        {
+          "platformFirst": false,
+          "platformMonitor": 2,
+          "tenantMonitor": 1,
+          "dashboard": 1
+        }
+      ],
+      "cacheEvictedBetweenOrders": true,
+      "demotedTokenDashboardStatus": 401
+    },
+    "services": {
+      "task": "smokeTest",
+      "instancesChecked": 2,
+      "junitXmlSha256": "bc9fe24b894f518e8fc95a7fa7aceaebfaee8a180128d4288e3605de3929f7f8",
+      "testsPassed": 4,
+      "observations": [
+        {
+          "platformFirst": true,
+          "platformMonitor": 2,
+          "tenantMonitor": 1,
+          "dashboard": 1
+        },
+        {
+          "platformFirst": false,
+          "platformMonitor": 2,
+          "tenantMonitor": 1,
+          "dashboard": 1
+        }
+      ],
+      "cacheEvictedBetweenOrders": true,
+      "demotedTokenDashboardStatus": 401
+    }
+  },
+  "T02": {
+    "localKubernetes": [
+      {
+        "cluster": "docker-desktop",
+        "nodes": 1,
+        "version": "v1.34.1"
+      },
+      {
+        "stage": "single",
+        "mode": "lite",
+        "verdict": "allowed",
+        "detail": "ready"
+      },
+      {
+        "stage": "single",
+        "mode": "ha",
+        "verdict": "rejected",
+        "detail": "eagle-monolith-service 滚动尚未完成或副本数量不符"
+      },
+      {
+        "stage": "rolling",
+        "mode": "lite",
+        "verdict": "rejected",
+        "detail": "eagle-monolith-service 滚动尚未完成或副本数量不符"
+      },
+      {
+        "stage": "rolled",
+        "mode": "lite",
+        "verdict": "allowed",
+        "detail": "ready"
+      },
+      {
+        "stage": "rollback",
+        "mode": "lite",
+        "verdict": "allowed",
+        "detail": "ready"
+      },
+      {
+        "stage": "colocated",
+        "mode": "services",
+        "verdict": "rejected",
+        "detail": "eagle-system-service 独立调度节点不足"
+      },
+      {
+        "stage": "scale-down",
+        "mode": "services",
+        "verdict": "rejected",
+        "detail": "eagle-system-service 滚动尚未完成或副本数量不符"
+      },
+      {
+        "stage": "spread-insufficient",
+        "mode": "services",
+        "verdict": "rejected",
+        "detail": "eagle-system-service 滚动尚未完成或副本数量不符"
+      },
+      {
+        "helmSpreadBlocked": true
+      },
+      {
+        "namespaceRemoved": true
+      }
+    ],
+    "synthetic": {
+      "beforeInvalidAccepted": 20,
+      "afterInvalidAccepted": 0,
+      "separateReadyNodes": "accepted",
+      "duplicateHostLabel": "rejected",
+      "hpaBelowFloor": "rejected",
+      "stalePods": "rejected",
+      "changedDeployment": "rejected",
+      "minimumFromApproval": "checked"
+    },
+    "releaseTests": 26,
+    "verificationTests": 51
+  },
+  "T03": {
+    "before": [
+      27,
+      27
+    ],
+    "baseline": {
+      "covered": 28,
+      "branches": 34,
+      "fileSha256": "7edb73b2628a3d1c27296cb685e82e09d43cd5fbdf5ef8a7993feae636245eea"
+    },
+    "runs": {
+      "clean": {
+        "testReportsTotal": 1606,
+        "executedModules": {
+          "eagle-amqp-starter": {
+            "tests": 95,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-audit-log-starter": {
+            "tests": 50,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-auth-service": {
+            "tests": 412,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-common-starter": {
+            "tests": 113,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-data-jpa-starter": {
+            "tests": 24,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-encrypt-starter": {
+            "tests": 15,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-gateway-service": {
+            "tests": 65,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-id-generator-starter": {
+            "tests": 54,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-idempotency-starter": {
+            "tests": 34,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-monolith-service": {
+            "tests": 6,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-openapi-starter": {
+            "tests": 10,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-outbox-starter": {
+            "tests": 19,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-redis-starter": {
+            "tests": 94,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-resilience-starter": {
+            "tests": 12,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-resource-server-starter": {
+            "tests": 47,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-restclient-starter": {
+            "tests": 54,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-scheduler-starter": {
+            "tests": 7,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-system-service": {
+            "tests": 484,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-tracing-starter": {
+            "tests": 11,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          }
+        },
+        "executedTests": 1606,
+        "gradle": "BUILD SUCCESSFUL in 5m 36s",
+        "coverageTiersExit": 0,
+        "systemReportSha256": "37d0885c6e6bf9c2405d47f297c4bef169ff8838c465a61b13a4390fbc7df1ce",
+        "warningDeduplication": {
+          "line": 86,
+          "covered": 2,
+          "missed": 0
+        },
+        "fileBranches": {
+          "TenantTrafficInterceptor": {
+            "covered": 29,
+            "missed": 5
+          },
+          "MonitorApplicationService": {
+            "covered": 35,
+            "missed": 7
+          },
+          "DashboardApplicationService": {
+            "covered": 2,
+            "missed": 0
+          }
+        }
+      },
+      "round1": {
+        "testReportsTotal": 1606,
+        "executedModules": {
+          "eagle-amqp-starter": {
+            "tests": 95,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-auth-service": {
+            "tests": 412,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-gateway-service": {
+            "tests": 65,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-idempotency-starter": {
+            "tests": 34,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-monolith-service": {
+            "tests": 6,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-system-service": {
+            "tests": 484,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          }
+        },
+        "executedTests": 1096,
+        "gradle": "BUILD SUCCESSFUL in 2m 27s",
+        "coverageTiersExit": 0,
+        "systemReportSha256": "defb0fedc0c018ece807db5134e2e5c59bff9e0f8319fa10ab5698e6d8db5606",
+        "warningDeduplication": {
+          "line": 86,
+          "covered": 2,
+          "missed": 0
+        },
+        "fileBranches": {
+          "TenantTrafficInterceptor": {
+            "covered": 29,
+            "missed": 5
+          },
+          "MonitorApplicationService": {
+            "covered": 35,
+            "missed": 7
+          },
+          "DashboardApplicationService": {
+            "covered": 2,
+            "missed": 0
+          }
+        }
+      },
+      "round2": {
+        "testReportsTotal": 1606,
+        "executedModules": {
+          "eagle-amqp-starter": {
+            "tests": 95,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-auth-service": {
+            "tests": 412,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-gateway-service": {
+            "tests": 65,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-idempotency-starter": {
+            "tests": 34,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-monolith-service": {
+            "tests": 6,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-system-service": {
+            "tests": 484,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          }
+        },
+        "executedTests": 1096,
+        "gradle": "BUILD SUCCESSFUL in 3m 40s",
+        "coverageTiersExit": 0,
+        "systemReportSha256": "52fb11a61c720c109b45589d0fc54605a6cb554cfbbb44662de3491b359d771a",
+        "warningDeduplication": {
+          "line": 86,
+          "covered": 2,
+          "missed": 0
+        },
+        "fileBranches": {
+          "TenantTrafficInterceptor": {
+            "covered": 29,
+            "missed": 5
+          },
+          "MonitorApplicationService": {
+            "covered": 35,
+            "missed": 7
+          },
+          "DashboardApplicationService": {
+            "covered": 2,
+            "missed": 0
+          }
+        }
+      },
+      "incremental": {
+        "testReportsTotal": 1606,
+        "executedModules": {
+          "eagle-monolith-service": {
+            "tests": 6,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          },
+          "eagle-system-service": {
+            "tests": 484,
+            "failures": 0,
+            "skipped": 0,
+            "errors": 0
+          }
+        },
+        "executedTests": 490,
+        "gradle": "BUILD SUCCESSFUL in 2m 48s",
+        "coverageTiersExit": 0,
+        "systemReportSha256": "18d0776cdbf850c54578e0f1270daff4fb6e27ae9bcb0ce34d8af3be44a9e21a",
+        "warningDeduplication": {
+          "line": 86,
+          "covered": 2,
+          "missed": 0
+        },
+        "fileBranches": {
+          "TenantTrafficInterceptor": {
+            "covered": 29,
+            "missed": 5
+          },
+          "MonitorApplicationService": {
+            "covered": 35,
+            "missed": 7
+          },
+          "DashboardApplicationService": {
+            "covered": 2,
+            "missed": 0
+          }
+        }
+      }
+    }
+  },
+  "localChecks": [
+    "catalog",
+    "coverage-tiers",
+    "redis-compat",
+    "release-tests",
+    "rules",
+    "verification-tests"
+  ],
+  "localLint": [
+    "actionlint",
+    "compose",
+    "compose-tests",
+    "helm"
+  ],
+  "environmentNotes": [
+    "Docker Desktop 初始化时套接字不可用，启动后重跑三规格。",
+    "本机 Kubernetes 使用合成清单和休眠容器，跨节点放行使用测试样本。",
+    "干净构建和连续强制重跑在独立源码副本执行，增量构建与三种规格的冒烟在原工作区执行。"
+  ]
+}
