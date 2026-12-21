@@ -1,0 +1,430 @@
+{
+  "baseline": "cf287b5d",
+  "date": "2026-12-21",
+  "scope": "本机 desktop-linux 隔离验收，未触发标签或发布，无跨主机结论",
+  "unit": {
+    "auth": {
+      "tests": 411,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "system": {
+      "tests": 474,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "smoke": {
+    "lite": {
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "d864a268804ee798be7e27b988c1c2ccd83d29e3cc71af69de66ba5ff068163e",
+      "checks": [
+        "S08 locked=2 remaining=0 batchMs=111",
+        "S08 locked=2 remaining=0 batchMs=61",
+        "S08 locked=2 remaining=0 batchMs=33",
+        "S05 locked=8 remaining=0 batchMs=190",
+        "S05 read n=24 p95=62 p99=79",
+        "S05 write n=24 p95=59 p99=67",
+        "S05 pool locked=8 maximum=20 activeAfter=0 pendingAfter=0 timeouts=0",
+        "S05 locked=20 remaining=0 batchMs=329",
+        "S05 read n=24 p95=54 p99=72",
+        "S05 write n=24 p95=53 p99=56",
+        "S05 pool locked=20 maximum=20 activeAfter=0 pendingAfter=0 timeouts=0",
+        "S04 replicas=1 notifications=1 early=0",
+        "R07 samples=60 p95Ms=69 p99Ms=128 errors=0",
+        "R07 samples=20 p95Ms=99 p99Ms=128 errors=0"
+      ]
+    },
+    "ha": {
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "e51bade2c7ac7093f41e1040a8e908bbbecc303261b61b69c37e818ea0d94337",
+      "checks": [
+        "S08 locked=2 remaining=0 batchMs=249",
+        "S08 locked=2 remaining=0 batchMs=50",
+        "S08 locked=2 remaining=0 batchMs=106",
+        "S05 locked=8 remaining=0 batchMs=327",
+        "S05 read n=24 p95=96 p99=142",
+        "S05 write n=24 p95=96 p99=100",
+        "S05 locked=20 remaining=0 batchMs=1235",
+        "S05 read n=24 p95=267 p99=300",
+        "S05 write n=24 p95=329 p99=339",
+        "S04 replicas=2 notifications=2 early=0",
+        "R07 samples=60 p95Ms=134 p99Ms=188 errors=0",
+        "R07 samples=20 p95Ms=199 p99Ms=229 errors=0"
+      ]
+    },
+    "services": {
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "010446b7978142b93528462aff3f34b7bf993391351f84874ca2cfdef8912fcd",
+      "checks": [
+        "S08 locked=2 remaining=0 batchMs=98",
+        "S08 locked=2 remaining=0 batchMs=33",
+        "S08 locked=2 remaining=0 batchMs=44",
+        "S05 locked=8 remaining=0 batchMs=190",
+        "S05 read n=24 p95=165 p99=296",
+        "S05 write n=24 p95=207 p99=409",
+        "S05 locked=20 remaining=0 batchMs=495",
+        "S05 read n=24 p95=211 p99=236",
+        "S05 write n=24 p95=133 p99=133",
+        "S04 replicas=2 notifications=2 early=0",
+        "R07 samples=60 p95Ms=226 p99Ms=252 errors=0",
+        "R07 samples=20 p95Ms=199 p99Ms=300 errors=0"
+      ]
+    }
+  },
+  "flyway_upgrade": {
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "postgres_pool": {
+    "lite": {
+      "role_batches": [
+        {
+          "locked": 8,
+          "unlock_to_all_ms": 214,
+          "read_p95_ms": 78,
+          "read_p99_ms": 121,
+          "write_p95_ms": 89,
+          "write_p99_ms": 101,
+          "active_after": 0,
+          "pending_after": 0,
+          "timeouts": 0,
+          "remaining_lock_waiters": 0
+        },
+        {
+          "locked": 20,
+          "unlock_to_all_ms": 442,
+          "read_p95_ms": 69,
+          "read_p99_ms": 89,
+          "write_p95_ms": 69,
+          "write_p99_ms": 85,
+          "active_after": 0,
+          "pending_after": 0,
+          "timeouts": 0,
+          "remaining_lock_waiters": 0
+        }
+      ],
+      "create_conflict_ms": [
+        147,
+        46,
+        68
+      ]
+    },
+    "ha": {
+      "role_batches": [
+        {
+          "locked": 8,
+          "unlock_to_all_ms": 227,
+          "read_p95_ms": 263,
+          "read_p99_ms": 293,
+          "write_p95_ms": 185,
+          "write_p99_ms": 367,
+          "active_after": 0,
+          "pending_after": 0,
+          "timeouts": 0,
+          "remaining_lock_waiters": 0
+        },
+        {
+          "locked": 20,
+          "unlock_to_all_ms": 590,
+          "read_p95_ms": 72,
+          "read_p99_ms": 87,
+          "write_p95_ms": 78,
+          "write_p99_ms": 90,
+          "active_after": 0,
+          "pending_after": 0,
+          "timeouts": 0,
+          "remaining_lock_waiters": 0
+        }
+      ],
+      "create_conflict_ms": [
+        284,
+        59,
+        70
+      ]
+    },
+    "services": {
+      "role_batches": [
+        {
+          "locked": 8,
+          "unlock_to_all_ms": 248,
+          "read_p95_ms": 121,
+          "read_p99_ms": 179,
+          "write_p95_ms": 132,
+          "write_p99_ms": 164,
+          "active_after": 0,
+          "pending_after": 0,
+          "timeouts": 0,
+          "remaining_lock_waiters": 0
+        },
+        {
+          "locked": 20,
+          "unlock_to_all_ms": 889,
+          "read_p95_ms": 140,
+          "read_p99_ms": 176,
+          "write_p95_ms": 73,
+          "write_p99_ms": 118,
+          "active_after": 0,
+          "pending_after": 0,
+          "timeouts": 0,
+          "remaining_lock_waiters": 0
+        }
+      ],
+      "create_conflict_ms": [
+        149,
+        53,
+        40
+      ]
+    }
+  },
+  "role_control_pairs_per_batch": 24,
+  "postgres_recovery": {
+    "database_hash": {
+      "auth": "dbb44fb1222411f5299ddd0a3635e5212359e4ebb728515f44c0e15acc6a70c5",
+      "system": "9fcc11193c4f4a2ae42a6537b1f56e613bdf7f2496e1eef22212c3d331fa6433"
+    },
+    "file_sha256": "802a8a58ca9828c7aa5ea26698e00bf92422bf9f9c154d1f47fb5e26c477339a",
+    "tenant_file_sha256": {
+      "blue": "802a8a58ca9828c7aa5ea26698e00bf92422bf9f9c154d1f47fb5e26c477339a",
+      "red": "bf0b46a021c53b9f0d9d593129c2823f70a2c9f3b22f3b9ce44d5a5ed04f850c"
+    },
+    "backup_bytes": 218277,
+    "minio_bytes": 26,
+    "rpo_seconds": 2.427,
+    "rto_seconds": 11.613,
+    "after_snapshot_changes_excluded": 2
+  },
+  "availability": {
+    "ha": {
+      "profile": "ha",
+      "management_up": 2,
+      "timings": {
+        "ReadyDegraded_firing": 19.39,
+        "ReadyUnavailable_firing": 20.56,
+        "ReadyDegraded_resolved": 20.64,
+        "ReadyUnavailable_resolved": 1.83,
+        "EntryUnavailable_firing": 20.72,
+        "EntryUnavailable_resolved": 2.22,
+        "TargetsMissing_firing": 21.12,
+        "TargetsMissing_resolved": 8.05
+      },
+      "receipts": [
+        "EagleReadyDegraded warning firing",
+        "EagleReadyDegraded warning resolved",
+        "EagleReadyUnavailable critical firing",
+        "EagleReadyUnavailable critical resolved",
+        "EagleEntryUnavailable critical firing",
+        "EagleEntryUnavailable critical resolved",
+        "EagleTargetsMissing critical firing",
+        "EagleTargetsMissing critical resolved"
+      ],
+      "zero_ready_seconds": 29.23,
+      "entry_down_seconds": 21.65
+    },
+    "lite": {
+      "profile": "lite",
+      "management_up": 1,
+      "timings": {
+        "ReadyUnavailable_firing": 21.85,
+        "ReadyUnavailable_resolved": 3.45,
+        "EntryUnavailable_firing": 22.05,
+        "EntryUnavailable_resolved": 3.57,
+        "TargetsMissing_firing": 27.17,
+        "TargetsMissing_resolved": 0.12
+      },
+      "receipts": [
+        "EagleReadyUnavailable critical firing",
+        "EagleReadyUnavailable critical resolved",
+        "EagleEntryUnavailable critical firing",
+        "EagleEntryUnavailable critical resolved",
+        "EagleTargetsMissing critical firing",
+        "EagleTargetsMissing critical resolved"
+      ],
+      "zero_ready_seconds": 29.63,
+      "entry_down_seconds": 23.61
+    },
+    "services": {
+      "profile": "services",
+      "management_up": 2,
+      "timings": {
+        "ReadyDegraded_firing": 20.92,
+        "ReadyUnavailable_firing": 21.51,
+        "ReadyDegraded_resolved": 21.61,
+        "ReadyUnavailable_resolved": 3.75,
+        "EntryUnavailable_firing": 21.52,
+        "EntryUnavailable_resolved": 4.34,
+        "TargetsMissing_firing": 21.0,
+        "TargetsMissing_resolved": 4.45
+      },
+      "receipts": [
+        "EagleReadyDegraded warning firing",
+        "EagleReadyDegraded warning resolved",
+        "EagleReadyUnavailable critical firing",
+        "EagleReadyUnavailable critical resolved",
+        "EagleEntryUnavailable critical firing",
+        "EagleEntryUnavailable critical resolved",
+        "EagleTargetsMissing critical firing",
+        "EagleTargetsMissing critical resolved"
+      ],
+      "zero_ready_seconds": 29.21,
+      "entry_down_seconds": 22.58
+    }
+  },
+  "telemetry": {
+    "targets": 2,
+    "receipts": [
+      "EagleReadyDegraded warning firing",
+      "EagleServiceDown secondary:8080 firing",
+      "EagleServiceDown secondary:8080 resolved",
+      "EagleReadyDegraded warning resolved",
+      "EagleHighP99Latency monolith firing",
+      "EagleHighP99Latency monolith resolved"
+    ],
+    "firing_seconds": 63.78,
+    "resolved_seconds": 4.73,
+    "latency_fired_seconds": 181.47,
+    "latency_resolved_seconds": 21.19
+  },
+  "local_quality": {
+    "checks": {
+      "actionlint": {
+        "command": [
+          "actionlint"
+        ],
+        "result": "success",
+        "run": "adac25ea978947d5ab25de7df7a56ae2",
+        "sha": "c37236f232f75549bfe97c3f9605df629fdb1def",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "catalog": {
+        "command": [
+          "python3",
+          "-B",
+          "deploy/verification/catalog.py"
+        ],
+        "result": "success",
+        "run": "adac25ea978947d5ab25de7df7a56ae2",
+        "sha": "c37236f232f75549bfe97c3f9605df629fdb1def",
+        "sha256": "a90f551b68a4033c5e97e374d819db84961f737cc95e30b701ea3ec5c6a19a33"
+      },
+      "compose": {
+        "command": [
+          "python3",
+          "-B",
+          "deploy/compose/verify.py"
+        ],
+        "result": "success",
+        "run": "adac25ea978947d5ab25de7df7a56ae2",
+        "sha": "c37236f232f75549bfe97c3f9605df629fdb1def",
+        "sha256": "27df37ee2867b632fe88838944b0bc787bfe1a52ce4cc060c160d3b1a4018d2e"
+      },
+      "compose-tests": {
+        "command": [
+          "python3",
+          "-B",
+          "deploy/compose/test_verify.py"
+        ],
+        "result": "success",
+        "run": "adac25ea978947d5ab25de7df7a56ae2",
+        "sha": "c37236f232f75549bfe97c3f9605df629fdb1def",
+        "sha256": "84c15c2834885e602576fbbdbe657ba48fdf928c015c32866b1c5c5dbbc55594"
+      },
+      "coverage-tiers": {
+        "command": [
+          "python3",
+          "-B",
+          "deploy/verification/coverage_tiers.py",
+          "--check"
+        ],
+        "result": "success",
+        "run": "adac25ea978947d5ab25de7df7a56ae2",
+        "sha": "c37236f232f75549bfe97c3f9605df629fdb1def",
+        "sha256": "02415e0e26924a0f1f5fbadf98c38cf10aa2c2703b684ed38d0e9960fe959920"
+      },
+      "helm": {
+        "command": [
+          "bash",
+          "-eu",
+          "deploy/release/check_helm.sh"
+        ],
+        "result": "success",
+        "run": "adac25ea978947d5ab25de7df7a56ae2",
+        "sha": "c37236f232f75549bfe97c3f9605df629fdb1def",
+        "sha256": "8a329728e2af465eacf1e5fa985d8d12e51c57b653c9c76d0900a3de6c7778dd"
+      },
+      "redis-compat": {
+        "command": [
+          "python3",
+          "-B",
+          "deploy/verification/redis_compat.py"
+        ],
+        "result": "success",
+        "run": "adac25ea978947d5ab25de7df7a56ae2",
+        "sha": "c37236f232f75549bfe97c3f9605df629fdb1def",
+        "sha256": "e9ad164059020ead0bd88f90151d8ea0388037b53801c31020f826056516ec5a"
+      },
+      "release-tests": {
+        "command": [
+          "python3",
+          "-B",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "deploy/release"
+        ],
+        "result": "success",
+        "run": "adac25ea978947d5ab25de7df7a56ae2",
+        "sha": "c37236f232f75549bfe97c3f9605df629fdb1def",
+        "sha256": "820c1f86a3a2c5330cca3f13a3056522d5aabedd46c77b59544fdd5157840976"
+      },
+      "rules": {
+        "command": [
+          "python3",
+          "-B",
+          "deploy/verification/rules.py"
+        ],
+        "result": "success",
+        "run": "adac25ea978947d5ab25de7df7a56ae2",
+        "sha": "c37236f232f75549bfe97c3f9605df629fdb1def",
+        "sha256": "33a9acb118a7326cfb4fa98328e682f4e5a9f0b91e0522727a4a0c97002f1e87"
+      },
+      "verification-tests": {
+        "command": [
+          "python3",
+          "-B",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "deploy/verification"
+        ],
+        "result": "success",
+        "run": "adac25ea978947d5ab25de7df7a56ae2",
+        "sha": "c37236f232f75549bfe97c3f9605df629fdb1def",
+        "sha256": "5bf2f847d47707dd178b292478575169570478ed81f80b74dbfa069ff1c9f3b0"
+      }
+    },
+    "jars": {
+      "auth": "cc8f1f8c0618bd475ced7a10ce4e75046bbf1e816a5ad640bd07adeb12d5d317",
+      "gateway": "5864f2f430b547e3f95c50f7372890c490cf51c8325277210f0db92a55b878d8",
+      "monolith": "a7b97526136c4b7af22fd55029bcdc18fa170feffe69c39d2abb1eaf6fb3c8eb",
+      "system": "71a38ac4a41e062a800f4f9df91fc6b32f94370a50470b37b8b900ca8a5fa251"
+    },
+    "run": "adac25ea978947d5ab25de7df7a56ae2",
+    "sha": "c37236f232f75549bfe97c3f9605df629fdb1def"
+  }
+}
