@@ -41,6 +41,14 @@ jobs:
           TAG="${REQUESTED_TAG:-${GITHUB_REF_NAME#v}}"
           PYTHONPATH=deploy/release python3 -B -c 'import candidate,sys; candidate.validate_version(sys.argv[1])' "$TAG"
           echo "version=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Run Trivy secret scan (blocking)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'secret'
+          format: 'table'
+          exit-code: '1'
       - name: Check current architecture guidance
         run: python3 -B deploy/verification/rules.py
       - name: Verify candidate gate
@@ -111,7 +119,7 @@ jobs:
   candidates:
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v6.0.2
         with:
@@ -121,6 +129,14 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6.0.0
+      - uses: azure/setup-helm@v5.1.0
+        with:
+          version: v3.18.6
+      - name: Install actionlint
+        run: |
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP" actionlint
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Log in for tag releases
         if: github.event_name == 'push'
         uses: docker/login-action@v3.4.0

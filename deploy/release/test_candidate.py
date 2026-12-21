@@ -1,3 +1,4 @@
+import copy
 import hashlib
 import json
 import os
@@ -41,6 +42,14 @@ def fixture_manifest(folder):
         for target, value in [(manifest, index), (previous, index + 4)]:
             digest = "sha256:" + str(value) * 64
             target["images"][name] = {"ref": "example.invalid/eagle-" + name + "-service@" + digest, "id": digest}
+    for data in manifest["images"].values():
+        data["jar_sha256"] = data["id"].split(":")[1]
+    proof = {"sha": manifest["sha"], "run": manifest["run"],
+             "jars": {k: v["jar_sha256"] for k, v in manifest["images"].items()},
+             "checks": {name: dict(result="success", sha=manifest["sha"], run=manifest["run"], command=command,
+                                   sha256=hashlib.sha256(name.encode()).hexdigest())
+                        for name, command in (c.quality.LINT | c.quality.CHECKS).items()}}
+    manifest.update(quality=proof, quality_sha256=c.quality.digest(proof))
     reports = {}
     for task, classes in c.SUITES.items():
         root = ET.Element("testsuite", tests=str(sum(classes.values())), errors="0", failures="0", skipped="0")
@@ -174,6 +183,27 @@ class PromotionTest(unittest.TestCase):
             patched.start()
             self.addCleanup(patched.stop)
         c.OUTPUT.mkdir()
+        (c.OUTPUT / "quality").mkdir()
+        for name in self.manifest["quality"]["checks"]:
+            (c.OUTPUT / "quality" / (name + ".log")).write_text(name)
+
+    def test_shared_checks_block_incomplete_mismatched_or_cancelled_candidates(self):
+        for field, value in (("result", "failure"), ("result", "cancelled"), ("sha", "b" * 40),
+                             ("run", "d" * 32), ("sha256", "0" * 64), ("command", []),
+                             ("missing", None), ("jars", None)):
+            with self.subTest(field=field, value=value), patch.object(c, "push") as push:
+                manifest = copy.deepcopy(self.manifest)
+                proof = manifest["quality"]
+                if field == "missing":
+                    del proof["checks"]["coverage-tiers"]
+                elif field == "jars":
+                    proof["jars"]["system"] = "0" * 64
+                else:
+                    proof["checks"]["redis-compat"][field] = value
+                manifest["quality_sha256"] = c.quality.digest(proof)
+                with self.assertRaises(ValueError):
+                    c.finish(manifest, self.reports, True)
+                push.assert_not_called()
 
     def test_promotion_requires_historical_target(self):
         del self.manifest["previous"]

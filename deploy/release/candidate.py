@@ -16,6 +16,8 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from release import quality
+
 PORTS = {"gateway": 8080, "auth": 9090, "system": 8082, "monolith": 8080}
 MULTI = "MultiTenancySmokeTest"
 SUITES = {
@@ -81,14 +83,16 @@ def build_image(name, repo, version, sha, nonce):
     tag = "candidate-" + nonce
     # 上下文只包含当前服务的可执行包，避免携带其他模块与本地配置。
     with tempfile.TemporaryDirectory() as tmp:
-        shutil.copyfile(jar, Path(tmp) / "app.jar")
+        staged = Path(tmp) / "app.jar"
+        shutil.copyfile(jar, staged)
+        jar_hash = hashlib.sha256(staged.read_bytes()).hexdigest()
         shutil.copyfile("eagle-services/Dockerfile", Path(tmp) / "Dockerfile")
         run("docker", "build", "--build-arg", "JAR_FILE=app.jar", "--build-arg",
             f"SERVER_PORT={PORTS[name]}", "--label", f"org.opencontainers.image.revision={sha}",
             "--label", f"org.opencontainers.image.version={version}", "-t", f"{repo}:{tag}", tmp)
     ref = push(repo, tag)
     return {"ref": ref, "id": check_image(ref, sha, version),
-            "jar_sha256": hashlib.sha256(jar.read_bytes()).hexdigest()}
+            "jar_sha256": jar_hash}
 
 
 def report(task, folder, manifest):
@@ -232,6 +236,7 @@ def validate_release(manifest, reports, now):
     require(manifest["migrations"] == migrations(), "迁移文件与候选不一致")
     require(re.fullmatch(r"[a-f0-9]{40}", manifest["sha"]) and re.fullmatch(r"[a-f0-9]{32}", manifest["run"]),
             "提交或运行标识不完整")
+    quality.validate(manifest)
     validate_version(manifest["version"])
     old = manifest["previous"]
     require(set(old["images"]) == set(PORTS) and old["sha"] != manifest["sha"]
@@ -261,6 +266,7 @@ def finish(manifest, reports, promote):
     if promote:
         require("previous" in manifest, "正式推广需要受信任的回退目标")
         validate_release(manifest, reports, int(time.time()))
+        quality.validate(manifest, OUTPUT / "quality")
         for image in manifest["images"].values():
             repo = image["ref"].split("@")[0]
             run("docker", "tag", image["ref"], f"{repo}:{manifest['version']}")
@@ -291,6 +297,9 @@ def main():
         gradle.append("--offline")
     if os.environ.get("EAGLE_SMOKE_MINIO_IMAGE"):
         gradle.append("-PeagleSmokeMinioImage=" + os.environ["EAGLE_SMOKE_MINIO_IMAGE"])
+    shared = args.promote or os.environ.get("GITHUB_ACTIONS") == "true"
+    if shared:
+        run(*gradle, "build", "jacocoTestCoverageVerification")
     run(*gradle, "stageBootJar", ":eagle-services:eagle-smoke-test:check")
     global OUTPUT
     OUTPUT = OUTPUT / nonce
@@ -298,6 +307,9 @@ def main():
     manifest = {"version": args.version, "sha": sha, "run": nonce, "images": {},
                 "build": os.environ.get("GITHUB_RUN_ID", "local"),
                 "started": int(time.time()), "migrations": migrations()}
+    if shared:
+        proof = quality.execute(quality.LINT | quality.CHECKS, sha, nonce, OUTPUT / "quality")
+        manifest.update(quality=proof, quality_sha256=quality.digest(proof))
     env = dict(os.environ, EAGLE_CANDIDATE_SHA=sha, EAGLE_CANDIDATE_RUN=nonce)
     env["EAGLE_RELIABILITY"] = "true" if previous else "false"
     if previous:
@@ -312,6 +324,8 @@ def main():
         env["EAGLE_IMAGE_" + name.upper()] = image["ref"]
         env["EAGLE_ID_" + name.upper()] = image["id"]
         write("manifest.json", manifest)
+    if shared:
+        quality.validate(manifest, OUTPUT / "quality")
     # 仅生产本次运行的报告，任何失败均退出，不能复用磁盘上已有的绿灯。
     reports = {}
     for task in SUITES:
