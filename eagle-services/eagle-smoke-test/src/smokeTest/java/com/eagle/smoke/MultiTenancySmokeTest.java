@@ -217,6 +217,9 @@ class MultiTenancySmokeTest {
         verifyAnnouncementExpiry(systems, aliceAccountId, aliceAlphaToken, aliceBetaToken);
         verifyUploadRetry(systems, adminToken, tenantAlpha, tenantBeta);
         verifyTenantPressure(gateway, systems.getFirst(), adminToken, aliceAlphaToken, aliceBetaToken);
+        BlacklistConsistencyProbe.verify(gateway, adminToken, SERVICES instanceof ProductionServices cluster
+                ? List.of(cluster.auth(), cluster.authPeer()) : systems);
+        UploadFreezeProbe.verify(gateway, adminToken);
         if (TenantSmokeEnvironment.reliability()) {
             ReliabilityProbe.verifyCache(SERVICES, HTTP, adminToken, aliceAlphaToken, warming);
             long candidate = registerAndAwaitUser(gateway, "quota-pressure", "13922229993", "p1@example.com");
@@ -1117,7 +1120,7 @@ class MultiTenancySmokeTest {
                 .PUT(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body)));
     }
 
-    private static HttpResponse<String> send(HttpClient client, HttpRequest.Builder builder, int expectedStatus)
+    static HttpResponse<String> send(HttpClient client, HttpRequest.Builder builder, int expectedStatus)
             throws IOException, InterruptedException {
         HttpRequest request = builder.build();
         var response = client.send(request, HttpResponse.BodyHandlers.ofString());
@@ -1126,7 +1129,7 @@ class MultiTenancySmokeTest {
         return response;
     }
 
-    private static JsonNode json(HttpResponse<String> response) {
+    static JsonNode json(HttpResponse<String> response) {
         return JSON.readTree(response.body());
     }
 

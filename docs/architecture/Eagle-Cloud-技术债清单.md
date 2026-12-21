@@ -1,5 +1,7 @@
 # Eagle Cloud 2.x 技术债清单
 
+**二次复评 P0 进度**　[S01–S03 整改和本机验收](verification/2026-12-21-S01-S03.md)已通过，[实测数据](verification/2026-12-21-S01-S03.json)包含三种部署规格及本地 Kubernetes 检查结果。下文复评数量为整改前基线。剩余 S04–S09 共 6 项 P1、S10–S16 共 7 项 P2。R05、R06 物理双机另列待验，尚未批准生产切流。
+
 [评审证据](Eagle-Cloud-架构评审报告.md) · [执行顺序](Eagle-Cloud-架构演进路线图.md) · [生产验收](Eagle-Cloud-生产验收标准.md)
 
 **2026-12-21 二次复评**　[按风险排序的 S01–S16](Eagle-Cloud-二次复评.md)及[本机实测](verification/2026-12-21-review.json)以 `14a5678b` 为基线。3 项 P0 优先处理[文件回执](Eagle-Cloud-二次复评.md#s01)、[业务黑名单](Eagle-Cloud-二次复评.md#s02)和[切流前部署检查](Eagle-Cloud-二次复评.md#s03)。其余 6 项 P1、7 项 P2 按适用条件复验。R05、R06 的物理双机验收保留待验，独立追踪。

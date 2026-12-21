@@ -1,5 +1,7 @@
 # Eagle Cloud 2.x 架构与交付
 
+**二次复评 P0 进度**　[S01–S03 整改和本机验收](verification/2026-12-21-S01-S03.md)已通过，[实测数据](verification/2026-12-21-S01-S03.json)包含三种部署规格及本地 Kubernetes 检查结果。下文复评数量为整改前基线。剩余 S04–S09 共 6 项 P1、S10–S16 共 7 项 P2。R05、R06 物理双机另列待验，尚未批准生产切流。
+
 **最新复评**　2026-12-21 · `14a5678b` · [17 维二次复评与 S01–S16 关闭条件](Eagle-Cloud-二次复评.md) · [本机实测数据](verification/2026-12-21-review.json)。P0 有 3 项、P1 有 6 项、P2 有 7 项。R05、R06 物理双机另列待验。
 
 **P2 复验**　[R17–R19 公告到期、覆盖率门禁与 Redis 兼容性](verification/2026-12-17-reassessment-P2.md)

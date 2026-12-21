@@ -1,0 +1,115 @@
+{
+  "baseline": "4ba56d42",
+  "date": "2026-12-21",
+  "scope": "本机隔离测试，未执行物理双机、正式候选推广或生产切流。",
+  "local_boot_jar_sha256": {
+    "eagle-auth-service-2.0.0-SNAPSHOT.jar": "acb72a7fc5464c70815ff92cd97bf30c8d1ab27232ec998dedd50eff7304cb06",
+    "eagle-gateway-service-2.0.0-SNAPSHOT.jar": "5864f2f430b547e3f95c50f7372890c490cf51c8325277210f0db92a55b878d8",
+    "eagle-monolith-service-2.0.0-SNAPSHOT.jar": "4e828b4a63750c8c48a3619ae683870210106559e4f9963bd1034dbba910ee31",
+    "eagle-system-service-2.0.0-SNAPSHOT.jar": "5772ef104556837557790a379bb83b958f30c3aaf80df9f29eba6ede392d9cb9"
+  },
+  "default_test_inventory": {
+    "eagle-auth-service": 411,
+    "eagle-gateway-service": 65,
+    "eagle-monolith-service": 6,
+    "eagle-system-service": 468,
+    "eagle-amqp-starter": 95,
+    "eagle-audit-log-starter": 50,
+    "eagle-common-starter": 113,
+    "eagle-data-jpa-starter": 24,
+    "eagle-encrypt-starter": 15,
+    "eagle-id-generator-starter": 54,
+    "eagle-idempotency-starter": 34,
+    "eagle-openapi-starter": 10,
+    "eagle-outbox-starter": 19,
+    "eagle-redis-starter": 94,
+    "eagle-resilience-starter": 12,
+    "eagle-resource-server-starter": 47,
+    "eagle-restclient-starter": 54,
+    "eagle-scheduler-starter": 7,
+    "eagle-tracing-starter": 11
+  },
+  "forced_default_tests": [
+    "eagle-auth-service",
+    "eagle-system-service"
+  ],
+  "default_failures_errors_skips": 0,
+  "verification_tests": 48,
+  "release_tests": 17,
+  "smoke_and_focused": {
+    "lite": {
+      "task": "monolithSmokeTest",
+      "multi_tenancy_tests": 4,
+      "auth_nodes": 1,
+      "startup_restored": true,
+      "cache_miss_repaired": true,
+      "stale_positive_removed": true,
+      "upload_http": {
+        "after_reservation": 202,
+        "already_frozen": 403,
+        "closed": 403
+      },
+      "pending": 0,
+      "files": 1,
+      "original_content": true,
+      "claimed": 1,
+      "published": 1
+    },
+    "ha": {
+      "task": "monolithHaSmokeTest",
+      "multi_tenancy_tests": 4,
+      "auth_nodes": 2,
+      "startup_restored": true,
+      "cache_miss_repaired": true,
+      "stale_positive_removed": true,
+      "upload_http": {
+        "after_reservation": 202,
+        "already_frozen": 403,
+        "closed": 403
+      },
+      "pending": 0,
+      "files": 1,
+      "original_content": true,
+      "claimed": 1,
+      "published": 1
+    },
+    "services": {
+      "task": "smokeTest",
+      "multi_tenancy_tests": 4,
+      "auth_nodes": 2,
+      "startup_restored": true,
+      "cache_miss_repaired": true,
+      "stale_positive_removed": true,
+      "upload_http": {
+        "after_reservation": 202,
+        "already_frozen": 403,
+        "closed": 403
+      },
+      "pending": 0,
+      "files": 1,
+      "original_content": true,
+      "claimed": 1,
+      "published": 1
+    }
+  },
+  "kubernetes": {
+    "context": "docker-desktop",
+    "deployment": "eagle-system-service",
+    "replicas": 2,
+    "probe": "本地休眠镜像及就绪探针，直接调用运行态核验函数，不签发上线批准",
+    "outcomes": {
+      "initial": "allowed",
+      "old-during-rollout": "denied",
+      "new-before-ready": "denied",
+      "updated": "allowed",
+      "superseded": "denied",
+      "rollback": "allowed",
+      "rolled-back": "denied"
+    },
+    "namespace_removed": true
+  },
+  "deferred_physical": [
+    "R05",
+    "R06"
+  ]
+}
