@@ -454,10 +454,10 @@ public final class ServiceScaffoldGenerator {
                           - classpath:db/migration/%s
                     """.formatted(spec.dbName(), spec.pascalName(), serviceKey));
             if (spec.features().contains(ScaffoldFeature.AUDIT_LOG)) {
-                sb.append("        - classpath:db/audit/postgresql\n");
+                sb.append("      - classpath:db/audit/postgresql\n");
             }
             if (spec.features().contains(ScaffoldFeature.OUTBOX)) {
-                sb.append("        - classpath:db/outbox/postgresql\n");
+                sb.append("      - classpath:db/outbox/postgresql\n");
             }
         }
         if (spec.features().contains(ScaffoldFeature.REDIS)) {
@@ -626,6 +626,7 @@ public final class ServiceScaffoldGenerator {
                   cloud:
                     consul:
                       discovery:
+                        instance-id: ${spring.application.name}-${spring.cloud.consul.discovery.ip-address}-${server.port}
                         query-passing: true
                         health-check-path: /actuator/health/readiness
                 """);
@@ -824,6 +825,8 @@ public final class ServiceScaffoldGenerator {
                     @DisplayName("生产服务发现探测 readiness，Redis 故障摘流并可恢复")
                     void shouldReflectRedisAvailabilityWhenReadinessIsProbed() {
                         withProfile("prod", env -> {
+                            assertThat(env.getProperty("spring.cloud.consul.discovery.instance-id"))
+                                    .isEqualTo(env.getProperty("spring.application.name") + "-192.0.2.7-8181");
                             assertThat(env.getProperty("spring.cloud.consul.discovery.health-check-path"))
                                     .isEqualTo("/actuator/health/readiness");
                             assertThat(env.getProperty("spring.cloud.consul.discovery.query-passing")).isEqualTo("true");
@@ -849,6 +852,7 @@ public final class ServiceScaffoldGenerator {
                                 .withConfiguration(AutoConfigurations.of())
                                 .withPropertyValues(
                                         "spring.profiles.active=" + profile,
+                                        "CONSUL_INSTANCE_IP=192.0.2.7", "server.port=8181",
                                         "spring.cloud.consul.config.enabled=false")
                                 .run(context -> {
                                     assertThat(context).hasNotFailed();
@@ -952,6 +956,7 @@ public final class ServiceScaffoldGenerator {
                 .append("         labels:\n")
                 .append("           service: '").append(spec.name()).append("'\n")
                 .append("   ```\n\n");
+        sb.append("prod 注册使用服务名、可路由的 CONSUL_INSTANCE_IP 与业务端口。同址重启复用 ID，并发副本必须使用不同地址或端口。\n");
         sb.append("4. Consul KV 配置路径：`config/").append(spec.name()).append(",<profile>/data`\n");
         if (spec.features().contains(ScaffoldFeature.JPA)) {
             sb.append("\n5. PostgreSQL 初始化建库：\n")

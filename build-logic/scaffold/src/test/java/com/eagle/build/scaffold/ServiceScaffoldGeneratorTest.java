@@ -61,7 +61,9 @@ class ServiceScaffoldGeneratorTest {
         assertTrue(Files.exists(targetDir.resolve("src/main/java/com/eagle/order/core/package-info.java")));
         assertTrue(Files.exists(targetDir.resolve("src/main/java/com/eagle/order/core/domain/model/enums/OrderErrorCode.java")));
         assertTrue(Files.exists(targetDir.resolve("src/main/java/com/eagle/order/core/interfaces/dto/OrderStatusResponse.java")));
-        assertTrue(Files.exists(targetDir.resolve("src/main/resources/application-prod.yml")));
+        String prod = Files.readString(targetDir.resolve("src/main/resources/application-prod.yml"));
+        assertTrue(prod.contains("instance-id: ${spring.application.name}-${spring.cloud.consul.discovery.ip-address}-${server.port}"));
+        assertFalse(prod.contains("random.value"));
         assertTrue(Files.exists(targetDir.resolve("src/main/resources/db/migration/order/V1__init.sql")));
         assertTrue(Files.exists(targetDir.resolve("src/test/java/com/eagle/order/LayeredArchitectureTest.java")));
         assertTrue(Files.exists(targetDir.resolve("src/test/java/com/eagle/order/ModulithArchitectureTest.java")));
@@ -87,7 +89,7 @@ class ServiceScaffoldGeneratorTest {
                 8084,
                 18084,
                 60000,
-                ScaffoldFeature.parseCsv("audit-log,idempotency"),
+                ScaffoldFeature.parseCsv("audit-log,idempotency,outbox"),
                 "2.0.0-SNAPSHOT",
                 Map.of("springBoot", "4.2.0", "nullAway", "0.14.4"),
                 targetDir,
@@ -123,6 +125,7 @@ class ServiceScaffoldGeneratorTest {
         String appYml = Files.readString(targetDir.resolve("src/main/resources/application.yml"));
         assertTrue(appYml.contains("extra-allowed-type-prefixes:"));
         assertTrue(appYml.contains("- com.easemind.payment."));
+        assertTrue(appYml.contains("      - classpath:db/migration/payment\n      - classpath:db/audit/postgresql\n      - classpath:db/outbox/postgresql"));
     }
 
     @Test

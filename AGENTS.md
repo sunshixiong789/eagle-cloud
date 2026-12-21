@@ -11,6 +11,7 @@
   - `eagle-auth-service`（认证授权核心服务）
   - `eagle-system-service`（9 模块 Spring Modulith 单体服务）
   - `eagle-gateway-service`（Spring Cloud Gateway Server WebMVC，纯 Servlet + 虚拟线程）
+  - `eagle-monolith-service`（Auth 与 System 的单进程装配入口，支持 Lite 与 HA）
   - `eagle-smoke-test`（显式端到端冒烟测试，不进入默认 `test` / `check`）
 - **`eagle-starter/`**：15 个现役 Starter（以 `settings.gradle` 为准：`common`、`data-jpa`、`restclient`、`openapi`、`redis`、`resource-server`、`tracing`、`amqp`、`outbox`、`scheduler`、`resilience`、`encrypt`、`audit-log`、`idempotency`、`id-generator`）。
 - **`eagle-bom/` & `build-logic/`**：`eagle-bom` 负责依赖版本对齐（子模块不写第三方版本号）；`build-logic` 提供构建约定插件、`scaffoldService` 脚手架与 `exportProjectTemplate` 整仓模板导出器。
@@ -51,6 +52,7 @@
   ./gradlew build jacocoTestCoverageVerification                            # 公共契约 / Starter / BOM / Gradle 变更全检
   ./gradlew -p build-logic test && ./gradlew verifyServiceTemplate          # build-logic 或脚手架变更
   ./gradlew verifyProjectTemplate                                           # 整仓模板导出器变更（端到端导出并跑全仓验证）
+  ./gradlew :eagle-services:eagle-smoke-test:monolithSmokeTest :eagle-services:eagle-smoke-test:monolithHaSmokeTest
   ./gradlew :eagle-services:eagle-smoke-test:smokeTest                      # 端到端冒烟测试（需 Docker / Testcontainers，显式触发）
   ```
 - 修复缺陷时补充能复现问题的测试，测试名表达业务场景与预期结果（`should{行为}When{前提}` + 中文 `@DisplayName`）。
