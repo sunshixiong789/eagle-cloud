@@ -1,0 +1,202 @@
+{
+  "date": "2026-12-21",
+  "commit": "14a5678b748fcc937ff7e546e29b0fbb9e55f673",
+  "mode": "lite",
+  "scope": "本机 Docker Desktop，独立临时 PostgreSQL 16、Redis 8.6.1，prod 配置、合成租户。未进行现场、双机或候选签收。",
+  "jar": "eagle-monolith-service-2.0.0-SNAPSHOT.jar",
+  "jar_sha256": "74b4381662a4d3bf30c62b9f9374fcdc177bf17737e96cd1adbbfb10172d5e9b",
+  "checks": {
+    "default_tests": {
+      "modules": 19,
+      "tests": 1581,
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0
+    },
+    "build_logic": {
+      "modules": 2,
+      "tests": 16,
+      "skipped": 0,
+      "errors": 0,
+      "failures": 0
+    },
+    "verification_tests": 48,
+    "release_tests": 15,
+    "compose_tests": 2,
+    "coverage": {
+      "critical_files": 68,
+      "critical_regressions": 0,
+      "packages_below_target": {
+        "starter": 5,
+        "infrastructure": 12,
+        "security": 0,
+        "application": 1,
+        "domain": 1,
+        "core_domain": 2
+      }
+    }
+  },
+  "isolation_runs": [
+    {
+      "S05": {
+        "single_per_tenant": [
+          200,
+          200
+        ],
+        "control_2x4": {
+          "blockedBefore": 8,
+          "waitingAfter275ms": 0,
+          "idleTx": 0,
+          "statuses": {
+            "200": 8
+          },
+          "elapsedFromUnlockMs": 292
+        },
+        "overlap_2x10": {
+          "blockedBefore": 20,
+          "waitingAfter275ms": 18,
+          "idleTx": 2,
+          "statuses": {
+            "200": 18,
+            "500": 2
+          },
+          "elapsedFromUnlockMs": 5249
+        },
+        "after": 200,
+        "poolTimeoutLog": true
+      },
+      "S08": {
+        "blockedBefore": 2,
+        "waitingAfter275ms": 0,
+        "idleTx": 0,
+        "statuses": {
+          "201": 1,
+          "500": 1
+        },
+        "elapsedFromUnlockMs": 286,
+        "repeatTenant": 409,
+        "tenantRows": 1
+      },
+      "S10": {
+        "adminCreate": 201,
+        "profileNickname": 1,
+        "profileNameNull": 1
+      }
+    },
+    {
+      "S05": {
+        "single_per_tenant": [
+          200,
+          200
+        ],
+        "control_2x4": {
+          "blockedBefore": 8,
+          "waitingAfter275ms": 0,
+          "idleTx": 0,
+          "statuses": {
+            "200": 8
+          },
+          "elapsedFromUnlockMs": 292
+        },
+        "overlap_2x10": {
+          "blockedBefore": 20,
+          "waitingAfter275ms": 18,
+          "idleTx": 2,
+          "statuses": {
+            "200": 18,
+            "500": 2
+          },
+          "elapsedFromUnlockMs": 5247
+        },
+        "after": 200,
+        "poolTimeoutLog": true
+      },
+      "S08": {
+        "blockedBefore": 2,
+        "waitingAfter275ms": 0,
+        "idleTx": 0,
+        "statuses": {
+          "201": 1,
+          "500": 1
+        },
+        "elapsedFromUnlockMs": 282,
+        "repeatTenant": 409,
+        "tenantRows": 1
+      },
+      "S10": {
+        "adminCreate": 201,
+        "profileNickname": 1,
+        "profileNameNull": 1
+      }
+    }
+  ],
+  "additional_observations": {
+    "S01": {
+      "reserveBlocked": 1,
+      "suspendBlocked": 1,
+      "upload": 403,
+      "suspend": 204,
+      "pending": 1,
+      "visible": 0,
+      "after_reactivation": {
+        "activate": 204,
+        "broughtForward": 1,
+        "pending": 0,
+        "visible": 1
+      }
+    },
+    "S03": {
+      "type": "三服务 Kubernetes 离线夹具，预设已审批，模拟 kubectl 返回",
+      "checks": {
+        "healthy": "allowed",
+        "desired_differs": "allowed",
+        "generation_lags": "allowed",
+        "pod_unready": "allowed",
+        "live_digest_mismatch": "blocked"
+      }
+    },
+    "S04": {
+      "before_effective": {
+        "scheduled": 200,
+        "beforeMs": 2006,
+        "earlyBody": true,
+        "before": 200,
+        "listed": false
+      },
+      "after_effective": {
+        "activeDB": 1,
+        "afterMs": 11344,
+        "after": 200,
+        "listed": false,
+        "markAll": 200
+      },
+      "after_other_publication": {
+        "reloaded": 200,
+        "listed": true,
+        "emptyTargetListed": false,
+        "unread": 0
+      }
+    },
+    "S07": {
+      "scope": "单笔测试事务，重放后回滚至保存点，再执行模拟归档，最终回滚全部更改",
+      "registeredCompleted": 1,
+      "priorReplay": 1,
+      "archived": 1,
+      "saved": 1,
+      "visible": 0,
+      "replayAfter": 0
+    },
+    "S11": [
+      {
+        "target": "ROLE",
+        "status": 200,
+        "hasId": true
+      },
+      {
+        "target": "TAG",
+        "status": 200,
+        "hasId": true
+      }
+    ]
+  }
+}
