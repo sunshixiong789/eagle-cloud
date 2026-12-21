@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /** 暂存上传内容及恢复调度的仓储。 */
 public interface PendingFileUploadRepository extends JpaRepository<PendingFileUpload, Long> {
@@ -30,7 +31,7 @@ public interface PendingFileUploadRepository extends JpaRepository<PendingFileUp
      * @return 租户与文件标识
      */
     @Query("select p.tenantId as tenantId, p.fileId as fileId from PendingFileUpload p "
-            + "where p.retryAt <= :now and p.recoveryAttempts < " + PendingFileUpload.MAX_RECOVERY_ATTEMPTS
+            + "where p.retainedAt is null and p.retryAt <= :now and p.recoveryAttempts < " + PendingFileUpload.MAX_RECOVERY_ATTEMPTS
             + " order by row_number() over (partition by p.tenantId order by p.retryAt, p.id), p.retryAt, p.id")
     List<DueUpload> findDue(LocalDateTime now, Pageable page);
 
@@ -40,7 +41,7 @@ public interface PendingFileUploadRepository extends JpaRepository<PendingFileUp
      * @return 移除行数，零表示已经发布
      */
     @Modifying
-    @Query("delete from PendingFileUpload p where p.fileId = :fileId")
+    @Query("delete from PendingFileUpload p where p.fileId = :fileId and p.retainedAt is null")
     int removeForPublication(Long fileId);
 
     /** 后台恢复任务的租户路由信息。 */
@@ -57,8 +58,18 @@ public interface PendingFileUploadRepository extends JpaRepository<PendingFileUp
     boolean existsByFileIdAndRecoveryAttemptsGreaterThanEqualAndRetryAtLessThanEqual(
             Long fileId, int attempts, LocalDateTime now);
 
-    /** 返回最早仍需人工恢复的暂存时间，没有耗尽记录时为空。 */
-    @Query("select min(p.createTime) from PendingFileUpload p where p.retryAt <= :now and p.recoveryAttempts >= "
+    /** 返回耗尽数与最早暂存时间，跨租户扫描不读取载荷。 */
+    @Query("select count(p) as total, min(p.createTime) as oldest from PendingFileUpload p "
+            + "where p.retainedAt is null and p.retryAt <= :now and p.recoveryAttempts >= "
             + PendingFileUpload.MAX_RECOVERY_ATTEMPTS)
-    Optional<LocalDateTime> oldestExhausted(LocalDateTime now);
+    Backlog exhausted(LocalDateTime now);
+
+    /** 共享数据库的恢复积压快照。 */
+    interface Backlog {
+        /** 返回耗尽任务数。 */
+        long getTotal();
+
+        /** 返回最早暂存时间，积压为空时返回空值。 */
+        @Nullable LocalDateTime getOldest();
+    }
 }

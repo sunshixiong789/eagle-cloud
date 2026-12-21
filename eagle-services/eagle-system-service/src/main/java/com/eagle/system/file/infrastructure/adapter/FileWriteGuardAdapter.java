@@ -17,8 +17,12 @@ class FileWriteGuardAdapter implements FileWriteGuard {
     }
 
     @Override
-    public boolean lockAndCheck() {
-        return tenants.lockAndCheck();
+    public State lockAndCheck() {
+        return switch (tenants.lockAndCheck()) {
+            case WRITABLE -> State.WRITABLE;
+            case PAUSED -> State.PAUSED;
+            case CLOSED -> State.CLOSED;
+        };
     }
 
     @Override

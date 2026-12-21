@@ -1,0 +1,18 @@
+# 独立接收文件恢复告警。共享 Alertmanager 时只合并子路由和接收器，沿用原有根路由。
+route:
+  receiver: other-rules
+  group_by: [alertname, service]
+  group_wait: 10s
+  group_interval: 30s
+  repeat_interval: 4h
+  routes:
+    - receiver: file-recovery
+      matchers:
+        - 'alertname="EagleFileRecoveryExhausted"'
+receivers:
+  - name: other-rules
+  - name: file-recovery
+    webhook_configs:
+      - url_file: /run/secrets/file-recovery-url
+        send_resolved: true
+        timeout: 5s

@@ -12,16 +12,33 @@ from recovery import ROOT, docker, check
 PROM = "prom/prometheus:v3.15.0"
 ALERTS = "prom/alertmanager:v0.34.1"
 PYTHON = "python:3.12.12-slim-bookworm"
+DEFAULT_MANAGER = """route:
+  group_by: [alertname,instance]
+  group_wait: 1s
+  group_interval: 1s
+  repeat_interval: 5m
+  receiver: isolated
+receivers:
+- name: isolated
+  webhook_configs:
+  - url: http://sink:8080/hook
+    send_resolved: true
+"""
 SERVER = """
-from http.server import HTTPServer,BaseHTTPRequestHandler
+from http.server import ThreadingHTTPServer as HTTPServer,BaseHTTPRequestHandler
+import time
 import json
 fast = total = 0
 delayed = True
 ready = True
+backlog = 0
+attempts = 0
 class Receiver(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def do_GET(self):
-        global fast,total,delayed,ready
+        global fast,total,delayed,ready,backlog
+        if self.path == '/clear':
+            backlog = 0
         if self.path in ('/disable', '/enable', '/actuator/health/readiness', '/oauth2/jwks'):
             if self.path in ('/disable','/enable'):
                 ready = self.path == '/enable'
@@ -36,13 +53,31 @@ class Receiver(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type","text/plain; version=0.0.4")
         self.end_headers()
-        self.wfile.write((f'http_server_requests_seconds_bucket{{le="0.5"}} {fast}\\n'
+        self.wfile.write((f'eagle_file_recovery_exhausted {backlog}\\n'
+                          f'eagle_file_recovery_oldest_seconds {backlog*123}\\n'
+                          f'http_server_requests_seconds_bucket{{le="0.5"}} {fast}\\n'
                           f'http_server_requests_seconds_bucket{{le="2"}} {total}\\n'
                           f'http_server_requests_seconds_bucket{{le="+Inf"}} {total}\\n').encode())
     def do_POST(self):
         body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         for alert in body['alerts']:
             labels=alert['labels']
+            if labels['alertname']=='EagleFileRecoveryExhausted':
+                global attempts
+                attempts+=1
+                if set(labels) != {'alertname','service','severity'} or set(alert['annotations']) != {'summary','description'}:
+                    print('unexpected notification fields',flush=True)
+                if attempts==1:
+                    print('recovery 503',flush=True)
+                    self.send_response(503)
+                    self.end_headers()
+                    return
+                if attempts==2:
+                    print('recovery timeout',flush=True)
+                    time.sleep(5)
+                    return
+                print('recovery 200',alert['status'],flush=True)
+                continue
             if labels['alertname'] in ('EagleServiceDown','EagleHighP99Latency'):
                 print(labels['alertname'],labels.get('instance',labels.get('service')),alert['status'],flush=True)
             else:
@@ -163,8 +198,10 @@ def main(profile=None):
             return cid
 
         server = SERVER.replace("delayed = True", "delayed = False") if profile else SERVER
+        if profile == "files":
+            server = server.replace("backlog = 0\nattempts", "backlog = 1\nattempts")
         sink = start("sink", PYTHON, "python", "-u", "-c", server)
-        start("primary", PYTHON, "python", "-u", "-c", server)
+        first = start("primary", PYTHON, "python", "-u", "-c", server)
         other = start("secondary", PYTHON, "python", "-u", "-c", server)
         start("entry", PYTHON, "python", "-u", "-c", server)
         nodes = ["primary:8080"] if profile == "lite" else ["primary:8080", "secondary:8080"]
@@ -175,37 +212,54 @@ def main(profile=None):
                 for suffix in ("-a", "-b"):
                     start(name + suffix, PYTHON, "python", "-u", "-c", server)
                     groups[name].append(name + suffix + ":8080")
-        inventory = {"profile": profile or "ha", "entry": "http://entry:8080",
+        inventory = {"profile": "ha" if profile == "files" else profile or "ha", "entry": "http://entry:8080",
                      "management": {name: ["http://" + node for node in addresses]
                                     for name, addresses in groups.items()}}
         start("availability", PYTHON, "python", "-B", "/tmp/availability.py", files={
             "/tmp/availability.py": (folder / "availability.py").read_text(),
             "/tmp/availability.json": json.dumps(inventory)})
-        start("alertmanager", ALERTS, "--config.file=/tmp/manager.yml", "--cluster.listen-address=", files={
-            "/tmp/manager.yml": """route:
-  group_by: [alertname,instance]
-  group_wait: 1s
-  group_interval: 1s
-  repeat_interval: 5m
-  receiver: isolated
-receivers:
-- name: isolated
-  webhook_configs:
-  - url: http://sink:8080/hook
-    send_resolved: true
-"""})
+        manager = {"/tmp/manager.yml": DEFAULT_MANAGER}
+        if profile == "files":
+            config = (folder / "file-recovery.alertmanager.yml").read_text()
+            manager = {"/tmp/manager.yml": config.replace("group_wait: 10s", "group_wait: 1s")
+                       .replace("group_interval: 30s", "group_interval: 3s").replace("timeout: 5s", "timeout: 1s")
+                       .replace("/run/secrets/file-recovery-url", "/tmp/file-recovery-url"),
+                       "/tmp/file-recovery-url": "http://sink:8080/hook"}
+        start("alertmanager", ALERTS, "--config.file=/tmp/manager.yml", "--cluster.listen-address=", files=manager)
         config = (folder / "prometheus.yml").read_text().replace("/etc/prometheus/", "/tmp/")
         config = config.replace("targets/*.json", "targets.json").replace("15s","2s")
         config = config.replace("  scrape_interval: 2s", "  scrape_interval: 2s\n  scrape_timeout: 1s")
         config = config.replace("receivers/*.json", "receivers.json")
         specs = [{"targets": addresses, "labels": {"job": "eagle-" + name.split("-")[0], "service": name}}
                  for name, addresses in groups.items()]
+        rules = (folder / "alerts.yml").read_text().replace("[5m]", "[20s]")
+        if profile == "files":
+            rules = rules.replace("keep_firing_for: 2m", "keep_firing_for: 12s")
         prom = start("prom", PROM, "--config.file=/tmp/prom.yml", files={
             "/tmp/receivers.json": json.dumps([{"targets":["alertmanager:9093"]}]),
             "/tmp/prom.yml": config, "/tmp/targets.json":json.dumps(specs),
             "/tmp/availability.rules.yml": (folder / "availability.rules.yml").read_text(),
-            "/tmp/alerts.yml": (folder / "alerts.yml").read_text().replace("[5m]", "[20s]"),
+            "/tmp/alerts.yml": rules,
             "/tmp/eagle-outbox.rules.yml": (ROOT/"config/prometheus/eagle-outbox.rules.yml").read_text()})
+
+        if profile == "files":
+            def receipts():
+                return docker("logs", sink).decode().splitlines()
+            wait(lambda: "recovery 200 firing" in receipts(), 120)
+            for cid in (first, other):
+                docker("restart", "-t", "1", cid)
+                time.sleep(6)
+            time.sleep(12)
+            for name in ("primary", "secondary"):
+                docker("exec", sink, "python", "-c", "import urllib.request as u;u.urlopen('http://" +
+                       name + ":8080/clear')")
+            wait(lambda: "recovery 200 resolved" in receipts(), 90)
+            time.sleep(7)
+            lines = receipts()
+            check(lines == ["recovery 503", "recovery timeout", "recovery 200 firing", "recovery 200 resolved"],
+                  "文件通知回执不匹配 " + str(lines))
+            print(json.dumps(dict(restarted=2, receipts=lines)))
+            return
 
         if profile:
             verify_availability(profile, prom, sink, specs, Path(tmp))
@@ -246,7 +300,9 @@ receivers:
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--availability"]:
+    if sys.argv[1:] == ["--files"]:
+        main("files")
+    elif sys.argv[1:] == ["--availability"]:
         for mode in ("ha", "lite", "services"):
             main(mode)
     else:

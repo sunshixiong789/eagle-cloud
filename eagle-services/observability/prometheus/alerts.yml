@@ -1,6 +1,17 @@
 groups:
   - name: eagle-cloud-core
     rules:
+      # 两个副本读取同一数据库。短暂采集空窗不应被当作恢复。
+      - alert: EagleFileRecoveryExhausted
+        expr: max by (service) (eagle_file_recovery_exhausted) > 0
+        for: 15s
+        keep_firing_for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "文件自动恢复耗尽 ({{ $labels.service }})"
+          description: "待人工处理 {{ $value }} 项。最早暂存年龄见 eagle_file_recovery_oldest_seconds。"
+
       - alert: EagleServiceDown
         expr: up{job=~"eagle-.+"} == 0
         for: 1m

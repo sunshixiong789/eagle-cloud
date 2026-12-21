@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -28,6 +29,7 @@ public class FileUploadTransactions {
     private final FileWriteGuard writes;
     private final FileStorageProperties properties;
     private final FileScopePort scopes;
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public Location locate(Long id) {
@@ -41,7 +43,7 @@ public class FileUploadTransactions {
     @Transactional(readOnly = true)
     public void checkRecovery(Long id) {
         if (pending.existsByFileIdAndRecoveryAttemptsGreaterThanEqualAndRetryAtLessThanEqual(
-                id, PendingFileUpload.MAX_RECOVERY_ATTEMPTS, LocalDateTime.now())) {
+                id, PendingFileUpload.MAX_RECOVERY_ATTEMPTS, LocalDateTime.now(clock))) {
             throw FileErrorCode.RECOVERY_EXHAUSTED.toConflictException();
         }
     }
@@ -75,23 +77,27 @@ public class FileUploadTransactions {
             throw FileErrorCode.STORAGE_QUOTA.toConflictException();
         }
         FileMetadata saved = files.save(metadata);
-        pending.save(new PendingFileUpload(saved.getId(), payload, LocalDateTime.now().plus(RETRY_INTERVAL)));
+        pending.save(new PendingFileUpload(saved.getId(), payload, LocalDateTime.now(clock).plus(RETRY_INTERVAL)));
         return saved;
     }
 
     @Transactional(rollbackFor = Exception.class)
     public Optional<Upload> claim(Long id) {
-        boolean writable = writes.lockAndCheck();
-        LocalDateTime now = LocalDateTime.now();
-        if (!writable) {
+        var state = writes.lockAndCheck();
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (state == FileWriteGuard.State.CLOSED) {
+            retain(id);
+            return Optional.empty();
+        }
+        if (state != FileWriteGuard.State.WRITABLE) {
             // 只更新调度时间，避免冻结租户占满扫描窗口，也不消耗恢复次数。
-            pending.findByFileId(id).filter(task -> !task.getRetryAt().isAfter(now))
+            pending.findByFileId(id).filter(task -> task.getRetainedAt() == null && !task.getRetryAt().isAfter(now))
                     .ifPresent(task -> task.pauseUntil(now.plus(RETRY_INTERVAL)));
             return Optional.empty();
         }
         return pending.findByFileId(id)
                 .filter(task -> task.getRecoveryAttempts() < PendingFileUpload.MAX_RECOVERY_ATTEMPTS
-                        && !task.getRetryAt().isAfter(now)).map(task -> {
+                        && task.getRetainedAt() == null && !task.getRetryAt().isAfter(now)).map(task -> {
             task.deferRetryUntil(now.plus(RETRY_INTERVAL));
             return new Upload(files.findById(id).orElseThrow(), task.getPayload());
         });
@@ -100,7 +106,12 @@ public class FileUploadTransactions {
     @Transactional(rollbackFor = Exception.class)
     public Optional<FileMetadata> publish(Long id) {
         // 暂存已提交。停用或过期只阻止本次发布，恢复任务仍持有同一文件。
-        if (!writes.lockAndCheck()) {
+        var state = writes.lockAndCheck();
+        if (state == FileWriteGuard.State.CLOSED) {
+            retain(id);
+            return Optional.empty();
+        }
+        if (state != FileWriteGuard.State.WRITABLE) {
             return Optional.empty();
         }
         if (pending.removeForPublication(id) == 0) {
@@ -112,6 +123,10 @@ public class FileUploadTransactions {
         FileMetadata metadata = files.findById(id).orElseThrow();
         metadata.publishUpload();
         return Optional.of(metadata);
+    }
+
+    private void retain(Long id) {
+        pending.findByFileId(id).ifPresent(task -> task.retain(LocalDateTime.now(clock)));
     }
 
     public record Upload(FileMetadata metadata, byte[] payload) {}

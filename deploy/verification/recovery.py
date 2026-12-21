@@ -153,6 +153,16 @@ def exercise(cid):
     for tenant, expected in (("red","f"), ("blue","t"), ("blue","f")):
         check(sql(cid, "system", operation("upload"), *upload, "tenant_id=" + tenant) == expected, "补偿范围异常")
     check(sql(cid, "system", "SELECT count(*) FROM sys_upload_replay") == "1", "补偿审计不唯一")
+    sql(cid, "system", """
+        INSERT INTO sys_pending_file_upload(tenant_id,file_id,payload,retry_at,create_time,version,recovery_attempts)
+        VALUES ('closed',902,decode('02','hex'),now()-interval '1 minute',now(),0,8);
+        UPDATE sys_pending_file_upload SET retained_at=now() WHERE file_id=902;
+        UPDATE sys_pending_file_upload SET retained_at=retained_at WHERE file_id=902;""")
+    check(sql(cid, "system", operation("upload"), "file_id=902", "ticket=OPS-902", "tenant_id=closed",
+              "operation_id="+str(uuid.uuid4())) == "f", "已保留任务不应复位")
+    check(sql(cid, "system", "SELECT count(*) FROM sys_upload_recovery_log WHERE file_id=902 AND state='RETAINED'") == "1"
+          and sql(cid, "system", "SET ROLE reader; SELECT exhausted,retained_at IS NOT NULL FROM sys_upload_operations "
+                  "WHERE file_id=902") == "f|t", "保留状态或台账错误")
     bindings = ("event_id=event-72", "record_id=r", "ticket=OPS-72", "operation_id=" + str(uuid.uuid4()))
     sql(cid, "auth", "SET ROLE reader;\n" + operation("replay"), *bindings, deny=True)
     for expected in ("t", "f"):

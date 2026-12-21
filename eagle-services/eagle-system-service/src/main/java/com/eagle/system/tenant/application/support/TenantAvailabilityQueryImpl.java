@@ -4,6 +4,7 @@ import com.eagle.common.tenant.TenantContextErrorCode;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.system.tenant.domain.model.Tenant;
+import com.eagle.system.tenant.domain.model.enums.TenantStatus;
 import com.eagle.system.tenant.domain.model.enums.TenantErrorCode;
 import com.eagle.system.tenant.domain.repository.TenantRepository;
 import com.eagle.system.tenant.query.TenantAvailabilityQuery;
@@ -27,8 +28,12 @@ public class TenantAvailabilityQueryImpl implements TenantAvailabilityQuery {
     }
 
     @Override
-    public boolean lockAndCheck() {
-        return lock().isAvailable(LocalDateTime.now());
+    public State lockAndCheck() {
+        var tenant = lock();
+        if (tenant.getStatus() == TenantStatus.DELETED) {
+            return State.CLOSED;
+        }
+        return tenant.isAvailable(LocalDateTime.now()) ? State.WRITABLE : State.PAUSED;
     }
 
     @Override

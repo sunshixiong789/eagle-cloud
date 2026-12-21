@@ -8,6 +8,7 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.jspecify.annotations.Nullable;
 
 import java.time.LocalDateTime;
 
@@ -35,6 +36,15 @@ public class PendingFileUpload extends TenantAuditableEntity {
     @Column(nullable = false, comment = "已认领的后台恢复次数，达到上限转人工处理")
     private int recoveryAttempts;
 
+    @Column(comment = "租户永久关闭后转入人工保留的时间")
+    private @Nullable LocalDateTime retainedAt;
+
+    public void retain(LocalDateTime now) {
+        if (retainedAt == null) {
+            retainedAt = now;
+        }
+    }
+
     public PendingFileUpload(Long fileId, byte[] payload, LocalDateTime retryAt) {
         this.fileId = fileId;
         this.payload = payload;
@@ -46,7 +56,7 @@ public class PendingFileUpload extends TenantAuditableEntity {
     }
 
     public void deferRetryUntil(LocalDateTime nextAttempt) {
-        if (recoveryAttempts >= MAX_RECOVERY_ATTEMPTS) {
+        if (retainedAt != null || recoveryAttempts >= MAX_RECOVERY_ATTEMPTS) {
             throw new IllegalStateException("文件恢复已达到重试上限");
         }
         recoveryAttempts++;

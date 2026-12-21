@@ -86,3 +86,7 @@ FROM sys_tenant_member_role r LEFT JOIN sys_tenant_member m ON m.id=r.member_id
 LEFT JOIN sys_role s ON s.id=r.role_id AND s.tenant_id=m.tenant_id
 WHERE s.id IS NULL;
 ```
+
+## 永久关闭租户的暂存文件
+
+查询 `sys_upload_operations` 的 `tenant_id`、`file_id`、`retained_at`，按租户和文件编号与 `sys_upload_recovery_log` 中的 `RETAINED` 对照。确认已保留的行退出扫描、原文件未发布且仍计入配额。不要对它调用 `sys_retry_upload`，函数会拒绝。保留时间、对象和备份处置按数据留存审批单独执行，禁止为消除告警直接删行。已经耗尽、尚未标记保留的记录仍需单独复核租户终态和原工单。
