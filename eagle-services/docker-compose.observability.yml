@@ -1,10 +1,10 @@
 # -------- 中小规模生产可观测性栈（默认 Prometheus + Grafana；按需启用 Tempo）----------
 #
 # 默认仅采集同一应用机上的容器。集中监控时请配置所有应用机的内网管理地址。
-# 用途：与 docker-compose.prod.yml（或同网络应用）叠加，默认仅启动 Prometheus + Grafana（2 容器）。
+# 用途：与 docker-compose.prod.yml（或同网络应用）叠加，默认仅启动 Prometheus、可用性探针与 Grafana。
 #       告警通知统一收敛至 Grafana Unified Alerting（Alerting -> Contact points 配置飞书/钉钉/企微/Webhook）。
 #
-# 启动（默认轻量模式：仅 Prometheus + Grafana）：
+# 启动（默认轻量模式）：
 #   docker compose -f docker-compose.prod.yml -f docker-compose.observability.yml --env-file /etc/eagle/runtime.env up -d
 #
 # 按需开启跨服务链路追踪（追加 --profile tracing 拉起 Tempo，并在 runtime.env 中配置 EAGLE_TRACING_OTLP_ENDPOINT=http://tempo:4318/v1/traces）：
@@ -31,6 +31,21 @@ x-logging: &default-logging
     max-file: "5"
 
 services:
+  availability:
+    image: python:3.12.12-slim-bookworm
+    command: ["python", "-B", "/probe/availability.py"]
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    cap_drop: ["ALL"]
+    networks:
+      - eagle-network
+    mem_limit: 96m
+    logging: *default-logging
+    volumes:
+      - ./observability/prometheus/availability.py:/probe/availability.py:ro
+      - ./observability/prometheus/availability.json:/probe/availability.json:ro
+
   prometheus:
     image: prom/prometheus:v3.2.1
     container_name: eagle-prometheus
@@ -45,6 +60,7 @@ services:
     volumes:
       - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./observability/prometheus/availability.rules.yml:/etc/prometheus/availability.rules.yml:ro
       - ./observability/prometheus/receivers:/etc/prometheus/receivers:ro
       - ./observability/prometheus/targets:/etc/prometheus/targets:ro
       - ../config/prometheus/eagle-outbox.rules.yml:/etc/prometheus/eagle-outbox.rules.yml:ro

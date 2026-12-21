@@ -11,10 +11,14 @@ alerting:
 
 rule_files:
   - /etc/prometheus/alerts.yml
+  - /etc/prometheus/availability.rules.yml
   - /etc/prometheus/eagle-outbox.rules.yml
 
 # 目标按实际副本列出。每个进程使用独立地址，避免反复抓到同一负载均衡后端。
 scrape_configs:
+  - job_name: availability
+    static_configs:
+      - targets: ['availability:9095']
   - job_name: eagle
     metrics_path: /actuator/prometheus
     file_sd_configs:

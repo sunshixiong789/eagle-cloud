@@ -64,6 +64,30 @@ Prometheus 读取 `eagle-services/observability/prometheus/targets/*.json`。默
 
 保留不可达副本的登记才能触发失联规则。核对 `count by (job) (up{job=~"eagle-.+"})` 与目标数，再检查 up 的实际值、HTTP 直方图和实例标签。默认通知由 Grafana 维护。采用 Alertmanager 时，单独在 `receivers/alertmanagers.json` 中填入内网目标数组，例如 `[{"targets":["alertmanager:9093"]}]`，接收端开启恢复通知。避免两个系统对同一事件重复通知。未配置接收器时规则评估本身无法证明通知已送达。
 
+### 可接流告警
+
+部署 [可用性探针](../../eagle-services/observability/prometheus/availability.py) 时，同步维护 `targets/*.json` 和独立的 [安装清单](../../eagle-services/observability/prometheus/availability.json)。清单里的 `entry` 指向用户实际访问的业务入口，使用负载均衡域名和正确证书。探针读取公开的 `/oauth2/jwks` 并校验响应结构。每个 `management` 地址指向单个副本的管理端口，按 `/actuator/health/readiness` 的 HTTP 200 和 `UP` 判定。探针只在监控网络开放 `9095/metrics`，没有运行时 URL 参数。生产环境应部署在独立于受监控应用机的故障域。
+
+| profile | 服务标签 | 最少副本 |
+|---|---|---|
+| `lite` | `monolith` | 1 |
+| `ha` | `monolith` | 2 |
+| `services` | `gateway-server`、`auth`、`system` | 每组 2 |
+
+清单中的地址更多时按配置数量验收。仓库默认示例只列本机的一组三服务，未补足副本会触发告警。高可用单体示例如下，模板中的地址需要替换。
+
+```json
+{
+  "profile": "ha",
+  "entry": "https://entry.example.invalid",
+  "management": {"monolith": ["http://app-a:18080", "http://app-b:18080"]}
+}
+```
+
+- `EagleReadyDegraded` 表示部分副本不可用。降至零时改为 `EagleReadyUnavailable` 严重告警。前一条关闭只表示退出降级区间，需核对就绪数与入口才可宣告恢复。
+- `EagleEntryUnavailable` 与 `EagleTargetsMissing` 分别检查业务入口和抓取目标数量。就绪、入口和目标缺失持续 15 秒触发，探针或清单自身不可用持续 30 秒触发 `EagleAvailabilityProbeDown`。Prometheus 自身停机需要独立监控。
+- `python3 -B deploy/verification/telemetry.py --availability` 使用内网合成副本和真实 Prometheus、Alertmanager 接收回执，覆盖三种安装规格。演练采集和求值周期为 2 秒，生产默认 15 秒，告警持续时长不变。无参数运行检查停进程与 P99 延迟。所有通知只投递到演练网络内部接收端。
+
 ## 跨主机复验
 
 [执行手册与逐轮证据单](host-drill.md) · [计划样例](host-drill.example.json) · [入口采样器](host_drill.py)。默认仅离线预检。P1-07、P1-13 的现场结论需要独立主机与监控证据。

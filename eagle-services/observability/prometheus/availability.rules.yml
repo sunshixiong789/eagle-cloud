@@ -1,0 +1,40 @@
+groups:
+  - name: eagle-availability
+    rules:
+      - alert: EagleAvailabilityProbeDown
+        expr: absent(eagle_expected_replicas{job="availability"})
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "可用性探针或安装清单不可用"
+      - alert: EagleReadyDegraded
+        expr: (eagle_ready_replicas > 0) and (eagle_ready_replicas < eagle_expected_replicas)
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} 可服务副本数低于安装规格"
+      - alert: EagleReadyUnavailable
+        expr: eagle_ready_replicas == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} 无可服务副本"
+      - alert: EagleEntryUnavailable
+        expr: eagle_entry_success == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "业务入口不可用"
+      - alert: EagleTargetsMissing
+        expr: |
+          eagle_expected_replicas unless on(service)
+          (count by(service)(up{job=~"eagle-.+"}) >= on(service) max by(service)(eagle_expected_replicas))
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} 的抓取目标缺失"

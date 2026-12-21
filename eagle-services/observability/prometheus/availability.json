@@ -1,0 +1,9 @@
+{
+  "profile": "services",
+  "entry": "http://gateway:8080",
+  "management": {
+    "gateway-server": ["http://gateway:18080"],
+    "auth": ["http://auth:19090"],
+    "system": ["http://system:18082"]
+  }
+}
