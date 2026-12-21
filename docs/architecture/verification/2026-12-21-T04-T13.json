@@ -1,0 +1,549 @@
+{
+  "codeCommit": "a5596ae0007737f163a42a5a97006fb8f60cd18d",
+  "reviewBase": "69bb9e72007ef66fd37a6fc9ed4d757506ca7436",
+  "date": "2026-12-21",
+  "docker": "desktop-linux",
+  "productionApproved": false,
+  "pendingPhysicalHosts": [
+    "R05",
+    "R06"
+  ],
+  "stagedJarsSha256": {
+    "auth": "b980e9363a1f370fe116fdc54f581538dcfafdea93546cf34bbfda4ec73686bb",
+    "system": "b3d702769875fe6f73c93c4fa82e1361bcf89280bec3c40f81e510f50bc976fe",
+    "gateway": "5864f2f430b547e3f95c50f7372890c490cf51c8325277210f0db92a55b878d8",
+    "monolith": "2c3843e0882cf15792051ecb422c8e2720a65f4c15c86d6cd866b25c09dfd5ce"
+  },
+  "gates": {
+    "defaultTests": {
+      "tests": 1618,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "gradleTasks": 192,
+    "lint": [
+      "actionlint",
+      "compose",
+      "compose-tests",
+      "helm"
+    ],
+    "qualityChecks": [
+      "catalog",
+      "coverage-tiers",
+      "redis-compat",
+      "release-tests",
+      "rules",
+      "verification-tests"
+    ],
+    "verificationTests": 51,
+    "releaseTests": 31,
+    "trackedCoverageFiles": 69,
+    "regressions": 0
+  },
+  "firstRuns": {
+    "haS05ReadP99Ms": 1057,
+    "servicesR07ReadMs": [
+      383,
+      1086
+    ],
+    "liteRedisPauseReadMs": [
+      364,
+      453
+    ]
+  },
+  "smoke": {
+    "lite": {
+      "task": "monolithSmokeTest",
+      "passed": 4,
+      "seconds": 331.365,
+      "reportSha256": "6ee73e59bcfab3f65a793ba14800e090809777f4ceac4d51eacba12b3669831b",
+      "s05Read": [
+        {
+          "n": 24,
+          "p95": 91,
+          "p99": 94
+        },
+        {
+          "n": 24,
+          "p95": 74,
+          "p99": 82
+        }
+      ],
+      "r07Read": {
+        "samples": 60,
+        "p95Ms": 90,
+        "p99Ms": 336,
+        "errors": 0
+      },
+      "r07Write": {
+        "samples": 20,
+        "p95Ms": 291,
+        "p99Ms": 317,
+        "errors": 0
+      }
+    },
+    "ha": {
+      "task": "monolithHaSmokeTest",
+      "passed": 4,
+      "seconds": 382.857,
+      "reportSha256": "d714b1c41d7de8f09d73a8348a8e74130176cfea7c6bcc2d734529962dde9d42",
+      "s05Read": [
+        {
+          "n": 24,
+          "p95": 56,
+          "p99": 95
+        },
+        {
+          "n": 24,
+          "p95": 73,
+          "p99": 152
+        }
+      ],
+      "r07Read": {
+        "samples": 60,
+        "p95Ms": 108,
+        "p99Ms": 128,
+        "errors": 0
+      },
+      "r07Write": {
+        "samples": 20,
+        "p95Ms": 210,
+        "p99Ms": 219,
+        "errors": 0
+      }
+    },
+    "services": {
+      "task": "smokeTest",
+      "passed": 4,
+      "seconds": 554.965,
+      "reportSha256": "f1f776eb115a2d75e95521c7448f9d66352256bdf146422016c2fbeb0b5a03c2",
+      "s05Read": [
+        {
+          "n": 24,
+          "p95": 85,
+          "p99": 185
+        },
+        {
+          "n": 24,
+          "p95": 43,
+          "p99": 58
+        }
+      ],
+      "r07Read": {
+        "samples": 60,
+        "p95Ms": 76,
+        "p99Ms": 175,
+        "errors": 0
+      },
+      "r07Write": {
+        "samples": 20,
+        "p95Ms": 121,
+        "p99Ms": 182,
+        "errors": 0
+      }
+    }
+  },
+  "T04": {
+    "lite": {
+      "denied": {
+        "excludedUploader": 403,
+        "concurrent": 2,
+        "retry": 403,
+        "files": 0,
+        "bytes": 0
+      },
+      "uploadDuringSuspension": {
+        "accepted": 202,
+        "refused": 403,
+        "pending": 0,
+        "files": 1,
+        "claims": 1,
+        "published": 1,
+        "closed": 403
+      },
+      "exhausted": {
+        "exhausted": 409,
+        "retry": 409,
+        "foreign": 404,
+        "resumed": 200,
+        "published": 1
+      }
+    },
+    "ha": {
+      "denied": {
+        "excludedUploader": 403,
+        "concurrent": 2,
+        "retry": 403,
+        "files": 0,
+        "bytes": 0
+      },
+      "uploadDuringSuspension": {
+        "accepted": 202,
+        "refused": 403,
+        "pending": 0,
+        "files": 1,
+        "claims": 1,
+        "published": 1,
+        "closed": 403
+      },
+      "exhausted": {
+        "exhausted": 409,
+        "retry": 409,
+        "foreign": 404,
+        "resumed": 200,
+        "published": 1
+      }
+    },
+    "services": {
+      "denied": {
+        "excludedUploader": 403,
+        "concurrent": 2,
+        "retry": 403,
+        "files": 0,
+        "bytes": 0
+      },
+      "uploadDuringSuspension": {
+        "accepted": 202,
+        "refused": 403,
+        "pending": 0,
+        "files": 1,
+        "claims": 1,
+        "published": 1,
+        "closed": 403
+      },
+      "exhausted": {
+        "exhausted": 409,
+        "retry": 409,
+        "foreign": 404,
+        "resumed": 200,
+        "published": 1
+      }
+    }
+  },
+  "T05": {
+    "quarantine": 3,
+    "failures": 3,
+    "corrected": 1,
+    "leaked": 0
+  },
+  "T06": {
+    "archivedVersion": "2.0.0-P2.1",
+    "archiveSha256": "38d38f69a98230bc6ded0a2eeb8ddd04af9ccbd6f0e5c194a437c0af696b0a0f",
+    "fixtureAgeDays": 40,
+    "localImagesChecked": 4,
+    "topologySwitched": "lite",
+    "switch": {
+      "archivedWrite": 201,
+      "currentRead": 200,
+      "currentWrite": 201
+    },
+    "approvalIssued": false
+  },
+  "T07": {
+    "dataLayer": {
+      "negative_controls": 6,
+      "staged": 3,
+      "database_hash": {
+        "auth": "1e949202382d629a7fee7b2b9609d7dfca47d90920d1925f380ec331f84d824f",
+        "system": "974e02d1d695e592fd58c635533ed2ac807ab7dbc9fc19ca366576d193f61233"
+      },
+      "file_sha256": "802a8a58ca9828c7aa5ea26698e00bf92422bf9f9c154d1f47fb5e26c477339a",
+      "tenant_file_sha256": {
+        "blue": "802a8a58ca9828c7aa5ea26698e00bf92422bf9f9c154d1f47fb5e26c477339a",
+        "red": "bf0b46a021c53b9f0d9d593129c2823f70a2c9f3b22f3b9ce44d5a5ed04f850c"
+      },
+      "backup_bytes": 223377,
+      "minio_bytes": 26,
+      "rpo_seconds": 4.68,
+      "rto_seconds": 27.826,
+      "after_snapshot_changes_excluded": 2
+    },
+    "applicationWithRollback": {
+      "restoredAppMs": 88037,
+      "published": 1,
+      "retained": 1,
+      "exhausted": 1,
+      "priorRead": 200,
+      "newWrite": 201
+    },
+    "applicationRepeat": {
+      "restoredAppMs": 42731,
+      "published": 1,
+      "retained": 1,
+      "exhausted": 1,
+      "priorRead": 200,
+      "newWrite": 201
+    }
+  },
+  "T08": {
+    "lite": {
+      "expiredFrames": 0
+    },
+    "ha": {
+      "expiredFrames": 0
+    },
+    "services": {
+      "expiredFrames": 0
+    }
+  },
+  "T09": {
+    "lite": {
+      "sameTimeAndLateUnread": 2
+    },
+    "ha": {
+      "sameTimeAndLateUnread": 2
+    },
+    "services": {
+      "sameTimeAndLateUnread": 2
+    }
+  },
+  "T10": {
+    "replicas": 2,
+    "staleRefills": 7,
+    "rollback": 1,
+    "denyDelete": 1,
+    "staleHits": 0,
+    "loadLimits": {
+      "announcement": 2,
+      "sharedDictionary": 4
+    },
+    "replay": "COPY held Redis bytes to previous revision after commit"
+  },
+  "T11": {
+    "publicationUpperBoundMs": 1110,
+    "sampleDeltaSeconds": 2,
+    "busy": 32,
+    "healthyClaimPosition": 2,
+    "published": 33,
+    "unit": {
+      "skewMs": 901,
+      "maxSampleGapMs": 105
+    }
+  },
+  "T12": {
+    "restarted": 2,
+    "receipts": [
+      "recovery 503",
+      "recovery timeout",
+      "recovery 200 firing",
+      "sampling 200 firing",
+      "recovery 200 resolved",
+      "sampling 200 resolved"
+    ],
+    "freshnessSeconds": 150,
+    "allStalePrematureResolution": false
+  },
+  "T13": {
+    "lite": {
+      "ALL": {
+        "maxActive": 2,
+        "maxWaiting": 0,
+        "maxRepairs": 3,
+        "cacheFailures": 0,
+        "errors": 0,
+        "read": {
+          "n": 24,
+          "p95": 213,
+          "p99": 238
+        },
+        "write": {
+          "n": 24,
+          "p95": 193,
+          "p99": 292
+        }
+      },
+      "WRITE": {
+        "maxActive": 0,
+        "maxWaiting": 0,
+        "maxRepairs": 1,
+        "cacheFailures": 0,
+        "errors": 0,
+        "read": {
+          "n": 24,
+          "p95": 94,
+          "p99": 117
+        },
+        "write": {
+          "n": 24,
+          "p95": 86,
+          "p99": 125
+        }
+      },
+      "DENY": {
+        "maxActive": 0,
+        "maxWaiting": 0,
+        "maxRepairs": 3,
+        "cacheFailures": 36,
+        "errors": 0,
+        "read": {
+          "n": 24,
+          "p95": 56,
+          "p99": 88
+        },
+        "write": {
+          "n": 24,
+          "p95": 81,
+          "p99": 98
+        }
+      },
+      "RESTORED": {
+        "maxActive": 1,
+        "maxWaiting": 0,
+        "maxRepairs": 2,
+        "cacheFailures": 0,
+        "errors": 0,
+        "read": {
+          "n": 24,
+          "p95": 78,
+          "p99": 96
+        },
+        "write": {
+          "n": 24,
+          "p95": 55,
+          "p99": 105
+        }
+      }
+    },
+    "ha": {
+      "ALL": {
+        "maxActive": 0,
+        "maxWaiting": 0,
+        "maxRepairs": 3,
+        "cacheFailures": 0,
+        "errors": 0,
+        "read": {
+          "n": 24,
+          "p95": 224,
+          "p99": 247
+        },
+        "write": {
+          "n": 24,
+          "p95": 204,
+          "p99": 256
+        }
+      },
+      "WRITE": {
+        "maxActive": 1,
+        "maxWaiting": 0,
+        "maxRepairs": 1,
+        "cacheFailures": 0,
+        "errors": 0,
+        "read": {
+          "n": 24,
+          "p95": 120,
+          "p99": 148
+        },
+        "write": {
+          "n": 24,
+          "p95": 100,
+          "p99": 192
+        }
+      },
+      "DENY": {
+        "maxActive": 1,
+        "maxWaiting": 0,
+        "maxRepairs": 0,
+        "cacheFailures": 36,
+        "errors": 0,
+        "read": {
+          "n": 24,
+          "p95": 92,
+          "p99": 114
+        },
+        "write": {
+          "n": 24,
+          "p95": 64,
+          "p99": 105
+        }
+      },
+      "RESTORED": {
+        "maxActive": 1,
+        "maxWaiting": 0,
+        "maxRepairs": 1,
+        "cacheFailures": 0,
+        "errors": 0,
+        "read": {
+          "n": 24,
+          "p95": 69,
+          "p99": 141
+        },
+        "write": {
+          "n": 24,
+          "p95": 89,
+          "p99": 132
+        }
+      }
+    },
+    "services": {
+      "ALL": {
+        "maxActive": 0,
+        "maxWaiting": 0,
+        "maxRepairs": 3,
+        "cacheFailures": 0,
+        "errors": 0,
+        "read": {
+          "n": 24,
+          "p95": 293,
+          "p99": 326
+        },
+        "write": {
+          "n": 24,
+          "p95": 196,
+          "p99": 199
+        }
+      },
+      "WRITE": {
+        "maxActive": 0,
+        "maxWaiting": 0,
+        "maxRepairs": 1,
+        "cacheFailures": 0,
+        "errors": 0,
+        "read": {
+          "n": 24,
+          "p95": 217,
+          "p99": 283
+        },
+        "write": {
+          "n": 24,
+          "p95": 277,
+          "p99": 284
+        }
+      },
+      "DENY": {
+        "maxActive": 0,
+        "maxWaiting": 0,
+        "maxRepairs": 0,
+        "cacheFailures": 36,
+        "errors": 0,
+        "read": {
+          "n": 24,
+          "p95": 93,
+          "p99": 116
+        },
+        "write": {
+          "n": 24,
+          "p95": 95,
+          "p99": 181
+        }
+      },
+      "RESTORED": {
+        "maxActive": 0,
+        "maxWaiting": 0,
+        "maxRepairs": 2,
+        "cacheFailures": 0,
+        "errors": 0,
+        "read": {
+          "n": 24,
+          "p95": 66,
+          "p99": 81
+        },
+        "write": {
+          "n": 24,
+          "p95": 82,
+          "p99": 84
+        }
+      }
+    }
+  }
+}
