@@ -22,6 +22,14 @@ psql -X 'service=system_operator' -v ON_ERROR_STOP=1 -v tenant_id="$TENANT_ID" -
 
 检查结果列 `accepted`。只有 t 表示已受理，f 须查原工单、租户、状态和标识，不可循环提交。账号仅支持注册、注销并保留原事件 ID，核对 `eagle_account_event_replay` 的前态、载荷摘要与操作者。站内信由原生产方沿用事件 ID 和业务键补发，`user_message_failure` 是失败历史，补发后核对业务记录。文件须耗尽 8 次且租约到期，核对 `sys_upload_replay` 及 `sys_upload_recovery_log` 的认领和发布。运营工具不跨服务写表。
 
+### 已归档的账号事件
+
+源端完成只代表投递成功。用同一个事件 ID 查两端，确认消费端状态与实际业务结果。`source.sql` 返回 `archived`，只读账号无需任何底表权限。源端快照保留在受限库内，禁止导出原始载荷。`completed` 策略仍默认暂停，启用前按原审批要求演练恢复。
+
+注册和注销事件继续使用 `replay.sql`。由 Auth 所有者在独立登录会话操作。函数使用调用者权限，涉及归档行锁和删除、写入 `auth_replayed_snapshot`、恢复 Outbox 以及原有校验与审计。不要将这些权限授予只读账号。先核对工单、事件与账号当前状态。任何错误整体回滚。成功后原记录 ID 和事件 ID 保持不变，快照按操作号保存原批次及归档时刻。后续按新的完成时间再次归档。
+
+同操作号重试返回 false，先对照 `eagle_account_event_replay` 核实，不得通过换号反复投递。消费侧死信应在确认业务结果后按原流程结案。回退应用前先停止补偿，保留两类快照与审计。
+
 ### 损坏载荷
 
 发现 `mq-dlq` 告警时先按队列和摘要核对状态。System 操作员按 `sys_amqp_quarantine.fingerprint` 查询 `queue_name, captured_at, replay_event_id, resolved_at`，禁止在工单中粘贴 `payload`。隔离存储连续失败三次后，检查对应队列的消费者和积压。恢复表及权限后重启受影响 System 副本，确认原消息落库且队列排空，再处理补偿。普通读者不授予原表权限。

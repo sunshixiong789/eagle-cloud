@@ -137,6 +137,9 @@ final class AccountReplayProbe {
             }
         });
         checkUsers(system, register ? 0 : 1);
+        if (!local) {
+            archive(auth, id, event, 0);
+        }
         UUID operation = UUID.randomUUID();
         assertThat(replay(auth, operation, id, "wrong-event")).isFalse();
         assertThat(replay(auth, operation, id, event)).isTrue();
@@ -145,6 +148,10 @@ final class AccountReplayProbe {
             checkUsers(system, register ? 1 : 0);
         });
         assertThat(replay(auth, operation, id, event)).isFalse();
+        if (!local) {
+            archive(auth, id, event, 1);
+            assertThat(replay(auth, operation, id, event)).isFalse();
+        }
         try (var audit = auth.prepareStatement("""
                 SELECT previous_status, operator_name = session_user, length(previous_payload_sha256)
                 FROM eagle_account_event_replay WHERE record_id = ? AND event_id = ?
@@ -158,6 +165,39 @@ final class AccountReplayProbe {
                 assertThat(row.getInt(3)).isEqualTo(64);
                 assertThat(row.next()).isFalse();
             }
+        }
+    }
+
+    private static void archive(Connection auth, String id, String event, int history) throws SQLException {
+        auth.setAutoCommit(false);
+        try (var sql = auth.createStatement();
+             var age = auth.prepareStatement("UPDATE outbox_record SET completed_at=now()-interval '8 days' WHERE id=?");
+             var lookup = auth.prepareStatement("""
+                     SELECT archived, status, (SELECT count(*) FROM auth_replayed_snapshot WHERE source_id=?)
+                     FROM auth_operations_event WHERE record_id=? AND event_id=?
+                     """)) {
+            age.setString(1, id);
+            assertThat(age.executeUpdate()).isOne();
+            assertThat(sql.executeUpdate("UPDATE auth_retention_policy SET paused=false WHERE kind='completed' AND paused")).isOne();
+            try (var rows = sql.executeQuery("SELECT auth_retention_batch(gen_random_uuid(),'completed',10,'SMOKE-7')")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getInt(1)).isOne();
+            }
+            sql.executeUpdate("UPDATE auth_retention_policy SET paused=true WHERE kind='completed'");
+            lookup.setString(1, id);
+            lookup.setString(2, id);
+            lookup.setString(3, event);
+            try (var rows = lookup.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getBoolean(1)).isTrue();
+                assertThat(rows.getString(2)).isEqualTo("COMPLETED");
+                assertThat(rows.getInt(3)).isEqualTo(history);
+                assertThat(rows.next()).isFalse();
+            }
+            auth.commit();
+        } finally {
+            auth.rollback();
+            auth.setAutoCommit(true);
         }
     }
 

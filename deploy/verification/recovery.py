@@ -159,6 +159,31 @@ def exercise(cid):
         check(sql(cid, "auth", operation("replay"), *bindings) == expected, "重放未幂等")
     check(sql(cid, "auth", """SELECT count(*) FROM eagle_account_event_replay WHERE operator_name=session_user
          AND event_id='event-72' AND reason='OPS-72' AND previous_status='FAILED'""") == "1", "重放审计缺失")
+    # 消费端仍有未结死信。归档不得让受限检索、旧工单去重或源端身份校验失效。
+    check(sql(cid, "auth", """UPDATE outbox_record SET status='COMPLETED', completed_at=now()-interval '8 days'
+            WHERE id='r';
+        SELECT auth_retention_batch(gen_random_uuid(),'completed',10,'OPS-73');
+        BEGIN;
+        UPDATE auth_retention_policy SET paused=false WHERE kind='completed';
+        SELECT auth_retention_batch(gen_random_uuid(),'completed',10,'OPS-73');
+        UPDATE auth_retention_policy SET paused=true WHERE kind='completed';
+        COMMIT;""") == "0\n1", "归档默认值或跨期搬移错误")
+    check(sql(cid, "auth", "SET ROLE reader;\n" + operation("source"), "event_id=event-72").endswith("|t"),
+          "源事件归档后不可查")
+    sql(cid, "auth", "SET ROLE reader; SELECT snapshot FROM auth_retention_archive", deny=True)
+    sql(cid, "auth", "SET ROLE reader; SELECT snapshot FROM auth_replayed_snapshot", deny=True)
+    sql(cid, "auth", "SET ROLE reader;\n" + operation("replay"), *bindings, deny=True)
+    for ticket, event, op, result in [
+            ("OPS-72", "event-72", bindings[-1], "f"), (" ", "event-72", "operation_id="+str(uuid.uuid4()), "f"),
+            ("OPS-73", "wrong", "operation_id="+str(uuid.uuid4()), "f"),
+            ("OPS-73", "event-72", "operation_id="+str(uuid.uuid4()), "t")]:
+        check(sql(cid, "auth", operation("replay"), "event_id="+event, "record_id=r", "ticket="+ticket, op)
+              == result, "归档重放工单或身份校验失败")
+    check(sql(cid, "auth", """SELECT count(*) FROM auth_replayed_snapshot s JOIN eagle_account_event_replay r
+          USING(operation_id) WHERE r.reason='OPS-73' AND r.previous_status='COMPLETED'
+          AND r.record_id=s.source_id AND r.event_id='event-72'
+          AND r.previous_payload_sha256=encode(sha256(convert_to(s.snapshot->>'payload','UTF8')),'hex')""") == "1",
+          "归档快照与重放审计不一致")
     for db, name, business, write, state in [
         ("auth","auth","auth_account","UPDATE auth_account SET status='FROZEN' WHERE id=72",
          "SELECT status FROM auth_account WHERE id=72"),
@@ -275,7 +300,7 @@ def retention(cid):
 def inventory(cid):
     queries = {
         "auth": ["SELECT id,status FROM auth_account ORDER BY id", "SELECT count(*) FROM oauth2_authorization",
-                 "SELECT id,status,payload FROM outbox_record ORDER BY id", "SELECT * FROM eagle_account_event_replay",
+                 "SELECT id,status,payload FROM outbox_record ORDER BY id", "SELECT * FROM eagle_account_event_replay", "SELECT * FROM auth_replayed_snapshot",
                  "SELECT * FROM auth_change_audit ORDER BY seq", "SELECT * FROM auth_change_archive ORDER BY seq"],
         "system": ["SELECT tenant_id,status FROM sys_tenant ORDER BY tenant_id", "SELECT tenant_id,account_id,owner FROM sys_tenant_member ORDER BY tenant_id,account_id",
                    "SELECT tenant_id,object_key,size FROM sys_file ORDER BY tenant_id,id", "SELECT event_id,status FROM sys_dead_letter",
