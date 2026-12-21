@@ -1,5 +1,7 @@
 # Eagle Cloud 2.x 技术债清单
 
+**2026-12-21 第三次复评**　基线 `0d6133d5` · [17 维核查与 T01–T19 关闭条件](Eagle-Cloud-三次复评.md) · [本机实测记录](verification/2026-12-21-T-review.json)。新增 P0 3 项、P1 10 项、P2 6 项，均待整改验收。两次强制重跑后分级覆盖率均未通过。R05、R06 物理双机另列待验。
+
 **二次复评进度**　[S01–S03 三项 P0](verification/2026-12-21-S01-S03.md)、[S04–S09 六项 P1](verification/2026-12-21-S04-S09.md)、[S10–S16 七项 P2](verification/2026-12-21-S10-S16.md)均已通过本机验收。[P0 实测](verification/2026-12-21-S01-S03.json) · [P1 实测](verification/2026-12-21-S04-S09.json) · [P2 实测](verification/2026-12-21-S10-S16.json)。下文复评数量为整改前基线。R05、R06 物理双机另列待验，尚未批准生产切流。
 
 [评审证据](Eagle-Cloud-架构评审报告.md) · [执行顺序](Eagle-Cloud-架构演进路线图.md) · [生产验收](Eagle-Cloud-生产验收标准.md)

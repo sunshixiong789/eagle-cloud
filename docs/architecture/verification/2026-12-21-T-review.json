@@ -1,0 +1,702 @@
+{
+  "date": "2026-12-21",
+  "base": "0d6133d5dcfbc702c138b211d24e3af2129f3c13",
+  "scope": {
+    "docker": "desktop-linux",
+    "instancesPerApplication": 1,
+    "remoteHosts": false,
+    "pendingPhysicalHostTests": [
+      "R05",
+      "R06"
+    ],
+    "productionAcceptance": false,
+    "notes": "临时诊断程序采集的脱敏观察值。执行成功仅表示采集完成。应用异常、组件实验、模拟部署和静态检查分别判断。"
+  },
+  "findings": {
+    "P0": [
+      "T01",
+      "T02",
+      "T03"
+    ],
+    "P1": [
+      "T04",
+      "T05",
+      "T06",
+      "T07",
+      "T08",
+      "T09",
+      "T10",
+      "T11",
+      "T12",
+      "T13"
+    ],
+    "P2": [
+      "T14",
+      "T15",
+      "T16",
+      "T17",
+      "T18",
+      "T19"
+    ]
+  },
+  "build": {
+    "initial": {
+      "upToDateTasks": [
+        192,
+        19
+      ],
+      "qualityChecks": "passed",
+      "lint": "passed"
+    },
+    "localJUnitSnapshotIncludingReused": {
+      "modules": 19,
+      "tests": 1604,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    "forcedReruns": {
+      "finding": "T03",
+      "command": "./gradlew --offline --max-workers=2 --no-parallel --console=plain :eagle-services:eagle-system-service:test --rerun :eagle-services:eagle-auth-service:test --rerun :eagle-services:eagle-monolith-service:test --rerun :eagle-services:eagle-gateway-service:test --rerun :eagle-starter:eagle-amqp-starter:test --rerun :eagle-starter:eagle-idempotency-starter:test --rerun jacocoTestCoverageVerification && python3 -B deploy/verification/coverage_tiers.py --check",
+      "testsPerRoundByModule": {
+        "eagle-system-service": 482,
+        "eagle-auth-service": 412,
+        "eagle-monolith-service": 6,
+        "eagle-gateway-service": 65,
+        "eagle-amqp-starter": 95,
+        "eagle-idempotency-starter": 34
+      },
+      "testsPerRound": 1094,
+      "failuresPerRound": 0,
+      "errorsPerRound": 0,
+      "skippedPerRound": 0,
+      "baseline": {
+        "covered": 28,
+        "total": 34
+      },
+      "rounds": [
+        {
+          "gradle": "BUILD SUCCESSFUL in 3m 37s",
+          "coverageTiersExit": 1,
+          "coverageTiersError": "eagle-system-service:com.eagle.system.base.infrastructure.config.TenantTrafficInterceptor.java 28/34 → 27/34，新增分支目标 75%",
+          "covered": 27,
+          "missed": 7,
+          "branchLine74": {
+            "covered": 1,
+            "missed": 1
+          },
+          "systemJacocoXmlSha256": "8bc154a897cffffa661d5739f28c86d30446e96f2012507af5d4fc316b38890d"
+        },
+        {
+          "gradle": "BUILD SUCCESSFUL in 3m 25s",
+          "coverageTiersExit": 1,
+          "coverageTiersError": "eagle-system-service:com.eagle.system.base.infrastructure.config.TenantTrafficInterceptor.java 28/34 → 27/34，新增分支目标 75%",
+          "covered": 27,
+          "missed": 7,
+          "branchLine74": {
+            "covered": 1,
+            "missed": 1
+          },
+          "systemJacocoXmlSha256": "43c131dc721689f250ebc9dfb31f1be2cc00e34da1df6d11a86ee0d3bd9c54a8"
+        }
+      ]
+    },
+    "packagesBelowAdvisoryTarget": {
+      "Starter": 5,
+      "基础设施": 13,
+      "安全关键": 0,
+      "应用服务": 1,
+      "接口、装配与其他": 0,
+      "普通领域": 1,
+      "核心领域": 2
+    },
+    "scriptVerification": {
+      "rules": "passed",
+      "catalog": "passed",
+      "deploy/release": {
+        "passed": 21
+      },
+      "deploy/verification": {
+        "passed": 51
+      }
+    }
+  },
+  "applicationProbeKey": {
+    "DASH": "T01，按记录顺序请求同一租户的在线列表和仪表盘。每种规格独立创建两名租户管理员和一名平台管理员。",
+    "ANN": "T08、T09，ws 为包含对应正文的帧数，visible 来自公告列表，unread 为接口计数。",
+    "READ": "T09，在正常公告后执行全部已读。",
+    "ROLE": "T14，在同一租户重复提交，再检查新增编码的行数。",
+    "SCOPE": "T04，仅授予包含另一名成员的 CUSTOM 范围。pause 表示暂存时注入暂停，回查前已恢复。",
+    "DB": "T04，紧接上一条 SCOPE 的文件 ID 对应的文件行数、文件大小之和、暂存行数。"
+  },
+  "applicationProbes": {
+    "lite": {
+      "business": {
+        "duration": "1m 17s",
+        "observations": [
+          {
+            "probe": "ANN",
+            "name": "normal",
+            "status": 200,
+            "ws": 1,
+            "visible": true,
+            "unread": 1
+          },
+          {
+            "probe": "READ",
+            "unread": 0
+          },
+          {
+            "probe": "ANN",
+            "name": "simultaneous",
+            "status": 200,
+            "ws": 1,
+            "visible": true,
+            "unread": 0
+          },
+          {
+            "probe": "ANN",
+            "name": "backdated",
+            "status": 200,
+            "ws": 1,
+            "visible": true,
+            "unread": 0
+          },
+          {
+            "probe": "ANN",
+            "name": "expired",
+            "status": 200,
+            "ws": 1,
+            "visible": false,
+            "unread": 0
+          },
+          {
+            "probe": "ROLE",
+            "role": "review_role",
+            "status": 201
+          },
+          {
+            "probe": "ROLE",
+            "role": "review_role",
+            "status": 500
+          },
+          {
+            "probe": "ROLE",
+            "role": "admin",
+            "status": 500
+          },
+          {
+            "probe": "ROLE",
+            "rows": 1
+          },
+          {
+            "probe": "SCOPE",
+            "pause": false,
+            "upload": 201,
+            "location": false,
+            "info": 404,
+            "retry": 201,
+            "sameId": true,
+            "download": 404
+          },
+          {
+            "probe": "DB",
+            "files": 1,
+            "bytes": 31,
+            "pending": 0
+          },
+          {
+            "probe": "SCOPE",
+            "pause": true,
+            "upload": 202,
+            "location": true,
+            "info": 404,
+            "retry": 202,
+            "sameId": true,
+            "download": 404
+          },
+          {
+            "probe": "DB",
+            "files": 1,
+            "bytes": 31,
+            "pending": 1
+          }
+        ]
+      },
+      "dashboard": {
+        "duration": "2m 19s",
+        "observations": [
+          {
+            "probe": "DASH",
+            "tenant": "t-alpha",
+            "caller": "platform",
+            "monitorStatus": 200,
+            "dashboardStatus": 200,
+            "monitorCount": 3,
+            "onlineCard": 3
+          },
+          {
+            "probe": "DASH",
+            "tenant": "t-alpha",
+            "caller": "tenant",
+            "monitorStatus": 200,
+            "dashboardStatus": 200,
+            "monitorCount": 1,
+            "onlineCard": 3
+          },
+          {
+            "probe": "DASH",
+            "tenant": "t-beta",
+            "caller": "tenant",
+            "monitorStatus": 200,
+            "dashboardStatus": 200,
+            "monitorCount": 1,
+            "onlineCard": 1
+          },
+          {
+            "probe": "DASH",
+            "tenant": "t-beta",
+            "caller": "platform",
+            "monitorStatus": 200,
+            "dashboardStatus": 200,
+            "monitorCount": 3,
+            "onlineCard": 1
+          }
+        ]
+      }
+    },
+    "ha": {
+      "business": {
+        "duration": "2m 24s",
+        "observations": [
+          {
+            "probe": "ANN",
+            "name": "normal",
+            "status": 200,
+            "ws": 1,
+            "visible": true,
+            "unread": 1
+          },
+          {
+            "probe": "READ",
+            "unread": 0
+          },
+          {
+            "probe": "ANN",
+            "name": "simultaneous",
+            "status": 200,
+            "ws": 1,
+            "visible": true,
+            "unread": 0
+          },
+          {
+            "probe": "ANN",
+            "name": "backdated",
+            "status": 200,
+            "ws": 1,
+            "visible": true,
+            "unread": 0
+          },
+          {
+            "probe": "ANN",
+            "name": "expired",
+            "status": 200,
+            "ws": 1,
+            "visible": false,
+            "unread": 0
+          },
+          {
+            "probe": "ROLE",
+            "role": "review_role",
+            "status": 201
+          },
+          {
+            "probe": "ROLE",
+            "role": "review_role",
+            "status": 500
+          },
+          {
+            "probe": "ROLE",
+            "role": "admin",
+            "status": 500
+          },
+          {
+            "probe": "ROLE",
+            "rows": 1
+          },
+          {
+            "probe": "SCOPE",
+            "pause": false,
+            "upload": 201,
+            "location": false,
+            "info": 404,
+            "retry": 201,
+            "sameId": true,
+            "download": 404
+          },
+          {
+            "probe": "DB",
+            "files": 1,
+            "bytes": 31,
+            "pending": 0
+          },
+          {
+            "probe": "SCOPE",
+            "pause": true,
+            "upload": 202,
+            "location": true,
+            "info": 404,
+            "retry": 202,
+            "sameId": true,
+            "download": 404
+          },
+          {
+            "probe": "DB",
+            "files": 1,
+            "bytes": 31,
+            "pending": 1
+          }
+        ]
+      },
+      "dashboard": {
+        "duration": "1m 11s",
+        "observations": [
+          {
+            "probe": "DASH",
+            "tenant": "t-alpha",
+            "caller": "platform",
+            "monitorStatus": 200,
+            "dashboardStatus": 200,
+            "monitorCount": 3,
+            "onlineCard": 3
+          },
+          {
+            "probe": "DASH",
+            "tenant": "t-alpha",
+            "caller": "tenant",
+            "monitorStatus": 200,
+            "dashboardStatus": 200,
+            "monitorCount": 1,
+            "onlineCard": 3
+          },
+          {
+            "probe": "DASH",
+            "tenant": "t-beta",
+            "caller": "tenant",
+            "monitorStatus": 200,
+            "dashboardStatus": 200,
+            "monitorCount": 1,
+            "onlineCard": 1
+          },
+          {
+            "probe": "DASH",
+            "tenant": "t-beta",
+            "caller": "platform",
+            "monitorStatus": 200,
+            "dashboardStatus": 200,
+            "monitorCount": 3,
+            "onlineCard": 1
+          }
+        ]
+      }
+    },
+    "services": {
+      "business": {
+        "duration": "4m 14s",
+        "observations": [
+          {
+            "probe": "ANN",
+            "name": "normal",
+            "status": 200,
+            "ws": 1,
+            "visible": true,
+            "unread": 1
+          },
+          {
+            "probe": "READ",
+            "unread": 0
+          },
+          {
+            "probe": "ANN",
+            "name": "simultaneous",
+            "status": 200,
+            "ws": 1,
+            "visible": true,
+            "unread": 0
+          },
+          {
+            "probe": "ANN",
+            "name": "backdated",
+            "status": 200,
+            "ws": 1,
+            "visible": true,
+            "unread": 0
+          },
+          {
+            "probe": "ANN",
+            "name": "expired",
+            "status": 200,
+            "ws": 1,
+            "visible": false,
+            "unread": 0
+          },
+          {
+            "probe": "ROLE",
+            "role": "review_role",
+            "status": 201
+          },
+          {
+            "probe": "ROLE",
+            "role": "review_role",
+            "status": 500
+          },
+          {
+            "probe": "ROLE",
+            "role": "admin",
+            "status": 500
+          },
+          {
+            "probe": "ROLE",
+            "rows": 1
+          },
+          {
+            "probe": "SCOPE",
+            "pause": false,
+            "upload": 201,
+            "location": false,
+            "info": 404,
+            "retry": 201,
+            "sameId": true,
+            "download": 404
+          },
+          {
+            "probe": "DB",
+            "files": 1,
+            "bytes": 31,
+            "pending": 0
+          },
+          {
+            "probe": "SCOPE",
+            "pause": true,
+            "upload": 202,
+            "location": true,
+            "info": 404,
+            "retry": 202,
+            "sameId": true,
+            "download": 404
+          },
+          {
+            "probe": "DB",
+            "files": 1,
+            "bytes": 31,
+            "pending": 1
+          }
+        ]
+      },
+      "dashboard": {
+        "duration": "3m 34s",
+        "observations": [
+          {
+            "probe": "DASH",
+            "tenant": "t-alpha",
+            "caller": "platform",
+            "monitorStatus": 200,
+            "dashboardStatus": 200,
+            "monitorCount": 3,
+            "onlineCard": 3
+          },
+          {
+            "probe": "DASH",
+            "tenant": "t-alpha",
+            "caller": "tenant",
+            "monitorStatus": 200,
+            "dashboardStatus": 200,
+            "monitorCount": 1,
+            "onlineCard": 3
+          },
+          {
+            "probe": "DASH",
+            "tenant": "t-beta",
+            "caller": "tenant",
+            "monitorStatus": 200,
+            "dashboardStatus": 200,
+            "monitorCount": 1,
+            "onlineCard": 1
+          },
+          {
+            "probe": "DASH",
+            "tenant": "t-beta",
+            "caller": "platform",
+            "monitorStatus": 200,
+            "dashboardStatus": 200,
+            "monitorCount": 3,
+            "onlineCard": 1
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "probeKey": {
+      "MSG": "T16",
+      "DLQ": "T05",
+      "CACHE": "T10",
+      "JOBS": "T11"
+    },
+    "duration": "53s",
+    "observations": [
+      {
+        "probe": "MSG",
+        "hasId": true,
+        "deliveries": 2,
+        "uniqueKeys": 1
+      },
+      {
+        "probe": "MSG",
+        "hasId": false,
+        "deliveries": 2,
+        "uniqueKeys": 2
+      },
+      {
+        "probe": "DLQ",
+        "variant": "invalidJson",
+        "rejected": false,
+        "quarantine": 1,
+        "jdbcCalls": 0
+      },
+      {
+        "probe": "DLQ",
+        "variant": "invalidTenant",
+        "rejected": true,
+        "quarantine": 0,
+        "jdbcCalls": 0
+      },
+      {
+        "probe": "DLQ",
+        "variant": "invalidHeader",
+        "rejected": true,
+        "quarantine": 0,
+        "jdbcCalls": 0
+      },
+      {
+        "probe": "CACHE",
+        "committed": 1,
+        "afterRace": 0,
+        "afterSecondEviction": 1
+      },
+      {
+        "probe": "JOBS",
+        "delayMs": 1350,
+        "before": 0,
+        "after": 2
+      }
+    ]
+  },
+  "additionalComponentObservations": {
+    "T12": {
+      "fixture": "SimpleMeterRegistry，模拟仓储",
+      "backlog": [
+        0,
+        1,
+        1,
+        0,
+        0
+      ],
+      "queryFailedAtRound": [
+        2,
+        4
+      ],
+      "observed": [
+        0,
+        0,
+        1,
+        1,
+        0
+      ],
+      "ageSeconds": [
+        0,
+        0,
+        120,
+        120,
+        0
+      ]
+    },
+    "T13": {
+      "fixture": "Spring 事务拦截器、模拟事务管理器与慢缓存",
+      "blockedRegistrations": 8,
+      "activeTransactions": 8,
+      "physicalConnectionsMeasured": false
+    },
+    "T15": {
+      "fixture": "真实切面、缓存替身和同步屏障",
+      "sameKeyConcurrentFirstCalls": 2,
+      "executions": 2,
+      "sameTypeOtherMethodReusedResult": true
+    }
+  },
+  "releaseFixtures": {
+    "T02": {
+      "systemRollout": {
+        "distinctNodes": "accepted",
+        "sameNode": "accepted",
+        "singleReplica": "accepted",
+        "missingNodeNames": "accepted"
+      }
+    },
+    "T06_T17": {
+      "days_0": {
+        "verdict": "accepted",
+        "availableXml": 0
+      },
+      "days_40": {
+        "verdict": "候选验收已过期",
+        "availableXml": 0
+      }
+    },
+    "T18": {
+      "normal": "accepted",
+      "withoutRestrictedDlq": "accepted",
+      "withoutRestrictedPair": "accepted",
+      "withoutMainDlq": "rejected"
+    }
+  },
+  "restoreProbe": {
+    "finding": "T07",
+    "mutationsRolledBack": true,
+    "observations": [
+      {
+        "probe": "DR",
+        "unmatchedPending": 2
+      },
+      {
+        "probe": "DR",
+        "variant": "payload",
+        "originalDigestEqualsModified": true
+      },
+      {
+        "probe": "DR",
+        "variant": "audit",
+        "originalDigestEqualsModified": true
+      }
+    ],
+    "isolatedFixture": {
+      "database_hash": {
+        "auth": "1d1de06a9a47fc87eaf68920fd63ba9ba0eba8c7eafb0cd07da8adbb867c14d8",
+        "system": "ef3a8c886ecc92497ce6365c6ad978305a2a5433d6a41d2fa13dd804231d3d96"
+      },
+      "file_sha256": "802a8a58ca9828c7aa5ea26698e00bf92422bf9f9c154d1f47fb5e26c477339a",
+      "tenant_file_sha256": {
+        "blue": "802a8a58ca9828c7aa5ea26698e00bf92422bf9f9c154d1f47fb5e26c477339a",
+        "red": "bf0b46a021c53b9f0d9d593129c2823f70a2c9f3b22f3b9ce44d5a5ed04f850c"
+      },
+      "backup_bytes": 220328,
+      "minio_bytes": 26,
+      "rpo_seconds": 2.702,
+      "rto_seconds": 20.549,
+      "after_snapshot_changes_excluded": 2
+    }
+  },
+  "staticOnly": {
+    "T19": "按当前 Auth 和 System 读链路分析，未执行大规模会话压测。"
+  }
+}

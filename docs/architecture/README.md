@@ -1,8 +1,10 @@
 # Eagle Cloud 2.x 架构与交付
 
+**2026-12-21 第三次复评**　基线 `0d6133d5` · [17 维核查与 T01–T19 关闭条件](Eagle-Cloud-三次复评.md) · [本机实测记录](verification/2026-12-21-T-review.json)。新增 P0 3 项、P1 10 项、P2 6 项，均待整改验收。两次强制重跑后分级覆盖率均未通过。R05、R06 物理双机另列待验。
+
 **二次复评进度**　[S01–S03 三项 P0](verification/2026-12-21-S01-S03.md)、[S04–S09 六项 P1](verification/2026-12-21-S04-S09.md)、[S10–S16 七项 P2](verification/2026-12-21-S10-S16.md)均已通过本机验收。[P0 实测](verification/2026-12-21-S01-S03.json) · [P1 实测](verification/2026-12-21-S04-S09.json) · [P2 实测](verification/2026-12-21-S10-S16.json)。下文复评数量为整改前基线。R05、R06 物理双机另列待验，尚未批准生产切流。
 
-**最新复评**　2026-12-21 · `14a5678b` · [17 维二次复评与 S01–S16 关闭条件](Eagle-Cloud-二次复评.md) · [本机实测数据](verification/2026-12-21-review.json)。初始清单包含 3 项 P0、6 项 P1 和 7 项 P2。R05、R06 物理双机另列待验。
+**二次复评基线**　2026-12-21 · `14a5678b` · [17 维二次复评与 S01–S16 关闭条件](Eagle-Cloud-二次复评.md) · [本机实测数据](verification/2026-12-21-review.json)。初始清单包含 3 项 P0、6 项 P1 和 7 项 P2。R05、R06 物理双机另列待验。
 
 **P2 复验**　[R17–R19 公告到期、覆盖率门禁与 Redis 兼容性](verification/2026-12-17-reassessment-P2.md)
 
@@ -10,7 +12,7 @@
 
 **P0 复验**　[复评 R01–R04 整改、验证方法和证据边界](verification/2026-12-17-reassessment-P0.md)
 
-**上轮复评**　2026-12-17 · `61da69f4` · [整改后 17 维复评与风险排序](Eagle-Cloud-整改后复评.md) · [本机复查数据](verification/2026-12-17-review.json)
+**首次整改后复评**　2026-12-17 · `61da69f4` · [整改后 17 维复评与风险排序](Eagle-Cloud-整改后复评.md) · [本机复查数据](verification/2026-12-17-review.json)
 
 **首次评审**　2026-12-15 · `f6267b07` · [原始模块地图](../../eagle-services/docs/service-modules.md)
 
@@ -18,7 +20,7 @@
 
 | 我要做什么 | 从哪里开始 |
 |---|---|
-| 按风险核对 17 个维度、整改项和关闭条件 | [最新二次复评](Eagle-Cloud-二次复评.md) · [上轮复评](Eagle-Cloud-整改后复评.md) · [首次报告](Eagle-Cloud-架构评审报告.md) |
+| 按风险核对 17 个维度、整改项和关闭条件 | [第三次复评](Eagle-Cloud-三次复评.md) · [二次复评](Eagle-Cloud-二次复评.md) · [首次整改后复评](Eagle-Cloud-整改后复评.md) · [首次报告](Eagle-Cloud-架构评审报告.md) |
 | 选择部署规格，判断功能归属与协作路径 | [目标架构设计](Eagle-Cloud-目标架构设计.md) |
 | 按 Q1–Q62 查找决策、备选方案与影响 | [13 份 ADR 索引](../adr/README.md) |
 | 选择下一项任务并核对依赖 | [七阶段演进路线图](Eagle-Cloud-架构演进路线图.md) |
