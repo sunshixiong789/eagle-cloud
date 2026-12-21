@@ -259,11 +259,69 @@ class PromotionTest(unittest.TestCase):
         admission.verify_docker(self.manifest, [item], [name])
         with self.assertRaises(ValueError):
             admission.verify_docker(self.manifest, [dict(item, Image="wrong")], [name])
-        values = admission.helm_values(self.manifest, name)
-        container = {"name": "eagle-system-service", "image": values["image"]["approvedRef"]}
-        pod = dict(spec=dict(containers=[container]), metadata={},
-                   status=dict(containerStatuses=[dict(container, imageID=target["ref"], ready=True)]))
-        admission.verify_pods(self.manifest, name, [pod, pod], 2)
-        broken = dict(pod, status=dict(containerStatuses=[dict(container, imageID="wrong", ready=True)]))
+        deployment, replicasets, pods = self.rollout()
+        admission.verify_rollout(self.manifest, name, deployment, replicasets, pods)
+        pods[-1]["status"]["containerStatuses"][0]["imageID"] = "wrong"
         with self.assertRaises(ValueError):
-            admission.verify_pods(self.manifest, name, [pod, broken], 2)
+            admission.verify_rollout(self.manifest, name, deployment, replicasets, pods)
+
+    def rollout(self):
+        app = "eagle-system-service"
+        ref = admission.helm_values(self.manifest, "system")["image"]["approvedRef"]
+        labels = {"app.kubernetes.io/name": app}
+        container = dict(name=app, image=ref)
+        revision = {admission.REVISION: "5"}
+        deployment = dict(
+            metadata=dict(name=app, uid="deploy", resourceVersion="123", generation=12, annotations=revision),
+            spec=dict(replicas=2, selector=dict(matchLabels=labels),
+                      template=dict(spec=dict(containers=[container.copy()]))),
+            status=dict(observedGeneration=12, replicas=2, updatedReplicas=2, readyReplicas=2, availableReplicas=2))
+        rs = dict(metadata=dict(uid="rs", annotations=revision.copy(),
+                                ownerReferences=[dict(controller=True, kind="Deployment", uid="deploy")]),
+                  spec=dict(replicas=2, template=dict(spec=dict(containers=[container.copy()]))))
+        pods = [dict(metadata=dict(uid=str(i), ownerReferences=[dict(controller=True, kind="ReplicaSet", uid="rs")]),
+                     spec=dict(containers=[container.copy()]),
+                     status=dict(phase="Running", conditions=[dict(type="Ready", status="True")],
+                                 containerStatuses=[dict(name=app, imageID=ref, ready=True)])) for i in range(2)]
+        return deployment, [rs], pods
+
+    def test_incomplete_rollouts_cannot_pass_with_old_healthy_containers(self):
+        for path, value in [
+            ("0.spec.template.spec.containers.0.image", "wrong"),
+            ("0.spec.paused", True), ("0.metadata.deletionTimestamp", "now"),
+            ("0.status.observedGeneration", 11), ("0.status", {}),
+            ("0.status.replicas", 3), ("0.status.updatedReplicas", 1), ("0.status.readyReplicas", 1),
+            ("0.status.availableReplicas", 1), ("0.status.unavailableReplicas", 1),
+            ("0.status.terminatingReplicas", 1),
+            ("1.0.metadata.ownerReferences.0.uid", "other"), ("1.0.metadata.annotations", {}),
+            ("1.0.spec.template.spec.containers.0.image", "wrong"),
+            ("2.0.metadata.ownerReferences.0.uid", "old-rs"), ("2.0.metadata.uid", "1"),
+            ("2.0.metadata.deletionTimestamp", "now"), ("2.0.status.phase", "Pending"),
+            ("2.0.status.conditions", []), ("2.0.status.conditions.0.status", "False"),
+            ("2.0.status.containerStatuses.0.ready", False), ("2.0.status.containerStatuses", []),
+            ("2.0.spec.containers.0.image", "wrong")
+        ]:
+            with self.subTest(path=path):
+                resources = self.rollout()
+                parent = resources
+                *keys, last = path.split(".")
+                for key in keys:
+                    parent = parent[int(key) if key.isdigit() else key]
+                parent[last] = value
+                with self.assertRaises(ValueError):
+                    admission.verify_rollout(self.manifest, "system", *resources)
+
+    def test_change_during_kubernetes_read_requires_fresh_check(self):
+        deployment, replicasets, pods = self.rollout()
+        for final_version in ("123", "124"):
+            final = dict(deployment, metadata=dict(deployment["metadata"], resourceVersion=final_version))
+            outputs = [json.dumps(item) for item in (deployment, dict(items=replicasets), dict(items=pods), final)]
+            with patch.object(admission.subprocess, "check_output", side_effect=outputs) as run:
+                if final_version == "123":
+                    admission.verify_kubernetes(self.manifest, ["system"], "local", "local-only")
+                    self.assertEqual(len(run.call_args_list), 4)
+                    for call in run.call_args_list:
+                        self.assertEqual(call.args[0][:5], ["kubectl", "--context", "local-only", "-n", "local"])
+                else:
+                    with self.assertRaisesRegex(ValueError, "核验期间"):
+                        admission.verify_kubernetes(self.manifest, ["system"], "local")
