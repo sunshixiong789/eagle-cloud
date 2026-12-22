@@ -8,9 +8,67 @@ SERVICES = ROOT / "eagle-services"
 INVENTORY = ROOT / "docs/architecture/verification/P1-inventory.md"
 
 
+# 一种消息可以有多条独立投递路径，消费组相同也不能合并交换机。
+ROUTES = {
+    "AccountRegistered": ("AccountRegisteredMessage", "eagle_auth_events", "account.registered", "system_account_registered"),
+    "ProfileRegistration": ("AccountRegisteredMessage", "eagle_system_profiles", "account.registered", "system_account_registered"),
+    "AccountDeleted": ("AccountDeletedMessage", "eagle_auth_events", "account.deleted", "system_account_deleted"),
+    "AuthLogin": ("AuthLoginMessage", "eagle_auth_events", "auth.login", "system_auth_login"),
+    "SendUserMessage": ("SendUserMessageMessage", "user_message_send", "#", "system_user_message_send"),
+}
+
+
+def verify_routes(sources, catalog):
+    classes = {path.stem: text for path, text in sources.items()}
+    parents = {}
+    for name, text in classes.items():
+        match = re.search(r"\bclass\s+" + name + r"\s+extends\s+(\w+)", text)
+        if match:
+            parents[name] = match[1]
+    listeners = {"AbstractAmqpListener", "AbstractDlqListener"}
+    while extra := {name for name, parent in parents.items() if parent in listeners} - listeners:
+        listeners.update(extra)
+    expected = {base + suffix for base in ROUTES for suffix in ("Consumer", "DlqListener")}
+    if listeners - {"AbstractAmqpListener", "AbstractDlqListener"} != expected:
+        raise ValueError("消息监听器与路径登记不符")
+
+    def binding(name, method):
+        while name in classes:
+            match = re.search(r"\b" + method + r"\(\)\s*\{\s*return\s+([^;]+);", classes[name])
+            if match:
+                value = match[1].strip()
+                if value.endswith(".class"):
+                    return value[:-6]
+                if value.startswith('"'):
+                    return value.strip('"')
+                owner, _, field = value.rpartition(".")
+                constant = re.search(r'\b' + field + r'\s*=\s*"([^"]+)"', classes.get(owner or name, ""))
+                if constant:
+                    return constant[1]
+                break
+            name = parents.get(name)
+        if name == "AbstractAmqpListener" and method == "getRoutingKey":
+            return "#"
+        raise ValueError(f"无法核对消息路径 {name}.{method}")
+
+    for base, route in ROUTES.items():
+        main, dead = base + "Consumer", base + "DlqListener"
+        message, exchange, key, group = route
+        if (any("@Component" not in classes[name] for name in (main, dead))
+                or tuple(binding(main, m) for m in ("getEventClass", "getTopic", "getRoutingKey", "getConsumerGroup")) != route
+                or tuple(binding(dead, m) for m in ("getEventClass", "getOriginalTopic", "getOriginalConsumerGroup"))
+                != (message, exchange, group) or f"{message} | {exchange} | {key} | {group} | {exchange}.{group}.dlq" not in catalog):
+            raise ValueError(f"消息路径或死信绑定不符 {base}")
+    publisher = classes["AuthIntegrationEventPublisher"]
+    if not re.search(r'TOPIC\s*=\s*"eagle_auth_events"', publisher) or not re.search(
+            r'publisher\.publish\(event\.name\(\)\s*==\s*null\s*\?\s*TOPIC\s*:\s*"eagle_system_profiles",\s*"account.registered",\s*integration\)', publisher):
+        raise ValueError("注册投递未按姓名隔离")
+
+
 def verify():
     sources = {p: p.read_text() for p in SERVICES.glob("eagle-*-service/src/main/java/**/*.java")}
     catalog = INVENTORY.read_text()
+    verify_routes(sources, catalog)
     checks = {
         "快照": (r'@Cacheable\(\s*value\s*=\s*"([^"]+)"', {"DICT_TYPE", "DICT_TYPES", "DASHBOARD_STATS"}),
         "外发": (r'@OutboxHandler\(\s*id\s*=\s*"([^"]+)"', {

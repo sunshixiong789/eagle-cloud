@@ -23,11 +23,13 @@ import org.redisson.api.RBucket;
 import org.redisson.api.RedissonClient;
 import org.springframework.context.ApplicationContext;
 
-import java.lang.reflect.Method;
+import com.eagle.common.exception.ConflictException;
+import org.redisson.client.codec.StringCodec;
+import org.redisson.api.RScript;
+import java.util.concurrent.atomic.AtomicReference;
 import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -245,58 +247,94 @@ class IdempotencyAspectTest {
     @DisplayName("RESULT_CACHE 模式")
     class ResultCacheMode {
 
-        @Test
-        @DisplayName("shouldReturnCachedResultOnHit — 缓存命中时直接返回，不调用 joinPoint.proceed()")
+        private final Idempotent annotation = buildAnnotation(IdempotencyMode.RESULT_CACHE, "", TOKEN_HEADER, "");
+        private final java.util.Set<String> keys = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        private final AtomicReference<String> state = new AtomicReference<>();
+
         @SuppressWarnings("unchecked")
-        void shouldReturnCachedResultOnHit() throws Throwable {
-            Idempotent annotation = buildAnnotation(IdempotencyMode.RESULT_CACHE, "", TOKEN_HEADER, "");
-            String cachedJson = "\"hello\"";
-            String resultKey = KEY_PREFIX + "result:" + SAMPLE_TOKEN;
-            String typeKey = resultKey + ":type";
-
-            RBucket<String> resultBucket = mock(RBucket.class);
-            RBucket<String> typeBucket = mock(RBucket.class);
-
+        private void prepare(boolean interrupt) throws Exception {
             when(request.getHeader(TOKEN_HEADER)).thenReturn(SAMPLE_TOKEN);
-            when(redissonClient.<String>getBucket(resultKey)).thenReturn(resultBucket);
-            when(redissonClient.<String>getBucket(typeKey)).thenReturn(typeBucket);
-            when(resultBucket.get()).thenReturn(cachedJson);
-            when(typeBucket.get()).thenReturn("java.lang.String");
-
-            Object result = aspect.around(joinPoint, annotation);
-
-            assertEquals("hello", result);
-            verify(joinPoint, never()).proceed();
+            when(request.getUserPrincipal()).thenReturn(() -> "alice");
+            when(joinPoint.getSignature()).thenReturn(methodSignature);
+            when(methodSignature.getMethod()).thenReturn(SampleService.class.getMethod("doWork"));
+            when(joinPoint.getArgs()).thenReturn(new Object[]{"request"});
+            when(redissonClient.getBucket(anyString(), eq(StringCodec.INSTANCE))).thenAnswer(call -> {
+                keys.add(call.getArgument(0));
+                return bucket;
+            });
+            when(bucket.setIfAbsent(anyString(), any(Duration.class)))
+                    .thenAnswer(call -> state.compareAndSet(null, call.getArgument(0)));
+            org.mockito.Mockito.lenient().when(bucket.get()).thenAnswer(call -> state.get());
+            RScript script = mock(RScript.class, call -> {
+                if (interrupt) {
+                    throw new IllegalStateException("写回中断");
+                }
+                return state.compareAndSet(call.getArgument(4), call.getArgument(5)) ? 1L : 0L;
+            });
+            when(redissonClient.getScript(StringCodec.INSTANCE)).thenReturn(script);
         }
 
         @Test
-        @DisplayName("shouldProceedAndCacheOnMiss — 缓存未命中时执行并缓存结果")
-        @SuppressWarnings("unchecked")
-        void shouldProceedAndCacheOnMiss() throws Throwable {
-            Idempotent annotation = buildAnnotation(IdempotencyMode.RESULT_CACHE, "", TOKEN_HEADER, "");
-            String resultKey = KEY_PREFIX + "result:" + SAMPLE_TOKEN;
-            String typeKey = resultKey + ":type";
-
-            RBucket<String> resultBucket = mock(RBucket.class);
-            RBucket<String> typeBucket = mock(RBucket.class);
-
-            // 模拟目标方法签名以获取返回类型
-            Method method = SampleService.class.getMethod("doWork");
-            when(request.getHeader(TOKEN_HEADER)).thenReturn(SAMPLE_TOKEN);
-            when(redissonClient.<String>getBucket(resultKey)).thenReturn(resultBucket);
-            when(redissonClient.<String>getBucket(typeKey)).thenReturn(typeBucket);
-            when(resultBucket.get()).thenReturn(null);
-            when(typeBucket.get()).thenReturn(null);
-            when(joinPoint.proceed()).thenReturn("computed");
-            when(joinPoint.getSignature()).thenReturn(methodSignature);
-            when(methodSignature.getMethod()).thenReturn(method);
-
-            Object result = aspect.around(joinPoint, annotation);
-
-            assertEquals("computed", result);
+        @DisplayName("并发首调仅放行一次，同主体超时重投及重启后回放，内容变化拒绝")
+        void shouldReplayOnlyMatchingRequestWhenRestarted() throws Throwable {
+            prepare(false);
+            var started = new java.util.concurrent.CountDownLatch(1);
+            var finish = new java.util.concurrent.CountDownLatch(1);
+            when(joinPoint.proceed()).thenAnswer(call -> {
+                started.countDown();
+                finish.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return "computed";
+            });
+            try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                var first = pool.submit(() -> {
+                    try {
+                        return aspect.around(joinPoint, annotation);
+                    } catch (Throwable failure) {
+                        throw new AssertionError(failure);
+                    }
+                });
+                try {
+                    org.junit.jupiter.api.Assertions.assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS));
+                    assertThrows(ConflictException.class, () -> aspect.around(joinPoint, annotation));
+                } finally {
+                    finish.countDown();
+                }
+                assertEquals("computed", first.get());
+            }
+            var restarted = new IdempotencyAspect(redissonClient, properties,
+                    new ServletIdempotencyTokenResolver(request), objectMapper, applicationContext);
+            assertEquals("computed", restarted.around(joinPoint, annotation));
+            when(joinPoint.getArgs()).thenReturn(new Object[]{"different"});
+            assertThrows(ConflictException.class, () -> restarted.around(joinPoint, annotation));
             verify(joinPoint).proceed();
-            verify(resultBucket).set(anyString(), any(Duration.class));
-            verify(typeBucket).set(anyString(), any(Duration.class));
+        }
+
+        @Test
+        @DisplayName("写回失败后保留处理中状态，重投不能重做业务")
+        void shouldRejectRetryWhenWriteBackInterrupted() throws Throwable {
+            prepare(true);
+            when(joinPoint.proceed()).thenReturn("committed");
+            assertThrows(ConflictException.class, () -> aspect.around(joinPoint, annotation));
+            assertThrows(ConflictException.class, () -> aspect.around(joinPoint, annotation));
+            verify(joinPoint).proceed();
+        }
+
+        @Test
+        @DisplayName("主体或方法不同不能复用同一结果键")
+        @SuppressWarnings("unchecked")
+        void shouldIsolateResultsWhenPrincipalOrOperationChanges() throws Throwable {
+            prepare(false);
+            when(joinPoint.proceed()).thenReturn("ok");
+            aspect.around(joinPoint, annotation);
+            state.set(null);
+            when(request.getUserPrincipal()).thenReturn(() -> "bob");
+            aspect.around(joinPoint, annotation);
+            state.set(null);
+            when(methodSignature.getMethod()).thenReturn(Object.class.getMethod("toString"));
+            aspect.around(joinPoint, annotation);
+            assertEquals(3, keys.size());
+            when(request.getUserPrincipal()).thenReturn(null);
+            assertThrows(DomainException.class, () -> aspect.around(joinPoint, annotation));
         }
 
         @Test
@@ -309,31 +347,13 @@ class IdempotencyAspectTest {
         }
 
         @Test
-        @DisplayName("shouldFallbackOnDeserializationFailure — 反序列化失败时降级重新执行")
-        @SuppressWarnings("unchecked")
-        void shouldFallbackOnDeserializationFailure() throws Throwable {
-            Idempotent annotation = buildAnnotation(IdempotencyMode.RESULT_CACHE, "", TOKEN_HEADER, "");
-            String resultKey = KEY_PREFIX + "result:" + SAMPLE_TOKEN;
-            String typeKey = resultKey + ":type";
-
-            RBucket<String> resultBucket = mock(RBucket.class);
-            RBucket<String> typeBucket = mock(RBucket.class);
-
-            // 返回一个不兼容的类型名（类名存在但 JSON 与类型不匹配）
-            when(request.getHeader(TOKEN_HEADER)).thenReturn(SAMPLE_TOKEN);
-            when(redissonClient.<String>getBucket(resultKey)).thenReturn(resultBucket);
-            when(redissonClient.<String>getBucket(typeKey)).thenReturn(typeBucket);
-            // 缓存有数据，但 JSON 内容无法反序列化为 int 数组
-            when(resultBucket.get()).thenReturn("\"notAnIntArray\"");
-            when(typeBucket.get()).thenReturn("[I"); // int[] 类型名
-            when(joinPoint.proceed()).thenReturn("fallback-result");
-            when(joinPoint.getSignature()).thenReturn(methodSignature);
-            when(methodSignature.getMethod()).thenReturn(SampleService.class.getMethod("doWork"));
-
-            // 反序列化失败后降级执行 joinPoint.proceed()
-            Object result = aspect.around(joinPoint, annotation);
-
-            assertNotNull(result);
+        @DisplayName("结果损坏不能重新执行业务")
+        void shouldRejectWhenCachedPayloadIsCorrupt() throws Throwable {
+            prepare(false);
+            when(joinPoint.proceed()).thenReturn("computed");
+            assertEquals("computed", aspect.around(joinPoint, annotation));
+            state.updateAndGet(value -> value.substring(0, value.lastIndexOf(':') + 1) + "{");
+            assertThrows(ConflictException.class, () -> aspect.around(joinPoint, annotation));
             verify(joinPoint).proceed();
         }
     }

@@ -2,7 +2,8 @@ package com.eagle.system.message.application.event;
 
 import com.eagle.common.event.BaseEvent;
 import lombok.Getter;
-import lombok.NoArgsConstructor;
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Setter;
 import org.jspecify.annotations.Nullable;
 
@@ -26,8 +27,32 @@ import org.jspecify.annotations.Nullable;
  */
 @Getter
 @Setter
-@NoArgsConstructor
 public class SendUserMessageMessage extends BaseEvent {
+
+    public SendUserMessageMessage() {
+        // 消费侧不能把父类为新事件生成的随机 ID 当成上游身份。
+        setEventId("");
+    }
+
+    @JsonCreator
+    public SendUserMessageMessage(@JsonProperty("eventId") @Nullable String sourceId,
+                                  @JsonProperty("bizKey") @Nullable String businessKey) {
+        this();
+        this.bizKey = businessKey;
+        if (sourceId != null && !sourceId.isBlank() && sourceId.length() <= 64) {
+            setEventId(sourceId);
+        } else if (businessKey != null && !businessKey.isBlank() && businessKey.length() <= 128) {
+            // 仅有业务键时为失败台账派生稳定标识，日志不携带业务键。
+            setEventId(java.util.UUID.nameUUIDFromBytes(
+                    businessKey.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString());
+        } else {
+            // 反序列化失败由最终死信隔离，原件可按指纹追踪、修复后重放。
+            throw new IllegalArgumentException("站内信缺少有效源标识");
+        }
+        if (businessKey != null && businessKey.length() > 128) {
+            throw new IllegalArgumentException("站内信业务键超过长度限制");
+        }
+    }
 
     /** 接收用户 ID。 */
     private @Nullable Long userId;

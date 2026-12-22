@@ -107,6 +107,8 @@ class MultiTenancySmokeTest {
                 Map.of("roleName", "Beta编辑", "roleCode", "beta_editor",
                         "roleDesc", "仅Beta可见角色", "sortOrder", 10)), 201);
 
+        verifyRoleConflict(gateway, adminToken);
+
         // 3. 自助注册全局账号 alice，等待 Outbox->MQ 在 system-service 落库后加入双租户
         String aliceUsername = "alice-mt";
         String alicePassword = "Password#12345";
@@ -199,6 +201,9 @@ class MultiTenancySmokeTest {
 
         // 5. STOMP WebSocket 真实通道验证：t-alpha 令牌允许连接，但跨租户订阅 /topic/tenants/t-beta/... 被 STOMP ERROR 拒绝
         verifyStompTenantSubscriptionIsolation(gateway, aliceAlphaToken, tenantAlpha, tenantBeta);
+        if (SERVICES instanceof ProductionServices cluster) {
+            MessageIdentityProbe.verify(cluster, aliceAlphaToken, aliceAccountId);
+        }
         long fileId = verifyFileRoundTrip(gateway, aliceAlphaToken);
         verifyPlatformContracts(gateway, adminToken, aliceAlphaToken, aliceBetaToken, fileId);
 
@@ -664,6 +669,38 @@ class MultiTenancySmokeTest {
                 return rs.getLong(1);
             }
         }
+    }
+
+    private static void verifyRoleConflict(URI gateway, String admin) throws Exception {
+        var start = new CyclicBarrier(2);
+        Callable<HttpResponse<String>> create = () -> {
+            var request = roleRequest(gateway, admin, "t-alpha", "same_role");
+            start.await(5, TimeUnit.SECONDS);
+            return HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        };
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = pool.submit(create);
+            var second = pool.submit(create);
+            var replies = List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
+            assertThat(replies.stream().map(HttpResponse::statusCode)).containsExactlyInAnyOrder(201, 409);
+            assertThat(json(replies.stream().filter(r -> r.statusCode() == 409).findFirst().orElseThrow())
+                    .path("errorCode").asInt()).isEqualTo(20007);
+        }
+        for (String code : List.of("same_role", "admin")) {
+            assertThat(json(send(HTTP, roleRequest(gateway, admin, "t-alpha", code), 409))
+                    .path("errorCode").asInt()).isEqualTo(20007);
+        }
+        send(HTTP, roleRequest(gateway, admin, "t-beta", "same_role"), 201);
+        try (var db = SERVICES.systemDatabase(); var sql = db.createStatement();
+             var row = sql.executeQuery("select count(*),count(distinct tenant_id) from sys_role where role_code='same_role'")) {
+            assertThat(row.next() && row.getInt(1) == 2 && row.getInt(2) == 2).isTrue();
+        }
+        System.out.println("T14 concurrent=201,409 serial=409 builtin=409 errorCode=20007 tenants=2 rows=2");
+    }
+
+    private static HttpRequest.Builder roleRequest(URI gateway, String admin, String tenant, String code) throws Exception {
+        return postJson(authorized(gateway, "/system/roles", admin).header("X-Tenant-Id", tenant),
+                Map.of("roleName", "角色冲突测试", "roleCode", code, "sortOrder", 12));
     }
 
     static Long findTenantRoleId(URI gateway, String adminToken, String tenantId, String roleCode)
@@ -1317,6 +1354,17 @@ class MultiTenancySmokeTest {
                 .path("totalCount").asLong();
         assertThat(local).isOne();
         assertThat(global).isGreaterThan(local);
+        for (int page : List.of(0, 1)) {
+            var route = monitor + "?page=" + page + "&size=1";
+            var item = json(send(HTTP, authorized(peer, route, tenant), 200));
+            assertThat(item.path("totalCount").asLong()).isEqualTo(local);
+            assertThat(item.path("users").size()).isEqualTo(1 - page);
+            var platformItem = json(send(HTTP, authorized(first, route, platform), 200));
+            assertThat(platformItem.path("totalCount").asLong()).isEqualTo(global);
+            assertThat(platformItem.path("users").size()).isOne();
+        }
+        send(HTTP, authorized(peer, monitor + "?size=101", tenant), 400);
+        System.out.printf("T19 local=%d platform=%d pages=2 oversized=400%n", local, global);
         for (boolean platformFirst : List.of(true, false)) {
             var callers = platformFirst ? List.of(platform, tenant) : List.of(tenant, platform);
             for (int i = 0; i < callers.size(); i++) {

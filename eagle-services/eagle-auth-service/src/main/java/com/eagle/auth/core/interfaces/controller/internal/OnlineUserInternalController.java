@@ -15,6 +15,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.springframework.web.bind.annotation.RequestParam;
+import org.jspecify.annotations.Nullable;
 import java.util.List;
 import java.util.Set;
 
@@ -33,11 +35,27 @@ public class OnlineUserInternalController {
     private final OnlineUserPort onlineUserPort;
 
     /**
-     * 列出所有在线用户。
+     * 兼容旧数组接口，只返回平台首批一百个在线账号。
      */
     @GetMapping
     public List<OnlineUserInfo> listOnlineUsers() {
-        return onlineUserPort.listOnlineUsers();
+        return onlineUserPort.page(null, 0, 100).users();
+    }
+
+    @GetMapping("/page")
+    public OnlineUserPort.Page page(@RequestParam(required = false) @Nullable String tenant,
+                                    @RequestParam int page, @RequestParam int size) {
+        return onlineUserPort.page(tenant, page, size);
+    }
+
+    @GetMapping("/count")
+    public long count(@RequestParam(required = false) @Nullable String tenant) {
+        return onlineUserPort.count(tenant);
+    }
+
+    @GetMapping("/belongs")
+    public boolean belongsTo(@RequestParam String tenant, @RequestParam String tokenId) {
+        return onlineUserPort.belongsTo(tenant, tokenId);
     }
 
     /**

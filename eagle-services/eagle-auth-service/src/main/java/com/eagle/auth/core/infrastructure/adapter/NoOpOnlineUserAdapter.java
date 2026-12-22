@@ -28,9 +28,18 @@ public class NoOpOnlineUserAdapter implements OnlineUserPort {
     }
 
     @Override
-    public List<OnlineUserInfo> listOnlineUsers() {
-        log.debug("Online user tracking disabled (no Redis available), returning empty list");
-        return List.of();
+    public Page page(@org.jspecify.annotations.Nullable String tenant, int page, int size) {
+        throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException();
+    }
+
+    @Override
+    public long count(@org.jspecify.annotations.Nullable String tenant) {
+        throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException();
+    }
+
+    @Override
+    public boolean belongsTo(String tenant, String tokenId) {
+        throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException();
     }
 
     @Override

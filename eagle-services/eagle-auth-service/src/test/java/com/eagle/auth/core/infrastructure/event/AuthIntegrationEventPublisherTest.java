@@ -101,10 +101,16 @@ class AuthIntegrationEventPublisherTest {
     }
 
     @Test
+    @DisplayName("旧注册事件回放只投递通用通道且不附加姓名")
     void shouldDeserializeLegacyRegistrationWithoutCreatingNewIdentity() {
         var json = tools.jackson.databind.json.JsonMapper.builder().build();
         var old = json.readValue("{\"accountId\":88,\"username\":\"alice\"}", AccountRegisteredEvent.class);
         assertThat(old.identity()).isNull();
+        bridge.onAccountRegistered(old);
+        var payload = ArgumentCaptor.forClass(AccountRegisteredIntegrationEvent.class);
+        verify(publisher).publish(eq("eagle_auth_events"), eq("account.registered"), payload.capture());
+        assertThat(payload.getValue().getName()).isNull();
+        org.mockito.Mockito.verifyNoMoreInteractions(publisher);
         assertThat(json.writeValueAsString(old)).doesNotContain("identity");
     }
 }

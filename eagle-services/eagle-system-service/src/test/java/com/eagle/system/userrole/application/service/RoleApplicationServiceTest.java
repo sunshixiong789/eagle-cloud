@@ -51,6 +51,9 @@ class RoleApplicationServiceTest {
     @Mock
     private RoleWriteGuard writes;
 
+    @Mock
+    private org.springframework.transaction.PlatformTransactionManager transactions;
+
     @InjectMocks
     RoleApplicationService service;
 
@@ -65,6 +68,31 @@ class RoleApplicationServiceTest {
     @Nested
     @DisplayName("createRole")
     class Create {
+        @Test
+        @DisplayName("仅角色编码唯一约束在提交时映射为冲突，其他约束与连接故障原样传递")
+        void shouldMapOnlyRoleCodeViolationWhenCommitFails() {
+            var command = new CreateRoleCommand("Manager", "manager", "desc", 10);
+            var status = new org.springframework.transaction.support.SimpleTransactionStatus();
+            when(transactions.getTransaction(any())).thenReturn(status);
+            when(roleRepository.save(any(Role.class))).thenReturn(businessRole());
+            var other = violation("uk_other", "23505");
+            var outage = violation("uk_role_tenant_code", "08006");
+            org.mockito.Mockito.doThrow(violation("uk_role_tenant_code", "23505"), other, outage)
+                    .when(transactions).commit(status);
+            var conflict = assertThrows(com.eagle.common.exception.ConflictException.class,
+                    () -> service.createRole(command));
+            assertEquals(SystemErrorCode.ROLE_CODE_EXISTS, conflict.getErrorCode());
+            for (var failure : java.util.List.of(other, outage)) {
+                org.junit.jupiter.api.Assertions.assertSame(failure,
+                        assertThrows(RuntimeException.class, () -> service.createRole(command)));
+            }
+        }
+
+        private RuntimeException violation(String name, String state) {
+            return new RuntimeException(new org.hibernate.exception.ConstraintViolationException(
+                    "insert", new java.sql.SQLException("test", state), name));
+        }
+
         @Test
         @DisplayName("应创建")
         void shouldCreate() {

@@ -63,13 +63,11 @@ class MonitorTenantScopingTest {
         TenantContextHolder.setTenantId("t-alpha");
 
         LocalDateTime now = LocalDateTime.of(2026, 12, 9, 10, 0);
-        when(onlineSessions.listOnlineUsers()).thenReturn(List.of(
-                snapshot("tok-a1", 101L, "alice", now, "t-alpha"),
-                snapshot("tok-b1", 201L, "bob", now, "t-beta"),
-                snapshot("tok-null", 301L, "legacy", now, null)
-        ));
+        when(onlineSessions.page("t-alpha", 0, 50)).thenReturn(new OnlineSessionPort.Page(1, List.of(
+                snapshot("tok-a1", 101L, "alice", now, "t-alpha"))));
+        when(onlineSessions.count("t-alpha")).thenReturn(1L);
 
-        OnlineUserListView list = service.listOnlineUsers();
+        OnlineUserListView list = service.listOnlineUsers(0, 50);
         long count = service.countOnlineUsers();
 
         assertThat(list.totalCount()).isEqualTo(1);
@@ -81,11 +79,7 @@ class MonitorTenantScopingTest {
     @DisplayName("非超级管理员未绑定租户上下文时在线用户视图与计数 fail-closed 返回空")
     void shouldReturnEmptyWhenUnboundNonSuperAdmin() {
         setAuth("admin-a", "jti-self", "ROLE_admin");
-        when(onlineSessions.listOnlineUsers()).thenReturn(List.of(
-                snapshot("tok-a1", 101L, "alice", LocalDateTime.now(), "t-alpha")
-        ));
-
-        OnlineUserListView list = service.listOnlineUsers();
+        OnlineUserListView list = service.listOnlineUsers(0, 50);
         long count = service.countOnlineUsers();
 
         assertThat(list.totalCount()).isZero();
@@ -99,10 +93,9 @@ class MonitorTenantScopingTest {
         setAuth("admin-a", "jti-self", "ROLE_admin");
         TenantContextHolder.setTenantId("t-alpha");
 
-        when(onlineSessions.listOnlineUsers()).thenReturn(List.of(
-                snapshot("tok-a1", 101L, "alice", LocalDateTime.now(), "t-alpha"),
-                snapshot("tok-b1", 201L, "bob", LocalDateTime.now(), "t-beta")
-        ));
+        when(onlineSessions.belongsTo("t-alpha", "tok-b1")).thenReturn(false);
+        when(onlineSessions.belongsTo("t-alpha", "tok-unknown")).thenReturn(false);
+        when(onlineSessions.belongsTo("t-alpha", "tok-a1")).thenReturn(true);
 
         assertThatThrownBy(() -> service.forceLogout("tok-b1"))
                 .isInstanceOf(DomainException.class)
@@ -125,12 +118,11 @@ class MonitorTenantScopingTest {
         TenantContextHolder.setTenantId("0");
 
         LocalDateTime now = LocalDateTime.of(2026, 12, 9, 10, 0);
-        when(onlineSessions.listOnlineUsers()).thenReturn(List.of(
+        when(onlineSessions.page(null, 0, 50)).thenReturn(new OnlineSessionPort.Page(2, List.of(
                 snapshot("tok-a1", 101L, "alice", now, "t-alpha"),
-                snapshot("tok-b1", 201L, "bob", now, "t-beta")
-        ));
+                snapshot("tok-b1", 201L, "bob", now, "t-beta"))));
 
-        OnlineUserListView list = service.listOnlineUsers();
+        OnlineUserListView list = service.listOnlineUsers(0, 50);
         assertThat(list.totalCount()).isEqualTo(2);
 
         service.forceLogout("tok-b1");
@@ -141,15 +133,19 @@ class MonitorTenantScopingTest {
     @DisplayName("平台全局列表不影响租户看板，切换和撤权后按当前租户去重计数")
     void shouldCountOnlySelectedTenantWhenPlatformAdminChangesScope() {
         LocalDateTime now = LocalDateTime.of(2026, 12, 9, 10, 0);
-        when(onlineSessions.listOnlineUsers()).thenReturn(List.of(
-                snapshot("a", 101L, "alice", now, "t-alpha"),
-                snapshot("a2", 101L, "alice", now, "t-alpha"),
+        var alice = snapshot("a", 101L, "alice", now, "t-alpha");
+        when(onlineSessions.page(null, 0, 50)).thenReturn(new OnlineSessionPort.Page(4, List.of(
+                alice, snapshot("a2", 101L, "alice", now, "t-alpha"),
                 snapshot("b", 201L, "bob", now, "t-beta"),
                 snapshot("c", 202L, "charlie", now, "t-beta"),
-                snapshot("old", 301L, "legacy", now, null)));
+                snapshot("old", 301L, "legacy", now, null))));
+        when(onlineSessions.page("t-alpha", 0, 50)).thenReturn(new OnlineSessionPort.Page(1, List.of(alice)));
+        when(onlineSessions.count("t-alpha")).thenReturn(1L);
+        when(onlineSessions.count("t-beta")).thenReturn(2L);
+        when(onlineSessions.count(null)).thenReturn(4L);
         setAuth("root", "root", "ROLE_super_admin");
         TenantContextHolder.setTenantId("t-alpha");
-        assertThat(service.listOnlineUsers().totalCount()).isEqualTo(4);
+        assertThat(service.listOnlineUsers(0, 50).totalCount()).isEqualTo(4);
         assertThat(service.countOnlineUsers()).isEqualTo(1);
         TenantContextHolder.setTenantId("t-beta");
         assertThat(service.countOnlineUsers()).isEqualTo(2);
@@ -157,10 +153,30 @@ class MonitorTenantScopingTest {
         assertThat(service.countOnlineUsers()).isZero();
         TenantContextHolder.setTenantId("t-alpha");
         setAuth("root", "new", "ROLE_admin");
-        assertThat(service.listOnlineUsers().totalCount()).isEqualTo(1);
+        assertThat(service.listOnlineUsers(0, 50).totalCount()).isEqualTo(1);
         assertThat(service.countOnlineUsers()).isEqualTo(1);
         TenantRuntime.reset();
         assertThat(service.countOnlineUsers()).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("远端返回异租户或半页数据时拒绝整个结果，未绑定租户不能强退")
+    void shouldRejectWhenDownstreamPageIsInconsistent() {
+        setAuth("admin-a", "self", "ROLE_admin");
+        assertThatThrownBy(() -> service.forceLogout("unknown")).isInstanceOf(DomainException.class);
+        TenantContextHolder.setTenantId("t-alpha");
+        when(onlineSessions.page("t-alpha", 0, 10))
+                .thenReturn(new OnlineSessionPort.Page(1, List.of(
+                        snapshot("foreign", 3L, "other", LocalDateTime.now(), "t-beta"))))
+                .thenReturn(new OnlineSessionPort.Page(2, List.of(
+                        snapshot("local", 2L, "local", LocalDateTime.now(), "t-alpha"))));
+        for (int i = 0; i < 2; i++) {
+            assertThatThrownBy(() -> service.listOnlineUsers(0, 10))
+                    .isInstanceOf(com.eagle.common.exception.ServiceException.class);
+        }
+        when(onlineSessions.count("t-alpha")).thenThrow(
+                com.eagle.common.exception.codes.CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException());
+        assertThatThrownBy(service::countOnlineUsers).isInstanceOf(com.eagle.common.exception.ServiceException.class);
     }
 
     private void setAuth(String username, String jti, String authority) {

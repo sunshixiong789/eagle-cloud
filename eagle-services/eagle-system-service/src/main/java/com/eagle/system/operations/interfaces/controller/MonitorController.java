@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.springframework.web.bind.annotation.RequestParam;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
 import java.util.List;
 
 /**
@@ -38,8 +41,10 @@ public class MonitorController {
     @Operation(summary = "获取在线用户列表")
     @GetMapping("/online-users")
     @PreAuthorize("hasRole('admin')")
-    public OnlineUserListResponse listOnlineUsers() {
-        return OnlineUserListResponse.of(monitorService.listOnlineUsers());
+    public OnlineUserListResponse listOnlineUsers(
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
+        return OnlineUserListResponse.of(monitorService.listOnlineUsers(page, size));
     }
 
     /**

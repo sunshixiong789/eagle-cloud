@@ -72,6 +72,9 @@ public class SendUserMessageConsumer extends AbstractAmqpListener<SendUserMessag
         }
         String key = event.getBizKey();
         if (key == null || key.isBlank()) {
+            if (event.getEventId() == null || event.getEventId().isBlank()) {
+                throw new IllegalArgumentException("站内信缺少源标识");
+            }
             key = "event:" + event.getEventId();
         }
         MessageCategory category = MessageCategory.parse(event.getCategory());

@@ -139,26 +139,24 @@ class IdempotencyTenantIsolationTest {
     }
 
     @Test
-    @DisplayName("enabled=true 且绑定 t1 时，RESULT_CACHE 模式隔离 result 与 type 键")
+    @DisplayName("enabled=true 且绑定 t1 时，RESULT_CACHE 模式按租户隔离单键状态")
     @SuppressWarnings("unchecked")
     void shouldIsolateResultCacheKeysByTenantWhenEnabled() throws Throwable {
         enableMultiTenancy();
         TenantContextHolder.setTenantId("t1");
 
         String token = "res-token-1";
-        String resultKey = KEY_PREFIX + "t:t1:result:" + token;
-        String typeKey = resultKey + ":type";
-        RBucket<String> resultBucket = mock(RBucket.class);
-        RBucket<String> typeBucket = mock(RBucket.class);
-
         when(request.getHeader(TOKEN_HEADER)).thenReturn(token);
-        when(redissonClient.<String>getBucket(resultKey)).thenReturn(resultBucket);
-        when(redissonClient.<String>getBucket(typeKey)).thenReturn(typeBucket);
-        when(resultBucket.get()).thenReturn("\"cached\"");
-        when(typeBucket.get()).thenReturn("java.lang.String");
-
-        Object cached = aspect.around(joinPoint, buildAnnotation(IdempotencyMode.RESULT_CACHE, ""));
-        assertThat(cached).isEqualTo("cached");
+        when(request.getUserPrincipal()).thenReturn(() -> "test");
+        when(joinPoint.getSignature()).thenReturn(methodSignature);
+        when(methodSignature.getMethod()).thenReturn(Object.class.getMethod("toString"));
+        when(redissonClient.getBucket(anyString(), eq(org.redisson.client.codec.StringCodec.INSTANCE)))
+                .thenReturn(bucket);
+        var annotation = buildAnnotation(IdempotencyMode.RESULT_CACHE, "");
+        org.junit.jupiter.api.Assertions.assertThrows(com.eagle.common.exception.ConflictException.class,
+                () -> aspect.around(joinPoint, annotation));
+        verify(redissonClient).getBucket(org.mockito.ArgumentMatchers.startsWith(KEY_PREFIX + "t:t1:result-v2:"),
+                eq(org.redisson.client.codec.StringCodec.INSTANCE));
     }
 
     @Test

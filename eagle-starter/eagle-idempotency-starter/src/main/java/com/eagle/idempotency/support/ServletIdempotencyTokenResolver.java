@@ -14,7 +14,13 @@ public class ServletIdempotencyTokenResolver implements IdempotencyTokenResolver
     private final HttpServletRequest request;
 
     @Override
-    public String resolveToken(String headerName) {
+    public @org.jspecify.annotations.Nullable String resolveSubject() {
+        var principal = request.getUserPrincipal();
+        return principal == null ? null : principal.getName();
+    }
+
+    @Override
+    public @org.jspecify.annotations.Nullable String resolveToken(String headerName) {
         return request.getHeader(headerName);
     }
 }

@@ -66,6 +66,8 @@ class InternalApiContractTest {
                 "macOS",
                 3600L);
         assertMatchesContract(info, "auth-online-user.json");
+        assertMatchesContract(new com.eagle.auth.core.domain.port.OnlineUserPort.Page(2, java.util.List.of(info)),
+                "auth-online-page.json");
     }
 
     @Test

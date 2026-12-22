@@ -4,7 +4,7 @@
 
 - 防重复下单 / 重复支付 / 重复提交
 - 客户端 / 网关重试导致重复请求
-- 第三方异步通知防重（`RESULT_CACHE` 模式对幂等重试友好）
+- 已认证客户端在有限窗口内重试，使用 RESULT_CACHE 回放已完成结果
 
 ## 何时不要使用
 
@@ -33,7 +33,7 @@ eagle.idempotency:
 |---|---|---|
 | `TOKEN` | 客户端先 `GET /idempotency/token` 取 Token，请求时 `X-Idempotency-Token` 头携带 | Token 已消费 → 返回 409 |
 | `BUSINESS_KEY` | 用 SpEL 或 `IdempotencyKeyExtractor` 提取业务键，Redis 防重 | 24h 内同 key → 返回 409 |
-| `RESULT_CACHE` | 同 TOKEN，但**返回首次执行结果**（对重试友好） | 重试直接命中缓存返回 |
+| `RESULT_CACHE` | 使用请求头 Token、受信主体、方法、租户和参数摘要 | 已完成且摘要一致才回放，正在执行或结果不确定返回 409 |
 
 ## 核心 API
 
@@ -68,11 +68,11 @@ public PaymentResponse pay(@Valid @RequestBody PayRequest request) {
     return paymentService.pay(request);
 }
 
-// 模式 3：RESULT_CACHE（重试友好，第三方回调推荐）
-@PostMapping("/notify/wechat")
-@Idempotent(mode = IdempotencyMode.RESULT_CACHE, key = "#request.transactionId")
-public String wechatNotify(@RequestBody WechatNotifyRequest request) {
-    return paymentNotifyService.handle(request);
+// 模式 3：RESULT_CACHE，调用方在重试时保持同一 X-Idempotency-Token 和同一组参数。
+@PostMapping("/submissions")
+@Idempotent(mode = IdempotencyMode.RESULT_CACHE)
+public Receipt submit(@Valid @RequestBody Submission request) {
+    return submissions.createOrReadOriginal(request);
 }
 
 // 自定义键提取器（注意入参为 ProceedingJoinPoint）
@@ -112,3 +112,9 @@ public OrderResponse createV2(@Valid @RequestBody CreateOrderRequest request) {
 
 - `references/redis.md` — Redisson 依赖与分布式锁/缓存说明
 - `references/conventions.md` — 底座通用规范、DDD 分层、工程门禁与高频踩坑速查
+
+## 结果回放边界
+
+默认使用 Servlet 已认证主体名称，名称可能复用时实现 IdempotencyTokenResolver.resolveSubject 返回稳定账号 ID。缺少主体时拒绝。仅用于参数及返回值可完整 JSON 序列化的接口，确保权限校验先于缓存命中，方法入参包含所有会影响结果的请求字段。按服务隔离前缀。RESULT_CACHE 使用 result-v2 单键，升级时旧键自然过期，避免新旧协议同时受理写入。
+
+占位和完成态各自使用 result-cache-seconds。写回中断或执行结果不确定时保留占位。跨过期、缓存丢失和进程重启的持久幂等由业务提供，在同一数据库事务中对租户、主体、操作和业务请求号加唯一约束，保存请求摘要和原回执。重复命中时比较摘要，摘要不一致返回冲突，禁止重复产生副作用。未提供持久约束的写接口不能依赖结果缓存保证只生效一次。

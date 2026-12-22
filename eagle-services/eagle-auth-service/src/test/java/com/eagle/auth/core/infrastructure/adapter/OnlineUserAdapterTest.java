@@ -14,7 +14,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
-import org.springframework.data.redis.core.SetOperations;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import tools.jackson.databind.ObjectMapper;
@@ -46,8 +45,6 @@ class OnlineUserAdapterTest {
     StringRedisTemplate redisTemplate;
     @Mock
     ValueOperations<String, String> valueOps;
-    @Mock
-    SetOperations<String, String> setOps;
     @Mock
     org.springframework.jdbc.core.JdbcOperations jdbc;
     @Spy
@@ -81,53 +78,101 @@ class OnlineUserAdapterTest {
         @Test
         @DisplayName("应设置")
         void shouldSet() {
-            when(redisTemplate.opsForValue()).thenReturn(valueOps);
-            when(redisTemplate.opsForSet()).thenReturn(setOps);
+            when(redisTemplate.execute(eq(OnlineIndexScripts.UPDATE), any(), any(Object[].class))).thenReturn(1L);
             adapter.trackLogin(info(1800L));
-            verify(setOps).add("account:online:1", JTI);
-            verify(valueOps).set(eq("online:users:" + JTI), any(String.class),
-                    eq(Duration.ofSeconds(1800L)));
+            verify(redisTemplate).execute(eq(OnlineIndexScripts.UPDATE), eq(List.of("online:v2:epoch",
+                    "online:users:" + JTI, "token:blacklist:" + JTI, "account:online:1", "online:v2:building")),
+                    eq("login"), eq("global"), eq("u:1"), eq(JTI), any(), any(), eq("1800"), eq(""));
         }
 
         @Test
         @DisplayName("会话登记失败必须阻止返回凭据")
         void shouldRejectLoginWhenTrackingFails() {
-            when(redisTemplate.opsForValue())
+            when(redisTemplate.execute(eq(OnlineIndexScripts.UPDATE), any(), any(Object[].class)))
                     .thenThrow(new RedisConnectionFailureException("redis down"));
             assertThrows(ServiceException.class, () -> adapter.trackLogin(info(1800L)));
         }
     }
 
     @Nested
-    @DisplayName("listOnlineUsers")
+    @DisplayName("在线用户索引")
     class ListOnlineUsers {
         @Test
-        @DisplayName("Redis失败时应返回空")
-        void shouldReturnEmptyOnRedisFailure() {
-            when(redisTemplate.scan(any(ScanOptions.class)))
+        @DisplayName("统计、分页中断和残页明确失败，请求路径禁止扫描")
+        void shouldRejectPartialResultsWhenRedisFails() {
+            when(redisTemplate.execute(eq(OnlineIndexScripts.COUNT), any(), any(Object[].class)))
                     .thenThrow(new RedisConnectionFailureException("redis down"));
-            List<OnlineUserInfo> result = adapter.listOnlineUsers();
-            assertTrue(result.isEmpty());
+            when(redisTemplate.execute(eq(OnlineIndexScripts.PAGE), any(), any(Object[].class)))
+                    .thenReturn("[\"2\"]", "[\"1\",\"broken\"]")
+                    .thenThrow(new RedisConnectionFailureException("redis down"));
+            assertThrows(ServiceException.class, () -> adapter.count("t1"));
+            for (int attempt = 0; attempt < 3; attempt++) {
+                assertThrows(ServiceException.class, () -> adapter.page("t1", 0, 10));
+            }
+            verify(redisTemplate, never()).scan(any(ScanOptions.class));
         }
 
         @Test
-        @DisplayName("应跳过Malformed")
-        @SuppressWarnings("unchecked")
-        void shouldSkipMalformed() {
-            // 2 keys: one good JSON, one malformed
-            Cursor<String> cursor = stubCursor(List.of("online:users:good", "online:users:bad"));
+        @DisplayName("四次回源阻塞后额外请求快速失败，归还名额后恢复")
+        void shouldBoundConcurrentLoadsWhenIndexIsSlow() throws Exception {
+            var started = new java.util.concurrent.CountDownLatch(4);
+            var finish = new java.util.concurrent.CountDownLatch(1);
+            when(redisTemplate.execute(eq(OnlineIndexScripts.COUNT), any(), any(Object[].class))).thenAnswer(call -> {
+                started.countDown();
+                assertTrue(finish.await(8, TimeUnit.SECONDS));
+                return 2L;
+            });
+            try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                var tasks = java.util.stream.IntStream.range(0, 4)
+                        .mapToObj(n -> pool.submit(() -> adapter.count("small"))).toList();
+                try {
+                    assertTrue(started.await(5, TimeUnit.SECONDS));
+                    assertThrows(ServiceException.class, () -> adapter.count("small"));
+                    assertThrows(ServiceException.class, () -> adapter.page(null, 0, 1));
+                    verify(redisTemplate, never()).execute(eq(OnlineIndexScripts.PAGE), any(), any(Object[].class));
+                } finally {
+                    finish.countDown();
+                }
+                for (var task : tasks) {
+                    assertEquals(2L, task.get());
+                }
+            }
+            assertEquals(2L, adapter.count("small"));
+        }
+
+        @Test
+        @DisplayName("索引已就绪时跳过扫描，原件过期或延迟回填不改变当前页")
+        void shouldOnlyPublishCompleteRebuildWhenSourceIsValid() {
+            var info = info(300);
+            var raw = objectMapper.writeValueAsString(info);
+            var cursor = stubCursor(List.of("online:users:" + JTI, "online:users:expired"));
             when(redisTemplate.scan(any(ScanOptions.class))).thenReturn(cursor);
             when(redisTemplate.opsForValue()).thenReturn(valueOps);
-            String good = "{\"tokenId\":\"jti-1\",\"userId\":1,\"username\":\"alice\","
-                    + "\"ip\":\"127.0.0.1\",\"loginTime\":\"2026-05-16T10:00:00\","
-                    + "\"lastActiveTime\":\"2026-05-16T11:00:00\","
-                    + "\"browser\":\"Chrome\",\"os\":\"macOS\",\"expiresIn\":3600}";
-            when(valueOps.get("online:users:good")).thenReturn(good);
-            when(valueOps.get("online:users:bad")).thenReturn("{not valid json");
+            when(valueOps.get("online:users:" + JTI)).thenReturn(raw);
+            when(redisTemplate.execute(eq(OnlineIndexScripts.BEGIN), any(), any(Object[].class))).thenReturn(1L, 0L);
+            when(redisTemplate.execute(eq(OnlineIndexScripts.UPDATE), any(), any(Object[].class))).thenReturn(1L);
+            when(redisTemplate.execute(eq(OnlineIndexScripts.FINISH), any(), any(Object[].class))).thenReturn(1L);
+            adapter.rebuildIfNeeded();
+            adapter.rebuildIfNeeded();
+            verify(redisTemplate).scan(any(ScanOptions.class));
+            String page = objectMapper.writeValueAsString(List.of("1", raw));
+            when(redisTemplate.execute(eq(OnlineIndexScripts.PAGE), any(), any(Object[].class))).thenReturn(page);
+            assertEquals(List.of(info), adapter.page(null, 0, 5).users());
+            assertThrows(ServiceException.class, () -> adapter.page("other", 0, 5));
+            assertFalse(adapter.belongsTo("other", JTI));
+            assertFalse(adapter.belongsTo("other", "expired"));
+        }
 
-            List<OnlineUserInfo> result = adapter.listOnlineUsers();
-            assertEquals(1, result.size());
-            assertEquals("jti-1", result.get(0).tokenId());
+        @Test
+        @DisplayName("重建遇到损坏的原件时不得发布新索引")
+        void shouldKeepIndexUnavailableWhenRebuildFails() {
+            when(redisTemplate.execute(eq(OnlineIndexScripts.BEGIN), any(), any(Object[].class))).thenReturn(1L);
+            var cursor = stubCursor(List.of("online:users:bad"));
+            when(redisTemplate.scan(any(ScanOptions.class))).thenReturn(cursor);
+            when(redisTemplate.opsForValue()).thenReturn(valueOps);
+            when(valueOps.get("online:users:bad")).thenReturn("{not valid json");
+            adapter.rebuildIfNeeded();
+            verify(redisTemplate, never()).execute(eq(OnlineIndexScripts.FINISH), any(), any(Object[].class));
         }
     }
 
@@ -214,10 +259,7 @@ class OnlineUserAdapterTest {
         @Test
         @DisplayName("应返回存在会话的账号 ID 集合")
         void shouldReturnOnlineAccountIds() {
-            when(redisTemplate.opsForSet()).thenReturn(setOps);
-            when(setOps.size("account:online:1")).thenReturn(2L);
-            when(setOps.size("account:online:2")).thenReturn(0L);
-            when(setOps.size("account:online:3")).thenReturn(null);
+            when(redisTemplate.execute(eq(OnlineIndexScripts.ACCOUNTS), any(), any(Object[].class))).thenReturn("1");
 
             Set<Long> online = adapter.findOnlineAccountIds(Set.of(1L, 2L, 3L));
 
@@ -225,14 +267,11 @@ class OnlineUserAdapterTest {
         }
 
         @Test
-        @DisplayName("Redis失败时应降级返回空集合")
-        void shouldReturnEmptyOnRedisFailure() {
-            when(redisTemplate.opsForSet())
+        @DisplayName("批量查询中断不能返回部分集合")
+        void shouldFailWhenRedisIsUnavailable() {
+            when(redisTemplate.execute(eq(OnlineIndexScripts.ACCOUNTS), any(), any(Object[].class)))
                     .thenThrow(new RedisConnectionFailureException("redis down"));
-
-            Set<Long> online = adapter.findOnlineAccountIds(Set.of(1L, 2L));
-
-            assertTrue(online.isEmpty());
+            assertThrows(ServiceException.class, () -> adapter.findOnlineAccountIds(Set.of(1L, 2L)));
         }
     }
 }

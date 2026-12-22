@@ -55,6 +55,8 @@ class RedisFailureSmokeTest {
                 var sessions = new OnlineUserAdapter(template, JsonMapper.builder().build(), jdbc);
                 var lock = new RedisDistributedLock(client);
                 var service = business(client, context, writes);
+                SessionIndexProbe.verify(sessions, template, redis);
+                ResultReplayProbe.beforeRestart(client, context, jdbc);
                 limit(redis, "1");
                 try {
                     assertThatThrownBy(() -> sms.reserve("test", "sample", "attempt")).isInstanceOf(ServiceException.class);
@@ -78,6 +80,8 @@ class RedisFailureSmokeTest {
 
                 docker.pauseContainerCmd(redis.getContainerId()).exec();
                 try {
+                    assertThatThrownBy(() -> sessions.count("small")).isInstanceOf(ServiceException.class);
+                    assertThatThrownBy(() -> sessions.page("small", 0, 10)).isInstanceOf(ServiceException.class);
                     assertThatThrownBy(() -> sessions.isBlacklisted("session")).isInstanceOf(ServiceException.class);
                     assertThatThrownBy(() -> sms.consume("test", "sample")).isInstanceOf(ServiceException.class);
                     assertThatThrownBy(() -> service.apply("timeout")).isInstanceOf(RuntimeException.class);
@@ -103,6 +107,9 @@ class RedisFailureSmokeTest {
                 var service = business(recovered, context, writes);
                 var lock = new RedisDistributedLock(recovered);
                 await().atMost(Duration.ofSeconds(25)).ignoreExceptions().until(() -> sessions.isBlacklisted("session"));
+                ResultReplayProbe.afterRestart(recovered, context, jdbc);
+                assertThat(sessions.count("small")).isEqualTo(2);
+                assertThat(sessions.page("small", 0, 1).users()).hasSize(1);
                 assertThat(sms.consume("test", "sample")).isFalse();
                 assertThat(sms.reserve("recovered", "new", "retry")).isTrue();
                 assertThat(sms.consume("recovered", "new")).isTrue();

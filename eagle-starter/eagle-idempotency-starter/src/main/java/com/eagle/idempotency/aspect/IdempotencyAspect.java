@@ -17,7 +17,13 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.util.StringUtils;
 import tools.jackson.databind.ObjectMapper;
 
-import java.lang.reflect.Method;
+import org.redisson.api.RScript;
+import org.redisson.client.codec.StringCodec;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
 import java.time.Duration;
 
 /**
@@ -27,7 +33,7 @@ import java.time.Duration;
  * <ul>
  *   <li>{@link IdempotencyMode#TOKEN}：从请求 Header 取 Token，原子性判断是否已被使用</li>
  *   <li>{@link IdempotencyMode#BUSINESS_KEY}：委托 {@link IdempotencyBusinessKeyResolver} 解析业务键，Redis setNX 防重</li>
- *   <li>{@link IdempotencyMode#RESULT_CACHE}：首次执行成功后缓存响应结果，重复请求直接返回缓存结果</li>
+ *   <li>{@link IdempotencyMode#RESULT_CACHE}：首次执行成功后缓存响应结果，同主体同请求完成后返回缓存结果，处理中或冲突时拒绝</li>
  * </ul>
  *
  * @author sunshixiong
@@ -36,7 +42,12 @@ import java.time.Duration;
 @Aspect
 public class IdempotencyAspect {
 
-    private static final String RESULT_TYPE_SUFFIX = ":type";
+    // 旧请求完成时租约可能已过期，不能覆盖另一个请求的结果。
+    private static final String COMPLETE = """
+            if redis.call('get', KEYS[1]) ~= ARGV[1] then return 0 end
+            redis.call('set', KEYS[1], ARGV[2], 'EX', ARGV[3])
+            return 1
+            """;
 
     private final RedissonClient redissonClient;
     private final IdempotencyProperties properties;
@@ -72,7 +83,7 @@ public class IdempotencyAspect {
     private Object handleTokenModeAndProceed(ProceedingJoinPoint joinPoint, Idempotent idempotent)
             throws Throwable {
         String token = tokenResolver.resolveToken(idempotent.tokenHeader());
-        if (!StringUtils.hasText(token)) {
+        if (token == null || token.isBlank()) {
             log.warn("Idempotency token missing, header: {}", idempotent.tokenHeader());
             throw IdempotencyErrorCode.IDEMPOTENCY_TOKEN_MISSING.toDomainException();
         }
@@ -82,61 +93,73 @@ public class IdempotencyAspect {
 
         boolean consumed = bucket.delete();
         if (!consumed) {
-            log.warn("Idempotency token invalid or already consumed: {}", token);
+            log.warn("Idempotency token invalid or already consumed");
             throw IdempotencyErrorCode.IDEMPOTENCY_TOKEN_INVALID.toDomainException();
         }
 
-        log.debug("Idempotency token consumed: {}", token);
         return joinPoint.proceed();
     }
 
     private Object handleResultCacheMode(ProceedingJoinPoint joinPoint, Idempotent idempotent)
             throws Throwable {
         String token = tokenResolver.resolveToken(idempotent.tokenHeader());
-        if (!StringUtils.hasText(token)) {
+        if (token == null || token.isBlank()) {
             log.warn("RESULT_CACHE: idempotency token missing, header: {}", idempotent.tokenHeader());
             throw IdempotencyErrorCode.IDEMPOTENCY_TOKEN_MISSING.toDomainException();
         }
 
-        String resultKey = IdempotencyKeyBuilder.buildKey(properties.getKeyPrefix(), "result", token);
-        String typeKey = resultKey + RESULT_TYPE_SUFFIX;
-
-        RBucket<String> resultBucket = redissonClient.getBucket(resultKey);
-        RBucket<String> typeBucket = redissonClient.getBucket(typeKey);
-
-        String cachedJson = resultBucket.get();
-        String cachedTypeName = typeBucket.get();
-
-        if (StringUtils.hasText(cachedJson) && StringUtils.hasText(cachedTypeName)) {
-            log.debug("RESULT_CACHE hit for token: {}, type: {}", token, cachedTypeName);
+        String subject = tokenResolver.resolveSubject();
+        if (subject == null || subject.isBlank()) {
+            throw IdempotencyErrorCode.IDEMPOTENCY_TOKEN_INVALID.toDomainException();
+        }
+        var method = ((MethodSignature) joinPoint.getSignature()).getMethod();
+        String scope = digest(objectMapper.writeValueAsBytes(List.of(subject, method.toGenericString(), token)));
+        String key = IdempotencyKeyBuilder.buildKey(properties.getKeyPrefix(), "result-v2", scope);
+        String request = digest(objectMapper.writeValueAsBytes(joinPoint.getArgs()));
+        String owner = "pending:" + request + ":" + UUID.randomUUID();
+        String done = "done:" + request + ":";
+        Duration ttl = Duration.ofSeconds(properties.getResultCacheSeconds());
+        if (!ttl.isPositive()) {
+            throw new IllegalStateException("幂等结果有效期必须为正");
+        }
+        RBucket<String> bucket = redissonClient.getBucket(key, StringCodec.INSTANCE);
+        if (!bucket.setIfAbsent(owner, ttl)) {
+            String state = bucket.get();
+            if (state == null || !state.startsWith(done)) {
+                throw IdempotencyErrorCode.IDEMPOTENCY_DUPLICATE_REQUEST.toConflictException();
+            }
             try {
-                Class<?> returnType = Class.forName(cachedTypeName);
-                return objectMapper.readValue(cachedJson, returnType);
-            } catch (Exception ex) {
-                log.warn("RESULT_CACHE deserialization failed for token: {}, fallback to proceed. cause: {}",
-                        token, ex.getMessage());
+                return objectMapper.readValue(state.substring(done.length()),
+                        objectMapper.constructType(method.getGenericReturnType()));
+            } catch (RuntimeException invalid) {
+                throw IdempotencyErrorCode.IDEMPOTENCY_DUPLICATE_REQUEST.toConflictException();
             }
         }
 
+        // 异常未必代表副作用已回滚，保留占位到过期。业务持久层仍须用唯一键保证跨窗口幂等。
         Object result = joinPoint.proceed();
-
-        if (result != null) {
-            MethodSignature signature = (MethodSignature) joinPoint.getSignature();
-            Method method = signature.getMethod();
-            String returnTypeName = method.getReturnType().getName();
-            try {
-                String json = objectMapper.writeValueAsString(result);
-                long ttl = properties.getResultCacheSeconds();
-                resultBucket.set(json, Duration.ofSeconds(ttl));
-                typeBucket.set(returnTypeName, Duration.ofSeconds(ttl));
-                log.debug("RESULT_CACHE stored for token: {}, type: {}, ttl: {}s", token, returnTypeName, ttl);
-            } catch (Exception ex) {
-                log.warn("RESULT_CACHE serialization failed for token: {}, type: {}. cause: {}",
-                        token, returnTypeName, ex.getMessage());
-            }
+        boolean stored;
+        try {
+            String value = done + objectMapper.writeValueAsString(result);
+            Long changed = redissonClient.getScript(StringCodec.INSTANCE).eval(RScript.Mode.READ_WRITE,
+                    COMPLETE, RScript.ReturnType.LONG, List.of(key), owner, value, Long.toString(ttl.toSeconds()));
+            stored = Long.valueOf(1).equals(changed);
+        } catch (RuntimeException failure) {
+            log.warn("幂等结果写回未确认，保留原占位，原因={}", failure.getClass().getSimpleName());
+            stored = false;
         }
-
+        if (!stored) {
+            throw IdempotencyErrorCode.IDEMPOTENCY_DUPLICATE_REQUEST.toConflictException();
+        }
         return result;
+    }
+
+    private static String digest(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private void handleBusinessKeyMode(ProceedingJoinPoint joinPoint, Idempotent idempotent) {

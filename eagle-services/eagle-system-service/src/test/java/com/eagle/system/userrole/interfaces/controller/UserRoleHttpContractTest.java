@@ -69,6 +69,7 @@ class UserRoleHttpContractTest {
     @MockitoBean MemberUserReads members;
     @MockitoBean RoleWriteGuard writes;
     @MockitoBean RoleRepository roleRepository;
+    @MockitoBean org.springframework.transaction.PlatformTransactionManager transactions;
     @MockitoBean AccountQueryPort accounts;
     @MockitoBean LoginHistoryPort loginHistoryPort;
     @MockitoBean TenantMembershipQuery tenantMembershipQuery;

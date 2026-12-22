@@ -171,10 +171,12 @@ public OrderResponse createOrder(@RequestBody CreateOrderRequest req) { ... }
 public void payOrder(@RequestBody PayRequest req) { ... }
 
 @Idempotent(mode = IdempotencyMode.RESULT_CACHE, tokenHeader = "X-Idempotency-Key")
-public PayResult submitPay(@RequestBody PayRequest req) { ... }
+public Receipt submit(@RequestBody Submission req) {
+    return submissions.createOrReadOriginal(req);
+}
 ```
 
-申请 Token（TOKEN / RESULT_CACHE 模式）：`GET /idempotency/token`
+TOKEN 模式先通过 `GET /idempotency/token` 申请一次性令牌。RESULT_CACHE 由已认证调用方提供稳定的请求令牌，同租户、主体、方法和令牌只回放参数摘要一致的已完成结果。正在处理、参数不一致或结果无法确认时返回 409。跨缓存过期或丢失的写入须依赖数据库唯一键和原回执。详见[幂等接入约束](.agents/skills/eagle-cloud/references/idempotency.md#结果回放边界)。
 
 ### eagle-id-generator-starter — 分布式 ID
 

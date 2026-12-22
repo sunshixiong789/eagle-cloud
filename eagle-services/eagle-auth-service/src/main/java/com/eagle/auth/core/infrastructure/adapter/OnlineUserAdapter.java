@@ -8,7 +8,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.JacksonException;
+import com.eagle.common.tenant.TenantIdValidator;
+import com.eagle.common.util.CacheLoadBudget;
+import org.jspecify.annotations.Nullable;
+import org.springframework.scheduling.annotation.Scheduled;
+import java.time.format.DateTimeFormatter;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Supplier;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
@@ -44,41 +51,118 @@ public class OnlineUserAdapter implements OnlineUserPort {
     private final ObjectMapper objectMapper;
     private final org.springframework.jdbc.core.JdbcOperations jdbc;
 
+    private static final List<String> INDEX = List.of(OnlineIndexScripts.EPOCH, OnlineIndexScripts.READY);
+    private static final List<String> BUILD = List.of(OnlineIndexScripts.EPOCH, OnlineIndexScripts.READY,
+            OnlineIndexScripts.LEASE);
+    private static final DateTimeFormatter ORDER = DateTimeFormatter.ofPattern("uuuuMMddHHmmssSSSSSSSSS");
+    private final CacheLoadBudget reads = new CacheLoadBudget(4);
+
     @Override
     public void trackLogin(OnlineUserInfo info) {
         try {
-            String json = objectMapper.writeValueAsString(info);
-            Duration ttl = Duration.ofSeconds(info.expiresIn());
-            redisTemplate.opsForValue().set(ONLINE_KEY_PREFIX + info.tokenId(), json, ttl);
-            if (info.userId() != null) {
-                String indexKey = ACCOUNT_INDEX_PREFIX + info.userId();
-                redisTemplate.opsForSet().add(indexKey, info.tokenId());
-                redisTemplate.expire(indexKey, ttl);
+            update("login", info, objectMapper.writeValueAsString(info), "");
+        } catch (RuntimeException failure) {
+            throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(failure);
+        }
+    }
+
+    private static String scope(@Nullable String tenant) {
+        return tenant == null ? "global" : "tenant:" + TenantIdValidator.validate(tenant);
+    }
+
+    private void update(String action, OnlineUserInfo info, String body, String owner) {
+        String id = info.userId() != null ? "u:" + info.userId() : "n:" + info.username();
+        String token = info.tokenId();
+        var keys = List.of(OnlineIndexScripts.EPOCH, ONLINE_KEY_PREFIX + token, BLACKLIST_KEY_PREFIX + token,
+                ACCOUNT_INDEX_PREFIX + info.userId(), OnlineIndexScripts.LEASE);
+        Long changed = redisTemplate.execute(OnlineIndexScripts.UPDATE, keys, action, scope(info.tenantId()), id,
+                token, ORDER.format(info.loginTime()) + "|" + token, body, Long.toString(info.expiresIn()), owner);
+        if (!Long.valueOf(1).equals(changed)) {
+            throw new IllegalStateException("在线会话索引未确认");
+        }
+    }
+
+    // 固定频率调度到虚拟线程，重建独占租约跨实例生效。只在缺少就绪标记时扫描。
+    @Scheduled(fixedRate = 30000)
+    public void rebuildIfNeeded() {
+        String owner = UUID.randomUUID().toString();
+        if (!Long.valueOf(1).equals(redisTemplate.execute(OnlineIndexScripts.BEGIN, BUILD, owner))) {
+            return;
+        }
+        try (var cursor = redisTemplate.scan(ScanOptions.scanOptions().match(ONLINE_KEY_PREFIX + "*").count(100).build())) {
+            while (cursor.hasNext()) {
+                String key = cursor.next();
+                String body = redisTemplate.opsForValue().get(key);
+                if (body != null) {
+                    var info = objectMapper.readValue(body, OnlineUserInfo.class);
+                    if (!key.equals(ONLINE_KEY_PREFIX + info.tokenId())) {
+                        throw new IllegalStateException("会话来源不一致");
+                    }
+                    update("restore", info, body, owner);
+                }
             }
-        } catch (Exception e) {
-            throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(e);
+        } catch (RuntimeException failure) {
+            // 不输出含会话原文的解析异常。租约超时后另起新代，失败代不会对外提供统计。
+            log.error("在线索引重建中断，等待重试，原因={}", failure.getClass().getSimpleName());
+            return;
+        }
+        if (!Long.valueOf(1).equals(redisTemplate.execute(OnlineIndexScripts.FINISH, BUILD, owner))) {
+            throw new IllegalStateException("在线会话重建租约已失效");
         }
     }
 
     @Override
-    public List<OnlineUserInfo> listOnlineUsers() {
-        List<OnlineUserInfo> result = new ArrayList<>();
-        try (var cursor = redisTemplate.scan(ScanOptions.scanOptions()
-                .match(ONLINE_KEY_PREFIX + "*").count(100).build())) {
-            cursor.forEachRemaining(key -> {
-                String json = redisTemplate.opsForValue().get(key);
-                if (json != null) {
-                    try {
-                        result.add(objectMapper.readValue(json, OnlineUserInfo.class));
-                    } catch (Exception e) {
-                        log.warn("Skipping malformed OnlineUserInfo for key: {}", key, e);
-                    }
-                }
-            });
-        } catch (Exception e) {
-            log.warn("failed to list online users from redis, returning empty list", e);
+    public Page page(@Nullable String tenant, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw CommonErrorCode.INVALID_PARAMETER.toDomainException();
         }
-        return result;
+        String group = scope(tenant);
+        return query(() -> {
+            String raw = Objects.requireNonNull(redisTemplate.execute(OnlineIndexScripts.PAGE, INDEX, group,
+                    Long.toString((long) page * size), Integer.toString(size)));
+            String[] values = objectMapper.readValue(raw, String[].class);
+            int total = Integer.parseInt(values[0]);
+            if (total < 0 || values.length - 1 != Math.clamp(total - (long) page * size, 0, size)) {
+                throw new IllegalStateException("在线用户页数据不完整");
+            }
+            List<OnlineUserInfo> result = new ArrayList<>();
+            for (int i = 1; i < values.length; i++) {
+                var info = objectMapper.readValue(values[i], OnlineUserInfo.class);
+                if (tenant != null && !tenant.equals(info.tenantId())) {
+                    throw new IllegalStateException("在线用户索引不一致");
+                }
+                result.add(info);
+            }
+            return new Page(total, result);
+        });
+    }
+
+    @Override
+    public long count(@Nullable String tenant) {
+        String group = scope(tenant);
+        return query(() -> Objects.requireNonNull(redisTemplate.execute(OnlineIndexScripts.COUNT, INDEX, group)));
+    }
+
+    @Override
+    public boolean belongsTo(String tenant, String tokenId) {
+        return query(() -> {
+            String raw = redisTemplate.opsForValue().get(ONLINE_KEY_PREFIX + tokenId);
+            if (raw == null) {
+                return false;
+            }
+            OnlineUserInfo info = objectMapper.readValue(raw, OnlineUserInfo.class);
+            return tokenId.equals(info.tokenId()) && tenant.equals(info.tenantId());
+        });
+    }
+
+    private <T> T query(Supplier<T> loader) {
+        return reads.load(() -> {
+            try {
+                return loader.get();
+            } catch (RuntimeException ex) {
+                throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(ex);
+            }
+        });
     }
 
     @Override
@@ -90,8 +174,7 @@ public class OnlineUserAdapter implements OnlineUserPort {
             Set<String> jtis = redisTemplate.opsForSet().members(ACCOUNT_INDEX_PREFIX + accountId);
             return jtis == null ? List.of() : new ArrayList<>(jtis);
         } catch (Exception e) {
-            log.warn("failed to list jtis by accountId={}", accountId, e);
-            return List.of();
+            throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(e);
         }
     }
 
@@ -100,23 +183,22 @@ public class OnlineUserAdapter implements OnlineUserPort {
         if (accountIds == null || accountIds.isEmpty()) {
             return Set.of();
         }
-        Set<Long> onlineAccountIds = new LinkedHashSet<>();
-        try {
-            var setOps = redisTemplate.opsForSet();
-            for (Long accountId : accountIds) {
-                if (accountId == null) {
-                    continue;
-                }
-                Long count = setOps.size(ACCOUNT_INDEX_PREFIX + accountId);
-                if (count != null && count > 0) {
-                    onlineAccountIds.add(accountId);
+        if (accountIds.size() > 100) {
+            throw CommonErrorCode.INVALID_PARAMETER.toDomainException();
+        }
+        return query(() -> {
+            var args = new ArrayList<String>();
+            args.add("global");
+            accountIds.stream().filter(Objects::nonNull).map(String::valueOf).forEach(args::add);
+            String raw = Objects.requireNonNull(redisTemplate.execute(OnlineIndexScripts.ACCOUNTS, INDEX, args.toArray()));
+            Set<Long> online = new LinkedHashSet<>();
+            if (!raw.isEmpty()) {
+                for (String value : raw.split(",")) {
+                    online.add(Long.parseLong(value));
                 }
             }
-        } catch (Exception e) {
-            log.warn("failed to batch check online accounts, returning collected size={}",
-                    onlineAccountIds.size(), e);
-        }
-        return onlineAccountIds;
+            return online;
+        });
     }
 
     @Override
@@ -136,16 +218,10 @@ public class OnlineUserAdapter implements OnlineUserPort {
             // 黑名单只覆盖访问令牌的剩余寿命，强退还需令持久化的刷新凭据失效。
             jdbc.update("DELETE FROM oauth2_authorization WHERE eagle_access_jti = ?", tokenId);
             if (json != null) {
-                try {
-                    OnlineUserInfo info = objectMapper.readValue(json, OnlineUserInfo.class);
-                    if (info.userId() != null) {
-                        redisTemplate.opsForSet().remove(ACCOUNT_INDEX_PREFIX + info.userId(), tokenId);
-                    }
-                } catch (JacksonException ex) {
-                    log.warn("会话已撤销，在线记录格式异常，账号索引等待过期");
-                }
+                update("logout", objectMapper.readValue(json, OnlineUserInfo.class), json, "");
+            } else {
+                redisTemplate.delete(onlineKey);
             }
-            redisTemplate.delete(onlineKey);
         } catch (RuntimeException ex) {
             throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(ex);
         }

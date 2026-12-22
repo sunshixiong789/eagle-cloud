@@ -88,7 +88,7 @@ class OperationsControllerTest {
     void shouldServeMonitorRoutesToAdmin() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("admin", null, "ROLE_admin"));
         var user = new OnlineUserView("jti", 7L, "alice", "127.0.0.1", null, null, null, null);
-        when(monitorService.listOnlineUsers()).thenReturn(new OnlineUserListView(1, List.of(user)));
+        when(monitorService.listOnlineUsers(0, 50)).thenReturn(new OnlineUserListView(1, List.of(user)));
         when(monitorService.listServices()).thenReturn(List.of(
                 new ServiceDiscoveryProbePort.ServiceStatusSnapshot(
                         "auth", "auth", "DOWN", null, 0, List.of(), null, null, null)));
@@ -107,7 +107,7 @@ class OperationsControllerTest {
     void shouldDenyMonitorOperationsToNonAdmin() {
         SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("alice", null, "ROLE_user"));
 
-        assertThatThrownBy(monitor::listOnlineUsers).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> monitor.listOnlineUsers(0, 50)).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(monitor::listServices).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> monitor.forceLogout("jti")).isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(monitorService);

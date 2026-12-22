@@ -118,7 +118,7 @@ class PlatformAdminSecurityTest {
                 .thenReturn(DictView.of(Dict.create(DictType.USER_GENDER, "性别", null, null)));
         when(dictApplicationService.queryDict(any())).thenReturn(Page.empty());
         when(monitorApplicationService.listServices()).thenReturn(List.of());
-        when(monitorApplicationService.listOnlineUsers()).thenReturn(new OnlineUserListView(0, List.of()));
+        when(monitorApplicationService.listOnlineUsers(0, 50)).thenReturn(new OnlineUserListView(0, List.of()));
         when(userApplicationService.updateUser(any(), any()))
                 .thenReturn(User.create(1L, "alice", null, null));
 
@@ -131,7 +131,7 @@ class PlatformAdminSecurityTest {
                 .isInstanceOf(AccessDeniedException.class);
         // 数据字典全局读接口与租户在线用户运维接口保留可用
         assertThatCode(() -> dictController.queryDict(Pageable.unpaged())).doesNotThrowAnyException();
-        assertThatCode(() -> monitorController.listOnlineUsers()).doesNotThrowAnyException();
+        assertThatCode(() -> monitorController.listOnlineUsers(0, 50)).doesNotThrowAnyException();
 
         authenticateAs("ROLE_super_admin");
         assertThatCode(() -> dictController.createDict(new CreateDictRequest("sys_gender", "性别", null, null)))

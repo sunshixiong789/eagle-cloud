@@ -56,6 +56,10 @@ class AuthInternalSecurityConfigTest {
             assertThat(status(chain, "GET", "/internal/account-blacklist/42", "blacklist.read")).isEqualTo(204);
             assertThat(status(chain, "POST", "/internal/account-blacklist/batch", "accounts.read")).isEqualTo(403);
             assertThat(status(chain, "POST", "/internal/account-blacklist/batch", "blacklist.read")).isEqualTo(204);
+            for (String endpoint : java.util.List.of("page", "count", "belongs")) {
+                assertThat(status(chain, "GET", "/internal/online-users/" + endpoint, "sessions.read")).isEqualTo(204);
+                assertThat(status(chain, "GET", "/internal/online-users/" + endpoint, "accounts.read")).isEqualTo(403);
+            }
             assertThat(status(chain, "GET", "/internal/online-users", "sessions.read")).isEqualTo(204);
             assertThat(status(chain, "GET", "/internal/online-users/by-account/42", "sessions.read")).isEqualTo(204);
             assertThat(status(chain, "POST", "/internal/online-users/online-account-ids", "accounts.read")).isEqualTo(403);

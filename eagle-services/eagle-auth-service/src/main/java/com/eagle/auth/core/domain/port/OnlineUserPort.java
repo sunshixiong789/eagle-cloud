@@ -1,6 +1,7 @@
 package com.eagle.auth.core.domain.port;
 
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import java.util.Set;
 
 /**
@@ -17,12 +18,32 @@ public interface OnlineUserPort {
      */
     void trackLogin(OnlineUserInfo info);
 
+    /** 去重后的会话总数和当前页，每个账号保留最近登录的有效会话。 */
+    record Page(int totalCount, List<OnlineUserInfo> users) {}
+
     /**
-     * 获取所有在线用户列表。
-     *
-     * @return 当前在线用户列表（不含已过期的 token）
+     * 按租户读取在线账号，租户为空时使用平台范围。
+     * @param tenant 租户编码
+     * @param page 从零开始的页码
+     * @param size 每页一至一百条
+     * @return 同一次读取的总数和当前页，索引不可用时失败
      */
-    List<OnlineUserInfo> listOnlineUsers();
+    Page page(@Nullable String tenant, int page, int size);
+
+    /**
+     * 统计指定租户或平台去重在线人数。
+     * @param tenant 租户编码，为空时统计平台
+     * @return 在线人数，读取中断时失败
+     */
+    long count(@Nullable String tenant);
+
+    /**
+     * 校验目标令牌的租户归属。
+     * @param tenant 指定租户
+     * @param tokenId 目标令牌标识
+     * @return 归属一致才返回真，读取中断时失败
+     */
+    boolean belongsTo(String tenant, String tokenId);
 
     /**
      * 强制下线：删除 Redis 在线记录并将 JTI 写入黑名单。

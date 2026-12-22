@@ -1,34 +1,42 @@
 package com.eagle.system.operations.infrastructure.adapter;
 
 import com.eagle.system.operations.domain.port.OnlineSessionPort;
-import com.eagle.system.operations.domain.port.OnlineUserSnapshot;
+import com.eagle.common.exception.codes.CommonErrorCode;
+import org.jspecify.annotations.Nullable;
+import java.util.function.Supplier;
 import com.eagle.system.operations.infrastructure.remote.AuthOnlineUserClient;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 
-import java.util.List;
 
 /**
  * {@link OnlineSessionPort} 远程适配器：封装 {@code eagle-auth-service} 在线会话查询熔断降级与强退透传。
  */
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class OnlineSessionAdapter implements OnlineSessionPort {
 
     private final AuthOnlineUserClient onlineUserClient;
 
-    /**
-     * 列出当前所有在线用户；下游不可达或熔断开路时降级为空列表。
-     */
     @Override
-    @CircuitBreaker(name = "eagle-default", fallbackMethod = "listOnlineUsersFallback")
-    public List<OnlineUserSnapshot> listOnlineUsers() {
-        return onlineUserClient.listOnlineUsers();
+    @CircuitBreaker(name = "eagle-default")
+    public Page page(@Nullable String tenant, int page, int size) {
+        return read(() -> onlineUserClient.page(tenant, page, size));
+    }
+
+    @Override
+    @CircuitBreaker(name = "eagle-default")
+    public long count(@Nullable String tenant) {
+        return read(() -> onlineUserClient.count(tenant));
+    }
+
+    @Override
+    @CircuitBreaker(name = "eagle-default")
+    public boolean belongsTo(String tenant, String tokenId) {
+        return read(() -> onlineUserClient.belongsTo(tenant, tokenId));
     }
 
     /**
@@ -39,22 +47,11 @@ public class OnlineSessionAdapter implements OnlineSessionPort {
         onlineUserClient.forceLogout(tokenId);
     }
 
-    @SuppressWarnings("unused")
-    private List<OnlineUserSnapshot> listOnlineUsersFallback(Throwable ex) {
-        if (!isFallbackEligible(ex)) {
-            sneakyThrow(ex);
+    private static <T> T read(Supplier<T> request) {
+        try {
+            return java.util.Objects.requireNonNull(request.get());
+        } catch (RestClientException | CallNotPermittedException failure) {
+            throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(failure);
         }
-        log.warn("listOnlineUsers 降级为空列表(可能熔断开路或下游故障)", ex);
-        return List.of();
-    }
-
-    private static boolean isFallbackEligible(Throwable ex) {
-        return ex instanceof RestClientException
-                || ex instanceof CallNotPermittedException;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <E extends Throwable> void sneakyThrow(Throwable ex) throws E {
-        throw (E) ex;
     }
 }

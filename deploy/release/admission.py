@@ -10,9 +10,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 if __package__:
-    from .candidate import validate_release, require, validate_previous, migrations
+    from .candidate import validate_release, require, validate_previous, migrations, verify_reports
 else:
-    from candidate import validate_release, require, validate_previous, migrations
+    from candidate import validate_release, require, validate_previous, migrations, verify_reports
 
 SPLIT = ("gateway", "auth", "system")
 
@@ -62,6 +62,7 @@ def approved_inputs(path, mode):
     require(manifest["promoted"] is True and manifest["started"] <= manifest["finished"] <= approval["approved_at"],
             "候选未完成推广或时间不符")
     validate_release(manifest, manifest["reports"], now)
+    verify_reports(path.parent, manifest)
     check_witnesses(path, mode, approval)
     return manifest, approval
 

@@ -10,10 +10,11 @@ import java.lang.annotation.Target;
  * 接口幂等性注解。
  *
  * <p>标注在 Controller 方法上，防止重复请求（如重复下单、重复支付）。
- * 支持两种幂等模式：
+ * 支持三种幂等模式：
  * <ul>
  *   <li>{@link IdempotencyMode#TOKEN}：客户端预先申请一次性 Token，请求时通过 Header 携带</li>
  *   <li>{@link IdempotencyMode#BUSINESS_KEY}：基于业务键（SpEL 表达式）防重</li>
+ *   <li>{@link IdempotencyMode#RESULT_CACHE}：已认证请求的有限期结果回放，业务写入仍需持久化唯一键</li>
  * </ul>
  *
  * <p>使用示例：
@@ -49,7 +50,7 @@ public @interface Idempotent {
     String key() default "";
 
     /**
-     * TOKEN 模式下从请求中读取 Token 的 Header 名称，默认 {@code X-Idempotency-Token}。
+     * TOKEN 和 RESULT_CACHE 模式下从请求中读取 Token 的 Header 名称，默认 {@code X-Idempotency-Token}。
      */
     String tokenHeader() default "X-Idempotency-Token";
 

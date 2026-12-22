@@ -94,7 +94,8 @@ class UserRoleTenantScopingTest {
                 adminProperties,
                 tenantMembershipQuery,
                 tenantMembershipCommand, reads);
-        roleService = new RoleApplicationService(roleRepository, reads, tenantMembershipQuery, mock(RoleWriteGuard.class));
+        roleService = new RoleApplicationService(roleRepository, reads, tenantMembershipQuery, mock(RoleWriteGuard.class),
+                mock(org.springframework.transaction.PlatformTransactionManager.class));
         statisticsService = new UserRoleStatisticsApplicationService(
                 userRepository, roleRepository, adminProperties, accountsPort, reads);
     }

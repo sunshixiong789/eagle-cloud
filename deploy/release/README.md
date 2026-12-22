@@ -27,9 +27,19 @@ python3 -B deploy/release/candidate.py 2.0.0-RC1 127.0.0.1:55167
 
 1. 暂存时不传 `--promote`。`verified.json` 的 `promoted=false` 只供验收，不能用于生产。正式标签工作流优先按[持久回退基线](#持久回退基线)的受保护摘要读取历史 `verified.json`，未指定归档时使用受保护的 `EAGLE_PREVIOUS_RUN_ID`。两条路径都要验证 `EAGLE_PREVIOUS_SHA256` 并保留四个回退镜像。缺少真实回退目标时停止推广。
 2. 受控推广传入 `--previous /path/to/verified.json --promote`。验收启用 `EAGLE_RELIABILITY`，重拉核对四个上版镜像，分别实跑单体及 Auth、System 回退。核对本批 XML、实际镜像 ID、每个迁移文件哈希、读写和退出后样本、混合负载、文件恢复、20 笔已确认写入零丢失及 300 秒内恢复。仅完整推广后原子写出当前批次的成功清单。验证环境仅有实例退出证据。推广中断时旧清单及其摘要继续有效，不按标签重组版本。
-3. 生产签收针对选定的 `lite`、`ha` 或 `services`。发布控制方核对原始报告与生产验收标准后，在受控目录放置 `verified.json` 和 `approval.json`。后者字段为 `approved=true`、`mode`、`reviewer`、`approved_at`、`expires_at`、`verified_sha256`。时间均为 Unix 秒，摘要均为文件原始字节的 SHA-256 小写十六进制。由独立受保护渠道向部署作业注入 `EAGLE_APPROVAL_SHA256`，只允许绑定已批准的 `approval.json`。禁止从待部署目录自行提取这个信任根。默认候选证据自验收开始起 24 小时有效，过期后需重新验收。历史镜像作为回退测试输入时不受此窗口限制。
+3. 生产签收针对选定的 `lite`、`ha` 或 `services`。发布控制方核对原始报告与生产验收标准后，在受控目录放置 `verified.json`、同批次的 `junit/` 和 `approval.json`。后者字段为 `approved=true`、`mode`、`reviewer`、`approved_at`、`expires_at`、`verified_sha256`。时间均为 Unix 秒，摘要均为文件原始字节的 SHA-256 小写十六进制。由独立受保护渠道向部署作业注入 `EAGLE_APPROVAL_SHA256`，只允许绑定已批准的 `approval.json`。禁止从待部署目录自行提取这个信任根。默认候选证据自验收开始起 24 小时有效，过期后需重新验收。历史镜像作为回退测试输入时不受此窗口限制。
 4. `ha` 与 `services` 另需 `approval.json` 的 `external` 映射，键为 `P1-07` 和 `P1-13`，值分别是同目录 `P1-07.json` 和 `P1-13.json` 的文件摘要。每份签收记录必须包含相应的 `item`、`mode`、`verified_sha256`、`reviewer`、`evidence_uri` 与 `accepted=true`。签收人独立检查外部证据，脚本只验证签收绑定。计划或本机模拟输出无法代替跨主机签收。
 5. 使用[Compose](../../eagle-services/docs/production-compose.md)或 [Helm](../helm/README.md) 入口。`admission.py` 在候选版本仓库根目录执行，检查迁移和报告，输出部署所需镜像或核对实际运行实例。部署前先核对清单，部署后在每台主机或目标集群执行运行核对，再允许接入流量。单体 Docker 检查约定容器名 `eagle-monolith` 并要求健康检查。保留可回退的已批准版本，超出签收窗口时由发布控制方重新组织验收。
+
+### 离线复核 JUnit
+
+从同一候选制品下载 `verified.json` 和旁边的 `junit/`，保留四个任务的目录结构。单独从受保护渠道取得清单 SHA-256，运行以下命令。复核过程不读取构建机的测试目录、不连接 Docker 或镜像仓库。
+
+```bash
+python3 -B deploy/release/review_reports.py /path/to/downloaded-run --sha256 "$TRUSTED_VERIFIED_SHA256"
+```
+
+`reports.<任务>.files` 记录 runner 端源 XML 的摘要，`junit.<任务>` 记录脱敏 XML 的实际字节摘要。脱敏版保留用例类、用例名称、耗时、原始计数、本批次的镜像运行和回退标记及白名单指标，剔除系统属性、主机、异常正文和其他标准输出。签收方可复算下载件及其结论，不能从脱敏件还原原始日志。任一报告缺失、跨批次、替换、增加文件或复算结论不同均拒绝。制品有效期内应一起移交留存。旧候选没有这套证据时须重新验收才能用于新部署，历史回退镜像沿用专用回退流程。
 
 ### Kubernetes 签收下限
 

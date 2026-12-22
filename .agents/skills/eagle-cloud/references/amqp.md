@@ -86,7 +86,9 @@ class AuthIntegrationEventPublisher {
 
     @OutboxHandler(id = "auth.account.registered")
     void on(AccountRegisteredDomainEvent event) {
-        eventPublisher.publish("eagle_auth_events", "account.registered",
+        // 姓名仅供建档使用，专用消费及死信独立绑定，不双发、不回落。旧载荷无姓名时保留原交换机。
+        String topic = event.name() == null ? "eagle_auth_events" : "eagle_system_profiles";
+        eventPublisher.publish(topic, "account.registered",
                 new AccountRegisteredIntegrationEvent(...));
     }
 }

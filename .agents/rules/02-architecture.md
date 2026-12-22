@@ -178,7 +178,9 @@ private void onPostPersist() {
 @OutboxHandler(id = "auth.account.registered")
 public void onAccountRegistered(AccountRegisteredEvent event) {
     // AMQP 发布失败必须直接重抛异常，让 Outbox 保留未完成记录并按退避策略重放（严禁点对点 HTTP 兜底）
-    publisher.publish("eagle_auth_events", "account.registered", integration);
+    // 含姓名的建档消息只用专用交换机，消费者与死信均须隔离；无姓名的旧事件沿用通用路由。
+    publisher.publish(event.name() == null ? "eagle_auth_events" : "eagle_system_profiles",
+            "account.registered", integration);
 }
 
 // ✅ L2 同服务轻量本地副作用（如缓存失效、通知）：事务提交后异步，纯非 DB 操作不加 @Transactional

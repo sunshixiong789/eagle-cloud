@@ -31,6 +31,7 @@ class SendUserMessageConsumerTest {
         event.setUserId(21L);
         event.setTitle("状态更新");
         event.setContent("已完成");
+        event.setEventId("source-1");
         event.setBizKey(" ");
         String key = "event:" + event.getEventId();
         when(repository.existsByBizKey(key)).thenReturn(false, true);
@@ -41,10 +42,35 @@ class SendUserMessageConsumerTest {
     }
 
     @Test
+    @DisplayName("独立反序列化重投保留源身份，缺少两种标识时进入解析失败路径")
+    void shouldRequireSourceIdentityWhenRedelivered() {
+        var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
+        for (String body : java.util.List.of("{}", "{\"eventId\":null}", "{\"eventId\":\"\"}",
+                "{\"eventId\":\" \",\"bizKey\":\" \"}")) {
+            assertThatThrownBy(() -> mapper.readValue(body, SendUserMessageMessage.class))
+                    .hasRootCauseInstanceOf(IllegalArgumentException.class);
+        }
+        for (String body : java.util.List.of("{\"eventId\":\"stable\"}", "{\"bizKey\":\"explicit\"}")) {
+            var first = mapper.readValue(body, SendUserMessageMessage.class);
+            var retry = mapper.readValue(body, SendUserMessageMessage.class);
+            org.assertj.core.api.Assertions.assertThat(first.getEventId()).isNotBlank().isEqualTo(retry.getEventId());
+        }
+        var invalid = new SendUserMessageMessage();
+        invalid.setTitle("测试");
+        invalid.setUserId(1L);
+        invalid.setContent("测试");
+        var service = mock(SendMessageApplicationService.class);
+        assertThatThrownBy(() -> new SendUserMessageConsumer(new AmqpProperties(), service).handle(invalid))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(service);
+    }
+
+    @Test
     @DisplayName("坏消息拒绝确认，耗尽后只持久化失败元数据并告警")
     void shouldRecordFailureWhenRequiredContentIsMissing() {
         var service = mock(SendMessageApplicationService.class);
         var event = new SendUserMessageMessage();
+        event.setEventId("source-2");
         event.setTitle("不应写入告警的标题");
         event.setUserId(21L);
         var consumer = new SendUserMessageConsumer(new AmqpProperties(), service);

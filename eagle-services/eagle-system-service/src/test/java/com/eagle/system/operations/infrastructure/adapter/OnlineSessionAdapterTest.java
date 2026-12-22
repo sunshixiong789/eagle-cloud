@@ -37,14 +37,25 @@ class OnlineSessionAdapterTest {
     }
 
     @Test
+    @DisplayName("统计或分页中断时不能降级为空结果")
+    void shouldFailWhenReadIsInterrupted() {
+        var failure = new org.springframework.web.client.ResourceAccessException("timeout");
+        when(client.count("t1")).thenThrow(failure);
+        when(client.page("t1", 0, 2)).thenThrow(failure);
+        assertThatThrownBy(() -> adapter.count("t1")).isInstanceOf(com.eagle.common.exception.ServiceException.class);
+        assertThatThrownBy(() -> adapter.page("t1", 0, 2)).isInstanceOf(com.eagle.common.exception.ServiceException.class);
+    }
+
+    @Test
     @DisplayName("listOnlineUsers 与 forceLogout 应委托 AuthOnlineUserClient")
     void shouldDelegateToAuthOnlineUserClient() {
         var snapshot = new OnlineUserSnapshot(
                 "jti-1", 10L, "alice", "127.0.0.1",
                 LocalDateTime.now(), LocalDateTime.now(), "Chrome", "macOS", 3600L);
-        when(client.listOnlineUsers()).thenReturn(List.of(snapshot));
+        when(client.page("t1", 2, 1)).thenReturn(
+                new com.eagle.system.operations.domain.port.OnlineSessionPort.Page(3, List.of(snapshot)));
 
-        assertThat(adapter.listOnlineUsers()).containsExactly(snapshot);
+        assertThat(adapter.page("t1", 2, 1).users()).containsExactly(snapshot);
 
         adapter.forceLogout("jti-1");
         verify(client).forceLogout("jti-1");

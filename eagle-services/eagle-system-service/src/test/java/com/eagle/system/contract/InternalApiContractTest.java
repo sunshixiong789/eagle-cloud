@@ -74,6 +74,9 @@ class InternalApiContractTest {
         assertThat(snapshot.browser()).isEqualTo("Chrome");
         assertThat(snapshot.os()).isEqualTo("macOS");
         assertThat(snapshot.expiresIn()).isEqualTo(3600L);
+        var page = readContract("auth-online-page.json", com.eagle.system.operations.domain.port.OnlineSessionPort.Page.class);
+        assertThat(page.totalCount()).isEqualTo(2);
+        assertThat(page.users()).containsExactly(snapshot);
     }
 
     @Test

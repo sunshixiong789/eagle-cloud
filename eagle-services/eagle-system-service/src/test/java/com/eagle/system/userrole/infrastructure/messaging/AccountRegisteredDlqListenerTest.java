@@ -35,6 +35,28 @@ class AccountRegisteredDlqListenerTest {
 
     private AccountRegisteredDlqListener listener;
 
+    @Test
+    @DisplayName("建档与普通注册共享消息契约，消费和死信队列按交换机隔离")
+    void shouldSeparateQueuesWhenRegistrationCarriesName() {
+        var props = new AmqpProperties();
+        props.setExchangePrefix("test_");
+        var service = org.mockito.Mockito.mock(
+                com.eagle.system.userrole.application.service.AccountEventApplicationService.class);
+        for (boolean named : java.util.List.of(false, true)) {
+            var consumer = named ? new ProfileRegistrationConsumer(props, service)
+                    : new AccountRegisteredConsumer(props, service);
+            var dead = named ? new ProfileRegistrationDlqListener(props, alertService, deadLetters, new ObjectMapper())
+                    : new AccountRegisteredDlqListener(props, alertService, deadLetters, new ObjectMapper());
+            String exchange = named ? "test_eagle_system_profiles" : "test_eagle_auth_events";
+            assertThat(consumer.resolveEventClass()).isEqualTo(AccountRegisteredMessage.class);
+            assertThat(consumer.resolveExchangeName()).isEqualTo(exchange);
+            assertThat(consumer.resolveRoutingKey()).isEqualTo("account.registered");
+            assertThat(consumer.resolveQueueName()).isEqualTo(exchange + ".system_account_registered");
+            assertThat(dead.resolveEventClass()).isEqualTo(consumer.resolveEventClass());
+            assertThat(dead.resolveDlqName()).isEqualTo(consumer.resolveQueueName() + ".dlq");
+        }
+    }
+
     @BeforeEach
     void setUp() {
         listener = new AccountRegisteredDlqListener(

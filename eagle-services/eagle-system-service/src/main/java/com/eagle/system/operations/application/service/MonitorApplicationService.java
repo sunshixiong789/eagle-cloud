@@ -39,15 +39,15 @@ public class MonitorApplicationService {
     // 在线用户
     // -------------------------------------------------------------------------
 
-    /**
-     * 在线用户列表。auth 端按 jti 存储(同一用户多端登录会有多条),
-     * 此处按用户身份去重,只保留 loginTime 最新的一条;
-     * tokenId 字段保留,管理员仍可针对该会话强制下线。
-     */
-    public OnlineUserListView listOnlineUsers() {
-        var sessions = onlineSessions.listOnlineUsers();
+    public OnlineUserListView listOnlineUsers(int page, int size) {
         var auth = SecurityContextHolder.getContext().getAuthentication();
-        var infos = isPlatformSuperAdmin(auth) ? sessions : tenantSessions(sessions);
+        boolean global = !TenantRuntime.isEnabled() || isPlatformSuperAdmin(auth);
+        String tenant = global ? null : TenantContextHolder.getTenantId();
+        if (!global && (tenant == null || tenant.isBlank())) {
+            return new OnlineUserListView(0, List.of());
+        }
+        var sessions = onlineSessions.page(tenant, page, size);
+        var infos = global ? sessions.users() : tenantSessions(sessions.users());
         List<OnlineUserView> users = infos.stream()
                 .collect(Collectors.toMap(
                         this::onlineUserDedupKey,
@@ -66,20 +66,20 @@ public class MonitorApplicationService {
                         info.browser(),
                         info.os()))
                 .toList();
-        return new OnlineUserListView(users.size(), users);
+        if (infos.size() != sessions.users().size() || users.size() != Math.clamp(
+                sessions.totalCount() - (long) page * size, 0, size)) {
+            throw com.eagle.common.exception.codes.CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException();
+        }
+        return new OnlineUserListView(sessions.totalCount(), users);
     }
 
-    /**
-     * 租户看板按账号去重计数。平台管理员选中租户时也只统计该租户，全局查询走在线列表。
-     * <p>仅返回数量，不构建完整 DTO 列表，供 Dashboard 等聚合接口复用。
-     * 下游 auth-service 不可达 / 熔断开路时，{@link OnlineSessionPort} 已降级为空列表，
-     * 此处自然得到 0，调用方无需额外处理。
-     */
+    /** 平台管理员选中租户时，看板仍只统计当前租户。下游故障直接上抛，禁止缓存残缺统计。 */
     public long countOnlineUsers() {
-        return tenantSessions(onlineSessions.listOnlineUsers()).stream()
-                .map(this::onlineUserDedupKey)
-                .distinct()
-                .count();
+        if (!TenantRuntime.isEnabled()) {
+            return onlineSessions.count(null);
+        }
+        String tenant = TenantContextHolder.getTenantId();
+        return tenant == null || tenant.isBlank() ? 0 : onlineSessions.count(tenant);
     }
 
     private String onlineUserDedupKey(OnlineUserSnapshot info) {
@@ -115,9 +115,7 @@ public class MonitorApplicationService {
             if (currentTenantId == null || currentTenantId.isBlank()) {
                 throw OperationErrorCode.OPERATION_NOT_ALLOWED.toDomainException();
             }
-            boolean sameTenantSession = onlineSessions.listOnlineUsers().stream()
-                    .anyMatch(session -> tokenId.equals(session.tokenId())
-                            && currentTenantId.equals(session.tenantId()));
+            boolean sameTenantSession = onlineSessions.belongsTo(currentTenantId, tokenId);
             if (!sameTenantSession) {
                 throw OperationErrorCode.OPERATION_NOT_ALLOWED.toDomainException();
             }

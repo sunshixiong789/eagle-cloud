@@ -150,3 +150,9 @@ compose 只注入引导参数（`CONSUL_*` / `SERVER_PORT` / `DB_NAME=eagle_syst
                 │                         └─ RestClient → lb://auth
                 └─ 不转发 /internal/**
 ```
+
+## 角色创建与在线用户查询
+
+在已授权的租户范围内，向 `POST /roles` 提交 `{"roleName":"编辑","roleCode":"editor","sortOrder":1}`。首次创建返回 201，同租户同编码并发或重试返回 HTTP 409，响应字段 `errorCode` 为 `20007`，文案按语言返回。不同租户可以复用角色编码。
+
+`GET /monitor/online-users?page=0&size=50` 保留 `totalCount` 与 `users`，页码从零开始，单页最多 100 人。按最晚过期时间倒序、同分按身份键倒序分页，登录变化时各页不构成固定快照。普通管理员只查询当前租户，平台超级管理员看到全局列表。看板始终统计选中租户，查询中断时不缓存部分结果。升级先部署支持分页的新 Auth，再切换 System。

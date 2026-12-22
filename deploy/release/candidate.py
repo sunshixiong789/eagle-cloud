@@ -117,6 +117,7 @@ def report(task, folder, manifest):
                 if entry == "EAGLE_PROBE {} {}".format(manifest["sha"], manifest["run"]):
                     probe = True
                 if entry.startswith("EAGLE_ROLLBACK "):
+                    require("previous" in manifest, "缺少回退清单")
                     _, nonce, mode, name, ref, image_id = entry.split()
                     require(task == mode and nonce == manifest["run"] and name not in rollback,
                             "回退证据批次或规格不符")
@@ -267,12 +268,75 @@ def validate_release(manifest, reports, now):
         verify_metrics(task, result["performance"])
 
 
+def archive_reports(destination, results, manifest, reports):
+    """只复制通过的用例结构与已核对的运行标记，剔除任意输出、属性和容器日志。"""
+    digests = {}
+    for task, data in reports.items():
+        folder = destination / task
+        folder.mkdir(parents=True)
+        digests[task] = {}
+        for name, source_sha in data["files"].items():
+            raw = (results / task / name).read_bytes()
+            require(hashlib.sha256(raw).hexdigest() == source_sha, "归档期间原报告已变化")
+            source = ET.fromstring(raw)
+            root = ET.Element("testsuite", {k: source.attrib[k] for k in ("tests", "errors", "skipped", "failures")},
+                              source_sha256=source_sha, run=manifest["run"], sha=manifest["sha"], task=task)
+            for case in source.findall("testcase"):
+                entry = ET.SubElement(root, "testcase", classname=case.attrib["classname"], name=case.attrib["name"])
+                if "time" in case.attrib:
+                    require(re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", case.get("time")), "报告用例时间无效")
+                    entry.set("time", case.get("time"))
+            markers = []
+            for line in source.findtext("system-out", "").splitlines():
+                if line == f"EAGLE_PROBE {manifest['sha']} {manifest['run']}":
+                    markers.append(line)
+                elif line.startswith("EAGLE_CANDIDATE ") or (
+                        "previous" in manifest and line.startswith("EAGLE_ROLLBACK ")):
+                    # report 已逐字段比对当前及上版清单，规范化空白后再留存。
+                    markers.append(" ".join(line.split()))
+                elif "previous" in manifest and line.startswith("P1_EVIDENCE "):
+                    # 已经由 collect 按场景、字段和取值白名单检查。
+                    markers.append(line)
+            ET.SubElement(root, "system-out").text = "\n".join(markers)
+            content = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+            (folder / name).write_bytes(content)
+            digests[task][name] = hashlib.sha256(content).hexdigest()
+    return digests
+
+
+def verify_reports(directory, manifest):
+    """仅使用候选制品，独立复算四组 JUnit 的实际字节、运行身份和门禁结论。"""
+    require(set(manifest.get("reports", {})) == set(SUITES), "签收报告规格不符")
+    root = directory / "junit"
+    require(root.is_dir() and not root.is_symlink() and set(manifest.get("junit", {})) == set(SUITES)
+            and {f.name for f in root.iterdir()} == set(SUITES), "缺少完整的脱敏报告目录")
+    for task in SUITES:
+        folder = root / task
+        expected = manifest["reports"][task]
+        require(folder.is_dir() and not folder.is_symlink()
+                and {f.name for f in folder.iterdir()} == set(expected["files"]), "报告文件集合不符")
+        for file in folder.iterdir():
+            require(file.is_file() and not file.is_symlink(), "报告必须为普通文件")
+            content = file.read_bytes()
+            require(hashlib.sha256(content).hexdigest() == manifest["junit"][task].get(file.name),
+                    "归档报告字节与签收清单不符")
+            xml = ET.fromstring(content)
+            require(xml.get("source_sha256") == expected["files"][file.name] and xml.get("task") == task
+                    and all(xml.get(k) == manifest[k] for k in ("run", "sha")), "报告来源、规格或批次不符")
+        require(report(task, folder, manifest) == dict(expected, files=manifest["junit"][task]),
+                "归档报告与候选结论不符")
+
+
 def finish(manifest, reports, promote):
     gate(manifest, reports)
     if promote:
         require("previous" in manifest, "正式推广需要受信任的回退目标")
         validate_release(manifest, reports, int(time.time()))
         quality.validate(manifest, OUTPUT / "quality")
+    digests = archive_reports(OUTPUT / "junit", RESULTS, manifest, reports)
+    manifest = dict(manifest, junit=digests)
+    verify_reports(OUTPUT, dict(manifest, reports=reports))
+    if promote:
         for image in manifest["images"].values():
             repo = image["ref"].split("@")[0]
             run("docker", "tag", image["ref"], f"{repo}:{manifest['version']}")

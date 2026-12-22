@@ -70,7 +70,7 @@ def fixture_manifest(folder):
         (folder / task).mkdir()
         ET.ElementTree(root).write(folder / task / "TEST-release.xml")
         reports[task] = c.report(task, folder / task, manifest)
-    return dict(manifest, reports=reports)
+    return dict(manifest, reports=reports, junit=c.archive_reports(folder / "junit", folder, manifest, reports))
 
 
 def fixture_approval(folder, manifest, **options):
@@ -262,6 +262,43 @@ class PromotionTest(unittest.TestCase):
                 c.finish(self.manifest, self.reports, True)
         self.assertEqual(prior.read_text(), "previous-complete")
         self.assertFalse((c.OUTPUT / "verified.json").exists())
+
+    def test_offline_review_recomputes_sanitized_bytes_and_rejects_missing_replaced_or_mixed_xml(self):
+        import shutil
+        source = self.folder / "smokeTest" / "TEST-release.xml"
+        root = ET.parse(source)
+        root.find("system-out").text += "\nAuthorization: secret-container-line"
+        ET.SubElement(root.getroot(), "system-err").text = "secret-container-line"
+        root.write(source)
+        self.reports["smokeTest"] = c.report("smokeTest", source.parent, self.manifest)
+        with patch.object(c, "run"), patch.object(c, "push", side_effect=lambda repo, tag: next(
+                m["ref"] for m in self.manifest["images"].values() if m["ref"].startswith(repo + "@"))):
+            c.finish(self.manifest, self.reports, True)
+        isolated = self.folder / "download"
+        shutil.copytree(c.OUTPUT / "junit", isolated / "junit")
+        manifest = json.loads((c.OUTPUT / "verified.json").read_bytes())
+        checksum = fixture_approval(isolated, manifest)
+        from review_reports import review
+        digest = hashlib.sha256((isolated / "verified.json").read_bytes()).hexdigest()
+        self.assertEqual(review(isolated, digest)["junit"], manifest["junit"])
+        with self.assertRaises(ValueError):
+            review(isolated, "0" * 64)
+        path = isolated / "approval.json"
+        xml = isolated / "junit" / "smokeTest" / source.name
+        original = xml.read_bytes()
+        self.assertNotIn(b"secret-container-line", original)
+        with patch.dict(os.environ, EAGLE_APPROVAL_SHA256=checksum), patch.object(c, "RESULTS", isolated / "absent"):
+            self.assertEqual(admission.approved(path, "services"), manifest)
+            for change in (None, original + b" ", original.replace(b"c" * 32, b"e" * 32)):
+                if change is None:
+                    xml.unlink()
+                else:
+                    xml.write_bytes(change)
+                with self.assertRaises(ValueError):
+                    admission.approved(path, "services")
+            manifest["junit"]["smokeTest"][xml.name] = hashlib.sha256(xml.read_bytes()).hexdigest()
+            with self.assertRaises(ValueError):
+                c.verify_reports(isolated, manifest)
 
     def test_approved_release_is_bound_to_host_evidence_mode_and_digest(self):
         with patch.object(c, "run"), patch.object(c, "push", side_effect=lambda repo, tag: next(

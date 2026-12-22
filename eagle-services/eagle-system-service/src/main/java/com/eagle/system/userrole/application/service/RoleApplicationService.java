@@ -24,7 +24,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Set;
 
@@ -41,17 +43,26 @@ public class RoleApplicationService implements DataScopeQuery {
     private final TenantMembershipQuery tenantMembershipQuery;
     private final RoleWriteGuard writes;
 
-    @Transactional(rollbackFor = Exception.class)
-    public Role createRole(CreateRoleCommand command) {
-        writes.requireWritable();
-        Role role = Role.create(
-                command.roleName(),
-                command.roleCode(),
-                command.roleDesc(),
-                command.sortOrder()
-        );
+    private final PlatformTransactionManager transactions;
 
-        return roleRepository.save(role);
+    public Role createRole(CreateRoleCommand command) {
+        // 唯一约束可能在提交时才触发，必须在事务边界外区分冲突与其他数据库错误。
+        try {
+            return java.util.Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                writes.requireWritable();
+                return roleRepository.save(Role.create(command.roleName(), command.roleCode(),
+                        command.roleDesc(), command.sortOrder()));
+            }));
+        } catch (RuntimeException failure) {
+            for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+                if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
+                        && "23505".equals(violation.getSQLState())
+                        && "uk_role_tenant_code".equals(violation.getConstraintName())) {
+                    throw SystemErrorCode.ROLE_CODE_EXISTS.toConflictException();
+                }
+            }
+            throw failure;
+        }
     }
 
     @AuditLog(module = "角色管理", action = "更新角色", logArgs = false)

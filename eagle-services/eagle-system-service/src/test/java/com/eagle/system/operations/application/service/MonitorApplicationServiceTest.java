@@ -87,9 +87,9 @@ class MonitorApplicationServiceTest {
                     "jti-1", 100L, "alice", "127.0.0.1",
                     LocalDateTime.now(), LocalDateTime.now(),
                     "Chrome", "macOS", 3600L);
-            when(onlineSessions.listOnlineUsers()).thenReturn(List.of(info));
+            when(onlineSessions.page(null, 0, 50)).thenReturn(new OnlineSessionPort.Page(1, List.of(info)));
 
-            OnlineUserListView resp = service.listOnlineUsers();
+            OnlineUserListView resp = service.listOnlineUsers(0, 50);
 
             assertEquals(1, resp.totalCount());
             assertEquals("jti-1", resp.users().get(0).tokenId());
@@ -106,9 +106,9 @@ class MonitorApplicationServiceTest {
             OnlineUserSnapshot newSession = new OnlineUserSnapshot(
                     "jti-new", 100L, "alice", "10.0.0.2",
                     newer, newer, "Firefox", "Windows", 3600L);
-            when(onlineSessions.listOnlineUsers()).thenReturn(List.of(oldSession, newSession));
+            when(onlineSessions.page(null, 0, 50)).thenReturn(new OnlineSessionPort.Page(1, List.of(oldSession, newSession)));
 
-            OnlineUserListView resp = service.listOnlineUsers();
+            OnlineUserListView resp = service.listOnlineUsers(0, 50);
 
             assertEquals(1, resp.totalCount());
             assertEquals("jti-new", resp.users().get(0).tokenId());
@@ -126,9 +126,9 @@ class MonitorApplicationServiceTest {
                     "jti-b", 200L, "bob", "10.0.0.2",
                     LocalDateTime.now(), LocalDateTime.now(),
                     "Chrome", "Linux", 3600L);
-            when(onlineSessions.listOnlineUsers()).thenReturn(List.of(a, b));
+            when(onlineSessions.page(null, 0, 50)).thenReturn(new OnlineSessionPort.Page(2, List.of(a, b)));
 
-            OnlineUserListView resp = service.listOnlineUsers();
+            OnlineUserListView resp = service.listOnlineUsers(0, 50);
 
             assertEquals(2, resp.totalCount());
         }
@@ -144,9 +144,9 @@ class MonitorApplicationServiceTest {
             OnlineUserSnapshot newSession = new OnlineUserSnapshot(
                     "jti-new", null, "anon", "10.0.0.2",
                     newer, newer, "Firefox", "Windows", 3600L);
-            when(onlineSessions.listOnlineUsers()).thenReturn(List.of(oldSession, newSession));
+            when(onlineSessions.page(null, 0, 50)).thenReturn(new OnlineSessionPort.Page(1, List.of(oldSession, newSession)));
 
-            OnlineUserListView resp = service.listOnlineUsers();
+            OnlineUserListView resp = service.listOnlineUsers(0, 50);
 
             assertEquals(1, resp.totalCount());
             assertEquals("jti-new", resp.users().get(0).tokenId());

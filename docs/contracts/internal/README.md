@@ -17,7 +17,10 @@
 | `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/accounts/count` | `SCOPE_accounts.read` | 200 返回 `long` 总数 | — |
 | `eagle-auth-service` | `eagle-system-service` | `POST` | `/internal/accounts/batch` | `SCOPE_accounts.read` | 请求体为 ID 集合（≤100）；返回存在账号快照数组 | [auth-account-batch-request.json](auth-account-batch-request.json) / [auth-account-snapshot.json](auth-account-snapshot.json) |
 | `eagle-auth-service` | `eagle-system-service` | `POST` | `/internal/accounts/by-phones` | `SCOPE_accounts.read` | 请求体为手机号集合（≤100）；返回存在账号快照数组 | [auth-account-snapshot.json](auth-account-snapshot.json) |
-| `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/online-users` | `SCOPE_sessions.read` | 200 返回在线用户数组 | [auth-online-user.json](auth-online-user.json) |
+| `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/online-users` | `SCOPE_sessions.read` | 兼容数组，最多返回平台首批 100 个去重账号 | [auth-online-user.json](auth-online-user.json) |
+| Auth | System | GET | `/internal/online-users/page` | `SCOPE_sessions.read` | tenant 可省略表示平台，page 从 0 开始，size 为 1–100。索引未知或残缺返回 503 | [auth-online-page.json](auth-online-page.json) |
+| Auth | System | GET | `/internal/online-users/count` | `SCOPE_sessions.read` | tenant 可省略表示平台。返回去重人数，读取中断返回 503 | long |
+| Auth | System | GET | `/internal/online-users/belongs` | `SCOPE_sessions.read` | tenant 和 tokenId 必填。仅归属匹配返回 true | boolean |
 | `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/online-users/by-account/{accountId}` | `SCOPE_sessions.read` | 200 返回 JTI 字符串列表 | — |
 | `eagle-auth-service` | `eagle-system-service` | `DELETE` | `/internal/online-users/{tokenId}` | `SCOPE_sessions.revoke` | 200/204 强制下线成功 | — |
 | `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/account-blacklist/{accountId}` | `SCOPE_blacklist.read` | 200 返回黑名单记录；204 无记录 | [auth-account-blacklist.json](auth-account-blacklist.json) |

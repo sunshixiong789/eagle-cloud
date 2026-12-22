@@ -31,7 +31,9 @@ public class AuthInternalSecurityConfig {
                             .hasAuthority("SCOPE_blacklist.read")
                         .requestMatchers(HttpMethod.POST, "/internal/account-blacklist/batch")
                             .hasAuthority("SCOPE_blacklist.read")
-                        .requestMatchers(HttpMethod.GET, "/internal/online-users", "/internal/online-users/by-account/{id:[0-9]+}")
+                        .requestMatchers(HttpMethod.GET, "/internal/online-users", "/internal/online-users/page",
+                                "/internal/online-users/count", "/internal/online-users/belongs",
+                                "/internal/online-users/by-account/{id:[0-9]+}")
                             .hasAuthority("SCOPE_sessions.read")
                         .requestMatchers(HttpMethod.POST, "/internal/online-users/online-account-ids")
                             .hasAuthority("SCOPE_sessions.read")

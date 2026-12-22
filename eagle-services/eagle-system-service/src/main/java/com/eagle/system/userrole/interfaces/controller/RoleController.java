@@ -47,7 +47,10 @@ public class RoleController {
 
     private final RoleApplicationService roleApplicationService;
 
-    @Operation(summary = "创建角色", description = "创建新的角色")
+    @Operation(summary = "创建角色", description = "角色编码在租户内唯一")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "创建成功")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+            description = "同租户重复编码，例如已有 admin 时再次提交，返回 errorCode 20007")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('admin')")
