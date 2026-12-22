@@ -85,8 +85,10 @@ public class OnlineUserInternalController {
      * 强制下线指定 token。
      */
     @DeleteMapping("/{tokenId}")
-    public void forceLogout(@PathVariable String tokenId) {
-        onlineUserPort.forceLogout(tokenId);
+    public void forceLogout(@PathVariable String tokenId,
+                            @RequestParam @jakarta.validation.constraints.Positive long actorId,
+                            @RequestParam @jakarta.validation.constraints.Pattern(regexp = "[a-zA-Z0-9._:-]{1,128}") String requestId) {
+        onlineUserPort.forceLogoutByStaff(tokenId, actorId, requestId);
     }
 
     /**

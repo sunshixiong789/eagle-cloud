@@ -54,6 +54,17 @@ public interface OnlineUserPort {
     void forceLogout(String tokenId);
 
     /**
+     * 将工作人员强退与授权删除审计关联。
+     * @param tokenId 会话标识
+     * @param actorId 操作账号
+     * @param requestId 来源请求标识
+     * @throws IllegalStateException 无审计能力时拒绝执行
+     */
+    default void forceLogoutByStaff(String tokenId, long actorId, String requestId) {
+        throw new IllegalStateException("未装配可审计的会话撤销服务");
+    }
+
+    /**
      * 检查 JWT JTI 是否已被加入黑名单（token 已被吊销）。
      *
      * @param jti JWT JTI

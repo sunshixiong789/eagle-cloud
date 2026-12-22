@@ -146,6 +146,7 @@ def exercise(cid):
             VALUES(4,now(),0,'PENDING','event-72','account.registered','system','accounts','never-record-secret');
         INSERT INTO user_message_failure(event_id,tenant_id,total_attempts) VALUES ('event-73','blue',4);
         GRANT SELECT ON sys_operations_event TO reader;
+        INSERT INTO sys_operations_tenant_scope VALUES ('reader','blue'),('reader','');
         INSERT INTO sys_file(id,tenant_id,deleted,create_time,size,version,bucket,object_key,original_name,uploaded_by)
             VALUES(900,'blue',false,now(),13,0,'smoke','blue/fixture','example.txt','72');""")
     for db, name, table, status in [("auth", "source", "outbox_record", "FAILED"),
@@ -485,6 +486,66 @@ def verify_uploads(cid, expected):
     return len(changes)
 
 
+def verify_consumer(cid):
+    def inspect(tenant):
+        return sql(cid, "system", "SET ROLE reader;\n" + operation("consumer"),
+                   "event_id=event-73", "tenant_id=" + tenant)
+
+    sql(cid, "system", """INSERT INTO user_message_failure(event_id,tenant_id,total_attempts,failure_kind)
+                         VALUES ('event-73','red',4,'INTENT_CONFLICT')""")
+    check(inspect("red") == "", "只读角色越过租户范围")
+    sql(cid, "system", "SET ROLE reader; SELECT * FROM user_message_failure", deny=True)
+    sql(cid, "system", "SET ROLE reader; SELECT * FROM sys_operations_tenant_scope", deny=True)
+    sql(cid, "system", "INSERT INTO sys_operations_tenant_scope VALUES ('reader','red')")
+    blue, red = inspect("blue"), inspect("red")
+    check("|blue|DELIVERY_FAILED|" in blue and "|red|INTENT_CONFLICT|" in red, "同来源跨租户查询混淆")
+    for _ in range(2):
+        sql(cid, "system", """INSERT INTO user_message_failure(event_id,tenant_id,total_attempts,failure_kind)
+                VALUES ('event-73','blue',1,'INTENT_CONFLICT')
+                ON CONFLICT (event_id,tenant_id) DO UPDATE SET failure_kind='INTENT_CONFLICT'""")
+    actual = inspect("blue")
+    check(actual == blue.replace("DELIVERY_FAILED", "INTENT_CONFLICT") and inspect("red") == red,
+          "重复冲突改变原记录、次数或其他租户")
+    rows = sql(cid, "system", "SET ROLE reader;\n" + operation("consumer"), "event_id=event-73")
+    check(rows.splitlines() == [actual, red] and all(len(x.split("|")) == 9 for x in rows.splitlines()),
+          "运维摘要缺失或超出允许范围")
+
+
+def verify_audit(cid):
+    changes = {
+        "system": [
+            ("CHANGE_ROLE_SCOPE", 701, "UPDATE sys_role SET custom_accounts='731179' WHERE id=93541"),
+            ("REVOKE_INVITATION", 702, "UPDATE sys_tenant_invitation SET revoked=true WHERE id=93542"),
+            ("ACCEPT_INVITATION", 703, "UPDATE sys_tenant_invitation SET accepted_by=703 WHERE id=93543")],
+        "auth": [(action, actor, f"DELETE FROM oauth2_authorization WHERE id='private-{action}'")
+                 for action, actor in (("STAFF_REVOKE", 704), ("USER_LOGOUT", 705), ("BACKGROUND_CLEANUP", None))]
+    }
+    sql(cid, "auth", """INSERT INTO oauth2_authorization(id,registered_client_id,principal_name,authorization_grant_type)
+            SELECT 'private-' || action,'fixture','private-user','authorization_code'
+            FROM (VALUES ('STAFF_REVOKE'), ('USER_LOGOUT'), ('BACKGROUND_CLEANUP')) AS items(action)""")
+    report = {}
+    for db, group in changes.items():
+        name = "sys" if db == "system" else "auth"
+        for action, actor, change in group:
+            request = "proof-" + action
+            tx = f"""BEGIN; SET LOCAL eagle.actor='{actor or ""}'; SET LOCAL eagle.request='{request}';
+                     SET LOCAL eagle.revocation='{action}'; {change};"""
+            query = f"""SELECT action, actor_id, archived, row_to_json(h)::text NOT LIKE '%private-%'
+                        AND row_to_json(h)::text NOT LIKE '%fixture%' AND row_to_json(h)::text NOT LIKE '%731179%'
+                        FROM {name}_change_history h WHERE request_id='{request}'"""
+            check(sql(cid, db, tx + "ROLLBACK;" + query) == "", "回滚后残留成功审计")
+            before = sql(cid, db, tx + "COMMIT;" + query)
+            check(before == f"{action}|{actor or ''}|f|t", "审计操作人或字段异常 " + action)
+            if db == "system":
+                check(sql(cid, db, f"""SELECT before_state IS DISTINCT FROM after_state
+                      FROM sys_change_history WHERE request_id='{request}'""") == "t", "审计缺失差异")
+            sql(cid, db, f"""UPDATE {name}_change_audit SET recorded_at=now()-interval '100 days'
+                WHERE request_id='{request}'; SELECT {name}_archive_changes()""")
+            check(sql(cid, db, query) == before.replace("|f|", "|t|"), "归档后字段丢失 " + action)
+            report[action] = "rollback,commit,archive"
+    return report
+
+
 def main():
     with ExitStack() as stack:
         pg, redis = (stack.enter_context(server(image)) for image in (PG, REDIS))
@@ -511,6 +572,16 @@ def main():
             INSERT INTO user_announcement_cursor(tenant_id,user_id,last_read_publish_time,create_time,version,read_ids)
                 VALUES ('blue',72,now(),now(),0,'1');""")
         seed_identity(pg)
+        check(sql(pg, "auth", """
+            SELECT auth_confirm_tenant(72,'blue',nextval('auth_tenant_selection_order'));
+            SELECT auth_confirm_tenant(72,'red',nextval('auth_tenant_selection_order'));
+            SELECT auth_confirm_tenant(72,'blue',nextval('auth_tenant_selection_order'));
+            SELECT auth_confirm_tenant(72,'red',2);
+            SELECT auth_confirm_tenant(72,'red',3);
+            SELECT tenant_id,selection_order FROM auth_tenant_selection WHERE account_id=72;
+        """) == "t\nt\nt\nf\nf\nblue|3", "租户选择重复或乱序覆盖")
+        verify_consumer(pg)
+        audits = verify_audit(pg)
         expected = inventory(pg)
         partial = verify_partial_restores(pg, expected["system"])
         docker("exec", redis, "redis-cli", "SET", "token:blacklist:old-session", "1", "EX", "3600")
@@ -567,7 +638,7 @@ def main():
         roots = {db: hashlib.sha256(json.dumps(tables, sort_keys=True).encode()).hexdigest()
                  for db, tables in expected.items()}
         print(json.dumps(dict(negative_controls=additional_controls + len(partial) + len(rejected),
-              staged=3, database_hash=roots, table_inventory=expected, table_differences=compared,
+              audits=audits, consumer_isolation=True, selection_order=True, staged=3, database_hash=roots, table_inventory=expected, table_differences=compared,
               rejected_partial_restores=partial, rejected_equal_counts=rejected,
               file_sha256=hashes["blue"], tenant_file_sha256=hashes,
               backup_bytes=sum(map(len,dumps.values()))+len(rdb)+len(files)+sizes, minio_bytes=sizes,

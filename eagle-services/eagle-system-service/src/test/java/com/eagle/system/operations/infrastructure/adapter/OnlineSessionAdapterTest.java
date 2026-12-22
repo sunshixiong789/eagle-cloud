@@ -21,6 +21,21 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("OnlineSessionAdapter")
 class OnlineSessionAdapterTest {
+    private org.mockito.MockedStatic<com.eagle.resource.server.util.SecurityUtils> identity;
+
+    @org.junit.jupiter.api.BeforeEach
+    void attachActor() {
+        identity = org.mockito.Mockito.mockStatic(com.eagle.resource.server.util.SecurityUtils.class);
+        identity.when(com.eagle.resource.server.util.SecurityUtils::getCurrentUserId).thenReturn(72L);
+        org.slf4j.MDC.put(com.eagle.common.dto.ErrorResult.MDC_REQUEST_ID, "operator-test");
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void releaseActor() {
+        identity.close();
+        org.slf4j.MDC.remove(com.eagle.common.dto.ErrorResult.MDC_REQUEST_ID);
+    }
+
 
     @Mock
     private AuthOnlineUserClient client;
@@ -32,7 +47,7 @@ class OnlineSessionAdapterTest {
     @DisplayName("认证服务未确认强退时必须向运维调用方透传失败")
     void shouldPropagateFailureWhenRevocationIsNotConfirmed() {
         var failure = new org.springframework.web.client.ResourceAccessException("timeout");
-        doThrow(failure).when(client).forceLogout("jti");
+        doThrow(failure).when(client).forceLogout("jti", 72L, "operator-test");
         assertThatThrownBy(() -> adapter.forceLogout("jti")).isSameAs(failure);
     }
 
@@ -58,6 +73,6 @@ class OnlineSessionAdapterTest {
         assertThat(adapter.page("t1", 2, 1).users()).containsExactly(snapshot);
 
         adapter.forceLogout("jti-1");
-        verify(client).forceLogout("jti-1");
+        verify(client).forceLogout("jti-1", 72L, "operator-test");
     }
 }

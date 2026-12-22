@@ -50,8 +50,37 @@ class TokenTrackingHandlerTest {
     OnlineUserPort onlineUserPort;
     @Mock
     OAuth2AuthorizationService authorizationService;
+    @Mock
+    TenantSelectionStore selections;
     @InjectMocks
     TokenTrackingHandler handler;
+
+    @Test
+    @DisplayName("会话登记失败与刷新授权不会覆盖最近成功切换的租户")
+    void shouldConfirmSelectionOnlyWhenSwitchSessionSucceeds() throws Exception {
+        var claims = Map.<String, Object>of("jti", "fixture", SecurityConstants.DETAILS_USER_ID, 72L,
+                SecurityConstants.DETAILS_TENANT_ID, "blue");
+        var token = buildTokenAuth("fixture", "fixture", claims, Instant.now().plusSeconds(300));
+        var saved = OAuth2Authorization.withRegisteredClient(token.getRegisteredClient())
+                .principalName("fixture").authorizationGrantType(TenantSwitchAuthenticationToken.TENANT_SWITCH)
+                .attribute(TenantSelectionStore.ORDER, 13L)
+                .token(token.getAccessToken(), md -> md.put(OAuth2Authorization.Token.CLAIMS_METADATA_NAME, claims))
+                .build();
+        when(authorizationService.findByToken("fixture", OAuth2TokenType.ACCESS_TOKEN)).thenReturn(saved);
+        var request = new MockHttpServletRequest();
+        request.setParameter("grant_type", "refresh_token");
+        handler.onAuthenticationSuccess(request, new MockHttpServletResponse(), token);
+        org.mockito.Mockito.verifyNoInteractions(selections);
+        request.setParameter("grant_type", "tenant_switch");
+        org.mockito.Mockito.doThrow(new IllegalStateException()).doNothing()
+                .when(onlineUserPort).trackLogin(org.mockito.ArgumentMatchers.any());
+        var failed = new MockHttpServletResponse();
+        handler.onAuthenticationSuccess(request, failed, token);
+        org.assertj.core.api.Assertions.assertThat(failed.getStatus()).isEqualTo(503);
+        org.mockito.Mockito.verifyNoInteractions(selections);
+        handler.onAuthenticationSuccess(request, new MockHttpServletResponse(), token);
+        verify(selections).confirm(72L, "blue", 13);
+    }
 
     @AfterEach
     void cleanup() {

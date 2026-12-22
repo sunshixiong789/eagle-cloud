@@ -1,15 +1,43 @@
 groups:
   - name: eagle-outbox
     rules:
+      # 每次抓取查询一次，允许三个 15 秒抓取周期。NaN、序列丢失或超期都不是零。
+      - record: eagle:outbox:sample
+        expr: |
+          (eagle_outbox_oldest_pending_seconds >= 0)
+            and on (installation, service, job, instance)
+              ((eagle_outbox_last_success_seconds > 0)
+                and (time() - eagle_outbox_last_success_seconds < 45))
+      - record: eagle:outbox:pending
+        expr: max by (installation, service) (eagle:outbox:sample)
+      - alert: EagleOutboxSamplingStale
+        expr: |
+          count by (installation, service) (
+            up{job=~"eagle-(auth|monolith)"}
+              unless on (installation, service, job, instance) eagle:outbox:sample
+          ) > 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Outbox 副本缺少有效采样，请检查采样失败次数和数据库连接"
       - alert: EagleOutboxDeliveryDelayed
-        expr: max without (instance, pod) (eagle_outbox_oldest_pending_seconds) > 300
+        expr: |
+          (eagle:outbox:pending > 300)
+          or on (installation, service)
+            (max by (installation, service) (ALERTS{alertname="EagleOutboxDeliveryDelayed",alertstate="firing"})
+              unless on (installation, service) eagle:outbox:pending)
         for: 2m
         labels:
           severity: warning
         annotations:
           summary: "Outbox 最老待投递事件已超过 5 分钟"
       - alert: EagleOutboxDeliveryFailed
-        expr: max without (instance, pod) (outbox_records{outbox_record_status="failed"}) > 0
+        expr: |
+          max by (installation, service) (outbox_records{outbox_record_status="failed"}) > 0
+          or on (installation, service)
+            (max by (installation, service) (ALERTS{alertname="EagleOutboxDeliveryFailed",alertstate="firing"})
+              unless on (installation, service) (outbox_records{outbox_record_status="failed"} >= 0))
         for: 1m
         labels:
           severity: critical

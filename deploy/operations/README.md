@@ -6,10 +6,12 @@
 
 ```sh
 psql -X 'service=auth_observer' -v ON_ERROR_STOP=1 -v event_id="$EVENT_ID" -f deploy/operations/source.sql
-psql -X 'service=system_observer' -v ON_ERROR_STOP=1 -v event_id="$EVENT_ID" -f deploy/operations/consumer.sql
+psql -X 'service=system_observer' -v ON_ERROR_STOP=1 -v event_id="$EVENT_ID" -v tenant_id="$TENANT_ID" -f deploy/operations/consumer.sql
 ```
 
 Auth 只读角色仅授予 `SELECT ON auth_operations_event`，System 只授予 `SELECT ON sys_operations_event` 和按需的 `SELECT ON sys_upload_operations`。不给普通后台用户开通。禁止授予原表、异常、文件正文和敏感载荷读取权限。查询分别返回源记录、消费者失败摘要。源侧 COMPLETED 只说明发布完成，消费侧无死信也不足以证明业务成功。再核对账号、成员或站内信最终状态。
+
+System 升级到 V202612220005 后，工单审批通过的 DBA 还须按实际查询时的 `current_user` 配置范围。例如用 psql 绑定角色名和单个租户，执行 `INSERT INTO sys_operations_tenant_scope(reader,tenant_id) VALUES (:'observer', :'tenant_id')`。撤权时删除对应行，角色回收前清除授权。默认看不到任何记录，空串只用于单独获批的无租户记录。脚本省略 tenant_id 仅查已授权范围。用租户、来源、分类和 failure_id 对应历史行，不授予授权表或失败原表的查询权。
 
 ## 2. 补偿
 
@@ -20,7 +22,7 @@ psql -X 'service=auth_operator' -v ON_ERROR_STOP=1 -v event_id="$EVENT_ID" -v op
 psql -X 'service=system_operator' -v ON_ERROR_STOP=1 -v tenant_id="$TENANT_ID" -v operation_id="$OP_ID" -v file_id="$FILE_ID" -v ticket="$TICKET" -f deploy/operations/upload.sql
 ```
 
-检查结果列 `accepted`。只有 t 表示已受理，f 须查原工单、租户、状态和标识，不可循环提交。账号仅支持注册、注销并保留原事件 ID，核对 `eagle_account_event_replay` 的前态、载荷摘要与操作者。站内信由原生产方沿用事件 ID 和业务键补发，`user_message_failure` 是失败历史，补发后核对业务记录。文件须耗尽 8 次且租约到期，核对 `sys_upload_replay` 及 `sys_upload_recovery_log` 的认领和发布。运营工具不跨服务写表。
+检查结果列 `accepted`。只有 t 表示已受理，f 须查原工单、租户、状态和标识，不可循环提交。账号仅支持注册、注销并保留原事件 ID，核对 `eagle_account_event_replay` 的前态、载荷摘要与操作者。站内信先在授权租户核对该来源的全部失败历史。仅 `DELIVERY_FAILED` 且确认原意图后，由原生产方沿用事件 ID 和业务键重投并核对业务结果。出现 `INTENT_CONFLICT` 时停止自动补发，人工核对原收件人与上游意图，保留原记录。确需另一笔投递时单独审批并使用新业务键。文件须耗尽 8 次且租约到期，核对 `sys_upload_replay` 及 `sys_upload_recovery_log` 的认领和发布。运营工具不跨服务写表。
 
 ### 已归档的账号事件
 

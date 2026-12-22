@@ -147,7 +147,11 @@ public class TenantMembershipCommandImpl implements TenantMembershipCommand {
         }
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime lastActiveAt = member.getLastActiveAt();
-        if (lastActiveAt != null && !lastActiveAt.isBefore(now.minusMinutes(LAST_ACTIVE_THROTTLE_MINUTES))) {
+        // 仅节流仍排在首位的成员，跨租户切回不能被上次写入时间挡住。
+        if (lastActiveAt != null && !lastActiveAt.isBefore(now.minusMinutes(LAST_ACTIVE_THROTTLE_MINUTES))
+                && tenantMemberRepository.findByAccountIdAndStatusWithRoles(accountId, TenantMemberStatus.ACTIVE)
+                .stream().min(TenantMembershipOrdering.priorityComparator())
+                .map(latest -> validTenantId.equals(latest.getTenantId())).orElse(true)) {
             return;
         }
         member.touchLastActive(now);

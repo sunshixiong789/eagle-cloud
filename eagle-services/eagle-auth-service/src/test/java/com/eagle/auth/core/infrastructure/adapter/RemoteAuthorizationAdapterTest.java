@@ -40,6 +40,8 @@ class RemoteAuthorizationAdapterTest {
     @Mock
     SystemAuthorizationClient client;
     @Mock
+    com.eagle.auth.core.infrastructure.security.TenantSelectionStore selections;
+    @Mock
     StringRedisTemplate redisTemplate;
     @Mock
     ValueOperations<String, String> valueOps;

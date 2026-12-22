@@ -148,6 +148,7 @@ class MultiTenancySmokeTest {
         assertThat(myTenants.valueStream().map(node -> node.path("tenantId").asString()))
                 .contains(tenantAlpha, tenantBeta);
 
+        long selectionStart = System.nanoTime();
         var alphaGrant = switchTenant(gateway, aliceInitialToken, tenantAlpha);
         String aliceAlphaToken = accessToken(alphaGrant);
         JsonNode alphaClaims = jwtPayload(aliceAlphaToken);
@@ -176,6 +177,7 @@ class MultiTenancySmokeTest {
         assertThat(betaClaims.path("tenant_id").asString()).isEqualTo(tenantBeta);
         assertThat(betaClaims.path("roles").valueStream().map(JsonNode::asString))
                 .containsExactly("user");
+        verifyRecentSelection(gateway, aliceBetaToken, aliceUsername, alicePassword, aliceAccountId, selectionStart);
         var betaRoles = json(send(HTTP, authorized(gateway, "/system/roles?size=50", aliceBetaToken), 200));
         assertThat(betaRoles.path("content").valueStream().map(n -> n.path("roleCode").asString()))
                 .contains("user", "beta_editor");
@@ -262,13 +264,27 @@ class MultiTenancySmokeTest {
             for (URI system : systems) {
                 send(HTTP, authorized(system, roles, original), 200);
             }
+            String auditRequest = UUID.randomUUID().toString();
             if ("logout".equals(operation)) {
-                send(HTTP, postForm(request(gateway, "/oauth2/revoke"), Map.of("client_id", "eagleWeb",
+                send(HTTP, postForm(request(gateway, "/oauth2/revoke").header("X-Request-Id", auditRequest), Map.of("client_id", "eagleWeb",
                         "token_type_hint", "refresh_token", "token", json(grant).path("refresh_token").asString())), 200);
             } else {
                 String jti = jwtPayload(original).path("jti").asString();
-                send(HTTP, authorized(gateway, "/system/monitor/online-users/" + jti, adminToken).DELETE(), 204);
+                send(HTTP, authorized(gateway, "/system/monitor/online-users/" + jti, adminToken).header("X-Request-Id", auditRequest).DELETE(), 204);
             }
+            try (var db = SERVICES.authDatabase(); var sql = db.prepareStatement("""
+                    SELECT action, actor_id FROM auth_change_history
+                    WHERE request_id=? AND relation_name='oauth2_authorization'
+                    """)) {
+                sql.setString(1, auditRequest);
+                try (var rows = sql.executeQuery()) {
+                    assertThat(rows.next()).as("撤销必须与原请求关联").isTrue();
+                    assertThat(rows.getString(1)).isEqualTo("logout".equals(operation) ? "USER_LOGOUT" : "STAFF_REVOKE");
+                    assertThat(rows.getLong(2)).isEqualTo("logout".equals(operation) ? aliceAccountId : adminClaims.path("id").asLong());
+                    assertThat(rows.next()).isFalse();
+                }
+            }
+            System.out.println("V05 audited=" + operation);
             assertRevoked(systems, operation, roles, original);
             refresh(refreshEndpoint, grant, 400);
             send(HTTP, authorized(gateway, "/system/api/tenant/members", aliceAlphaToken), 200);
@@ -1065,6 +1081,35 @@ class MultiTenancySmokeTest {
         return response;
     }
 
+    private static void verifyRecentSelection(URI gateway, String beta, String user, String password, long account,
+                                              long start) throws Exception {
+        String alpha = accessToken(switchTenant(gateway, beta, "t-alpha"));
+        assertThat(jwtPayload(alpha).path("tenant_id").asString()).isEqualTo("t-alpha");
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMinutes(1));
+        try (var db = SERVICES.authDatabase(); var query = db.prepareStatement("""
+                SELECT selection_order, tenant_id FROM auth_tenant_selection WHERE account_id=?
+                """)) {
+            query.setLong(1, account);
+            long order;
+            try (var row = query.executeQuery()) {
+                assertThat(row.next()).isTrue();
+                order = row.getLong(1);
+                assertThat(row.getString(2)).isEqualTo("t-alpha");
+            }
+            send(HTTP, postForm(request(gateway, "/oauth2/token"), Map.of("grant_type", "tenant_switch",
+                    "client_id", "eagleWeb", "subject_token", beta, "tenant_id", "t-never-joined")), 400);
+            for (int i = 0; i < 5; i++) {
+                send(HTTP, authorized(gateway, "/system/roles?size=5", beta), 200);
+            }
+            assertThat(jwtPayload(loginPkce(gateway, user, password)).path("tenant_id").asString()).isEqualTo("t-alpha");
+            try (var row = query.executeQuery()) {
+                assertThat(row.next()).isTrue();
+                assertThat(row.getLong(1)).isEqualTo(order);
+            }
+        }
+        System.out.println("V03 switch=A,B,A within60=true login=A unchanged=true");
+    }
+
     static HttpResponse<String> switchTenant(URI gateway, String subjectToken, String targetTenantId)
             throws IOException, InterruptedException {
         var req = postForm(request(gateway, "/oauth2/token"), Map.of(
@@ -1162,7 +1207,7 @@ class MultiTenancySmokeTest {
 
     private static URI redirect(HttpClient client, HttpRequest.Builder builder) throws IOException, InterruptedException {
         var request = builder.build();
-        var response = client.send(request, HttpResponse.BodyHandlers.discarding());
+        var response = CandidateDiagnostics.send(client, request, HttpResponse.BodyHandlers.discarding());
         assertThat(response.statusCode()).as("%s %s 重定向", request.method(), request.uri().getPath()).isIn(302, 303);
         return request.uri().resolve(response.headers().firstValue("Location").orElseThrow());
     }
@@ -1200,7 +1245,7 @@ class MultiTenancySmokeTest {
     static HttpResponse<String> send(HttpClient client, HttpRequest.Builder builder, int expectedStatus)
             throws IOException, InterruptedException {
         HttpRequest request = builder.build();
-        var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        var response = CandidateDiagnostics.send(client, request, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as("%s %s body=%s", request.method(), request.uri().getPath(), response.body())
                 .isEqualTo(expectedStatus);
         return response;

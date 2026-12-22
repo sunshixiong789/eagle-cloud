@@ -47,7 +47,10 @@ public interface AuthOnlineUserClient {
      * 强制指定令牌 ID 对应的在线会话下线并撤销令牌。
      *
      * @param tokenId 访问令牌 JTI 标识
+     * @param actorId 已认证的工作人员账号
+     * @param requestId 经过入口校验的请求标识
+     * @throws RuntimeException 未确认撤销时由调用方处理
      */
     @DeleteExchange("/{tokenId}")
-    void forceLogout(@PathVariable String tokenId);
+    void forceLogout(@PathVariable String tokenId, @RequestParam long actorId, @RequestParam String requestId);
 }

@@ -1,0 +1,59 @@
+rule_files:
+  - eagle-outbox.rules.yml
+evaluation_interval: 30s
+tests:
+  - interval: 30s
+    input_series:
+      - series: 'up{installation="x",service="auth",job="eagle-auth",instance="a"}'
+        values: '1+0x20'
+      - series: 'up{installation="x",service="auth",job="eagle-auth",instance="b"}'
+        values: '1+0x20'
+      - series: 'eagle_outbox_last_success_seconds{installation="x",service="auth",job="eagle-auth",instance="a"}'
+        values: '0+30x20'
+      - series: 'eagle_outbox_last_success_seconds{installation="x",service="auth",job="eagle-auth",instance="b"}'
+        values: '0+30x20'
+      - series: 'eagle_outbox_oldest_pending_seconds{installation="x",service="auth",job="eagle-auth",instance="a"}'
+        values: '401+0x6 NaN NaN NaN NaN NaN NaN NaN 0+0x6'
+      - series: 'eagle_outbox_oldest_pending_seconds{installation="x",service="auth",job="eagle-auth",instance="b"}'
+        values: '405+0x8 stale _ _ 410 0+0x7'
+      - series: 'outbox_records{installation="x",service="auth",job="eagle-auth",instance="a",outbox_record_status="failed"}'
+        values: '2+0x6 NaN NaN stale _ _ 2 0+0x7'
+      - series: 'eagle_outbox_last_success_seconds{installation="y",service="auth",job="eagle-auth",instance="a"}'
+        values: '0+30x20'
+      - series: 'eagle_outbox_oldest_pending_seconds{installation="y",service="auth",job="eagle-auth",instance="a"}'
+        values: '0+0x20'
+      - series: 'eagle_outbox_last_success_seconds{installation="x",service="monolith",job="eagle-monolith",instance="a"}'
+        values: '0+30x20'
+      - series: 'eagle_outbox_oldest_pending_seconds{installation="x",service="monolith",job="eagle-monolith",instance="a"}'
+        values: '0+0x20'
+    promql_expr_test:
+      - expr: 'count(ALERTS{installation="x",service="auth",alertstate="firing"}) or vector(0)'
+        eval_time: 3m
+        exp_samples:
+          - labels: '{}'
+            value: 2
+      - expr: 'count(ALERTS{installation="x",service="auth",alertstate="firing"}) or vector(0)'
+        eval_time: 4m
+        exp_samples:
+          - labels: '{}'
+            value: 3
+      - expr: 'count(ALERTS{installation="x",service="auth",alertstate="firing"}) or vector(0)'
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 3
+      - expr: 'count(ALERTS{installation="x",service="auth",alertstate="firing"}) or vector(0)'
+        eval_time: 6m
+        exp_samples:
+          - labels: '{}'
+            value: 3
+      - expr: 'count(ALERTS{installation="x",service="auth",alertstate="firing"}) or vector(0)'
+        eval_time: 6m30s
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: 'count(ALERTS{installation="x",service="auth",alertstate="firing"}) or vector(0)'
+        eval_time: 7m30s
+        exp_samples:
+          - labels: '{}'
+            value: 0

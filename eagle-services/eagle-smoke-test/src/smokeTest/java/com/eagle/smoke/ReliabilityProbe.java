@@ -309,6 +309,8 @@ final class ReliabilityProbe {
     }
 
     static void awaitRegisteredRoutes(HttpClient client, ProductionServices cluster, int count, URI entry) {
+        long before = System.nanoTime();
+        CandidateDiagnostics.mark("registration count=" + count);
         await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
             for (String service : List.of("auth", "system", "gateway-server")) {
                 URI uri = cluster.consul().resolve("/v1/health/service/" + service + "?passing=true");
@@ -323,6 +325,7 @@ final class ReliabilityProbe {
             send(client, HttpRequest.newBuilder(entry.resolve("/oauth2/jwks"))
                     .timeout(Duration.ofSeconds(10)), 200);
         });
+        CandidateDiagnostics.elapsed("registered count=" + count, before);
     }
 
     private static void verifyProbes(HttpClient client, TenantSmokeEnvironment env) throws Exception {

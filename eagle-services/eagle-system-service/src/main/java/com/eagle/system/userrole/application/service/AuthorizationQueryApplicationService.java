@@ -2,7 +2,6 @@ package com.eagle.system.userrole.application.service;
 
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
-import com.eagle.system.tenant.command.TenantMembershipCommand;
 import com.eagle.system.tenant.query.TenantAuthorizationSnapshot;
 import com.eagle.system.tenant.query.TenantMembershipQuery;
 import com.eagle.system.userrole.application.dto.AuthorizationResult;
@@ -43,7 +42,6 @@ public class AuthorizationQueryApplicationService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final TenantMembershipQuery tenantMembershipQuery;
-    private final TenantMembershipCommand tenantMembershipCommand;
     private final @Nullable PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -51,12 +49,10 @@ public class AuthorizationQueryApplicationService {
             UserRepository userRepository,
             RoleRepository roleRepository,
             TenantMembershipQuery tenantMembershipQuery,
-            TenantMembershipCommand tenantMembershipCommand,
             Optional<PlatformTransactionManager> transactionManager) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.tenantMembershipQuery = tenantMembershipQuery;
-        this.tenantMembershipCommand = tenantMembershipCommand;
         this.transactionManager = transactionManager != null ? transactionManager.orElse(null) : null;
     }
 
@@ -78,7 +74,12 @@ public class AuthorizationQueryApplicationService {
      * @return 授权结果（用户缺失时为空）
      */
     public Optional<AuthorizationResult> findByAccountId(Long accountId, @Nullable String requestedTenantId) {
-        return resolve(accountId, requestedTenantId, true);
+        return resolve(accountId, requestedTenantId, null);
+    }
+
+    /** 默认登录排序提示只影响可用成员间的选择。 */
+    public Optional<AuthorizationResult> findPreferred(Long accountId, String preferred) {
+        return resolve(accountId, null, preferred);
     }
 
     /**
@@ -89,14 +90,14 @@ public class AuthorizationQueryApplicationService {
         if (TenantRuntime.isEnabled() && tenantId == null) {
             return false;
         }
-        return resolve(accountId, tenantId, false)
+        return resolve(accountId, tenantId, null)
                 .filter(current -> Objects.equals(current.tenantId(), tenantId))
                 .filter(current -> current.roleCodes().containsAll(roles))
                 .isPresent();
     }
 
     private Optional<AuthorizationResult> resolve(
-            Long accountId, @Nullable String requestedTenantId, boolean touchLastActive) {
+            Long accountId, @Nullable String requestedTenantId, @Nullable String preferred) {
         Optional<UserProfileSnapshot> profileOpt = executeReadOnly(() ->
                 userRepository.findByAccountId(accountId).map(AuthorizationQueryApplicationService::extractProfile));
         if (profileOpt.isEmpty()) {
@@ -116,16 +117,14 @@ public class AuthorizationQueryApplicationService {
         }
 
         boolean isPlatformSuperAdmin = isPlatformSuperAdmin(accountId);
-        Optional<TenantAuthorizationSnapshot> snapshotOpt = tenantMembershipQuery.resolveAuthorization(
-                accountId, requestedTenantId, isPlatformSuperAdmin);
+        Optional<TenantAuthorizationSnapshot> snapshotOpt = preferred == null
+                ? tenantMembershipQuery.resolveAuthorization(accountId, requestedTenantId, isPlatformSuperAdmin)
+                : tenantMembershipQuery.resolvePreferred(accountId, preferred);
         if (snapshotOpt.isEmpty()) {
             return Optional.of(new AuthorizationResult(profile.name(), profile.avatar(), Set.of(), null));
         }
 
         TenantAuthorizationSnapshot snapshot = snapshotOpt.get();
-        if (touchLastActive && snapshot.member()) {
-            tenantMembershipCommand.touchLastActive(snapshot.tenantId(), accountId);
-        }
         Set<String> roleCodes = new LinkedHashSet<>();
         if (!snapshot.roleIds().isEmpty()) {
             roleCodes.addAll(loadActiveRoleCodesInTenant(snapshot.tenantId(), snapshot.roleIds()));

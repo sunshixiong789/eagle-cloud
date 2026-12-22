@@ -15,6 +15,14 @@ python3 -B deploy/release/candidate.py 2.0.0-RC1 127.0.0.1:55167
 
 仓库关闭后本地临时地址失效。示例只向回环仓库推送带随机标识的候选镜像。`--offline` 只作用于 Gradle。可以用 `EAGLE_SMOKE_MINIO_IMAGE` 指定已有的兼容测试镜像，在验收记录中保留具体版本。
 
+### 同一候选连续复验
+
+在仅供本次复验的本机 Docker 执行器上确认无其他运行容器、无并发构建和压测。固定宿主机与 Docker CPU、内存和磁盘容量。使用上述环境执行 `python3 -B deploy/release/stability.py 2.0.0-V.1`，可用 `--port` 更换回环仓库端口。每次调用只构建一次四个服务镜像，不推广。冷启动指从无运行容器开始，保留离线依赖和已有基础镜像。预热两批沿用相同制品和执行器缓存，每一批均新建隔离服务和数据库。
+
+依次执行故障、Lite、HA、三服务。每批独立检查提交、镜像摘要、运行标识、原始 JUnit、业务门槛及脱敏签收。遇到失败立即停止整轮，修复后从冷启动重新执行。保留单请求 10 秒、三服务整组 20 分钟和原性能门槛，不自动重试。
+
+`build/stability/<批次>/execution.jsonl` 记录资源规格和三次验收结论。各子目录的 `timeline.jsonl` 按阶段保存就绪、注册、请求分类与耗时、连接等待、GC、用例起止和任务结果，`resources.jsonl` 记录磁盘剩余、系统负载和换页累计数。中断时先对照最后一条 end、当前 begin 和邻近采样。完整运行的结论见每批 `verified.json`。原始日志仅限受控本机保存，归档使用脱敏报告。宿主机后台负载变化仍需人工复核。
+
 ### 缓存签收
 
 每个部署规格的多租户冒烟均采集五条 `P1_EVIDENCE cache`。探针只在一次性容器中清理对应样本，然后用真实 API 预热。从预热起点到各次 TTL 读取完成，用单调时钟记录累计毫秒数。按下表顺序采样，来源编号由命中键的类型识别，报告不包含 Redis 原键、用户或租户标识。
@@ -63,11 +71,20 @@ python3 -B deploy/release/review_reports.py /path/to/downloaded-run --sha256 "$T
 {
   "kubernetes": {
     "gateway": {"minReplicas": 2, "minNodes": 2},
-    "auth": {"minReplicas": 2, "minNodes": 2},
-    "system": {"minReplicas": 2, "minNodes": 2}
+    "databases": {
+      "main": {"host": "pg.internal", "port": 5432, "limit": 100, "reserved": 20, "background": 0}
+    },
+    "auth": {"minReplicas": 2, "minNodes": 2, "maxReplicas": 2, "rollingExtra": 0,
+             "pool": 20, "cluster": "main", "database": "auth"},
+    "system": {"minReplicas": 2, "minNodes": 2, "maxReplicas": 2, "rollingExtra": 0,
+               "pool": 20, "cluster": "main", "database": "system"}
   }
 }
 ```
+
+每个 PostgreSQL 实例只登记一个规范端点。同一实例上的逻辑库共用 `cluster`，独立实例分开核算。签收人须核实 DNS 别名与实际实例归属。每个实例须满足 `reserved + background + Σ((maxReplicas + rollingExtra) × pool) ≤ limit`。上例刚好用完 100，任一服务新增一个副本都需要重新签收。固定副本不挂 HPA，弹性副本须绑定一个上下限一致的 HPA，RollingUpdate 使用整型 maxSurge。旧签收需补齐并重新批准，部署与回退共用此门禁。
+
+凭据使用 extraEnv 下逐键 secretKeyRef，签收后的 Auth 和 System 禁止 extraEnvFrom 整体导入。由签收值生成 DB_HOST、DB_PORT、DB_NAME、DB_POOL_MAX。部署完成后核对 Deployment、当前 ReplicaSet、每个 Pod、HPA 及每个 Pod 管理端口的 `hikaricp_connections_max`。复核身份需在目标命名空间具备受控的 pods/proxy GET 权限。缺指标、多池、覆盖来源不清或实测不符均拒收。现场容量与故障验收仍按 R06 执行。
 
 ### 单体签收
 

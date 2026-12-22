@@ -935,7 +935,7 @@ class ProductionSmokeTest {
 
     private static URI redirect(HttpClient client, HttpRequest.Builder builder) throws IOException, InterruptedException {
         var request = builder.build();
-        var response = client.send(request, HttpResponse.BodyHandlers.discarding());
+        var response = CandidateDiagnostics.send(client, request, HttpResponse.BodyHandlers.discarding());
         assertThat(response.statusCode()).as("%s %s 重定向", request.method(), request.uri().getPath()).isIn(302, 303);
         return request.uri().resolve(response.headers().firstValue("Location").orElseThrow());
     }
@@ -968,7 +968,7 @@ class ProductionSmokeTest {
     private static HttpResponse<String> send(HttpClient client, HttpRequest.Builder builder, int expectedStatus)
             throws IOException, InterruptedException {
         HttpRequest request = builder.build();
-        var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        var response = CandidateDiagnostics.send(client, request, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as("%s %s", request.method(), request.uri().getPath())
                 .isEqualTo(expectedStatus);
         return response;

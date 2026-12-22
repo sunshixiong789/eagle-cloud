@@ -52,7 +52,7 @@ class AuthorizationQueryApplicationServiceTest {
     @BeforeEach
     void setUp() {
         service = new AuthorizationQueryApplicationService(
-                userRepository, roleRepository, tenantMembershipQuery, tenantMembershipCommand, Optional.empty());
+                userRepository, roleRepository, tenantMembershipQuery, Optional.empty());
     }
 
     private User sampleUser() {

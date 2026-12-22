@@ -9,6 +9,21 @@ for values in deploy/helm/values-gateway.yaml deploy/helm/values-auth.yaml deplo
   grep -q 'topologyKey: kubernetes.io/hostname' <<<"$manifest"
   grep -q 'minDomains: 2' <<<"$manifest"
   grep -q 'whenUnsatisfiable: DoNotSchedule' <<<"$manifest"
+  if [[ "$service" != gateway ]]; then
+    connection="database.host=pg.internal,database.port=5432,database.name=eagle_$service"
+    for plan in "autoscaling.enabled=false,replicaCount=2" "autoscaling.enabled=true,autoscaling.maxReplicas=3,database.allocated=60"; do
+      manifest=$(helm template test-release deploy/helm/eagle-service -f "$values" --set-string "$proof" --set "$connection,$plan")
+      for key in DB_HOST DB_PORT DB_NAME DB_POOL_MAX; do
+        grep -q "name: $key$" <<<"$manifest"
+      done
+    done
+    for change in "autoscaling.enabled=true,autoscaling.maxReplicas=3" rollingExtra=1 database.pool=30                   "extraEnv[0].name=DB_HOST" "extraEnvFrom[0].secretRef.name=unapproved"; do
+      if helm template test-release deploy/helm/eagle-service -f "$values" --set-string "$proof" --set "$connection,$change" >/dev/null 2>&1; then
+        echo "$service accepted invalid connection policy $change" >&2
+        exit 1
+      fi
+    done
+  fi
   for low in autoscaling.minReplicas=1 autoscaling.enabled=false,replicaCount=1 topology.minReplicas=3 topology.minNodes=1; do
     if helm template test-release deploy/helm/eagle-service -f "$values" --set-string "$proof" --set "$low" >/dev/null 2>&1; then
       echo "$service failed to reject $low" >&2

@@ -81,7 +81,7 @@ class TenantSwitchAuthenticationProviderTest {
     @BeforeEach
     void setUp() {
         provider = new TenantSwitchAuthenticationProvider(
-                jwtDecoder, accountRepository, blacklistChecker,
+                org.mockito.Mockito.mock(TenantSelectionStore.class), jwtDecoder, accountRepository, blacklistChecker,
                 userDetailsService, authorizationService, tokenGenerator);
         AuthorizationServerContextHolder.setContext(new AuthorizationServerContext() {
             @Override

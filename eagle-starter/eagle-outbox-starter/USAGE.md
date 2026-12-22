@@ -208,7 +208,9 @@ Starter 与 Namastack 共同暴露以下关键指标（通过 `/actuator/prometh
 
 | 指标名 | 来源 | 说明 |
 |---|---|---|
-| `eagle.outbox.oldest.pending` | `OutboxMaintenance` | 当前所有 `NEW` 记录中最老一条的等待秒数（库空为 `0`，DB 异常返回 `NaN` 不误报） |
+| `eagle.outbox.oldest.pending` | `OutboxMaintenance` | 当前所有 `NEW` 记录中最老一条的等待秒数（库空为 `0`，DB 异常返回 `NaN`） |
+| `eagle.outbox.last.success` | `OutboxMaintenance` | 最后一次读库成功的 Unix 秒，启动后尚未成功为 0 |
+| `eagle.outbox.sample.failures` | `OutboxMaintenance` | 采样异常累计次数，失败不推进成功时间 |
 | `eagle.outbox.retention.purged` | `OutboxMaintenance` | 保留期清理累计删除的已完成记录数（`FunctionCounter`） |
 | `outbox_records{outbox_record_status=...}` | Namastack Observability | 各状态记录总数（`new` / `failed` / `completed`） |
 
@@ -218,7 +220,8 @@ Starter 与 Namastack 共同暴露以下关键指标（通过 `/actuator/prometh
 
 | 告警 | 触发条件 | 建议处置 |
 |---|---|---|
-| `EagleOutboxDeliveryDelayed` | `eagle_outbox_oldest_pending_seconds > 300` 持续 2 分钟 | 检查 RabbitMQ 连接、exchange/binding 是否正常，是否存在同 `record_key` 的早期 `FAILED` 记录卡住后续事件，或处理线程是否阻塞。 |
+| `EagleOutboxSamplingStale` | 任一副本样本缺失、无效或成功时间已过去 45 秒，持续 30 秒 | 检查目标、数据库、采样失败计数和时钟。抓取周期默认 15 秒，保留 job、instance 及 installation、service 标签，多套安装必须分开标记。 |
+| `EagleOutboxDeliveryDelayed` | 同一安装和服务有效样本最大等待超过 300 秒持续 2 分钟，全部未知时保留既有告警 | 检查 RabbitMQ 连接、exchange/binding 是否正常，是否存在同 `record_key` 的早期 `FAILED` 记录卡住后续事件，或处理线程是否阻塞。 |
 | `EagleOutboxDeliveryFailed` | `outbox_records{outbox_record_status="failed"} > 0` 持续 1 分钟 | 按 `handler_id`、`record_key` 和 `failure_reason` 定位失败原因；核对下游业务状态并修复故障后，使用下方运维 SQL 重试原记录。 |
 
 ---

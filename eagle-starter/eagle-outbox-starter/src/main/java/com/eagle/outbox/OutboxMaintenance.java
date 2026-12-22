@@ -38,6 +38,8 @@ public class OutboxMaintenance implements MeterBinder, SchedulingConfigurer {
     private final String oldestSql;
     private final OutboxRetentionProperties retention;
     private final Clock clock;
+    private final AtomicLong lastSuccess = new AtomicLong();
+    private final AtomicLong sampleFailures = new AtomicLong();
     private final AtomicLong purgedCount = new AtomicLong();
 
     OutboxMaintenance(JdbcClient jdbc, TransactionOperations transaction, String recordTable,
@@ -117,6 +119,11 @@ public class OutboxMaintenance implements MeterBinder, SchedulingConfigurer {
                 .baseUnit("seconds")
                 .description("Age of the oldest outstanding Outbox record")
                 .register(registry);
+        Gauge.builder("eagle.outbox.last.success", lastSuccess, AtomicLong::doubleValue)
+                .baseUnit("seconds").description("Unix timestamp of last successful backlog sample")
+                .register(registry);
+        FunctionCounter.builder("eagle.outbox.sample.failures", sampleFailures, AtomicLong::doubleValue)
+                .description("Number of failed backlog queries").register(registry);
         FunctionCounter.builder("eagle.outbox.retention.purged", purgedCount, value -> (double) value.get())
                 .baseUnit("records")
                 .description("Total number of completed Outbox records purged by retention")
@@ -125,9 +132,12 @@ public class OutboxMaintenance implements MeterBinder, SchedulingConfigurer {
 
     private double oldestPendingSeconds() {
         try {
-            return jdbc.sql(oldestSql).query(Timestamp.class).optional()
+            double age = jdbc.sql(oldestSql).query(Timestamp.class).optional()
                     .map(Timestamp::toInstant).map(this::ageInSeconds).orElse(0.0);
+            lastSuccess.set(clock.instant().getEpochSecond());
+            return age;
         } catch (DataAccessException ex) {
+            sampleFailures.incrementAndGet();
             log.warn("Failed to query oldest pending outbox record from table {}", recordTable, ex);
             return Double.NaN;
         }

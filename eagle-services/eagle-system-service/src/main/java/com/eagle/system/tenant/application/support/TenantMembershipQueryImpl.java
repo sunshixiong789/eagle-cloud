@@ -64,7 +64,7 @@ public class TenantMembershipQueryImpl implements TenantMembershipQuery {
         if (requestedTenantId != null) {
             return Optional.of(resolveExplicitTenant(accountId, requestedTenantId, isPlatformSuperAdmin, now));
         }
-        return resolveDefaultOrRecentTenant(accountId, now);
+        return resolveDefaultOrRecentTenant(accountId, now, null);
     }
 
     @Override
@@ -118,7 +118,13 @@ public class TenantMembershipQueryImpl implements TenantMembershipQuery {
         return new TenantAuthorizationSnapshot(validTenantId, Set.copyOf(member.getRoleIds()), true);
     }
 
-    private Optional<TenantAuthorizationSnapshot> resolveDefaultOrRecentTenant(Long accountId, LocalDateTime now) {
+    @Override
+    public Optional<TenantAuthorizationSnapshot> resolvePreferred(Long accountId, String preferred) {
+        return resolveDefaultOrRecentTenant(accountId, LocalDateTime.now(), preferred);
+    }
+
+    private Optional<TenantAuthorizationSnapshot> resolveDefaultOrRecentTenant(
+            Long accountId, LocalDateTime now, @Nullable String preferred) {
         List<TenantMember> activeMembers = tenantMemberRepository.findByAccountIdAndStatusWithRoles(
                 accountId, TenantMemberStatus.ACTIVE);
         if (activeMembers.isEmpty()) {
@@ -135,7 +141,8 @@ public class TenantMembershipQueryImpl implements TenantMembershipQuery {
                     Tenant tenant = tenantById.get(member.getTenantId());
                     return tenant != null && tenant.isAvailable(now);
                 })
-                .min(TenantMembershipOrdering.priorityComparator());
+                .min(java.util.Comparator.comparing((TenantMember member) -> !member.getTenantId().equals(preferred))
+                        .thenComparing(TenantMembershipOrdering.priorityComparator()));
 
         if (selected.isEmpty()) {
             return Optional.empty();

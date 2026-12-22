@@ -34,10 +34,13 @@ ready = True
 sampling = True
 backlog = 0
 attempts = 0
+outbox = 'healthy'
 class Receiver(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def do_GET(self):
-        global fast,total,delayed,ready,backlog,sampling
+        global fast,total,delayed,ready,backlog,sampling,outbox
+        if self.path in ('/nan','/missing','/healthy','/delayed'):
+            outbox = self.path[1:]
         if self.path in ('/stall','/resume'):
             sampling = self.path == '/resume'
         if self.path == '/clear':
@@ -56,6 +59,12 @@ class Receiver(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type","text/plain; version=0.0.4")
         self.end_headers()
+        if outbox != 'missing':
+            oldest = 'NaN' if outbox == 'nan' else 405 if outbox == 'delayed' else 0
+            failed = 'NaN' if outbox == 'nan' else int(outbox == 'delayed')
+            self.wfile.write((f'eagle_outbox_last_success_seconds {int(time.time())}\\n'
+                              f'eagle_outbox_oldest_pending_seconds {oldest}\\n'
+                              f'outbox_records{{outbox_record_status="failed"}} {failed}\\n').encode())
         self.wfile.write((f'eagle_file_recovery_exhausted {backlog}\\n'
                           f'eagle_file_recovery_last_success_seconds {int(time.time()) if sampling else 0}\\n'
                           f'eagle_file_recovery_oldest_seconds {backlog*123}\\n'
@@ -66,6 +75,9 @@ class Receiver(BaseHTTPRequestHandler):
         body=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         for alert in body['alerts']:
             labels=alert['labels']
+            if labels['alertname'].startswith('EagleOutbox'):
+                print(labels['alertname'],labels.get('installation'),labels.get('service'),alert['status'],flush=True)
+                continue
             if labels['alertname']=='EagleFileRecoverySamplingStale':
                 print('sampling 200',alert['status'],flush=True)
                 continue
@@ -232,6 +244,8 @@ def main(profile=None):
         server = SERVER.replace("delayed = True", "delayed = False") if profile else SERVER
         if profile == "files":
             server = server.replace("backlog = 0\nattempts", "backlog = 1\nattempts")
+        if profile == "outbox":
+            server = server.replace("outbox = 'healthy'", "outbox = 'delayed'")
         sink = start("sink", PYTHON, "python", "-u", "-c", server)
         first = start("primary", PYTHON, "python", "-u", "-c", server)
         other = start("secondary", PYTHON, "python", "-u", "-c", server)
@@ -244,7 +258,7 @@ def main(profile=None):
                 for suffix in ("-a", "-b"):
                     start(name + suffix, PYTHON, "python", "-u", "-c", server)
                     groups[name].append(name + suffix + ":8080")
-        inventory = {"profile": "ha" if profile == "files" else profile or "ha", "entry": "http://entry:8080",
+        inventory = {"profile": "ha" if profile in ("files", "outbox") else profile or "ha", "entry": "http://entry:8080",
                      "management": {name: ["http://" + node for node in addresses]
                                     for name, addresses in groups.items()}}
         # 取实际容器的网络别名与发布时记录的服务、实例名比对。注册地址不用探针自行推断。
@@ -262,6 +276,8 @@ def main(profile=None):
                 deployed.append(dict(service=name, instance=alias + ":8080", url="http://" + alias + ":8080"))
         specs = [{"targets": addresses, "labels": {"job": "eagle-" + name.split("-")[0], "service": name}}
                  for name, addresses in groups.items()]
+        if profile == "outbox":
+            specs[0]["labels"]["installation"] = "fixture"
         exporter = start("availability", PYTHON, "python", "-B", "/tmp/availability.py", files={
             "/tmp/deployed.json": json.dumps(deployed),
             "/tmp/targets/services.json": json.dumps(specs),
@@ -288,6 +304,35 @@ def main(profile=None):
             "/tmp/availability.rules.yml": (folder / "availability.rules.yml").read_text(),
             "/tmp/alerts.yml": rules,
             "/tmp/eagle-outbox.rules.yml": (ROOT/"config/prometheus/eagle-outbox.rules.yml").read_text()})
+
+        if profile == "outbox":
+            def notify(target, state):
+                docker("exec", sink, "python", "-c", "import urllib.request as u;u.urlopen('http://"
+                       + target + ":8080/" + state + "')")
+
+            def events():
+                return [line for line in docker("logs", sink).decode().splitlines() if line.startswith("EagleOutbox")]
+
+            def received(alert, status):
+                return "EagleOutbox" + alert + " fixture monolith " + status in events()
+
+            pending = ("DeliveryDelayed", "DeliveryFailed")
+            wait(lambda: all(received(key, "firing") for key in pending), 195)
+            notify("primary", "nan")
+            wait(lambda: received("SamplingStale", "firing"), 80)
+            notify("secondary", "missing")
+            time.sleep(14)
+            check(not any("resolved" in event for event in events()), "全部未知时出现错误恢复通知")
+            notify("secondary", "delayed")
+            time.sleep(10)
+            check(not any("resolved" in event for event in events()), "仍有积压却已恢复")
+            notify("secondary", "healthy")
+            wait(lambda: all(received(key, "resolved") for key in pending), 50)
+            check(not received("SamplingStale", "resolved"), "单副本异常仍存在")
+            notify("primary", "healthy")
+            wait(lambda: received("SamplingStale", "resolved"), 50)
+            print(json.dumps(dict(outbox=events(), allUnknownHeld=True, backlogHeld=True)))
+            return
 
         if profile == "files":
             def receipts():
@@ -358,7 +403,9 @@ def main(profile=None):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--files"]:
+    if sys.argv[1:] == ["--outbox"]:
+        main("outbox")
+    elif sys.argv[1:] == ["--files"]:
         main("files")
     elif sys.argv[1:] == ["--availability"]:
         for mode in ("ha", "lite", "services"):

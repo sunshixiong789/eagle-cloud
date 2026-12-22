@@ -29,11 +29,11 @@ python3 -B deploy/release/admission.py "$approval" services kubernetes --namespa
 
 生产部署时，按[签收下限](../release/README.md#kubernetes-签收下限)填写受保护的服务拓扑。最后一份 values 同时绑定镜像、`topology.minReplicas` 和 `topology.minNodes`。固定副本数或 HPA 下限低于签收值时渲染失败。多节点部署依赖集群支持 `topologySpreadConstraints.minDomains`，按 `kubernetes.io/hostname` 分散调度。可用主机不足时应补齐资源，保持不满足分布约束的副本待调度。
 
-切流前的检查账号需要在目标命名空间内读取 Deployment，列出 ReplicaSet、Pod 和 HorizontalPodAutoscaler。多节点部署还需有权读取实际运行副本的 Node 对象。脚本只执行读取，不调整副本或切换流量。
+切流前的检查账号需要在目标命名空间内读取 Deployment，列出 ReplicaSet、Pod 和 HorizontalPodAutoscaler。多节点部署还需有权读取实际运行副本的 Node 对象。Auth 和 System 需受限的 pods/proxy GET 权限读取各管理端口的 /actuator/prometheus。脚本只执行读取，不调整副本或切换流量。
 
 1. 判断每个标准 Deployment 的模板镜像是否与签收摘要一致，控制器是否已处理当前代次，滚动更新、就绪与可用副本数是否均等于期望数。暂停、删除中及残留旧副本均须等待处理。
 2. 根据控制器 UID 和修订号定位当前 ReplicaSet，校验模板镜像及每个 Pod 的归属、Running 状态和整体 Ready 条件，同时核对应用容器的声明镜像、就绪标记和实际 imageID。
-3. 逐服务检查实际副本、调度节点和不同主机标签的数量。多节点部署的 Node 须处于 Ready 且未在删除，缺少主机标签时阻断切流。检查所有以该 Deployment 为目标的 HPA 缩容下限。
+3. 逐服务检查实际副本、调度节点和不同主机标签的数量。多节点部署的 Node 须处于 Ready 且未在删除，缺少主机标签时阻断切流。检查所有以该 Deployment 为目标的 HPA 缩容下限。Auth、System 还须按[数据库预算](../release/README.md#kubernetes-签收下限)验证扩容上限、滚动增量、模板和 Pod 的数据库归属及每池上限。各实例恰有一个 Hikari 池且实测上限一致。
 4. 全部服务检查完毕后复读 Pod 和 Deployment。Pod 换代、对象资源版本变化时本次结果作废，待稳定后重新执行整批检查。验收与切流之间如有新的变更也需重新执行。滚动升级、扩缩容和重新调度后均应复查。任何失败均停止切流，回退时使用上一份已批准的完整清单并重新核验。
 
 不同 Node 和主机标签无法证明虚拟机拥有独立物理宿主。仍须单列验证物理主机退出、剩余容量和核心写入对账。

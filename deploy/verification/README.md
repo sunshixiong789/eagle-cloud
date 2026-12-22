@@ -139,16 +139,22 @@ Gradle 需提前缓存依赖。上面只选取一条端到端用例在三种规�
 - `monolith_file_recovery_ms` 来自单体用例的 A08 行，并用于区分精简单体和高可用单体。计时从调用停止写入实例到原文件校验和新文件读写完成，包含停机开销，精简版还包括重启时间。两种规格的报告对调、记录缺失或超出 300 秒均拒收。未覆盖真实主机故障。
 - 恢复演练在两个租户下用同一账号放置同名同大小、内容不同的文件，按恢复后的成员和对象键读取本地文件与 MinIO。`tenant_file_sha256` 保存逐租户摘要，`file_sha256` 延续原 blue 文件字段。按全库恢复核对，未提供单租户时间点恢复。
 
+## V03–V06 回归
+
+- 三种规格的多租户冒烟在 60 秒内 A→B→A，检查被拒切换、重复查询、重新登录以及本人退出和工作人员强退的请求与操作人。
+- `python3 -B deploy/verification/recovery.py` 从迁移建库，复核确认顺序、重试、受限视图、失败分类、提交、回滚、归档与恢复。备份包括 Auth 选择顺序序列和 System 值班授权。恢复后核实目标环境角色及授权范围，收回过期许可后再开放查询。
+- `promtool test rules config/prometheus/eagle-outbox.test.yml` 校验时序。`python3 -B deploy/verification/telemetry.py --outbox` 仅向 Docker 隔离接收端发送积压、失败和采样异常的触发与恢复通知。
+
 ## V01 恢复数据范围与切流前检查
 
 下表按仓库迁移所属模块列出数据维护职责。以停写完成时的源库为准，恢复库先隔离，全部库对账通过后才允许启动隔离应用做业务检查。任一项失败即终止，不把入口指向恢复库。现场另需由实际数据负责人确认恢复点和清单，由发布负责人保留原库与回退路径，完成签收。
 
 | 维护模块 | 应恢复的表 | 依据 |
 |---|---|---|
-| Auth 账号与授权 | `auth_account`、`auth_blacklist`、`oauth2_client`、`oauth2_authorization`、`oauth2_authorization_consent` | 账号状态、拒绝名单、客户端、授权与同意决定重新登录和会话的合法性 |
+| Auth 账号与授权 | `auth_account`、`auth_tenant_selection`、`auth_blacklist`、`oauth2_client`、`oauth2_authorization`、`oauth2_authorization_consent` | 账号状态、拒绝名单、客户端、授权与同意决定重新登录和会话的合法性 |
 | System 用户、角色、租户与字典 | `sys_account_lifecycle`、`sys_user`、`sys_user_role`、`sys_role`、`sys_tenant`、`sys_tenant_member`、`sys_tenant_member_role`、`sys_tenant_invitation`、`sys_dict`、`sys_dict_item` | 终态、档案、旧关联、当前授权、邀请及共享字典缺一不可，历史消息未必仍可重放 |
 | Auth 事件与补偿 | `outbox_record`、`eagle_outbox_retired_record`、`event_publication`、`eagle_account_event_replay`、`auth_replayed_snapshot` | 已处理边界、未投递事件和补偿记录共同决定是否重放 |
-| System 消息与文件 | `sys_dead_letter`、`sys_amqp_quarantine`、`announcement`、`user_announcement_cursor`、`user_message`、`user_message_failure`、`sys_file`、`sys_pending_file_upload`、`sys_upload_recovery_log`、`sys_upload_replay` | 补偿、用户已读事实、对象元数据、待发布内容和恢复台账 |
+| System 消息与文件 | `sys_operations_tenant_scope`、`sys_dead_letter`、`sys_amqp_quarantine`、`announcement`、`user_announcement_cursor`、`user_message`、`user_message_failure`、`sys_file`、`sys_pending_file_upload`、`sys_upload_recovery_log`、`sys_upload_replay` | 补偿、用户已读事实、对象元数据、待发布内容和恢复台账 |
 | 两域审计、保留策略与迁移 | `eagle_audit_log`、`sys_log`、`{auth,sys}_change_{audit,archive}`、`{auth,sys}_retention_{archive,hold,policy,run}`、`flyway_schema_history` 或单体的 `flyway_schema_history_{auth,system}` | 审计连续性、冻结及清理边界、已执行迁移。单体共用的表只计算一次 |
 | 两域可重新生成的运行状态 | Auth 的 `outbox_instance`、`outbox_partition`，System 的 `sys_snapshot_revision` | 冻结时仍要求完全一致。启动后由心跳、分区再平衡或版本推进更新。允许重建的是运行中的实例归属和派生缓存，禁止手工清空快照版本或重置投递进度 |
 

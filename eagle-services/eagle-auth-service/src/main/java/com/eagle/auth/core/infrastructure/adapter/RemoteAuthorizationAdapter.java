@@ -4,6 +4,7 @@ import com.eagle.auth.core.domain.port.AuthorizationInfo;
 import com.eagle.auth.core.domain.port.AuthorizationPort;
 import com.eagle.auth.core.infrastructure.remote.SystemAuthorizationClient;
 import com.eagle.auth.core.infrastructure.remote.dto.AuthorizationInfoDto;
+import com.eagle.auth.core.infrastructure.security.TenantSelectionStore;
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.common.exception.codes.CommonErrorCode;
 import com.eagle.common.tenant.TenantRuntime;
@@ -48,6 +49,7 @@ public class RemoteAuthorizationAdapter implements AuthorizationPort {
     private final SystemAuthorizationClient systemAuthorizationClient;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
+    private final TenantSelectionStore selections;
 
     @Override
     @Retry(name = "eagle-default")
@@ -66,9 +68,13 @@ public class RemoteAuthorizationAdapter implements AuthorizationPort {
     private Optional<AuthorizationInfo> fetchAndCache(Long accountId, @Nullable String tenantId) {
         AuthorizationInfoDto dto;
         try {
-            dto = tenantId == null
-                    ? systemAuthorizationClient.findByAccountId(accountId)
-                    : systemAuthorizationClient.findByAccountId(accountId, tenantId);
+            if (tenantId == null) {
+                String preferred = TenantRuntime.isEnabled() ? selections.preferred(accountId) : null;
+                dto = preferred == null ? systemAuthorizationClient.findByAccountId(accountId)
+                        : systemAuthorizationClient.findPreferred(accountId, preferred);
+            } else {
+                dto = systemAuthorizationClient.findByAccountId(accountId, tenantId);
+            }
         } catch (NotFoundException ex) {
             try {
                 redisTemplate.delete(cacheKey(accountId, tenantId));

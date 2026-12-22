@@ -110,6 +110,7 @@ final class MonolithServices extends TenantSmokeEnvironment {
                     .withBinds(new Bind(volume, new Volume("/data/eagle/storage"))));
         }
         startPrimary("monolith", app);
+        diagnostics.start(this);
         verifyImage("monolith", app);
         if (app.getLogs().contains("启动期 HTTP 拉取 admin Account 失败")) {
             throw new IllegalStateException("单体管理员启动期进程内同步失败");
@@ -233,6 +234,7 @@ final class MonolithServices extends TenantSmokeEnvironment {
 
     @Override
     public void close() {
+        diagnostics.stop();
         try (network; postgres; redis; minio; app; peer) {
             // 先关闭应用，再释放单体独占的存储和网络。
         } finally {

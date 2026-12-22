@@ -246,3 +246,16 @@ tasks.named('check') {
         timeout = Duration.ofMinutes(55)
     }
 }
+
+// 复验按用例立即落日志，进程被终止时仍能定位最后一个完成和正在运行的用例。
+tasks.withType(Test).configureEach {
+    if (providers.environmentVariable('EAGLE_STABILITY_RUN').isPresent()) {
+        beforeTest { descriptor ->
+            logger.lifecycle("V07 {} begin {}.{}", System.currentTimeMillis(), descriptor.className, descriptor.name.split('\\(')[0])
+        }
+        afterTest { descriptor, result ->
+            logger.lifecycle("V07 {} end {}.{} {} ms={}", System.currentTimeMillis(), descriptor.className,
+                    descriptor.name.split('\\(')[0], result.resultType, result.endTime - result.startTime)
+        }
+    }
+}

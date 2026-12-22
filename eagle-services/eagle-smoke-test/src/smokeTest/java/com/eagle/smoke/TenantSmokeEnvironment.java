@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit;
 /** 两种部署共用的租户验收入口和隔离测试凭据。 */
 abstract class TenantSmokeEnvironment implements AutoCloseable {
 
+    final CandidateDiagnostics diagnostics = new CandidateDiagnostics();
     final String keyStorePassword = UUID.randomUUID().toString();
     final String adminPassword = UUID.randomUUID().toString();
 
@@ -41,7 +42,9 @@ abstract class TenantSmokeEnvironment implements AutoCloseable {
     static void startPrimary(String name, GenericContainer<?> container) throws IOException, InterruptedException {
         String run = System.getenv("EAGLE_P3_RUN");
         long before = System.nanoTime();
+        CandidateDiagnostics.mark("starting " + name);
         container.start();
+        CandidateDiagnostics.elapsed("ready " + name, before);
         if (run == null) {
             return;
         }

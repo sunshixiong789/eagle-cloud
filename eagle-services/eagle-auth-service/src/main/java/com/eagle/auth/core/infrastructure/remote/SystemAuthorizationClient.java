@@ -44,4 +44,12 @@ public interface SystemAuthorizationClient {
     AuthorizationInfoDto findByAccountId(
             @PathVariable Long accountId,
             @RequestParam(value = "tenantId", required = false) @Nullable String tenantId);
+    /**
+     * 根据上次确认的选择解析默认授权，失效成员回退至其他可用成员。
+     * @param accountId 账号 ID
+     * @param preferred 最近成功切换的租户，仅作为排序提示
+     * @return 权威授权结果，查询失败时禁止以缓存授予权限
+     */
+    @GetExchange("/{accountId}")
+    AuthorizationInfoDto findPreferred(@PathVariable Long accountId, @RequestParam("preferredTenantId") String preferred);
 }

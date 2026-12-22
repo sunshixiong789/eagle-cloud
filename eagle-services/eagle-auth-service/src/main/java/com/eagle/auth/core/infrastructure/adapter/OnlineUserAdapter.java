@@ -262,6 +262,13 @@ public class OnlineUserAdapter implements OnlineUserPort {
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional
+    public void forceLogoutByStaff(String tokenId, long actorId, String requestId) {
+        RevocationAudit.bind(jdbc, "STAFF_REVOKE", actorId, requestId);
+        forceLogout(tokenId);
+    }
+
+    @Override
     public void forceLogout(String tokenId) {
         try {
             beginRevocation(tokenId);
@@ -292,7 +299,17 @@ public class OnlineUserAdapter implements OnlineUserPort {
     }
 
     private void clearAuthorization(String token) {
-        jdbc.update("DELETE FROM oauth2_authorization WHERE eagle_access_jti = ?", token);
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                && Boolean.TRUE.equals(jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection ->
+                        "PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())))) {
+            // 定时清理没有外层事务，设置来源和删除必须在同一条语句内完成。
+            jdbc.update("""
+                    WITH audit AS MATERIALIZED (SELECT set_config('eagle.revocation','BACKGROUND_CLEANUP',true))
+                    DELETE FROM oauth2_authorization USING audit WHERE eagle_access_jti = ?
+                    """, token);
+        } else {
+            jdbc.update("DELETE FROM oauth2_authorization WHERE eagle_access_jti = ?", token);
+        }
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override

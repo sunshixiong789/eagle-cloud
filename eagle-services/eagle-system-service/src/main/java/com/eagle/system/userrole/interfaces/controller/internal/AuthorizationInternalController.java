@@ -29,14 +29,18 @@ public class AuthorizationInternalController {
      *
      * @param accountId 认证账号 ID
      * @param tenantId  可选目标租户编码
+     * @param preferredTenantId 无显式租户时优先选择的活跃成员
      * @return 用户存在返回 200 + AuthorizationView;不存在返回 404 Not Found
      */
     @GetMapping("/{accountId}")
     public ResponseEntity<AuthorizationView> findByAccountId(
             @PathVariable Long accountId,
-            @RequestParam(value = "tenantId", required = false) @Nullable String tenantId) {
-        return authorizationQueryApplicationService.findByAccountId(accountId, tenantId)
-                .map(AuthorizationView::of)
+            @RequestParam(value = "tenantId", required = false) @Nullable String tenantId,
+            @RequestParam(value = "preferredTenantId", required = false) @Nullable String preferredTenantId) {
+        var result = tenantId == null && preferredTenantId != null
+                ? authorizationQueryApplicationService.findPreferred(accountId, preferredTenantId)
+                : authorizationQueryApplicationService.findByAccountId(accountId, tenantId);
+        return result.map(AuthorizationView::of)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }

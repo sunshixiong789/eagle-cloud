@@ -233,6 +233,8 @@ class OutboxMaintenanceTest {
                 var gauge = registry.get("eagle.outbox.oldest.pending").gauge();
 
                 assertThat(gauge.value()).isEqualTo(45.5);
+                assertThat(registry.get("eagle.outbox.last.success").gauge().value()).isEqualTo(NOW.getEpochSecond());
+                assertThat(registry.get("eagle.outbox.sample.failures").functionCounter().count()).isZero();
                 assertThat(gauge.value()).isZero();
                 assertThat(gauge.value()).isZero();
             } finally {
@@ -257,6 +259,8 @@ class OutboxMaintenanceTest {
             try {
                 maintenance.bindTo(registry);
                 assertThat(registry.get("eagle.outbox.oldest.pending").gauge().value()).isNaN();
+                assertThat(registry.get("eagle.outbox.last.success").gauge().value()).isZero();
+                assertThat(registry.get("eagle.outbox.sample.failures").functionCounter().count()).isEqualTo(1);
             } finally {
                 registry.close();
             }

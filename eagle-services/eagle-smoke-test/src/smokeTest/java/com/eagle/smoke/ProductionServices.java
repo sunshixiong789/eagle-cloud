@@ -192,6 +192,7 @@ final class ProductionServices extends TenantSmokeEnvironment {
         }
 
         startApplications();
+        diagnostics.start(this);
     }
 
     @Override
@@ -395,6 +396,7 @@ final class ProductionServices extends TenantSmokeEnvironment {
 
     @Override
     public void close() {
+        diagnostics.stop();
         try (network; postgres; redis; rabbit; consul; minio; sms; authEntry; system; auth; gateway; systemPeer; authPeer; gatewayPeer) {
             // 按启动的相反顺序关闭服务和基础设施。
         }

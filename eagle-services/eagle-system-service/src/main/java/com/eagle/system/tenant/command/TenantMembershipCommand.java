@@ -45,7 +45,7 @@ public interface TenantMembershipCommand {
     void removeAllMembershipsForAccount(Long accountId);
 
     /**
-     * 节流刷新指定租户成员的最近活跃时间（独立事务写入，避免污染外层只读授权查询）。
+     * 独立事务刷新成员活跃时间，仅连续触达同一租户时节流。授权查询不得调用，登录选择由 Auth 确认。
      *
      * @param tenantId  租户业务编码
      * @param accountId 认证账号 ID

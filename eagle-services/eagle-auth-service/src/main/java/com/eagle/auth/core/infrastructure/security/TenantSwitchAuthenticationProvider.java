@@ -60,6 +60,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class TenantSwitchAuthenticationProvider implements AuthenticationProvider {
 
+    private final TenantSelectionStore selections;
     private final BlacklistAwareJwtDecoder jwtDecoder;
     private final AccountRepository accountRepository;
     private final BlacklistChecker blacklistChecker;
@@ -84,6 +85,7 @@ public class TenantSwitchAuthenticationProvider implements AuthenticationProvide
             throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.UNAUTHORIZED_CLIENT));
         }
 
+        long selectionOrder = selections.begin();
         Jwt jwt = decodeUserJwt(switchAuth.getSubjectToken());
         String username = resolveUsername(jwt);
         Account account = accountRepository.findByUsername(username)
@@ -109,7 +111,7 @@ public class TenantSwitchAuthenticationProvider implements AuthenticationProvide
         Set<String> authorizedScopes = resolveAuthorizedScopes(registeredClient, switchAuth.getScopes());
 
         return TenantContextHolder.runAsTenant(targetTenantId, () ->
-                generateTokens(eagleUser, registeredClient, clientPrincipal, authorizedScopes));
+                generateTokens(eagleUser, registeredClient, clientPrincipal, authorizedScopes, selectionOrder));
     }
 
     @Override
@@ -180,7 +182,7 @@ public class TenantSwitchAuthenticationProvider implements AuthenticationProvide
             EagleUser eagleUser,
             RegisteredClient registeredClient,
             OAuth2ClientAuthenticationToken clientPrincipal,
-            Set<String> authorizedScopes) {
+            Set<String> authorizedScopes, long selectionOrder) {
         UsernamePasswordAuthenticationToken userAuthentication =
                 new UsernamePasswordAuthenticationToken(
                         eagleUser.getUsername(), null, eagleUser.getAuthorities());
@@ -218,6 +220,7 @@ public class TenantSwitchAuthenticationProvider implements AuthenticationProvide
         OAuth2Authorization.Builder authzBuilder = OAuth2Authorization
                 .withRegisteredClient(registeredClient)
                 .principalName(eagleUser.getUsername())
+                .attribute(TenantSelectionStore.ORDER, selectionOrder)
                 .authorizationGrantType(TenantSwitchAuthenticationToken.TENANT_SWITCH)
                 .authorizedScopes(authorizedScopes)
                 .attribute(Principal.class.getName(), userAuthentication);

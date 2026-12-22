@@ -72,7 +72,7 @@ class AuthorizationQueryTenantTest {
     @BeforeEach
     void setUp() {
         authQueryService = new AuthorizationQueryApplicationService(
-                userRepository, roleRepository, tenantMembershipQuery, tenantMembershipCommand, Optional.empty());
+                userRepository, roleRepository, tenantMembershipQuery, Optional.empty());
         accountEventService = new AccountEventApplicationService(
                 userRepository, accountLifecycle, roleRepository, adminProperties,
                 tenantMembershipCommand, Optional.empty());
@@ -147,7 +147,19 @@ class AuthorizationQueryTenantTest {
         }
 
         @Test
-        @DisplayName("enabled=true 指定目标租户返回目标租户与启用角色，并显式经 tenant::command 刷新活跃时间")
+        @DisplayName("最近租户只用作选择提示，成员失效后按权威结果回退且不写活跃时间")
+        void shouldResolveFallbackWhenPreferredMembershipIsUnavailable() {
+            enableMultiTenancy();
+            when(userRepository.findByAccountId(42L)).thenReturn(Optional.of(User.create(42L, "alice", null, null)));
+            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(42L))).thenReturn(Map.of());
+            when(tenantMembershipQuery.resolvePreferred(42L, "closed"))
+                    .thenReturn(Optional.of(new TenantAuthorizationSnapshot("other", Set.of(), true)));
+            assertThat(authQueryService.findPreferred(42L, "closed").orElseThrow().tenantId()).isEqualTo("other");
+            verifyNoInteractions(tenantMembershipCommand);
+        }
+
+        @Test
+        @DisplayName("enabled=true 指定目标租户返回目标租户与启用角色，且查询不刷新活跃时间")
         void shouldResolveRequestedTenantAndActiveRoles() {
             enableMultiTenancy();
             User user = User.create(42L, "alice", null,
@@ -169,7 +181,7 @@ class AuthorizationQueryTenantTest {
 
             assertThat(result.tenantId()).isEqualTo("t_acme");
             assertThat(result.roleCodes()).containsExactly("editor");
-            verify(tenantMembershipCommand).touchLastActive("t_acme", 42L);
+            verifyNoInteractions(tenantMembershipCommand);
         }
 
         @Test

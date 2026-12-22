@@ -24,9 +24,9 @@
 | Auth | System | GET | `/internal/online-users/count` | `SCOPE_sessions.read` | tenant 可省略表示平台。返回去重人数，读取中断返回 503 | long |
 | Auth | System | GET | `/internal/online-users/belongs` | `SCOPE_sessions.read` | tenant 和 tokenId 必填。仅归属匹配返回 true | boolean |
 | `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/online-users/by-account/{accountId}` | `SCOPE_sessions.read` | 200 返回 JTI 字符串列表 | — |
-| `eagle-auth-service` | `eagle-system-service` | `DELETE` | `/internal/online-users/{tokenId}` | `SCOPE_sessions.revoke` | 200/204 强制下线成功 | — |
+| `eagle-auth-service` | `eagle-system-service` | `DELETE` | `/internal/online-users/{tokenId}` | `SCOPE_sessions.revoke` | 必填 actorId、requestId，由 System 从当前操作人和请求上下文提取。先升级调用端，强退结果与审计按请求关联 | — |
 | `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/account-blacklist/{accountId}` | `SCOPE_blacklist.read` | 200 返回黑名单记录；204 无记录 | [auth-account-blacklist.json](auth-account-blacklist.json) |
-| `eagle-system-service` | `eagle-auth-service` | `GET` | `/internal/authorization/{accountId}` | `SCOPE_internal.authz.read` | 200 返回姓名与角色码；404 不存在 | [system-authorization-view.json](system-authorization-view.json) |
+| `eagle-system-service` | `eagle-auth-service` | `GET` | `/internal/authorization/{accountId}` | `SCOPE_internal.authz.read` | 只读。显式 tenantId 优先，无指定租户时 Auth 可传 preferredTenantId，失效成员按可用成员排序回退。404 表示不存在 | [system-authorization-view.json](system-authorization-view.json) |
 | `eagle-system-service` | `eagle-auth-service` | `POST` | `/internal/users/from-account` | `SCOPE_internal.users.sync` | 204 幂等同步创建（与 `AccountRegistered.json` 同构）。缺少 accountId 或用户名为空白返回 400 | [../AccountRegistered.json](../AccountRegistered.json) |
 | `eagle-system-service` | `eagle-auth-service` | `DELETE` | `/internal/users/from-account/{accountId}` | `SCOPE_internal.users.sync` | 204 幂等同步删除 | — |
 

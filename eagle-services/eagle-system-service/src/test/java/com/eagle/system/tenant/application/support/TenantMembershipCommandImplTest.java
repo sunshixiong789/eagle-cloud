@@ -160,6 +160,25 @@ class TenantMembershipCommandImplTest {
     }
 
     @Test
+    @DisplayName("一分钟内从 B 切回 A 必须刷新 A，连续触达 A 只写一次")
+    void shouldRefreshAOnceWhenReturningFromBWithinThrottleWindow() {
+        var first = TenantMember.create("t_acme", 42L, false, Set.of(10L));
+        var second = TenantMember.create("t_beta", 42L, false, Set.of(11L));
+        first.touchLastActive(LocalDateTime.now().minusSeconds(20));
+        second.touchLastActive(LocalDateTime.now().minusSeconds(10));
+        when(tenantMemberRepository.findByTenantIdAndAccountId("t_acme", 42L))
+                .thenReturn(Optional.of(first));
+        when(tenantMemberRepository.findByAccountIdAndStatusWithRoles(42L, TenantMemberStatus.ACTIVE))
+                .thenReturn(List.of(first, second));
+
+        command.touchLastActive("t_acme", 42L);
+        command.touchLastActive("t_acme", 42L);
+
+        verify(tenantMemberRepository).save(first);
+        assertThat(first.getLastActiveAt()).isAfter(second.getLastActiveAt());
+    }
+
+    @Test
     @DisplayName("touchLastActive 应刷新活跃时间并在 1 分钟内节流跳过写入")
     void shouldTouchLastActiveAndThrottleWithinOneMinute() {
         TenantMember member = TenantMember.create("t_acme", 42L, false, Set.of(10L));

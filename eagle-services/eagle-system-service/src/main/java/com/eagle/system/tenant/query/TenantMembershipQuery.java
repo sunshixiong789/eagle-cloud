@@ -49,6 +49,14 @@ public interface TenantMembershipQuery {
             boolean isPlatformSuperAdmin);
 
     /**
+     * 从可用且活跃的成员中优先选择已确认租户。
+     * @param accountId 账号 ID
+     * @param preferred 已确认租户，不用于授予成员身份
+     * @return 优先租户不可用时回退至原排序，无可用成员时为空
+     */
+    Optional<TenantAuthorizationSnapshot> resolvePreferred(Long accountId, String preferred);
+
+    /**
      * 批量查询指定租户下启用状态成员各自绑定的角色 ID 集合。
      *
      * @param tenantId   租户业务编码

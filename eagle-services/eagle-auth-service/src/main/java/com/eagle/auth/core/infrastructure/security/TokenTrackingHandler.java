@@ -47,6 +47,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class TokenTrackingHandler implements AuthenticationSuccessHandler {
 
+    private final TenantSelectionStore selections;
     private final OnlineUserPort onlineUserPort;
     private final OAuth2AuthorizationService authorizationService;
 
@@ -130,6 +131,12 @@ public class TokenTrackingHandler implements AuthenticationSuccessHandler {
                 tenantId
         );
         onlineUserPort.trackLogin(info);
+        if (accountId != null && tenantId != null
+                && TenantSwitchAuthenticationToken.TENANT_SWITCH.equals(authorization.getAuthorizationGrantType())
+                && "tenant_switch".equals(request.getParameter("grant_type"))
+                && authorization.getAttribute(TenantSelectionStore.ORDER) instanceof Number order) {
+            selections.confirm(accountId, tenantId, order.longValue());
+        }
         log.debug("Tracked online user: {}, jti: {}", sub, jti);
     }
 

@@ -11,6 +11,16 @@
 {{- if or (lt (int .Values.rollingExtra) 0) (lt (int $replicas) 1) (and .Values.autoscaling.enabled (lt (int $replicas) (int .Values.autoscaling.minReplicas))) -}}
 {{- fail "invalid replica or rolling budget" -}}
 {{- end -}}
+{{- if and (not $mono) .Values.database.host -}}
+{{- if .Values.extraEnvFrom -}}
+{{- fail "approved database environment cannot use extraEnvFrom" -}}
+{{- end -}}
+{{- range .Values.extraEnv -}}
+{{- if regexMatch "^(DB_(HOST|PORT|NAME|POOL_MAX)$|SPRING_DATASOURCE|SPRING_APPLICATION_JSON|SPRING_CONFIG|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|JAVA_OPTS)" .name -}}
+{{- fail "cannot override approved database environment" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- if and $stateful (or (lt (int .Values.database.pool) 1) (gt (mul .Values.database.pool (add $replicas .Values.rollingExtra)) (int64 .Values.database.allocated))) -}}
 {{- fail "connection pools exceed allocated database budget" -}}
 {{- end -}}
@@ -97,6 +107,14 @@ spec:
             {{- if $stateful }}
             - name: DB_POOL_MAX
               value: {{ .Values.database.pool | quote }}
+            {{- if and (not $mono) .Values.database.host }}
+            - name: DB_HOST
+              value: {{ .Values.database.host | quote }}
+            - name: DB_PORT
+              value: {{ .Values.database.port | quote }}
+            - name: DB_NAME
+              value: {{ .Values.database.name | quote }}
+            {{- end }}
             {{- end }}
             {{- if $mono }}
             - name: EAGLE_DEPLOYMENT_SPEC

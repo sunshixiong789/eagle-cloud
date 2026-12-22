@@ -185,6 +185,9 @@ class TenantMembershipQueryImplTest {
 
             assertThat(result).isPresent();
             assertThat(result.get().tenantId()).isEqualTo("t_two");
+            assertThat(query.resolvePreferred(42L, "t_one").orElseThrow().tenantId()).isEqualTo("t_one");
+            assertThat(query.resolvePreferred(42L, "t_susp").orElseThrow().tenantId()).isEqualTo("t_two");
+            assertThat(query.resolvePreferred(42L, "removed").orElseThrow().tenantId()).isEqualTo("t_two");
             assertThat(result.get().roleIds()).containsExactly(3L);
             verify(tenantMemberRepository, never()).save(any());
         }

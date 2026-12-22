@@ -7,6 +7,9 @@ import java.util.function.Supplier;
 import com.eagle.system.operations.infrastructure.remote.AuthOnlineUserClient;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import com.eagle.resource.server.util.SecurityUtils;
+import com.eagle.common.dto.ErrorResult;
+import org.slf4j.MDC;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
@@ -44,7 +47,12 @@ public class OnlineSessionAdapter implements OnlineSessionPort {
      */
     @Override
     public void forceLogout(String tokenId) {
-        onlineUserClient.forceLogout(tokenId);
+        Long actor = SecurityUtils.getCurrentUserId();
+        String request = MDC.get(ErrorResult.MDC_REQUEST_ID);
+        if (actor == null || request == null || request.isBlank()) {
+            throw new IllegalStateException("强制下线缺少已认证的操作人或请求标识");
+        }
+        onlineUserClient.forceLogout(tokenId, actor, request);
     }
 
     private static <T> T read(Supplier<T> request) {

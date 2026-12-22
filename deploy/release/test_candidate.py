@@ -382,10 +382,109 @@ class PromotionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             admission.verify_docker(self.manifest, [dict(item, Image="wrong")], [name])
         deployment, replicasets, pods = self.rollout()
-        admission.verify_rollout(self.manifest, name, deployment, replicasets, pods)
+        admission.verify_rollout(self.manifest, name, deployment, replicasets, pods, self.pool_policy())
         pods[-1]["status"]["containerStatuses"][0]["imageID"] = "wrong"
         with self.assertRaises(ValueError):
-            admission.verify_rollout(self.manifest, name, deployment, replicasets, pods)
+            admission.verify_rollout(self.manifest, name, deployment, replicasets, pods, self.pool_policy())
+
+    def split_approval(self):
+        pools = {name: dict(minReplicas=2, minNodes=2, maxReplicas=2, rollingExtra=0, pool=20,
+                            cluster="shared", database="eagle_" + name) for name in ("auth", "system")}
+        pools["gateway"] = dict(minReplicas=2, minNodes=2)
+        pools["databases"] = dict(shared=dict(host="postgres", port=5432, limit=100, reserved=20, background=0))
+        return dict(mode="services", kubernetes=pools)
+
+    def pool_policy(self, name="system"):
+        return admission.kubernetes_topology(self.split_approval())[name]
+
+    def test_split_pools_reject_overcommit_and_allow_distinct_servers(self):
+        for change in (dict(maxReplicas=3), dict(rollingExtra=1), dict(pool=30)):
+            approval = self.split_approval()
+            values = approval["kubernetes"]
+            values["system"].update(change)
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "需 120"):
+                admission.kubernetes_topology(approval)
+            shared = values["databases"]["shared"]
+            shared.update(limit=125, background=5)
+            policy = admission.kubernetes_topology(approval)["system"]
+            data = self.rollout(policy=policy)
+            admission.verify_rollout(self.manifest, "system", *data, policy)
+            values["system"]["cluster"] = "other"
+            values["databases"]["other"] = dict(shared, limit=85)
+            with self.assertRaisesRegex(ValueError, "重复分配"):
+                admission.kubernetes_topology(approval)
+            values["databases"]["other"]["host"] = "second"
+            shared.update(limit=65)
+            admission.kubernetes_topology(approval)
+            shared.update(limit=64)
+            with self.assertRaisesRegex(ValueError, "超限"):
+                admission.kubernetes_topology(approval)
+
+    def test_split_runtime_requires_matching_templates_autoscaler_and_live_pool(self):
+        policy = self.pool_policy()
+        for which in range(4):
+            deployment, rs, pods = self.rollout()
+            if which == 0:
+                deployment["spec"]["strategy"]["rollingUpdate"]["maxSurge"] = 1
+            else:
+                target = [deployment["spec"]["template"], rs[0]["spec"]["template"], pods[-1]][which-1]
+                target["spec"]["containers"][0]["env"][0]["value"] = "30"
+            with self.assertRaises(ValueError):
+                admission.verify_rollout(self.manifest, "system", deployment, rs, pods, policy)
+        app = "eagle-system-service"
+        item = dict(spec=dict(scaleTargetRef=dict(kind="Deployment", name=app), minReplicas=2, maxReplicas=3))
+        with self.assertRaises(ValueError):
+            admission.verify_autoscaling(app, [item], policy)
+        admission.verify_autoscaling(app, [], policy)
+        approval = self.split_approval()
+        approval["kubernetes"]["databases"]["shared"]["limit"] = 120
+        approval["kubernetes"]["system"]["maxReplicas"] = 3
+        elastic = admission.kubernetes_topology(approval)["system"]
+        admission.verify_autoscaling(app, [item], elastic)
+        for invalid in ([], [item, item], [dict(spec=dict(item["spec"], maxReplicas=4))]):
+            with self.assertRaises(ValueError):
+                admission.verify_autoscaling(app, invalid, elastic)
+        policy.check_hikari('hikaricp_connections_max{pool="main"} 20.0')
+        for metrics in ("", "hikaricp_connections_max NaN", "hikaricp_connections_max 30",
+                        "hikaricp_connections_max 20\nhikaricp_connections_max 20"):
+            with self.assertRaises(ValueError):
+                policy.check_hikari(metrics)
+
+    def test_split_reads_each_live_pool_through_pod_proxy_and_rejects_one_drift(self):
+        for maximum in (2, 3):
+            approval = self.split_approval()
+            approval["kubernetes"]["databases"]["shared"]["limit"] = 120
+            approval["kubernetes"]["system"]["maxReplicas"] = maximum
+            policies = admission.kubernetes_topology(approval)
+            deployment, sets, pods = self.rollout(policy=policies["system"])
+            app = "eagle-system-service"
+            hpa = dict(spec=dict(scaleTargetRef=dict(kind="Deployment", name=app),
+                                 minReplicas=2, maxReplicas=maximum))
+            fixtures = {"deployment": deployment, "replicasets": dict(items=sets), "pods": dict(items=pods),
+                        "horizontalpodautoscalers.autoscaling": dict(items=[hpa] if maximum > 2 else [])}
+            for drift in (False, True):
+                reads = []
+
+                def kubectl(command, **kwargs):
+                    self.assertEqual(command[:4], ["kubectl", "-n", "blue", "get"])
+                    resource, name = command[4:6]
+                    if resource == "--raw":
+                        self.assertEqual(name, f"/api/v1/namespaces/blue/pods/test-{len(reads)}:18080/proxy/actuator/prometheus")
+                        reads.append(name)
+                        return "hikaricp_connections_max " + ("30" if drift and len(reads) == 2 else "20")
+                    if resource == "node":
+                        return json.dumps(dict(metadata=dict(name=name, labels={"kubernetes.io/hostname": name}),
+                                               status=dict(conditions=[dict(type="Ready", status="True")])))
+                    return json.dumps(fixtures[resource])
+
+                with self.subTest(maximum=maximum, drift=drift), patch.object(
+                        admission.subprocess, "check_output", side_effect=kubectl):
+                    if drift:
+                        with self.assertRaisesRegex(ValueError, "Hikari"):
+                            admission.verify_kubernetes(self.manifest, ["system"], "blue", policies=policies)
+                    else:
+                        admission.verify_kubernetes(self.manifest, ["system"], "blue", policies=policies)
+                    self.assertEqual(len(reads), 2)
 
     def mono_policy(self, mode="ha", minimum=2, maximum=2):
         lite = mode == "lite"
@@ -428,11 +527,20 @@ class PromotionTest(unittest.TestCase):
                     for key in ("EAGLE_STORAGE_MINIO_ENDPOINT", "EAGLE_STORAGE_MINIO_ACCESS_KEY",
                                 "EAGLE_STORAGE_MINIO_SECRET_KEY", "EAGLE_FILE_BUCKET"):
                         app["env"].append(dict(name=key, valueFrom=dict(secretKeyRef=dict(name=policy.binding, key=key))))
+        if name in ("auth", "system"):
+            policy = policy or self.pool_policy(name)
+            deployment["spec"]["strategy"] = dict(type="RollingUpdate", rollingUpdate=dict(maxSurge=policy.surge))
+            for pod in pods:
+                pod["metadata"]["name"] = "test-" + pod["metadata"]["uid"]
+            for item in [deployment["spec"]["template"], rs["spec"]["template"], *pods]:
+                container = item["spec"]["containers"][0]
+                container["env"] = [dict(name=k, value=v) for k,v in policy.env().items()]
+                container["ports"] = [dict(name="management", containerPort=18080)]
         return deployment, [rs], pods
 
     def test_ready_replicas_must_span_nodes_even_after_scale_down(self):
         for name in (*admission.SPLIT, "monolith"):
-            policy = self.mono_policy() if name == "monolith" else admission.Topology()
+            policy = self.mono_policy() if name == "monolith" else self.pool_policy(name)
             admission.verify_rollout(self.manifest, name, *self.rollout(name), policy)
             for nodes in [("a",), ("a", "a"), ("a", None), ("a", " "), ("a", "a", "a")]:
                 with self.subTest(name=name, nodes=nodes), self.assertRaises(ValueError):
@@ -440,15 +548,16 @@ class PromotionTest(unittest.TestCase):
 
     def test_approved_topology_is_bound_to_envelope_and_each_service(self):
         manifest = dict(self.manifest, reports=self.reports)
-        policies = {name: dict(minReplicas=2, minNodes=2) for name in admission.SPLIT}
-        policies["system"] = dict(minReplicas=3, minNodes=3)
+        policies = self.split_approval()["kubernetes"]
+        policies["system"].update(minReplicas=3, minNodes=3, maxReplicas=3)
+        policies["databases"]["shared"]["limit"] = 120
         checksum = fixture_approval(self.folder, manifest, kubernetes=policies)
         path = self.folder / "approval.json"
         with patch.dict(os.environ, EAGLE_APPROVAL_SHA256=checksum):
             candidate, approval = admission.approved_inputs(path, "services")
             rules = admission.kubernetes_topology(approval)
             values = admission.helm_values(candidate, "system", rules["system"])
-            self.assertEqual(values["topology"], policies["system"])
+            self.assertEqual(values["topology"], dict(minReplicas=3, minNodes=3))
             for nodes in [("a", "b"), ("a", "a", "b")]:
                 with self.assertRaises(ValueError):
                     admission.verify_rollout(candidate, "system", *self.rollout(nodes=nodes), rules["system"])
@@ -567,9 +676,9 @@ class PromotionTest(unittest.TestCase):
         for minimum in (1, None, 2):
             item = dict(spec=dict(spec, minReplicas=minimum)) if minimum else dict(spec=spec)
             with self.subTest(minimum=minimum), self.assertRaisesRegex(ValueError, "HPA"):
-                admission.verify_autoscaling("eagle-system-service", [item], admission.Topology(3, 2))
-        admission.verify_autoscaling("eagle-system-service", [dict(spec=dict(spec, minReplicas=3))],
-                                     admission.Topology(3, 2))
+                admission.verify_autoscaling("eagle-system-service", [item], admission.PoolTopology(3, 2, 4))
+        admission.verify_autoscaling("eagle-system-service", [dict(spec=dict(spec, minReplicas=3, maxReplicas=4))],
+                                     admission.PoolTopology(3, 2, 4))
 
     def test_current_ha_rollout_rejects_missing_node_and_stale_host_distribution(self):
         policy = self.mono_policy(minimum=3, maximum=3)
@@ -605,7 +714,7 @@ class PromotionTest(unittest.TestCase):
                     parent = parent[int(key) if key.isdigit() else key]
                 parent[last] = value
                 with self.assertRaises(ValueError):
-                    admission.verify_rollout(self.manifest, "system", *resources)
+                    admission.verify_rollout(self.manifest, "system", *resources, self.pool_policy())
 
     def test_lite_requires_a_bound_claim_at_runtime(self):
         policy = self.mono_policy("lite")
@@ -649,8 +758,9 @@ class PromotionTest(unittest.TestCase):
                 second["metadata"]["deletionTimestamp"] = "now"
             outputs = [json.dumps(item) for item in (deployment, dict(items=replicasets), dict(items=pods),
                        node("node-a"), second, dict(items=[]), dict(items=latest), final)]
+            outputs[5:5] = ["hikaricp_connections_max 20"] * 2
             with self.subTest(case=case), patch.object(admission.subprocess, "check_output", side_effect=outputs) as run:
-                policies = {"system": admission.Topology()}
+                policies = {"system": self.pool_policy()}
                 if case == "ok":
                     admission.verify_kubernetes(self.manifest, ["system"], "local", "local-only", policies=policies)
                     self.assertEqual(len(run.call_args_list), len(outputs))

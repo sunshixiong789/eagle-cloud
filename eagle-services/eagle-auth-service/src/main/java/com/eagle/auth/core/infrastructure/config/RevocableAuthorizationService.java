@@ -29,6 +29,9 @@ public class RevocableAuthorizationService implements OAuth2AuthorizationService
             return;
         }
         if (access.isInvalidated() || (refresh != null && refresh.isInvalidated())) {
+            com.eagle.auth.core.infrastructure.adapter.RevocationAudit.bind(jdbc, "USER_LOGOUT",
+                    claims.get(com.eagle.common.constant.SecurityConstants.DETAILS_USER_ID),
+                    org.slf4j.MDC.get(com.eagle.common.dto.ErrorResult.MDC_REQUEST_ID));
             sessions.forceLogout(jti);
             delegate.remove(authorization);
             return;
