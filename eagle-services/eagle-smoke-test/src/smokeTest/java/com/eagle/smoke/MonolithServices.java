@@ -154,16 +154,30 @@ final class MonolithServices extends TenantSmokeEnvironment {
                 old.withCreateContainerCmdModifier(cmd -> java.util.Objects.requireNonNull(cmd.getHostConfig())
                         .withBinds(new Bind(volume, new Volume("/data/eagle/storage"))));
             }
+            String previousToken = null;
+            long previousDeadline = 0;
             try {
                 old.start();
                 verifyRollback("monolith", old);
                 ReliabilityProbe.previousWrite(endpoint(old, 8080), token, true);
+                if (!clustered) {
+                    previousToken = MultiTenancySmokeTest.loginPkce(endpoint(old, 8080),
+                            ProductionServices.ADMIN_USERNAME, adminPassword());
+                    previousDeadline = PreviousSessionProbe.deadline(this, previousToken);
+                }
             } finally {
                 old.stop();
                 if (!clustered) {
+                    if (old.isRunning()) {
+                        throw new IllegalStateException("旧写入端仍在运行");
+                    }
+                    PreviousSessionProbe.invalidate(this);
                     app.start();
                     verifyImage("monolith", app);
                 }
+            }
+            if (previousToken != null) {
+                PreviousSessionProbe.verify(this, previousToken, token, previousDeadline);
             }
         }
     }

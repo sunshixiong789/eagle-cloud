@@ -18,7 +18,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import tools.jackson.databind.ObjectMapper;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Iterator;
 import java.util.List;
@@ -182,46 +181,66 @@ class OnlineUserAdapterTest {
         @Test
         @DisplayName("强退按会话剩余毫秒数撤销，再删除在线记录")
         void shouldRevokeBeforeCleanupWhenSessionExists() {
-            when(redisTemplate.getExpire("online:users:" + JTI, TimeUnit.MILLISECONDS)).thenReturn(120001L);
+            String body = objectMapper.writeValueAsString(info(120L));
             when(redisTemplate.opsForValue()).thenReturn(valueOps);
-            when(valueOps.setIfAbsent(any(), any(), any(Duration.class))).thenReturn(true);
+            when(valueOps.get("online:users:" + JTI)).thenReturn(body);
+            when(redisTemplate.execute(eq(OnlineIndexScripts.UPDATE), any(), any(Object[].class))).thenReturn(1L);
+            when(redisTemplate.execute(eq(OnlineMaintenanceScripts.ACK), any(), any(Object[].class))).thenReturn(1L);
             adapter.forceLogout(JTI);
-            var order = org.mockito.Mockito.inOrder(valueOps, redisTemplate);
-            order.verify(valueOps).setIfAbsent("token:blacklist:" + JTI, "1", Duration.ofMillis(120001));
-            order.verify(redisTemplate).delete("online:users:" + JTI);
+            var order = org.mockito.Mockito.inOrder(redisTemplate, jdbc);
+            order.verify(redisTemplate).execute(eq(OnlineIndexScripts.UPDATE), any(),
+                    eq("logout"), eq("global"), eq("u:1"), eq(JTI), any(), eq(body), eq("120"), eq(""));
+            order.verify(jdbc).update("DELETE FROM oauth2_authorization WHERE eagle_access_jti = ?", JTI);
+            order.verify(redisTemplate).execute(eq(OnlineMaintenanceScripts.ACK), any(), eq(JTI));
         }
 
         @Test
         @DisplayName("重试强退不覆盖已有撤销期限，缺失在线记录时使用默认期限")
         void shouldPreserveRevocationWhenRetried() {
-            when(redisTemplate.getExpire("online:users:" + JTI, TimeUnit.MILLISECONDS)).thenReturn(-1L);
             when(redisTemplate.opsForValue()).thenReturn(valueOps);
-            when(valueOps.setIfAbsent(any(), any(), any(Duration.class))).thenReturn(false);
+            when(redisTemplate.execute(eq(OnlineIndexScripts.UPDATE), any(), any(Object[].class))).thenReturn(1L);
+            when(redisTemplate.execute(eq(OnlineMaintenanceScripts.ACK), any(), any(Object[].class))).thenReturn(1L);
             adapter.forceLogout(JTI);
-            verify(valueOps).setIfAbsent(any(), any(), eq(Duration.ofSeconds(3600L)));
+            verify(redisTemplate).execute(eq(OnlineIndexScripts.UPDATE), any(),
+                    eq("logout"), eq("global"), eq(""), eq(JTI), eq(""), eq(""), eq("0"), eq(""));
             verify(jdbc).update("DELETE FROM oauth2_authorization WHERE eagle_access_jti = ?", JTI);
-            verify(redisTemplate).delete("online:users:" + JTI);
+        }
+
+        @Test
+        @DisplayName("授权删除失败不确认任务，另一个任务仍可完成")
+        void shouldContinueCompensationWhenOneDeleteFails() {
+            when(redisTemplate.execute(eq(OnlineMaintenanceScripts.CLAIM), any(), any(Object[].class)))
+                    .thenReturn("[2,0,0,\"bad\",\"good\"]");
+            when(redisTemplate.opsForValue()).thenReturn(valueOps);
+            when(jdbc.update("DELETE FROM oauth2_authorization WHERE eagle_access_jti = ?", "bad"))
+                    .thenThrow(new IllegalStateException("db"));
+            when(redisTemplate.execute(eq(OnlineMaintenanceScripts.ACK), any(), eq("good"))).thenReturn(1L);
+            adapter.retryRevocations();
+            verify(redisTemplate, never()).execute(eq(OnlineMaintenanceScripts.ACK), any(), eq("bad"));
+            verify(redisTemplate).execute(eq(OnlineMaintenanceScripts.ACK), any(), eq("good"));
         }
 
         @Test
         @DisplayName("Redis 不可用时强退明确失败")
         void shouldRejectLogoutWhenRedisIsDown() {
-            when(redisTemplate.getExpire(any(), any()))
+            when(redisTemplate.opsForValue())
                     .thenThrow(new RedisConnectionFailureException("redis down"));
             assertThrows(ServiceException.class, () -> adapter.forceLogout(JTI));
             assertThrows(ServiceException.class, () -> new NoOpOnlineUserAdapter().forceLogout(JTI));
             verify(redisTemplate, never()).delete((String) any());
+            org.mockito.Mockito.verifyNoInteractions(jdbc);
         }
 
         @Test
         @DisplayName("写黑名单失败或结果不明时保留在线记录供重试")
         void shouldRetainSessionWhenRevocationIsUnconfirmed() {
             when(redisTemplate.opsForValue()).thenReturn(valueOps);
-            when(valueOps.setIfAbsent(any(), any(), any(Duration.class)))
+            when(redisTemplate.execute(eq(OnlineIndexScripts.UPDATE), any(), any(Object[].class)))
                     .thenThrow(new RedisConnectionFailureException("redis down")).thenReturn(null);
             assertThrows(ServiceException.class, () -> adapter.forceLogout(JTI));
             assertThrows(ServiceException.class, () -> adapter.forceLogout(JTI));
             verify(redisTemplate, never()).delete((String) any());
+            org.mockito.Mockito.verifyNoInteractions(jdbc);
         }
     }
 

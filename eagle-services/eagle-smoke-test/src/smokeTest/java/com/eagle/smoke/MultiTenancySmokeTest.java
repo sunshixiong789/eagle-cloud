@@ -337,10 +337,19 @@ class MultiTenancySmokeTest {
         for (URI system : systems) {
             send(HTTP, authorized(system, roles, reducedToken), 200);
         }
-        send(HTTP, authorized(gateway, "/accounts/" + aliceAccountId + "/freeze", adminToken)
-                .header("Content-Type", "application/json")
-                .method("PATCH", HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(Map.of("reason", "ADMIN")))), 204);
-        assertRevoked(systems, "freeze", roles, reducedToken, true);
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            long[][] latency = {new long[60], new long[20]};
+            var traffic = pool.submit(() -> {
+                normalTraffic(gateway, adminToken, "revocation-", latency);
+                return true;
+            });
+            send(HTTP, authorized(gateway, "/accounts/" + aliceAccountId + "/freeze", adminToken)
+                    .header("Content-Type", "application/json")
+                    .method("PATCH", HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(Map.of("reason", "ADMIN")))), 204);
+            assertRevoked(systems, "freeze", roles, reducedToken, true);
+            assertThat(traffic.get(60, TimeUnit.SECONDS)).isTrue();
+            checkLatency("U07", latency);
+        }
         var rejected = refresh(refreshEndpoint, reducedGrant, 400);
         assertThat(json(rejected).path("error").asString()).isEqualTo("invalid_grant");
         send(HTTP, authorized(gateway, "/accounts/" + aliceAccountId + "/unfreeze", adminToken)
@@ -1477,27 +1486,36 @@ class MultiTenancySmokeTest {
                 }));
             }
             start.await(10, TimeUnit.SECONDS);
-            for (int i = 0; i < 60; i++) {
-                var read = authorized(gateway, "/system/roles?size=5", admin).header("X-Tenant-Id", "t-file-normal");
-                long begin = System.nanoTime();
-                send(HTTP, read, 200);
-                latencies[0][i] = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - begin);
-                if (i % 3 == 0) {
-                    var write = attachment(gateway, path, admin, "t-file-normal", "normal-" + i, 1024);
-                    begin = System.nanoTime();
-                    send(HTTP, write, 201);
-                    latencies[1][i / 3] = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - begin);
-                }
-            }
+            normalTraffic(gateway, admin, "normal-", latencies);
             for (var future : writers) {
                 assertThat(future.get(60, TimeUnit.SECONDS)).isEqualTo(16);
             }
         }
+        checkLatency("R07", latencies);
+    }
+
+    private static void normalTraffic(URI gateway, String admin, String key, long[][] latencies) throws Exception {
+        String path = "/system/api/files";
+        for (int i = 0; i < 60; i++) {
+            var read = authorized(gateway, "/system/roles?size=5", admin).header("X-Tenant-Id", "t-file-normal");
+            long begin = System.nanoTime();
+            send(HTTP, read, 200);
+            latencies[0][i] = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - begin);
+            if (i % 3 == 0) {
+                var write = attachment(gateway, path, admin, "t-file-normal", key + i, 1024);
+                begin = System.nanoTime();
+                send(HTTP, write, 201);
+                latencies[1][i / 3] = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - begin);
+            }
+        }
+    }
+
+    private static void checkLatency(String scenario, long[][] latencies) {
         for (var samples : latencies) {
             java.util.Arrays.sort(samples);
             long p95 = samples[(int) Math.ceil(samples.length * .95) - 1];
             long p99 = samples[(int) Math.ceil(samples.length * .99) - 1];
-            System.out.printf("R07 samples=%d p95Ms=%d p99Ms=%d errors=0%n", samples.length, p95, p99);
+            System.out.printf("%s samples=%d p95Ms=%d p99Ms=%d errors=0%n", scenario, samples.length, p95, p99);
             assertThat(p95).isLessThanOrEqualTo(samples.length == 60 ? 300 : 500);
             assertThat(p99).isLessThanOrEqualTo(samples.length == 60 ? 800 : 1500);
         }

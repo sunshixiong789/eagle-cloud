@@ -2,7 +2,11 @@
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection, HTTPSConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import argparse
+import ipaddress
 import json
+import re
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -12,11 +16,114 @@ READY = "/actuator/health/readiness"
 
 
 def endpoint(url):
+    if not isinstance(url, str) or re.search(r"[\s\\%?#]", url):
+        raise ValueError("地址格式错误")
     parsed = urlsplit(url)
     if (parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username is not None
-            or parsed.query or parsed.fragment or parsed.path not in ("", "/")):
+            or parsed.netloc.endswith(":") or parsed.port == 0 or parsed.path not in ("", "/")):
         raise ValueError("请填写不含凭据、路径和参数的入口或管理地址")
+    host = parsed.hostname.removesuffix(".")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        if not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in host.split(".")):
+            raise ValueError("主机名格式错误")
+        if re.fullmatch(r"[0-9.]+", host):
+            raise ValueError("请使用标准 IP 地址")
     return parsed
+
+
+def identity(url):
+    target = endpoint(url)
+    host = target.hostname.removesuffix(".")
+    try:
+        ip = ipaddress.ip_address(host)
+        host = str(getattr(ip, "ipv4_mapped", None) or ip)
+    except ValueError:
+        pass
+    return target.scheme, host, target.port or (443 if target.scheme == "https" else 80)
+
+
+def validate(config):
+    expected = PROFILES[config["profile"]]
+    groups = config["management"]
+    if not isinstance(groups, dict) or set(groups) != set(expected):
+        raise ValueError("监控清单的服务组和规格不符")
+    seen = {identity(config["entry"])}
+    rows = set()
+    for service, urls in groups.items():
+        if not isinstance(urls, list) or not 1 <= len(urls) <= 16:
+            raise ValueError("管理地址数无效")
+        for url in urls:
+            address = identity(url)
+            if address in seen:
+                raise ValueError("入口和所有副本必须使用独立地址")
+            seen.add(address)
+            rows.add((service, address))
+    return rows
+
+
+def reconcile(config, deployed, specs):
+    """将独立发布记录、管理地址与 Prometheus file_sd 逐实例对齐。"""
+    rows = validate(config)
+    desired, actual = set(), set()
+    identifiers = set()
+    for item in deployed:
+        instance = item["instance"]
+        if not isinstance(instance, str) or not instance or instance != instance.strip() or instance in identifiers:
+            raise ValueError("部署实例标识为空或重复")
+        identifiers.add(instance)
+        desired.add((item["service"], instance, identity(item["url"])))
+    if len(desired) != len(rows) or {(s, url) for s, _, url in desired} != rows:
+        raise ValueError("部署实例与管理地址不一致")
+    for spec in specs:
+        labels = spec["labels"]
+        service = labels["service"]
+        if (labels.get("job") != "eagle-" + service.split("-")[0] or not spec["targets"]
+                or set(labels).intersection({"__address__", "__metrics_path__"})):
+            raise ValueError("抓取作业或目标不符")
+        for target in spec["targets"]:
+            address = identity(labels.get("__scheme__", "http") + "://" + target)
+            row = (service, labels.get("instance", target), address)
+            if row in actual:
+                raise ValueError("抓取目标重复")
+            actual.add(row)
+    if desired != actual:
+        raise ValueError("抓取目标、服务或实例标识与部署不一致")
+
+
+def pod_inventory(pods):
+    """只读取 Helm 安装范围内的 Pod 快照，保留未就绪实例，禁止把 Service 地址当副本。"""
+    names = {"eagle-" + name + "-service": name for name in ("auth", "system", "monolith")}
+    names["eagle-gateway-service"] = "gateway-server"
+    result = []
+    for pod in pods["items"]:
+        metadata = pod["metadata"]
+        service = names[metadata["labels"]["app.kubernetes.io/name"]]
+        ports = [port["containerPort"] for container in pod["spec"]["containers"]
+                 for port in container.get("ports", []) if port["name"] == "management"]
+        if len(ports) != 1 or metadata.get("deletionTimestamp") or pod["status"]["phase"] != "Running":
+            raise ValueError("请在部署收敛后核对管理端口和副本")
+        address = ipaddress.ip_address(pod["status"]["podIP"])
+        host = f"[{address}]" if address.version == 6 else str(address)
+        result.append(dict(service=service, instance=metadata["uid"], url=f"http://{host}:{ports[0]}"))
+    return result
+
+
+def check_installation(config):
+    validate(config)
+    for service, minimum in PROFILES[config["profile"]].items():
+        if len(config["management"][service]) < minimum:
+            raise ValueError(f"{service} 未达到安装规格要求的 {minimum} 个副本")
+
+
+def load_inventory(folder):
+    def read(path):
+        return json.loads(path.read_text())
+    config = read(folder / "availability.json")
+    specs = [item for path in sorted((folder / "targets").glob("*.json")) for item in read(path)]
+    reconcile(config, read(folder / "deployed.json"), specs)
+    return config
 
 
 def probe(url, path):
@@ -41,16 +148,13 @@ def probe(url, path):
 def metrics(config):
     profile = config["profile"]
     expected = PROFILES[profile]
+    validate(config)
     groups = config["management"]
-    if set(groups) != set(expected):
-        raise ValueError("监控清单的服务组和规格不符")
     results = []
     with ThreadPoolExecutor(max_workers=12) as pool:
         entry = pool.submit(probe, config["entry"], "/oauth2/jwks")
         tasks = {}
         for name, urls in groups.items():
-            if not isinstance(urls, list) or not 1 <= len(urls) <= 16 or len({endpoint(u).netloc.lower() for u in urls}) != len(urls):
-                raise ValueError("每个副本需要独立管理地址")
             tasks[name] = [pool.submit(probe, url, READY) for url in urls]
         for name, minimum in expected.items():
             labels = f'profile="{profile}",service="{name}"'
@@ -69,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         try:
-            body = metrics(json.loads(Path(__file__).with_name("availability.json").read_text()))
+            body = metrics(load_inventory(Path(__file__).parent))
         except (OSError, ValueError, KeyError, TypeError):
             self.send_error(503, "invalid inventory")
             return
@@ -80,4 +184,14 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    HTTPServer(("0.0.0.0", 9095), Handler).serve_forever()
+    parser = argparse.ArgumentParser()
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", type=Path, help="校验安装目录，要求满足最低副本数")
+    mode.add_argument("--pods", action="store_true", help="从标准输入的 PodList 导出部署记录")
+    options = parser.parse_args()
+    if options.check:
+        check_installation(load_inventory(options.check))
+    elif options.pods:
+        print(json.dumps(pod_inventory(json.load(sys.stdin)), indent=2))
+    else:
+        HTTPServer(("0.0.0.0", 9095), Handler).serve_forever()

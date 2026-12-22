@@ -55,6 +55,7 @@ class RedisFailureSmokeTest {
                 var sessions = new OnlineUserAdapter(template, JsonMapper.builder().build(), jdbc);
                 var lock = new RedisDistributedLock(client);
                 var service = business(client, context, writes);
+                SessionMaintenanceProbe.verify(sessions, template, jdbc, redis);
                 SessionIndexProbe.verify(sessions, template, redis);
                 ResultReplayProbe.beforeRestart(client, context, jdbc);
                 limit(redis, "1");

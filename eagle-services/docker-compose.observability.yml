@@ -45,6 +45,8 @@ services:
     volumes:
       - ./observability/prometheus/availability.py:/probe/availability.py:ro
       - ./observability/prometheus/availability.json:/probe/availability.json:ro
+      - ./observability/prometheus/deployed.json:/probe/deployed.json:ro
+      - ./observability/prometheus/targets:/probe/targets:ro
 
   prometheus:
     image: prom/prometheus:v3.2.1

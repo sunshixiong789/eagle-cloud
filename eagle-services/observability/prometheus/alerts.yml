@@ -1,6 +1,19 @@
 groups:
   - name: eagle-cloud-core
     rules:
+      - alert: EagleOnlineCleanupStalled
+        expr: (eagle_online_revocation_pending > 0) or (eagle_online_revocation_exhausted > 0)
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "会话撤销清理滞留或耗尽 ({{ $labels.service }})"
+      - alert: EagleOnlineIndexInconsistent
+        expr: (eagle_online_index_inconsistencies > 0) or (increase(eagle_online_repair_failures_total[5m]) > 0)
+        labels:
+          severity: warning
+        annotations:
+          summary: "会话索引对账或修复异常 ({{ $labels.service }})"
       # 只汇总仍在采样的副本。默认每分钟采样一次，允许两次抖动和一次抓取延迟。
       - record: eagle:file_recovery:fresh
         expr: |

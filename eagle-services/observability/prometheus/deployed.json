@@ -1,0 +1,17 @@
+[
+  {
+    "service": "gateway-server",
+    "instance": "gateway:18080",
+    "url": "http://gateway:18080"
+  },
+  {
+    "service": "auth",
+    "instance": "auth:19090",
+    "url": "http://auth:19090"
+  },
+  {
+    "service": "system",
+    "instance": "system:18082",
+    "url": "http://system:18082"
+  }
+]

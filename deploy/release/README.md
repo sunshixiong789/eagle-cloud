@@ -76,6 +76,8 @@ python3 -B deploy/release/review_reports.py /path/to/downloaded-run --sha256 "$T
 
 - 精简单体将命名卷挂到 `/data/eagle/storage`，保留持久化数据库、Redis 和签名密钥。多副本单体显式设置 `EAGLE_DEPLOYMENT_REPLICAS` 为副本数，自动扩缩时填上限。配置默认值 1 只适用于单副本，应用无法自行发现未声明的副本。多副本单体和独立 System 的生产配置都须选择 `EAGLE_STORAGE_TYPE=minio` 并共享桶、端点与凭据。
 - 关键状态使用持久化 Redis，配置 `noeviction`、`appendonly yes`、`appendfsync always`。监控可用内存、拒写、磁盘延迟和 AOF 错误。容量不足时扩容或分离缓存，避免淘汰撤销和幂等记录。不同持久化策略须重新验收。Redis 无法确认时，关键操作失败，调用方需保留业务键并核对结果后重试。
+- 回退后再升级须按 [Auth 会话签收步骤](../../eagle-services/eagle-auth-service/README.md#回退再升级签收) 记录旧写入端退出、回填代次、双范围抽查、撤销与其他会话存活结果。Lite 回退验收使用上版镜像实际签发令牌，独占窗口结束后逐项核对，任何一步失败阻断回退读写签收。HA 与三服务部署仍需在现场核对全部写入端和真实实例。
+- 上线前按[可接流告警](../verification/README.md#可接流告警)对齐部署实例、管理地址和抓取清单并运行 `--check`。现场核对独立主机故障域。
 - Auth 与单体运行 PostgreSQL 16 迁移。新增 `oauth2_authorization.eagle_access_jti` 关联当前访问令牌和授权记录。升级前核对历史会话的令牌元数据，缺失有效标识的旧会话需单独复核并安排重新登录。回退旧应用期间不能假定新撤权语义仍然成立。
 
 ## 账号事件纠正与重放

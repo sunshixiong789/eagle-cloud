@@ -107,7 +107,7 @@ def wait(fn, limit):
     raise TimeoutError("采集或通知未在时限内到达")
 
 
-def verify_availability(profile, prom, sink, specs, folder):
+def verify_availability(profile, prom, sink, specs, folder, exporter, deployed):
     expected = len(specs[0]["targets"])
     timings = {}
 
@@ -154,6 +154,10 @@ def verify_availability(profile, prom, sink, specs, folder):
     if expected == 2:
         received("ReadyDegraded", "warning", "resolved", outage)
     check(query(up) == str(expected) and query(ready) == "0", "管理可采但零就绪未复现")
+    for group in specs[1:]:
+        other = group["labels"]["service"]
+        check(query('eagle_ready_replicas{service="' + other + '"}') == str(len(group["targets"])),
+              "单组失联污染了其他组")
     time.sleep(6)
     toggle("primary", True)
     recovered = time.monotonic()
@@ -177,6 +181,18 @@ def verify_availability(profile, prom, sink, specs, folder):
     back = time.monotonic()
     received("TargetsMissing", "critical", "resolved", back)
     wait(lambda: query(up) == str(expected), 30)
+    if profile == "services":
+        # 保持所有应用与抓取正常，只让部署记录漏掉一个实例。
+        events.append(("AvailabilityProbeDown", "critical"))
+        for rows, state in ((deployed[:-1], "firing"), (deployed, "resolved")):
+            snapshot = folder / "inventory-update.json"
+            snapshot.write_text(json.dumps(rows))
+            snapshot.chmod(0o644)
+            start = time.monotonic()
+            docker("cp", str(snapshot), exporter + ":/tmp/deployed.json")
+            received("AvailabilityProbeDown", "critical", state, start)
+            check(query(up) == str(expected), "部署记录误改实际采集")
+            check(query(ready) == ("none" if state == "firing" else str(expected)), "清单错误未阻断就绪输出")
     lines = receipts()
     check(sorted(lines) == sorted(f"Eagle{kind} {level} {state}" for kind, level in events
                                   for state in ("firing", "resolved")), f"漏报、重复或误报 {lines}")
@@ -192,6 +208,8 @@ def main(profile=None):
         docker("network", "create", "--internal", network)
         stack.callback(docker, "network", "rm", network)
 
+        instances = {}
+
         def start(name, image, *args, files=None):
             cid = docker("create", "--network", network, "--network-alias", name,
                          image, *args).decode().strip()
@@ -200,8 +218,15 @@ def main(profile=None):
                 source = Path(tmp) / Path(path).name
                 source.write_text(contents)
                 source.chmod(0o644)
-                docker("cp", str(source), cid + ":" + path)
+                if path.startswith("/tmp/targets/"):
+                    dest = Path(tmp) / "targets"
+                    dest.mkdir()
+                    source.rename(dest / source.name)
+                    docker("cp", str(dest), cid + ":/tmp/")
+                else:
+                    docker("cp", str(source), cid + ":" + path)
             docker("start", cid)
+            instances[name] = cid
             return cid
 
         server = SERVER.replace("delayed = True", "delayed = False") if profile else SERVER
@@ -222,7 +247,24 @@ def main(profile=None):
         inventory = {"profile": "ha" if profile == "files" else profile or "ha", "entry": "http://entry:8080",
                      "management": {name: ["http://" + node for node in addresses]
                                     for name, addresses in groups.items()}}
-        start("availability", PYTHON, "python", "-B", "/tmp/availability.py", files={
+        # 取实际容器的网络别名与发布时记录的服务、实例名比对。注册地址不用探针自行推断。
+        deployed = []
+        observed = set()
+        for name, addresses in groups.items():
+            for target in addresses:
+                alias = target.split(":")[0]
+                node = instances[alias]
+                details = json.loads(docker("inspect", node))[0]
+                aliases = details["NetworkSettings"]["Networks"][network]["Aliases"]
+                check(alias in aliases and details["State"]["Running"], "缺少在役副本别名")
+                check(details["Id"] not in observed, "同一容器重复计入")
+                observed.add(details["Id"])
+                deployed.append(dict(service=name, instance=alias + ":8080", url="http://" + alias + ":8080"))
+        specs = [{"targets": addresses, "labels": {"job": "eagle-" + name.split("-")[0], "service": name}}
+                 for name, addresses in groups.items()]
+        exporter = start("availability", PYTHON, "python", "-B", "/tmp/availability.py", files={
+            "/tmp/deployed.json": json.dumps(deployed),
+            "/tmp/targets/services.json": json.dumps(specs),
             "/tmp/availability.py": (folder / "availability.py").read_text(),
             "/tmp/availability.json": json.dumps(inventory)})
         manager = {"/tmp/manager.yml": DEFAULT_MANAGER}
@@ -237,8 +279,6 @@ def main(profile=None):
         config = config.replace("targets/*.json", "targets.json").replace("15s","2s")
         config = config.replace("  scrape_interval: 2s", "  scrape_interval: 2s\n  scrape_timeout: 1s")
         config = config.replace("receivers/*.json", "receivers.json")
-        specs = [{"targets": addresses, "labels": {"job": "eagle-" + name.split("-")[0], "service": name}}
-                 for name, addresses in groups.items()]
         rules = (folder / "alerts.yml").read_text().replace("[5m]", "[20s]")
         if profile == "files":
             rules = rules.replace("keep_firing_for: 2m", "keep_firing_for: 12s")
@@ -280,7 +320,7 @@ def main(profile=None):
             return
 
         if profile:
-            verify_availability(profile, prom, sink, specs, Path(tmp))
+            verify_availability(profile, prom, sink, specs, Path(tmp), exporter, deployed)
             return
 
         def healthy():

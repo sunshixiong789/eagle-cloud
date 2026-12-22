@@ -109,6 +109,7 @@ public final class RecoveryAcceptanceProbe {
     private static void verifyRestore(MonolithServices mono, String token) throws Exception {
         var id = verifyFileRoundTrip(mono.gateway(), token);
         long start = System.nanoTime();
+        RestoredInboxProbe.prepare(mono.gateway(), token);
         mono.restoreDatabase();
         await().atMost(Duration.ofSeconds(55)).untilAsserted(RecoveryAcceptanceProbe::checkInventory);
         assertThat(send(HTTP, authorized(mono.gateway(), "/system/api/files/" + id, token), 200).body())
@@ -116,6 +117,7 @@ public final class RecoveryAcceptanceProbe {
         assertThat(send(HTTP, authorized(mono.gateway(), "/system/api/files/901", token)
                 .header("X-Tenant-Id", "t-alpha"), 200).body()).isEqualTo("OK");
         verifyFileRoundTrip(mono.gateway(), token);
+        RestoredInboxProbe.verify(mono.gateway(), token);
         checkInventory();
         long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
         assertThat(elapsed).isLessThan(300000);
@@ -151,6 +153,7 @@ public final class RecoveryAcceptanceProbe {
                         .map(r -> r.path("roleCode").asString())).containsExactly("prior_version"));
         if (SERVICES instanceof MonolithServices mono && !mono.clustered()) {
             checkInventory();
+            PreviousSessionProbe.verifyRepair(mono, admin);
         }
         verifyFileRoundTrip(SERVICES.gateway(), admin);
         System.out.println("T06 archivedWrite=201 currentRead=200 currentWrite=201");

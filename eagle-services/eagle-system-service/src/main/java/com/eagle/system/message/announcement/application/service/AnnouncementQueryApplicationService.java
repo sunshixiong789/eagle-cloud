@@ -1,6 +1,7 @@
 package com.eagle.system.message.announcement.application.service;
 
 import com.eagle.system.message.domain.port.MessageWriteGuard;
+import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.util.CacheLoadBudget;
 import com.eagle.system.message.announcement.application.dto.AnnouncementSnapshot;
 import com.eagle.system.message.announcement.application.dto.UserAnnouncementItem;
@@ -78,7 +79,7 @@ public class AnnouncementQueryApplicationService {
      *
      * <p>没有可见公告时不写游标。已有游标只能前进，不能以请求时间替代发布时间。
      */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void markAllRead(Long userId, Set<String> userRoles, Set<String> userTags) {
         writes.requireWritable();
         var asOf = now();
@@ -92,9 +93,14 @@ public class AnnouncementQueryApplicationService {
                 .max(LocalDateTime::compareTo)
                 .orElseThrow();
 
+        String tenant = TenantContextHolder.getTenantId();
+        cursorRepository.lockReceipts(tenant == null ? "" : tenant, userId);
         UserAnnouncementCursor cursor = cursorRepository.findByUserId(userId)
                 .orElseGet(() -> UserAnnouncementCursor.initial(userId, maxPublishTime));
-        cursor.acknowledge(ids(active), ids(visible));
+        var acknowledged = ids(visible);
+        var candidates = new java.util.HashSet<>(cursor.receipts());
+        candidates.addAll(acknowledged);
+        cursor.acknowledge(acknowledged, cursorRepository.retiredIds(candidates, now()));
         cursor.advanceTo(maxPublishTime);
         cursorRepository.save(cursor);
         announcementCache.setCursor(userId, cursor.getLastReadPublishTime());

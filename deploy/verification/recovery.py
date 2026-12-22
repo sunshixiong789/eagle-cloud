@@ -326,32 +326,61 @@ def retention(cid):
         SELECT count(*) FROM outbox_record WHERE id='FAILED'""") == "1\n1", "误删失败消息")
 
 
-def inventory(cid, mutation=""):
-    queries = {
-        "auth": ["SELECT id,status FROM auth_account ORDER BY id", "SELECT count(*) FROM oauth2_authorization",
-                 "SELECT id,status,payload FROM outbox_record ORDER BY id", "SELECT * FROM eagle_account_event_replay", "SELECT * FROM auth_replayed_snapshot",
-                 "SELECT * FROM auth_change_audit ORDER BY seq", "SELECT * FROM auth_change_archive ORDER BY seq"],
-        "system": ["SELECT tenant_id,status FROM sys_tenant ORDER BY tenant_id", "SELECT tenant_id,account_id,owner FROM sys_tenant_member ORDER BY tenant_id,account_id",
-                   """SELECT tenant_id,id,deleted,size,bucket,object_key,original_name,uploaded_by,
-                             content_type,content_hash,upload_key_hash,version FROM sys_file ORDER BY tenant_id,id""",
-                   """SELECT p.tenant_id,p.file_id,encode(sha256(p.payload),'hex'),octet_length(p.payload),
-                             p.recovery_attempts,p.retry_at,p.retained_at,p.create_time,p.version,
-                             f.id IS NOT NULL AS associated
-                      FROM sys_pending_file_upload p LEFT JOIN sys_file f
-                        ON f.tenant_id=p.tenant_id AND f.id=p.file_id ORDER BY p.tenant_id,p.file_id""",
-                   "SELECT * FROM sys_upload_recovery_log ORDER BY seq",
-                   "SELECT tenant_id,sum(size) FROM sys_file GROUP BY tenant_id ORDER BY tenant_id", "SELECT event_id,status FROM sys_dead_letter",
-                   "SELECT * FROM user_message_failure", "SELECT * FROM sys_upload_replay",
-                   "SELECT * FROM sys_change_audit ORDER BY seq", "SELECT * FROM sys_change_archive ORDER BY seq"]}
-    for db, name in (("system", "sys"), ("auth", "auth")):
-        queries[db] += [f"SELECT * FROM {name}_retention_{table} ORDER BY 1,2"
-                        for table in ["archive", "run", "hold", "policy"]]
-    def digest(db, queries):
-        statement = ";\n".join(queries)
-        if mutation and db == "system":
+def inventory(cid, mutation="", database="system"):
+    # 表名和排序列只来自固定清单。逐行 JSONB 保留类型、NULL 和字段边界，库外只接收库级摘要。
+    tables = {
+        "auth": {
+            "auth_account": "id", "oauth2_authorization": "id", "outbox_record": "id",
+            "eagle_account_event_replay": "operation_id", "auth_replayed_snapshot": "operation_id",
+            "auth_change_audit": "seq", "auth_change_archive": "seq",
+        },
+        "system": {
+            "sys_tenant": "tenant_id", "sys_tenant_member": "tenant_id,account_id,id",
+            "sys_file": "tenant_id,id", "sys_pending_file_upload": "tenant_id,file_id",
+            "sys_upload_recovery_log": "tenant_id,seq", "sys_upload_replay": "tenant_id,operation_id",
+            "sys_dead_letter": "id", "sys_amqp_quarantine": "fingerprint",
+            "user_message_failure": "tenant_id,seq", "user_message": "tenant_id,id",
+            "announcement": "tenant_id,id", "user_announcement_cursor": "tenant_id,user_id,id",
+            "sys_change_audit": "seq", "sys_change_archive": "seq",
+        },
+    }
+    for db, prefix in (("system", "sys"), ("auth", "auth")):
+        for table, order in (("archive", "kind,source_id"), ("run", "request_id"),
+                             ("hold", "kind,source_id"), ("policy", "kind")):
+            tables[db][f"{prefix}_retention_{table}"] = order
+
+    def digest(db, items):
+        hashes = [
+            f"""(SELECT jsonb_build_array('{table}', count(*),
+                 encode(sha256(coalesce(string_agg(sha256(convert_to(to_jsonb(t)::text,'UTF8')),
+                       ''::bytea ORDER BY {order}), ''::bytea)), 'hex')) FROM {table} t)"""
+            for table, order in sorted(items.items())]
+        # 同一语句共享快照，库级根摘要包含表名、基数和定长行摘要的有序组合。
+        statement = "SELECT encode(sha256(convert_to(jsonb_build_array(" + ",".join(hashes) + ")::text,'UTF8')),'hex')"
+        if mutation and database == db:
             statement = "BEGIN; " + mutation + "; " + statement + "; ROLLBACK;"
-        return hashlib.sha256(sql(cid, db, statement).encode()).hexdigest()
-    return {db: digest(db, query) for db, query in queries.items()}
+        value = sql(cid, db, "SET TIME ZONE 'UTC'; SET DateStyle='ISO, YMD'; " + statement)
+        check(len(value) == 64 and all(c in "0123456789abcdef" for c in value), "摘要格式异常")
+        return value
+    return {db: digest(db, items) for db, items in tables.items()}
+
+
+def verify_messages(cid, expected):
+    changes = [
+        ("system", "DELETE FROM sys_amqp_quarantine WHERE fingerprint='record'"),
+        ("system", "DELETE FROM user_message WHERE biz_key='audit-1'"),
+        ("system", "UPDATE user_announcement_cursor SET read_ids='' WHERE tenant_id='blue'"),
+        ("system", "UPDATE sys_dead_letter SET payload='changed' WHERE event_id='event-72'"),
+        ("auth", "UPDATE outbox_record SET record_key='changed' WHERE id='r'"),
+        ("system", "UPDATE sys_file SET size=size+1 WHERE id=900"),
+        ("system", "UPDATE user_message SET title='a',content='b|c' WHERE biz_key='audit-1'"),
+        ("system", "UPDATE user_message SET is_read=true WHERE biz_key='audit-1'"),
+    ]
+    for db, change in changes:
+        actual = inventory(cid, change, db)
+        check(actual[db] != expected[db], "恢复摘要未识别差异 " + change.split()[0])
+    check(inventory(cid) == expected, "消息差异注入必须回滚")
+    return len(changes)
 
 
 def verify_uploads(cid, expected):
@@ -388,6 +417,16 @@ def main():
             INSERT INTO sys_file(id,tenant_id,deleted,create_time,size,version,bucket,object_key,original_name,uploaded_by)
                 VALUES(904,'red',false,now(),13,0,'smoke','red/fixture','example.txt','72');""")
         store = stack.enter_context(object_store())
+        sql(pg, "system", """
+            INSERT INTO sys_amqp_quarantine(fingerprint,queue_name,payload)
+                VALUES ('record','review.dlq',decode('ab','hex'));
+            INSERT INTO user_message(is_read,create_time,user_id,version,category,biz_key,title,content,tenant_id)
+                VALUES(false,now(),72,0,'SYSTEM','audit-1','a|b','c','blue');
+            INSERT INTO announcement(id,tenant_id,category,target_type,title,content,publish_time,
+                                     revoked,publication_pending,create_time,version)
+                VALUES (1,'blue','SYSTEM','ALL','fixture','one',now(),false,false,now(),0);
+            INSERT INTO user_announcement_cursor(tenant_id,user_id,last_read_publish_time,create_time,version,read_ids)
+                VALUES ('blue',72,now(),now(),0,'1');""")
         expected = inventory(pg)
         docker("exec", redis, "redis-cli", "SET", "token:blacklist:old-session", "1", "EX", "3600")
         for tenant, payload in PAYLOADS.items():
@@ -419,6 +458,7 @@ def main():
         wait(cache, REDIS)
         check(expected == inventory(target), "数据库恢复对账异常")
         verify_uploads(target, expected)
+        additional_controls = verify_messages(target, expected)
         for tenant, expected_payload in PAYLOADS.items():
             # 按恢复后的成员和文件元数据寻址，校验两种存储都返回该租户的内容。
             key = sql(target, "system", """SELECT f.object_key FROM sys_file f
@@ -438,7 +478,7 @@ def main():
         sizes = sum(map(len, objects.values()))
         hashes = {tenant: hashlib.sha256(value).hexdigest() for tenant, value in objects.items()}
         check(len(set(hashes.values())) == len(PAYLOADS), "不同租户恢复成了同一内容")
-        print(json.dumps(dict(negative_controls=6, staged=3, database_hash=expected, file_sha256=hashes["blue"], tenant_file_sha256=hashes,
+        print(json.dumps(dict(negative_controls=6 + additional_controls, staged=3, database_hash=expected, file_sha256=hashes["blue"], tenant_file_sha256=hashes,
               backup_bytes=sum(map(len,dumps.values()))+len(rdb)+len(files)+sizes, minio_bytes=sizes,
               rpo_seconds=round(start-snapshot,3), rto_seconds=round(elapsed,3), after_snapshot_changes_excluded=2)))
 

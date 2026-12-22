@@ -61,7 +61,7 @@ final class SessionIndexProbe {
         }
     }
 
-    private static OnlineUserInfo info(String token, long id, String tenant, int ttl) {
+    static OnlineUserInfo info(String token, long id, String tenant, int ttl) {
         var now = LocalDateTime.now();
         return new OnlineUserInfo(token, id, "test", "127.0.0.1", now, now, "browser", "os", ttl, tenant);
     }
@@ -89,7 +89,7 @@ final class SessionIndexProbe {
                 noise, kind, SAMPLES, end[0]-start[0], end[1]-start[1], heap, us[94], us[98]);
     }
 
-    private static long[] stats(GenericContainer<?> redis) throws Exception {
+    static long[] stats(GenericContainer<?> redis) throws Exception {
         String raw = redis.execInContainer("redis-cli", "--raw", "INFO", "stats").getStdout();
         return new long[]{metric(raw, "total_commands_processed"), metric(raw, "total_net_output_bytes")};
     }

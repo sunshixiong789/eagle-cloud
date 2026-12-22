@@ -46,11 +46,11 @@ public class UserAnnouncementCursor extends TenantAuditableEntity {
                 .map(Long::valueOf).collect(Collectors.toUnmodifiableSet());
     }
 
-    /** 清除已撤回、过期记录。暂时失去受众资格的既有回执仍保留。 */
-    public void acknowledge(Set<Long> active, Set<Long> visible) {
+    /** 旧快照只能追加回执。只有数据库确认撤回或到期的公告才能移除。 */
+    public void acknowledge(Set<Long> visible, Set<Long> retired) {
         var ids = new TreeSet<>(receipts());
-        ids.retainAll(active);
         ids.addAll(visible);
+        ids.removeAll(retired);
         readIds = ids.stream().map(String::valueOf).collect(Collectors.joining(","));
     }
 

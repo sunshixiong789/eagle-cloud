@@ -8,6 +8,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.eagle.common.tenant.TenantIdValidator;
 import com.eagle.common.util.CacheLoadBudget;
 import org.jspecify.annotations.Nullable;
@@ -18,12 +20,16 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import tools.jackson.databind.ObjectMapper;
 
-import java.time.Duration;
+import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.annotation.Autowired;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
+import java.util.Arrays;
 
 /**
  * {@link OnlineUserPort} 的 Redis 实现。
@@ -31,7 +37,7 @@ import java.util.concurrent.TimeUnit;
  * <p>Redis Key 规范：
  * <ul>
  *   <li>{@code online:users:{jti}}        — OnlineUserInfo JSON，TTL = token 有效期</li>
- *   <li>{@code account:online:{accountId}} — Set&lt;jti&gt; 反向索引，TTL = token 有效期</li>
+ *   <li>{@code account:online:{accountId}} — 兼容旧写入端的集合。新反查按 online:deadline:u:{accountId} 中的逐项期限分页</li>
  *   <li>{@code token:blacklist:{jti}}     — "1"，TTL = token 剩余有效期</li>
  * </ul>
  *
@@ -45,7 +51,21 @@ public class OnlineUserAdapter implements OnlineUserPort {
     private static final String ONLINE_KEY_PREFIX = "online:users:";
     private static final String ACCOUNT_INDEX_PREFIX = "account:online:";
     private static final String BLACKLIST_KEY_PREFIX = "token:blacklist:";
-    private static final long DEFAULT_TTL_SECONDS = 3600L;
+    private static final List<String> REVOKE = List.of(OnlineMaintenanceScripts.PENDING,
+            OnlineMaintenanceScripts.ATTEMPTS, OnlineMaintenanceScripts.EXHAUSTED);
+
+    private final AtomicLong pending = new AtomicLong();
+    private final AtomicLong exhausted = new AtomicLong();
+    private final AtomicLong inconsistencies = new AtomicLong();
+    private final AtomicLong repairsFailed = new AtomicLong();
+
+    @Autowired
+    void bindMetrics(MeterRegistry registry) {
+        Gauge.builder("eagle.online.revocation.pending", pending, AtomicLong::get).register(registry);
+        Gauge.builder("eagle.online.revocation.exhausted", exhausted, AtomicLong::get).register(registry);
+        Gauge.builder("eagle.online.index.inconsistencies", inconsistencies, AtomicLong::get).register(registry);
+        FunctionCounter.builder("eagle.online.repair.failures", repairsFailed, AtomicLong::get).register(registry);
+    }
 
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
@@ -71,13 +91,21 @@ public class OnlineUserAdapter implements OnlineUserPort {
     }
 
     private void update(String action, OnlineUserInfo info, String body, String owner) {
+        requireConfirmed(apply(action, info, body, owner));
+    }
+
+    private long apply(String action, OnlineUserInfo info, String body, String owner) {
         String id = info.userId() != null ? "u:" + info.userId() : "n:" + info.username();
         String token = info.tokenId();
         var keys = List.of(OnlineIndexScripts.EPOCH, ONLINE_KEY_PREFIX + token, BLACKLIST_KEY_PREFIX + token,
                 ACCOUNT_INDEX_PREFIX + info.userId(), OnlineIndexScripts.LEASE);
         Long changed = redisTemplate.execute(OnlineIndexScripts.UPDATE, keys, action, scope(info.tenantId()), id,
                 token, ORDER.format(info.loginTime()) + "|" + token, body, Long.toString(info.expiresIn()), owner);
-        if (!Long.valueOf(1).equals(changed)) {
+        return Objects.requireNonNull(changed);
+    }
+
+    private static void requireConfirmed(long changed) {
+        if (changed != 1L) {
             throw new IllegalStateException("在线会话索引未确认");
         }
     }
@@ -90,7 +118,14 @@ public class OnlineUserAdapter implements OnlineUserPort {
             return;
         }
         try (var cursor = redisTemplate.scan(ScanOptions.scanOptions().match(ONLINE_KEY_PREFIX + "*").count(100).build())) {
+            int scanned = 0;
             while (cursor.hasNext()) {
+                if (++scanned % 100 == 0) {
+                    java.util.concurrent.locks.LockSupport.parkNanos(50_000_000L);
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new IllegalStateException("会话回填已中断");
+                    }
+                }
                 String key = cursor.next();
                 String body = redisTemplate.opsForValue().get(key);
                 if (body != null) {
@@ -103,6 +138,7 @@ public class OnlineUserAdapter implements OnlineUserPort {
             }
         } catch (RuntimeException failure) {
             // 不输出含会话原文的解析异常。租约超时后另起新代，失败代不会对外提供统计。
+            repairsFailed.incrementAndGet();
             log.error("在线索引重建中断，等待重试，原因={}", failure.getClass().getSimpleName());
             return;
         }
@@ -118,9 +154,7 @@ public class OnlineUserAdapter implements OnlineUserPort {
         }
         String group = scope(tenant);
         return query(() -> {
-            String raw = Objects.requireNonNull(redisTemplate.execute(OnlineIndexScripts.PAGE, INDEX, group,
-                    Long.toString((long) page * size), Integer.toString(size)));
-            String[] values = objectMapper.readValue(raw, String[].class);
+            String[] values = readPage(group, page, size);
             int total = Integer.parseInt(values[0]);
             if (total < 0 || values.length - 1 != Math.clamp(total - (long) page * size, 0, size)) {
                 throw new IllegalStateException("在线用户页数据不完整");
@@ -135,6 +169,19 @@ public class OnlineUserAdapter implements OnlineUserPort {
             }
             return new Page(total, result);
         });
+    }
+
+    private String[] readPage(String group, int page, int size) {
+        // 兼容旧版只写完黑名单即中断的状态。只修当前页，数据库删除留给后台补偿。
+        for (int attempt = 0; attempt <= 8; attempt++) {
+            String[] values = batch(OnlineIndexScripts.PAGE, INDEX, group,
+                    Long.toString((long) page * size), Integer.toString(size));
+            if (!"revoked".equals(values[0])) {
+                return values;
+            }
+            beginRevocation(values[1]);
+        }
+        throw new IllegalStateException("在线页撤销补偿积压");
     }
 
     @Override
@@ -170,12 +217,25 @@ public class OnlineUserAdapter implements OnlineUserPort {
         if (accountId == null) {
             return List.of();
         }
-        try {
-            Set<String> jtis = redisTemplate.opsForSet().members(ACCOUNT_INDEX_PREFIX + accountId);
-            return jtis == null ? List.of() : new ArrayList<>(jtis);
-        } catch (Exception e) {
-            throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(e);
-        }
+        return query(() -> {
+            var keys = List.of("online:deadline:u:" + accountId, ACCOUNT_INDEX_PREFIX + accountId);
+            var jtis = new LinkedHashSet<String>();
+            String cursor = "0";
+            String mode = "";
+            do {
+                String[] batch = batch(OnlineMaintenanceScripts.REVERSE, keys, cursor, mode);
+                cursor = batch[0];
+                mode = batch[1];
+                jtis.addAll(Arrays.asList(batch).subList(2, batch.length));
+            } while (!"0".equals(cursor));
+            return List.copyOf(jtis);
+        });
+    }
+
+    private String[] batch(org.springframework.data.redis.core.script.DefaultRedisScript<String> script,
+                           List<String> keys, String... args) {
+        String raw = Objects.requireNonNull(redisTemplate.execute(script, keys, (Object[]) args));
+        return objectMapper.readValue(raw, String[].class);
     }
 
     @Override
@@ -204,26 +264,95 @@ public class OnlineUserAdapter implements OnlineUserPort {
     @Override
     public void forceLogout(String tokenId) {
         try {
-            String onlineKey = ONLINE_KEY_PREFIX + tokenId;
-            Long ttl = redisTemplate.getExpire(onlineKey, TimeUnit.MILLISECONDS);
-            String json = redisTemplate.opsForValue().get(onlineKey);
-
-            // 先确认撤销，再清理索引和在线记录。重试不能缩短已有撤销的有效期。
-            Duration remaining = ttl != null && ttl > 0
-                    ? Duration.ofMillis(ttl) : Duration.ofSeconds(DEFAULT_TTL_SECONDS);
-            Boolean created = redisTemplate.opsForValue().setIfAbsent(BLACKLIST_KEY_PREFIX + tokenId, "1", remaining);
-            if (created == null) {
-                throw new IllegalStateException("Redis 未确认会话撤销");
-            }
-            // 黑名单只覆盖访问令牌的剩余寿命，强退还需令持久化的刷新凭据失效。
-            jdbc.update("DELETE FROM oauth2_authorization WHERE eagle_access_jti = ?", tokenId);
-            if (json != null) {
-                update("logout", objectMapper.readValue(json, OnlineUserInfo.class), json, "");
-            } else {
-                redisTemplate.delete(onlineKey);
-            }
+            beginRevocation(tokenId);
+            clearAuthorization(tokenId);
         } catch (RuntimeException ex) {
             throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(ex);
+        }
+    }
+
+    private void beginRevocation(String tokenId) {
+        String json = redisTemplate.opsForValue().get(ONLINE_KEY_PREFIX + tokenId);
+        if (json == null) {
+            var keys = List.of(OnlineIndexScripts.EPOCH, ONLINE_KEY_PREFIX + tokenId, BLACKLIST_KEY_PREFIX + tokenId,
+                    ACCOUNT_INDEX_PREFIX + "missing", OnlineIndexScripts.LEASE);
+            requireConfirmed(Objects.requireNonNull(redisTemplate.execute(OnlineIndexScripts.UPDATE, keys,
+                    "logout", "global", "", tokenId, "", "", "0", "")));
+        } else {
+            update("logout", decode(tokenId, json), json, "");
+        }
+    }
+
+    private OnlineUserInfo decode(String token, String body) {
+        var info = objectMapper.readValue(body, OnlineUserInfo.class);
+        if (!token.equals(info.tokenId())) {
+            throw new IllegalStateException("在线会话标识不一致");
+        }
+        return info;
+    }
+
+    private void clearAuthorization(String token) {
+        jdbc.update("DELETE FROM oauth2_authorization WHERE eagle_access_jti = ?", token);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    acknowledge(token);
+                }
+            });
+        } else if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            acknowledge(token);
+        }
+    }
+
+    private void acknowledge(String token) {
+        requireConfirmed(Objects.requireNonNull(redisTemplate.execute(OnlineMaintenanceScripts.ACK, REVOKE, token)));
+    }
+
+    @Scheduled(fixedRate = 1000)
+    public void retryRevocations() {
+        String[] claims = batch(OnlineMaintenanceScripts.CLAIM, REVOKE);
+        pending.set(Long.parseLong(claims[0]));
+        exhausted.set(Long.parseLong(claims[1]));
+        inconsistencies.set(Long.parseLong(claims[2]));
+        for (int i = 3; i < claims.length; i++) {
+            try {
+                String token = claims[i];
+                String json = redisTemplate.opsForValue().get(ONLINE_KEY_PREFIX + token);
+                if (json != null) {
+                    update("cleanup", decode(token, json), json, "");
+                }
+                clearAuthorization(token);
+            } catch (RuntimeException failure) {
+                repairsFailed.incrementAndGet();
+                log.warn("撤销清理未确认，保留任务，原因={}", failure.getClass().getSimpleName());
+            }
+        }
+    }
+
+    // 后台轮转抽查会话原件，避免在计数、批查和分页请求上执行全库扫描。
+    @Scheduled(fixedRate = 2000)
+    public void auditSessions() {
+        String[] keys = batch(OnlineMaintenanceScripts.SAMPLE, List.of("online:v3:scan"));
+        for (int i = 1; i < keys.length; i++) {
+            try {
+                String body = redisTemplate.opsForValue().get(keys[i]);
+                if (body == null) {
+                    continue;
+                }
+                String token = keys[i].substring(ONLINE_KEY_PREFIX.length());
+                long result = apply("inspect", decode(token, body), body, "");
+                if (result == 2L) {
+                    forceLogout(token);
+                } else if (result == 3L) {
+                    inconsistencies.set(1);
+                    rebuildIfNeeded();
+                    return;
+                }
+            } catch (RuntimeException failure) {
+                repairsFailed.incrementAndGet();
+                log.warn("会话抽查异常，原因={}", failure.getClass().getSimpleName());
+            }
         }
     }
 

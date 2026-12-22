@@ -1,5 +1,6 @@
 package com.eagle.system.message.announcement.application.service;
 
+import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.system.message.domain.port.MessageWriteGuard;
 import com.eagle.system.message.announcement.domain.model.AnnouncementCategory;
 import com.eagle.system.message.announcement.domain.model.TargetFilter;
@@ -236,7 +237,7 @@ class AnnouncementQueryApplicationServiceTest {
     @DisplayName("无缓存时读取已保存的游标，较旧的存量公告不能让游标倒退")
     void shouldPreserveStoredCursorWhenOnlyOlderItemsRemain() {
         var cursor = UserAnnouncementCursor.initial(USER_ID, T2);
-        cursor.acknowledge(Set.of(1L), Set.of(1L));
+        cursor.acknowledge(Set.of(1L), Set.of());
         when(cursorRepository.findByUserId(USER_ID)).thenReturn(Optional.of(cursor));
         when(announcementCache.loadActive(T3)).thenReturn(List.of(
                 new AnnouncementSnapshot(1L, AnnouncementCategory.SYSTEM, "保留", "x", TargetType.ALL, null, T1, null)));
@@ -246,9 +247,31 @@ class AnnouncementQueryApplicationServiceTest {
         assertThat(cursor.getLastReadPublishTime()).isEqualTo(T2);
     }
 
+    @Test
+    @DisplayName("旧快照仅追加回执，受众资格恢复不重置已读，只清理权威失效记录")
+    void shouldMergeReceiptsWhenOlderSnapshotFinishesLast() {
+        var cursor = UserAnnouncementCursor.initial(USER_ID, T2);
+        cursor.acknowledge(Set.of(2L, 3L, 4L), Set.of());
+        when(cursorRepository.findByUserId(USER_ID)).thenReturn(Optional.of(cursor));
+        var first = new AnnouncementSnapshot(1L, AnnouncementCategory.SYSTEM, "早", "x",
+                TargetType.ALL, null, T1, null);
+        var role = new AnnouncementSnapshot(3L, AnnouncementCategory.SYSTEM, "角色", "x",
+                TargetType.ROLE, TargetFilter.ofRoles(List.of("admin")).toJson(), T1, null);
+        when(announcementCache.loadActive(T3)).thenReturn(List.of(first), List.of(first, role));
+        when(cursorRepository.retiredIds(Set.of(1L, 2L, 3L, 4L), T3)).thenReturn(Set.of(4L));
+        TenantContextHolder.runAsTenant("blue", () -> service.markAllRead(USER_ID, Set.of(), Set.of()));
+        var order = org.mockito.Mockito.inOrder(cursorRepository);
+        order.verify(cursorRepository).lockReceipts("blue", USER_ID);
+        order.verify(cursorRepository).findByUserId(USER_ID);
+        assertThat(cursor.receipts()).containsExactlyInAnyOrder(1L, 2L, 3L);
+        assertThat(cursor.getLastReadPublishTime()).isEqualTo(T2);
+        TenantContextHolder.runAsTenant("blue", () ->
+                assertThat(service.countUnread(USER_ID, Set.of("admin"), Set.of())).isZero());
+    }
+
     private void receipts(LocalDateTime time, Set<Long> ids) {
         var cursor = UserAnnouncementCursor.initial(USER_ID, time);
-        cursor.acknowledge(ids, ids);
+        cursor.acknowledge(ids, Set.of());
         when(cursorRepository.findByUserId(USER_ID)).thenReturn(Optional.of(cursor));
     }
 
