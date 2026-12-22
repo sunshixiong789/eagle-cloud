@@ -60,11 +60,17 @@ class MultiTenancySmokeTest {
 
     @BeforeAll
     static void startServices(@TempDir Path workDir) throws Exception {
-        SERVICES.start(workDir);
         if (SERVICES instanceof ProductionServices cluster) {
-            InvalidTenantProbe.verify(cluster);
+            cluster.startInfrastructure(workDir);
+            // 应用冷启动前完成观察连接握手，避免与三个 JVM 同时就绪后的首轮采样争用资源。
+            try (var observer = cluster.systemDatabase()) {
+                cluster.startApplications();
+                InvalidTenantProbe.verify(cluster, observer);
+            }
             // 隔离演练重建了 System。先确认 Consul 已恢复路由，避免首个登录早于服务发现。
             ReliabilityProbe.awaitRegisteredRoutes(HTTP, cluster, 1, cluster.gateway());
+        } else {
+            SERVICES.start(workDir);
         }
     }
 

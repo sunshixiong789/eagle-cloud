@@ -171,6 +171,11 @@ final class ProductionServices extends TenantSmokeEnvironment {
     }
 
     void start(Path workDir) throws IOException, InterruptedException {
+        startInfrastructure(workDir);
+        startApplications();
+    }
+
+    void startInfrastructure(Path workDir) throws IOException, InterruptedException {
         Path keyStore = generateKeyStore(workDir);
         signingKey = MountableFile.forHostPath(keyStore, 0644);
         auth.withCopyFileToContainer(java.util.Objects.requireNonNull(signingKey), "/jwt.p12");
@@ -190,9 +195,6 @@ final class ProductionServices extends TenantSmokeEnvironment {
         if (result.getExitCode() != 0) {
             throw new IllegalStateException("无法写入冒烟测试的 Consul 配置: " + result.getStderr());
         }
-
-        startApplications();
-        diagnostics.start(this);
     }
 
     @Override
@@ -207,7 +209,7 @@ final class ProductionServices extends TenantSmokeEnvironment {
         startApplications();
     }
 
-    private void startApplications() throws IOException, InterruptedException {
+    void startApplications() throws IOException, InterruptedException {
         // Auth 启动时发布管理员同步事件。System 先完成角色和消息队列初始化。
         startPrimary("system", system);
         startPrimary("auth", auth);
@@ -215,6 +217,7 @@ final class ProductionServices extends TenantSmokeEnvironment {
         verifyImage("system", system);
         verifyImage("auth", auth);
         verifyImage("gateway", gateway);
+        diagnostics.start(this);
     }
 
     // 只操作本测试独占的 Redis，保留已写入的在线记录，同时让新增写入明确失败。
@@ -365,7 +368,12 @@ final class ProductionServices extends TenantSmokeEnvironment {
     }
 
     Connection systemDatabase() throws SQLException {
-        return DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        long start = System.nanoTime();
+        try {
+            return DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        } finally {
+            CandidateDiagnostics.elapsed("observer system", start);
+        }
     }
 
     String authToSystemSecret() {

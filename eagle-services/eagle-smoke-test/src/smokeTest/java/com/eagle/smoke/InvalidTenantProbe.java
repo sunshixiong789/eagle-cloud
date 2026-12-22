@@ -19,14 +19,14 @@ final class InvalidTenantProbe {
     private static final String DLQ = EXCHANGE + ".system_account_registered.dlq";
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    static void verify(ProductionServices cluster) throws Exception {
+    static void verify(ProductionServices cluster, java.sql.Connection db) throws Exception {
         String marker = "private tenant " + UUID.randomUUID();
         var event = UUID.randomUUID();
         String invalid = JSON.writeValueAsString(Map.of("eventId", event, "accountId", 910001L,
                 "username", "quarantine-probe", "tenantId", marker));
         String global = JSON.writeValueAsString(Map.of("eventId", event, "accountId", 910001L,
                 "username", "quarantine-probe"));
-        try (var db = cluster.systemDatabase(); var sql = db.createStatement()) {
+        try (var sql = db.createStatement()) {
             sql.execute("alter table sys_amqp_quarantine rename to smoke_quarantine_unavailable");
             try {
                 publish(cluster, event, invalid, Map.of());

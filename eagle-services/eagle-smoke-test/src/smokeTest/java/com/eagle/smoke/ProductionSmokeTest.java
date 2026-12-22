@@ -765,9 +765,13 @@ class ProductionSmokeTest {
     void shouldAllowRetryWhenRedisRejectsRevocation() throws Exception {
         awaitAdminAuthorization();
         String target = userToken(SERVICES.gateway());
-        String jti = JSON.readTree(Base64.getUrlDecoder().decode(target.split("[.]")[1])).path("jti").asString();
+        var claims = JSON.readTree(Base64.getUrlDecoder().decode(target.split("[.]")[1]));
+        String jti = claims.path("jti").asString();
         String machine = serviceToken("system-to-auth", "sessions.revoke", SERVICES.systemToAuthSecret());
-        String path = "/internal/online-users/" + jti;
+        long actor = claims.path("id").asLong();
+        assertThat(actor).isPositive();
+        String requestId = UUID.randomUUID().toString();
+        String path = "/internal/online-users/" + jti + "?actorId=" + actor + "&requestId=" + requestId;
         String monitor = "/system/monitor/online-users";
         assertThat(onlineTokenIds(target, monitor)).contains(jti);
         try {
@@ -776,6 +780,14 @@ class ProductionSmokeTest {
             assertThat(json(failure).path("errorCode").asInt()).isEqualTo(503);
         } finally {
             SERVICES.setRedisWriteLimit(false);
+        }
+        try (var db = SERVICES.authDatabase(); var sql = db.prepareStatement(
+                "SELECT count(*) FROM auth_change_history WHERE request_id=? AND action='STAFF_REVOKE'")) {
+            sql.setString(1, requestId);
+            try (var row = sql.executeQuery()) {
+                assertThat(row.next()).isTrue();
+                assertThat(row.getLong(1)).isZero();
+            }
         }
         assertThat(onlineTokenIds(target, monitor)).contains(jti);
         String admin = userToken(SERVICES.gateway());
