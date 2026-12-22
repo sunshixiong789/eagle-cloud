@@ -229,7 +229,13 @@ class MultiTenancySmokeTest {
         AccountReplayProbe.verifyProfiles(gateway, adminToken);
         new TenantTransactionProbe(systems.getFirst(), adminToken).verify(gateway);
         systems = ScheduledAnnouncementProbe.verify(systems, adminToken, aliceAlphaToken, aliceBetaToken);
-        if (SERVICES instanceof MonolithServices mono && mono.clustered()) {
+        if (SERVICES instanceof ProductionServices cluster) {
+            // 公告演练刚重建 System 副本。直连成功不代表登录依赖的服务发现已恢复。
+            long start = System.nanoTime();
+            ReliabilityProbe.awaitRegisteredRoutes(HTTP, cluster, 2, gateway);
+            System.out.printf("S04 registeredPerService=2 elapsedMs=%d%n",
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+        } else if (SERVICES instanceof MonolithServices mono && mono.clustered()) {
             refreshEndpoint = systems.getLast();
         }
         verifyDeniedUpload(gateway, systems, adminToken, aliceAccountId);
