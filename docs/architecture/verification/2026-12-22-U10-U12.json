@@ -1,0 +1,623 @@
+{
+  "date": "2026-12-22",
+  "baseline": "f1219483a3b2a2b928b02d981e14742567fbc8fb",
+  "revision": "2ff657af0d572ecf12ca2ce6ca34931f20bb9508",
+  "scope": "local-only",
+  "physicalHosts": {
+    "R05": "pending",
+    "R06": "pending"
+  },
+  "checks": {
+    "build": true,
+    "checkstyleMain": true,
+    "jacocoTestCoverageVerification": true,
+    "stageBootJar": true,
+    "smokeCheck": true,
+    "qualityLint": true,
+    "qualityChecks": true,
+    "verifyProjectTemplate": true,
+    "default_tests": {
+      "tests": 1636,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    "acme_tests": {
+      "tests": 1636,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    }
+  },
+  "routes": {
+    "eagle": {
+      "restored": true,
+      "rejected": [
+        {
+          "listener": "ProfileRegistrationConsumer",
+          "change": "comment"
+        },
+        {
+          "listener": "ProfileRegistrationConsumer",
+          "change": "profile"
+        },
+        {
+          "listener": "ProfileRegistrationDlqListener",
+          "change": "comment"
+        },
+        {
+          "listener": "ProfileRegistrationDlqListener",
+          "change": "profile"
+        }
+      ]
+    },
+    "acme": {
+      "restored": true,
+      "rejected": [
+        {
+          "listener": "ProfileRegistrationConsumer",
+          "change": "comment"
+        },
+        {
+          "listener": "ProfileRegistrationConsumer",
+          "change": "profile"
+        },
+        {
+          "listener": "ProfileRegistrationDlqListener",
+          "change": "comment"
+        },
+        {
+          "listener": "ProfileRegistrationDlqListener",
+          "change": "profile"
+        }
+      ]
+    }
+  },
+  "targeted_smoke": {
+    "first_environment": "Docker Desktop inactive",
+    "S05_failed": [
+      {
+        "locked": 8,
+        "remaining": 0,
+        "batchMs": 467,
+        "read": {
+          "n": 24,
+          "p95": 188,
+          "p99": 765
+        },
+        "write": {
+          "n": 24,
+          "p95": 689,
+          "p99": 1305
+        }
+      }
+    ],
+    "S05_isolated": [
+      {
+        "locked": 8,
+        "remaining": 0,
+        "batchMs": 143,
+        "read": {
+          "n": 24,
+          "p95": 57,
+          "p99": 76
+        },
+        "write": {
+          "n": 24,
+          "p95": 51,
+          "p99": 94
+        },
+        "pool": {
+          "locked": 8,
+          "maximum": 20,
+          "activeAfter": 0,
+          "pendingAfter": 0,
+          "timeouts": 0
+        }
+      },
+      {
+        "locked": 20,
+        "remaining": 0,
+        "batchMs": 272,
+        "read": {
+          "n": 24,
+          "p95": 28,
+          "p99": 38
+        },
+        "write": {
+          "n": 24,
+          "p95": 30,
+          "p99": 31
+        },
+        "pool": {
+          "locked": 20,
+          "maximum": 20,
+          "activeAfter": 0,
+          "pendingAfter": 0,
+          "timeouts": 0
+        }
+      }
+    ],
+    "write_p95_limit_ms": 500,
+    "registeredPerService": 2,
+    "registrationMs": 551,
+    "cause": "unconfirmed, first measurement overlapped verifyProjectTemplate"
+  },
+  "earlier_attempts": {
+    "implementation": "3292a0e1b706420efd9fd16f8a22accde69eaa61",
+    "first_run": "5b289bf48a0b4d7fb68492a7be4c8d8e",
+    "second_run": "729f13f2f6db4abeac92933a693b21d5",
+    "second_smoke_sha256": "4ca38c2effa3cf4c4c6d8d6e43182d5ad8155e0c80f1a7456f99afa2cd8160fa",
+    "error": "java.net.http.HttpTimeoutException",
+    "stage": "verifyDeniedUpload > loginPkce > POST /login",
+    "timeoutMs": 10000,
+    "third_run": "f250da6a8cb940b888f3159a209b8c3f",
+    "third_result": {
+      "sha": "2ff657af0d572ecf12ca2ce6ca34931f20bb9508",
+      "passed": 37,
+      "smokeTestTimeoutMinutes": 20,
+      "complete": false
+    }
+  },
+  "first_candidate": {
+    "task": "monolithSmokeTest",
+    "R07_read": {
+      "samples": 60,
+      "p95Ms": 315,
+      "p99Ms": 409,
+      "errors": 0
+    },
+    "limit_ms": 300,
+    "passed": false,
+    "cause": "unconfirmed",
+    "promoted": false
+  },
+  "candidate": {
+    "version": "2.0.0-U.2",
+    "run": "7b66b8f3556f434782eb331607011c65",
+    "promoted": false,
+    "previous": "not supplied",
+    "verified_sha256": "ec5951ee3ff65a8f154726d3800ca2a60747f6a360685f611a49b93580fb193d",
+    "images": {
+      "auth": {
+        "id": "sha256:243d93e417884102c75c724e2222f3bc5fc4278aa53f4777a7c718deb9e9d7f0",
+        "digest": "sha256:a029bfb4b417e2fa27ea6764dc0487d67a585bb29a3d5c31dd5573b0a1c018f8"
+      },
+      "gateway": {
+        "id": "sha256:ac18e2e3a0f0fcd1061bd2c1601598d20264da55599da937197a7c189e5fc2db",
+        "digest": "sha256:604dc618ff865427b80b764f0c4eaafb7c4011b1f1af07ff16306564d6e8d964"
+      },
+      "monolith": {
+        "id": "sha256:ba300171c9d6de638871dbe13137aa027fde56665cfa8f645a457ff920acf249",
+        "digest": "sha256:3456f813a486e36644d8d376e5eeef0eb4ac17a8715a1b1e41b24cae7f2d3bc8"
+      },
+      "system": {
+        "id": "sha256:cb08d8b4d82bd02048d5d1f96ada2b1204fab4e8e9e9989599a072ec4a90b88f",
+        "digest": "sha256:7aea7fd6c84202db9ecd0e5d79f4de05734eca71fb170c900ec1cca43ee96681"
+      }
+    },
+    "junit_sha256": {
+      "failureSmokeTest": {
+        "TEST-com.eagle.auth.core.infrastructure.external.RedisFailureSmokeTest.xml": "857952485fe772b756c9dc36eb437d44fb0ff61de50a628d29faeb0c66bf3f6f",
+        "TEST-com.eagle.smoke.DependencyBudgetSmokeTest.xml": "b1facb42ae1c23e895a0f7bea0f0c8dcb8117e7aeedfa00f819753e109a8158a"
+      },
+      "monolithHaSmokeTest": {
+        "TEST-com.eagle.smoke.MultiTenancySmokeTest.xml": "28cc63f7eab23764ef13a4aab790766d5a340eec64182ee3a090043d365fe482"
+      },
+      "monolithSmokeTest": {
+        "TEST-com.eagle.smoke.MultiTenancySmokeTest.xml": "449b624c940deffe3a3f5e0fdad301a4fb46a60c34b3d93538ac3d27c73e6519"
+      },
+      "smokeTest": {
+        "TEST-com.eagle.outbox.OutboxDatabaseSmokeTest.xml": "c1479d3c5dde18f02fe021d7fa22433a96ed3988d3490e95f4e56ca7ae68866a",
+        "TEST-com.eagle.smoke.FlywayUpgradeSmokeTest.xml": "2ef45c51cb102ecfa111ff113cb25aca610f0121833f8792e83102a2dfd21fa5",
+        "TEST-com.eagle.smoke.GatewayBudgetSmokeTest.xml": "874c4445d9f2514367586414f1134dc450c1ad2281581d6fcd31bb7e028b59e8",
+        "TEST-com.eagle.smoke.MultiTenancySmokeTest.xml": "0e4d94f68868677ce0f38f51654e7ecb9d6e88b74e7d5a2f9a466fba81101695",
+        "TEST-com.eagle.smoke.ProductionSmokeTest.xml": "42b660c1e29b6e6d9801e4ad2101a0714783d9fba41e3c9fdd6bab430522f0ab"
+      }
+    },
+    "source_sha256": {
+      "failureSmokeTest": {
+        "TEST-com.eagle.auth.core.infrastructure.external.RedisFailureSmokeTest.xml": "0d07c4b73d686af0b97b38f7227e96195ff88a4b19b2f2ccca6e9ccd42a9342b",
+        "TEST-com.eagle.smoke.DependencyBudgetSmokeTest.xml": "3e9428c6a0a5a334a20e504a2d5acee795f2d670ae22e7626751ef5c90db78f5"
+      },
+      "monolithHaSmokeTest": {
+        "TEST-com.eagle.smoke.MultiTenancySmokeTest.xml": "1476abbd63bd18fc9b4a95a11eb0ae2a0e8f928f56ce52e162d4c6b849f0ba45"
+      },
+      "monolithSmokeTest": {
+        "TEST-com.eagle.smoke.MultiTenancySmokeTest.xml": "b8bad9015949d2c434e32856bceac8a2ad3f500dd03e7aeae14fbfc1464b4cbc"
+      },
+      "smokeTest": {
+        "TEST-com.eagle.outbox.OutboxDatabaseSmokeTest.xml": "5f823573aff0684ddca26dbb361b976267a87ec3221c1b8e1311f9aa1cefa8fd",
+        "TEST-com.eagle.smoke.FlywayUpgradeSmokeTest.xml": "d2fdca23078a97863afd912ace0b03e19cacfc8741198c8ff660fdb6402f6a52",
+        "TEST-com.eagle.smoke.GatewayBudgetSmokeTest.xml": "29c7aa5ccbf68a9ef8cbd93f9812c844ca0f49e2eb4416f39f20199bef0f2286",
+        "TEST-com.eagle.smoke.MultiTenancySmokeTest.xml": "7f777a74d83bbd8a644b81ac525e5630b17f60f119d02a2b653c6b047ed6c343",
+        "TEST-com.eagle.smoke.ProductionSmokeTest.xml": "a2eedf947e1c5b7271aa5254533966307a12d90a03619add9c1303f8c66e8223"
+      }
+    },
+    "isolated_review": true,
+    "smokeTestGradleSeconds": 859,
+    "smokeTestLimitSeconds": 1200,
+    "suites": {
+      "failureSmokeTest": {
+        "tests": 3,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "monolithHaSmokeTest": {
+        "tests": 4,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "cache": [
+          {
+            "region": "DICT_TYPE",
+            "remainingSeconds": 1800,
+            "source": 1,
+            "toleranceSeconds": 2,
+            "ttlSeconds": 1800,
+            "warmupMs": 504
+          },
+          {
+            "region": "DICT_TYPES",
+            "remainingSeconds": 1799,
+            "source": 2,
+            "toleranceSeconds": 2,
+            "ttlSeconds": 1800,
+            "warmupMs": 759
+          },
+          {
+            "region": "DASHBOARD_STATS",
+            "remainingSeconds": 299,
+            "source": 3,
+            "toleranceSeconds": 2,
+            "ttlSeconds": 300,
+            "warmupMs": 1036
+          },
+          {
+            "region": "ANNOUNCEMENT_ACTIVE",
+            "remainingSeconds": 59,
+            "source": 4,
+            "toleranceSeconds": 2,
+            "ttlSeconds": 60,
+            "warmupMs": 1316
+          },
+          {
+            "region": "ANNOUNCEMENT_CURSOR",
+            "remainingSeconds": 9,
+            "source": 5,
+            "toleranceSeconds": 2,
+            "ttlSeconds": 10,
+            "warmupMs": 1600
+          }
+        ],
+        "rejected": [
+          "missing",
+          "high",
+          "low",
+          "duplicate",
+          "names",
+          "rows",
+          "sources",
+          "tolerance",
+          "timing"
+        ],
+        "R07": [
+          {
+            "samples": 60,
+            "p95Ms": 63,
+            "p99Ms": 87,
+            "errors": 0
+          },
+          {
+            "samples": 20,
+            "p95Ms": 107,
+            "p99Ms": 114,
+            "errors": 0
+          }
+        ],
+        "S05": [
+          {
+            "locked": 8,
+            "remaining": 0,
+            "batchMs": 327,
+            "read": {
+              "n": 24,
+              "p95": 45,
+              "p99": 59
+            },
+            "write": {
+              "n": 24,
+              "p95": 54,
+              "p99": 63
+            },
+            "pool": {
+              "locked": 8,
+              "maximum": 20,
+              "activeAfter": 0,
+              "pendingAfter": 0,
+              "timeouts": 0
+            }
+          },
+          {
+            "locked": 20,
+            "remaining": 0,
+            "batchMs": 430,
+            "read": {
+              "n": 24,
+              "p95": 54,
+              "p99": 62
+            },
+            "write": {
+              "n": 24,
+              "p95": 49,
+              "p99": 50
+            },
+            "pool": {
+              "locked": 20,
+              "maximum": 20,
+              "activeAfter": 0,
+              "pendingAfter": 0,
+              "timeouts": 0
+            }
+          }
+        ]
+      },
+      "monolithSmokeTest": {
+        "tests": 4,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "cache": [
+          {
+            "region": "DICT_TYPE",
+            "remainingSeconds": 1800,
+            "source": 1,
+            "toleranceSeconds": 2,
+            "ttlSeconds": 1800,
+            "warmupMs": 425
+          },
+          {
+            "region": "DICT_TYPES",
+            "remainingSeconds": 1799,
+            "source": 2,
+            "toleranceSeconds": 2,
+            "ttlSeconds": 1800,
+            "warmupMs": 694
+          },
+          {
+            "region": "DASHBOARD_STATS",
+            "remainingSeconds": 299,
+            "source": 3,
+            "toleranceSeconds": 2,
+            "ttlSeconds": 300,
+            "warmupMs": 938
+          },
+          {
+            "region": "ANNOUNCEMENT_ACTIVE",
+            "remainingSeconds": 59,
+            "source": 4,
+            "toleranceSeconds": 2,
+            "ttlSeconds": 60,
+            "warmupMs": 1167
+          },
+          {
+            "region": "ANNOUNCEMENT_CURSOR",
+            "remainingSeconds": 9,
+            "source": 5,
+            "toleranceSeconds": 2,
+            "ttlSeconds": 10,
+            "warmupMs": 1408
+          }
+        ],
+        "rejected": [
+          "missing",
+          "high",
+          "low",
+          "duplicate",
+          "names",
+          "rows",
+          "sources",
+          "tolerance",
+          "timing"
+        ],
+        "R07": [
+          {
+            "samples": 60,
+            "p95Ms": 89,
+            "p99Ms": 271,
+            "errors": 0
+          },
+          {
+            "samples": 20,
+            "p95Ms": 140,
+            "p99Ms": 141,
+            "errors": 0
+          }
+        ],
+        "S05": [
+          {
+            "locked": 8,
+            "remaining": 0,
+            "batchMs": 162,
+            "read": {
+              "n": 24,
+              "p95": 98,
+              "p99": 119
+            },
+            "write": {
+              "n": 24,
+              "p95": 50,
+              "p99": 62
+            },
+            "pool": {
+              "locked": 8,
+              "maximum": 20,
+              "activeAfter": 0,
+              "pendingAfter": 0,
+              "timeouts": 0
+            }
+          },
+          {
+            "locked": 20,
+            "remaining": 0,
+            "batchMs": 415,
+            "read": {
+              "n": 24,
+              "p95": 38,
+              "p99": 61
+            },
+            "write": {
+              "n": 24,
+              "p95": 40,
+              "p99": 45
+            },
+            "pool": {
+              "locked": 20,
+              "maximum": 20,
+              "activeAfter": 0,
+              "pendingAfter": 0,
+              "timeouts": 0
+            }
+          }
+        ]
+      },
+      "smokeTest": {
+        "tests": 27,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "cache": [
+          {
+            "region": "DICT_TYPE",
+            "remainingSeconds": 1800,
+            "source": 1,
+            "toleranceSeconds": 2,
+            "ttlSeconds": 1800,
+            "warmupMs": 448
+          },
+          {
+            "region": "DICT_TYPES",
+            "remainingSeconds": 1800,
+            "source": 2,
+            "toleranceSeconds": 2,
+            "ttlSeconds": 1800,
+            "warmupMs": 598
+          },
+          {
+            "region": "DASHBOARD_STATS",
+            "remainingSeconds": 299,
+            "source": 3,
+            "toleranceSeconds": 2,
+            "ttlSeconds": 300,
+            "warmupMs": 758
+          },
+          {
+            "region": "ANNOUNCEMENT_ACTIVE",
+            "remainingSeconds": 59,
+            "source": 4,
+            "toleranceSeconds": 2,
+            "ttlSeconds": 60,
+            "warmupMs": 908
+          },
+          {
+            "region": "ANNOUNCEMENT_CURSOR",
+            "remainingSeconds": 9,
+            "source": 5,
+            "toleranceSeconds": 2,
+            "ttlSeconds": 10,
+            "warmupMs": 1069
+          }
+        ],
+        "rejected": [
+          "missing",
+          "high",
+          "low",
+          "duplicate",
+          "names",
+          "rows",
+          "sources",
+          "tolerance",
+          "timing"
+        ],
+        "S04_registration": {
+          "registeredPerService": 2,
+          "elapsedMs": 537
+        },
+        "U10": {
+          "concurrent": 8,
+          "recipients": 2,
+          "conflicts": 4,
+          "repeated": 4,
+          "notificationsForFirst": 1
+        },
+        "T16": {
+          "quarantined": 3,
+          "validDeliveries": 3,
+          "rows": 1,
+          "notifications": 1
+        },
+        "R07": [
+          {
+            "samples": 60,
+            "p95Ms": 71,
+            "p99Ms": 131,
+            "errors": 0
+          },
+          {
+            "samples": 20,
+            "p95Ms": 110,
+            "p99Ms": 120,
+            "errors": 0
+          }
+        ],
+        "S05": [
+          {
+            "locked": 8,
+            "remaining": 0,
+            "batchMs": 220,
+            "read": {
+              "n": 24,
+              "p95": 47,
+              "p99": 57
+            },
+            "write": {
+              "n": 24,
+              "p95": 39,
+              "p99": 154
+            },
+            "pool": {
+              "locked": 8,
+              "maximum": 20,
+              "activeAfter": 0,
+              "pendingAfter": 0,
+              "timeouts": 0
+            }
+          },
+          {
+            "locked": 20,
+            "remaining": 0,
+            "batchMs": 214,
+            "read": {
+              "n": 24,
+              "p95": 41,
+              "p99": 48
+            },
+            "write": {
+              "n": 24,
+              "p95": 37,
+              "p99": 40
+            },
+            "pool": {
+              "locked": 20,
+              "maximum": 20,
+              "activeAfter": 0,
+              "pendingAfter": 0,
+              "timeouts": 0
+            }
+          }
+        ]
+      }
+    }
+  }
+}
