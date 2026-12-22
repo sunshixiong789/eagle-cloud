@@ -191,6 +191,22 @@ final class ProductionServices extends TenantSmokeEnvironment {
             throw new IllegalStateException("无法写入冒烟测试的 Consul 配置: " + result.getStderr());
         }
 
+        startApplications();
+    }
+
+    @Override
+    void restoreDatabase() throws Exception {
+        if (gatewayPeer.isRunning() || authPeer.isRunning() || systemPeer.isRunning()) {
+            throw new IllegalStateException("恢复前必须停止全部副本");
+        }
+        gateway.stop();
+        auth.stop();
+        system.stop();
+        RecoveryDatabase.restore(postgres, List.of("auth", "system"));
+        startApplications();
+    }
+
+    private void startApplications() throws IOException, InterruptedException {
         // Auth 启动时发布管理员同步事件。System 先完成角色和消息队列初始化。
         startPrimary("system", system);
         startPrimary("auth", auth);

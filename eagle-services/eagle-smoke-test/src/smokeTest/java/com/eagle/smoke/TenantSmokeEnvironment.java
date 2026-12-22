@@ -91,6 +91,8 @@ abstract class TenantSmokeEnvironment implements AutoCloseable {
 
     abstract void start(Path workDir) throws IOException, InterruptedException;
 
+    abstract void restoreDatabase() throws Exception;
+
     abstract URI gateway();
 
     abstract void checkPreviousVersion(String token) throws Exception;

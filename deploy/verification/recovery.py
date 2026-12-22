@@ -3,6 +3,7 @@ from contextlib import contextmanager, ExitStack
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import time
@@ -326,43 +327,122 @@ def retention(cid):
         SELECT count(*) FROM outbox_record WHERE id='FAILED'""") == "1\n1", "误删失败消息")
 
 
-def inventory(cid, mutation="", database="system"):
-    # 表名和排序列只来自固定清单。逐行 JSONB 保留类型、NULL 和字段边界，库外只接收库级摘要。
-    tables = {
-        "auth": {
-            "auth_account": "id", "oauth2_authorization": "id", "outbox_record": "id",
-            "eagle_account_event_replay": "operation_id", "auth_replayed_snapshot": "operation_id",
-            "auth_change_audit": "seq", "auth_change_archive": "seq",
-        },
-        "system": {
-            "sys_tenant": "tenant_id", "sys_tenant_member": "tenant_id,account_id,id",
-            "sys_file": "tenant_id,id", "sys_pending_file_upload": "tenant_id,file_id",
-            "sys_upload_recovery_log": "tenant_id,seq", "sys_upload_replay": "tenant_id,operation_id",
-            "sys_dead_letter": "id", "sys_amqp_quarantine": "fingerprint",
-            "user_message_failure": "tenant_id,seq", "user_message": "tenant_id,id",
-            "announcement": "tenant_id,id", "user_announcement_cursor": "tenant_id,user_id,id",
-            "sys_change_audit": "seq", "sys_change_archive": "seq",
-        },
-    }
-    for db, prefix in (("system", "sys"), ("auth", "auth")):
-        for table, order in (("archive", "kind,source_id"), ("run", "request_id"),
-                             ("hold", "kind,source_id"), ("policy", "kind")):
-            tables[db][f"{prefix}_retention_{table}"] = order
+def parse_inventory(output):
+    result = {}
+    for row in output.splitlines():
+        match = re.fullmatch(r"([a-z_][a-z0-9_]*)\|([0-9]+)\|([a-f0-9]{64})", row)
+        check(match is not None, "恢复清单格式异常")
+        name, count, digest = match.groups()
+        check(name not in result, "恢复清单重复表 " + name)
+        result[name] = dict(rows=int(count), sha256=digest)
+    check(result, "恢复清单为空")
+    return result
 
-    def digest(db, items):
-        hashes = [
-            f"""(SELECT jsonb_build_array('{table}', count(*),
-                 encode(sha256(coalesce(string_agg(sha256(convert_to(to_jsonb(t)::text,'UTF8')),
-                       ''::bytea ORDER BY {order}), ''::bytea)), 'hex')) FROM {table} t)"""
-            for table, order in sorted(items.items())]
-        # 同一语句共享快照，库级根摘要包含表名、基数和定长行摘要的有序组合。
-        statement = "SELECT encode(sha256(convert_to(jsonb_build_array(" + ",".join(hashes) + ")::text,'UTF8')),'hex')"
-        if mutation and database == db:
-            statement = "BEGIN; " + mutation + "; " + statement + "; ROLLBACK;"
-        value = sql(cid, db, "SET TIME ZONE 'UTC'; SET DateStyle='ISO, YMD'; " + statement)
-        check(len(value) == 64 and all(c in "0123456789abcdef" for c in value), "摘要格式异常")
-        return value
-    return {db: digest(db, items) for db, items in tables.items()}
+
+def database_inventory(cid, db, scope, mutation=""):
+    statement = f"SET eagle.recovery_scope='{scope}';\n" + Path(__file__).with_name("recovery_inventory.sql").read_text()
+    if mutation:
+        statement = "BEGIN; " + mutation + ";\n" + statement + "\nROLLBACK;"
+    return parse_inventory(sql(cid, db, statement))
+
+
+def inventory(cid):
+    return {db: database_inventory(cid, db, db) for db in ("auth", "system")}
+
+
+def differences(expected, actual):
+    return {table: dict(before=expected.get(table), after=actual.get(table))
+            for table in sorted(expected.keys() | actual.keys()) if expected.get(table) != actual.get(table)}
+
+
+def require_match(expected, actual):
+    changes = differences(expected, actual)
+    if changes:
+        raise InventoryMismatch(changes)
+    return changes
+
+
+class InventoryMismatch(RuntimeError):
+    def __init__(self, changes):
+        super().__init__("数据库恢复对账失败，停止切流 " + json.dumps(changes, sort_keys=True))
+        self.changes = changes
+
+
+def require_rejection(expected, actual, table):
+    try:
+        require_match(expected, actual)
+    except InventoryMismatch as error:
+        check(table in error.changes, "仅检测到关联表改变，未检出目标表 " + table)
+        return error.changes
+    raise RuntimeError("错误接受不一致的表 " + table)
+
+
+def seed_identity(cid):
+    sql(cid, "system", """
+        INSERT INTO sys_account_lifecycle VALUES (93417,true);
+        INSERT INTO sys_user(account_id,create_time,version,username) VALUES (72,now(),0,'fixture');
+        INSERT INTO sys_dict(system_flag,create_time,version,status,dict_type,dict_name)
+            VALUES (false,now(),0,'ACTIVE','USER_GENDER','fixture');
+        INSERT INTO sys_dict_item(create_time,dict_id,parent_id,version,status,dict_type,item_value,name)
+            SELECT now(),id,0,0,'ACTIVE',dict_type,'UNKNOWN','fixture' FROM sys_dict WHERE dict_type='USER_GENDER';
+        INSERT INTO sys_role(id,sort_order,create_time,version,data_scope,role_type,status,role_code,role_name,tenant_id)
+            VALUES (93541,1,now(),0,'CUSTOM','BUSINESS','NORMAL','v-role','fixture','blue');
+        INSERT INTO sys_tenant_member_role(member_id,role_id)
+            SELECT id,93541 FROM sys_tenant_member WHERE tenant_id='blue' AND account_id=72;
+        INSERT INTO sys_tenant_invitation(id,tenant_id,token_digest,role_id,expires_at,version,create_time)
+            VALUES (93542,'blue','fixture',93541,now()+interval '1 day',0,now()),
+                   (93543,'blue','fixture2',93541,now()+interval '1 day',0,now());""")
+    sql(cid, "auth", """
+        INSERT INTO oauth2_client(enabled,access_token_ttl_seconds,create_time,refresh_token_ttl_seconds,version,
+                                  client_id,client_name,authorization_grant_types,client_authentication_methods,scopes)
+            VALUES (true,300,now(),3600,0,'fixture','fixture','authorization_code','none','openid');
+        INSERT INTO oauth2_authorization_consent(registered_client_id,principal_name,authorities)
+            SELECT id::text,'fixture','SCOPE_openid' FROM oauth2_client WHERE client_id='fixture';""")
+
+
+def verify_identity(cid, expected):
+    controls = [
+        ("system", "sys_account_lifecycle", "SET deleted=false WHERE account_id=93417"),
+        ("system", "sys_role", "SET role_name='changed' WHERE id=93541"),
+        ("system", "sys_tenant_member_role", "SET role_id=93544 WHERE role_id=93541"),
+        ("system", "sys_tenant_invitation", "SET tenant_id='red' WHERE id=93542"),
+        ("system", "sys_user", "SET username='changed' WHERE account_id=72"),
+        ("system", "sys_dict", "SET dict_name='changed'"),
+        ("system", "sys_dict_item", "SET item_value='changed'"),
+        ("system", "sys_snapshot_revision", "SET revision=revision+1"),
+        ("auth", "oauth2_client", "SET enabled=false WHERE client_id='fixture'"),
+        ("auth", "oauth2_authorization_consent", "SET authorities='changed' WHERE principal_name='fixture'"),
+    ]
+    rejected = {}
+    for db, table, update in controls:
+        before = expected[db]
+        actual = database_inventory(cid, db, db, f"UPDATE {table} {update}")
+        rejected[table] = require_rejection(before, actual, table)[table]
+        check(actual[table]["rows"] == before[table]["rows"], "错值用例意外改变行数 " + table)
+    check(inventory(cid) == expected, "身份数据差异注入必须回滚")
+    return rejected
+
+
+def verify_partial_restores(cid, expected):
+    rejected = {}
+    for index, table in enumerate(("sys_account_lifecycle", "sys_role", "sys_tenant_member_role",
+                                   "sys_tenant_invitation", "sys_tenant_member")):
+        db = f"partial_{index}"
+        sql(cid, "postgres", "CREATE DATABASE " + db)
+        dump = docker("exec", cid, "pg_dump", "-Fc", "-U", "postgres", "--exclude-table-data=public." + table, "system")
+        docker("exec", "-i", cid, "pg_restore", "--exit-on-error", "-U", "postgres", "-d", db, data=dump)
+        actual = database_inventory(cid, db, "system")
+        diff = require_rejection(expected, actual, table)
+        check(list(diff) == [table] and expected[table]["rows"] > 0 and actual[table]["rows"] == 0,
+              "局部缺行未被准确检出 " + table)
+        rejected[table] = diff[table]
+    return rejected
+
+
+def verify_mutation(cid, db, expected, change):
+    target = re.match(r"(?:UPDATE|DELETE FROM) ([a-z_]+) ", change)
+    check(target is not None, "只允许修改或删除演练数据")
+    require_rejection(expected, database_inventory(cid, db, db, change), target.group(1))
 
 
 def verify_messages(cid, expected):
@@ -377,8 +457,7 @@ def verify_messages(cid, expected):
         ("system", "UPDATE user_message SET is_read=true WHERE biz_key='audit-1'"),
     ]
     for db, change in changes:
-        actual = inventory(cid, change, db)
-        check(actual[db] != expected[db], "恢复摘要未识别差异 " + change.split()[0])
+        verify_mutation(cid, db, expected[db], change)
     check(inventory(cid) == expected, "消息差异注入必须回滚")
     return len(changes)
 
@@ -392,14 +471,18 @@ def verify_uploads(cid, expected):
     check(sql(cid, "system", """SELECT count(*) FROM sys_upload_recovery_log l JOIN sys_pending_file_upload p
         USING (tenant_id,file_id) WHERE l.state='RETAINED' AND p.retained_at IS NOT NULL""") == "1",
           "永久保留凭证缺失")
-    for change in ("UPDATE sys_pending_file_upload SET payload=decode('04','hex') WHERE file_id=901",
-                   "DELETE FROM sys_upload_recovery_log WHERE file_id=902 AND state='RETAINED'",
-                   "UPDATE sys_pending_file_upload SET tenant_id='red' WHERE file_id=903",
-                   "UPDATE sys_file SET deleted=false WHERE id=901",
-                   "UPDATE sys_pending_file_upload SET recovery_attempts=0 WHERE file_id=903",
-                   "UPDATE sys_pending_file_upload SET retained_at=NULL WHERE file_id=902"):
-        check(inventory(cid, change) != expected, "对账漏检 " + change)
+    changes = (
+        "UPDATE sys_pending_file_upload SET payload=decode('04','hex') WHERE file_id=901",
+        "DELETE FROM sys_upload_recovery_log WHERE file_id=902 AND state='RETAINED'",
+        "UPDATE sys_pending_file_upload SET tenant_id='red' WHERE file_id=903",
+        "UPDATE sys_file SET deleted=false WHERE id=901",
+        "UPDATE sys_pending_file_upload SET recovery_attempts=0 WHERE file_id=903",
+        "UPDATE sys_pending_file_upload SET retained_at=NULL WHERE file_id=902",
+    )
+    for change in changes:
+        verify_mutation(cid, "system", expected["system"], change)
     check(inventory(cid) == expected, "负向验证未回滚")
+    return len(changes)
 
 
 def main():
@@ -427,7 +510,9 @@ def main():
                 VALUES (1,'blue','SYSTEM','ALL','fixture','one',now(),false,false,now(),0);
             INSERT INTO user_announcement_cursor(tenant_id,user_id,last_read_publish_time,create_time,version,read_ids)
                 VALUES ('blue',72,now(),now(),0,'1');""")
+        seed_identity(pg)
         expected = inventory(pg)
+        partial = verify_partial_restores(pg, expected["system"])
         docker("exec", redis, "redis-cli", "SET", "token:blacklist:old-session", "1", "EX", "3600")
         for tenant, payload in PAYLOADS.items():
             docker("exec", pg, "mkdir", "-p", "/files/" + tenant)
@@ -456,9 +541,10 @@ def main():
         docker("exec", "-i", cache, "sh", "-ec", "cat > /data/dump.rdb; chown redis /data/dump.rdb", data=rdb)
         docker("restart", cache)
         wait(cache, REDIS)
-        check(expected == inventory(target), "数据库恢复对账异常")
-        verify_uploads(target, expected)
-        additional_controls = verify_messages(target, expected)
+        actual = inventory(target)
+        compared = {db: require_match(expected[db], actual[db]) for db in expected}
+        rejected = verify_identity(target, expected)
+        additional_controls = verify_uploads(target, expected) + verify_messages(target, expected)
         for tenant, expected_payload in PAYLOADS.items():
             # 按恢复后的成员和文件元数据寻址，校验两种存储都返回该租户的内容。
             key = sql(target, "system", """SELECT f.object_key FROM sys_file f
@@ -478,7 +564,12 @@ def main():
         sizes = sum(map(len, objects.values()))
         hashes = {tenant: hashlib.sha256(value).hexdigest() for tenant, value in objects.items()}
         check(len(set(hashes.values())) == len(PAYLOADS), "不同租户恢复成了同一内容")
-        print(json.dumps(dict(negative_controls=6 + additional_controls, staged=3, database_hash=expected, file_sha256=hashes["blue"], tenant_file_sha256=hashes,
+        roots = {db: hashlib.sha256(json.dumps(tables, sort_keys=True).encode()).hexdigest()
+                 for db, tables in expected.items()}
+        print(json.dumps(dict(negative_controls=additional_controls + len(partial) + len(rejected),
+              staged=3, database_hash=roots, table_inventory=expected, table_differences=compared,
+              rejected_partial_restores=partial, rejected_equal_counts=rejected,
+              file_sha256=hashes["blue"], tenant_file_sha256=hashes,
               backup_bytes=sum(map(len,dumps.values()))+len(rdb)+len(files)+sizes, minio_bytes=sizes,
               rpo_seconds=round(start-snapshot,3), rto_seconds=round(elapsed,3), after_snapshot_changes_excluded=2)))
 

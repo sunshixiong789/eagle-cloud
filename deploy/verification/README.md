@@ -53,7 +53,7 @@ python3 -B deploy/verification/evidence.py build/p1/recovery.json build/p1/telem
 - `lite` 在同一持久卷上停进程、重启和回退。`ha` 使用双单体副本和共享 MinIO。`services` 启动两组 Gateway、Auth、System，运行中检查注册与实际路由。容量验收同时核对所有应用连接池和 PostgreSQL 上限。
 - 配额测试始终并发提交 B 租户超额请求与 A 租户读写，按最近秩计算分位数，预期拒绝单列。文件补偿测试只在临时数据库注入约束，缩短扫描周期，并推进失败租约时间，避免等待完整的生产周期。
 - 依赖预算用例把连接与读超时分别调至 500、800 毫秒，慢响应延迟 3500 毫秒。测试计数器来自下游。生产默认值应单独核对，不能把本次缩短的超时当作生产配置。
-- `recovery.py` 在无外网容器中从迁移建立历史数据，验证回填事务回滚、查询权限、重放及归档。冻结合成写入后获取两库自定义格式备份、Redis RDB、本地 tar 和 MinIO 对象，故意写入恢复点后的哨兵。恢复到新实例并逐项核对摘要、文件、账号状态和撤销事实，最后试写。摘要在受控库内对稳定排序的完整行及表名、行数做分层 SHA-256，覆盖隔离原件、消息、公告与回执、死信内容和 Outbox 排序键。14 项反例逐一验证并回滚。另跑 Lite 恢复探针，以原账号核对站内信和公告未读，重复提交同一重放工单，确认档案和审计均只生成一次。按进程单调时钟计时，内存中转备份，退出即销毁。生产须另行验证加密备份落盘、留存、传输、一致点、密钥恢复和全站引流。
+- `recovery.py` 在无外网容器中从迁移建立历史数据，验证回填事务回滚、查询权限、重放及归档。冻结合成写入后获取两库自定义格式备份、Redis RDB、本地 tar 和 MinIO 对象，故意写入恢复点后的哨兵。恢复到新实例并逐项核对摘要、文件、账号状态和撤销事实，最后试写。[逐表核对范围](#v01-恢复数据范围与切流前检查)包括身份、授权、投递、审计和可重建状态。29 项反例包含 5 份实际缺行备份、10 项身份与版本同数量错值（含邀请换租户）、原有 14 项消息和文件异常。负向事务均回滚。Lite 另用原账号核对站内信和公告未读，重复提交同一重放工单，确认档案和审计均只生成一次。按进程单调时钟计时，内存中转备份，退出即销毁。生产须另行验证加密备份落盘、留存、传输、一致点、密钥恢复和全站引流。
 - `telemetry.py` 使用 Docker 内部网络，本地模拟两个采集目标和通知接收器。执行真实规则，保留失联 1 分钟与高延迟 3 分钟的持续条件。采集、计算改为 2 秒，速率窗口缩为 20 秒。核对副本失联、就绪降级及高延迟的触发与恢复回执，不接触真实值班人。
 
 ## 上线前监控接入
@@ -139,10 +139,47 @@ Gradle 需提前缓存依赖。上面只选取一条端到端用例在三种规�
 - `monolith_file_recovery_ms` 来自单体用例的 A08 行，并用于区分精简单体和高可用单体。计时从调用停止写入实例到原文件校验和新文件读写完成，包含停机开销，精简版还包括重启时间。两种规格的报告对调、记录缺失或超出 300 秒均拒收。未覆盖真实主机故障。
 - 恢复演练在两个租户下用同一账号放置同名同大小、内容不同的文件，按恢复后的成员和对象键读取本地文件与 MinIO。`tenant_file_sha256` 保存逐租户摘要，`file_sha256` 延续原 blue 文件字段。按全库恢复核对，未提供单租户时间点恢复。
 
+## V01 恢复数据范围与切流前检查
+
+下表按仓库迁移所属模块列出数据维护职责。以停写完成时的源库为准，恢复库先隔离，全部库对账通过后才允许启动隔离应用做业务检查。任一项失败即终止，不把入口指向恢复库。现场另需由实际数据负责人确认恢复点和清单，由发布负责人保留原库与回退路径，完成签收。
+
+| 维护模块 | 应恢复的表 | 依据 |
+|---|---|---|
+| Auth 账号与授权 | `auth_account`、`auth_blacklist`、`oauth2_client`、`oauth2_authorization`、`oauth2_authorization_consent` | 账号状态、拒绝名单、客户端、授权与同意决定重新登录和会话的合法性 |
+| System 用户、角色、租户与字典 | `sys_account_lifecycle`、`sys_user`、`sys_user_role`、`sys_role`、`sys_tenant`、`sys_tenant_member`、`sys_tenant_member_role`、`sys_tenant_invitation`、`sys_dict`、`sys_dict_item` | 终态、档案、旧关联、当前授权、邀请及共享字典缺一不可，历史消息未必仍可重放 |
+| Auth 事件与补偿 | `outbox_record`、`eagle_outbox_retired_record`、`event_publication`、`eagle_account_event_replay`、`auth_replayed_snapshot` | 已处理边界、未投递事件和补偿记录共同决定是否重放 |
+| System 消息与文件 | `sys_dead_letter`、`sys_amqp_quarantine`、`announcement`、`user_announcement_cursor`、`user_message`、`user_message_failure`、`sys_file`、`sys_pending_file_upload`、`sys_upload_recovery_log`、`sys_upload_replay` | 补偿、用户已读事实、对象元数据、待发布内容和恢复台账 |
+| 两域审计、保留策略与迁移 | `eagle_audit_log`、`sys_log`、`{auth,sys}_change_{audit,archive}`、`{auth,sys}_retention_{archive,hold,policy,run}`、`flyway_schema_history` 或单体的 `flyway_schema_history_{auth,system}` | 审计连续性、冻结及清理边界、已执行迁移。单体共用的表只计算一次 |
+| 两域可重新生成的运行状态 | Auth 的 `outbox_instance`、`outbox_partition`，System 的 `sys_snapshot_revision` | 冻结时仍要求完全一致。启动后由心跳、分区再平衡或版本推进更新。允许重建的是运行中的实例归属和派生缓存，禁止手工清空快照版本或重置投递进度 |
+
+**排除范围**　`public` 普通表和分区根表零排除，包含空表、新表及历史兼容表。子分区已通过父表计入。系统目录、临时对象和其他 schema 不在本仓应用表范围。索引和普通视图由定义重建，序列由备份还原并通过后续写入抽查，不计入逐表行摘要。若引入其他 schema、外部表或物化视图，先扩展核对范围。Redis 撤销状态、卷和共享对象另用数据恢复演练验证。
+
+[共享 SQL](recovery_inventory.sql) 要求同一恢复点、无并发写入、可完整读取所有表。作用域为 `auth`、`system` 或 `monolith`，选错库、表不可读或缺少必备表均应中断。示例在受控环境对源库和恢复库分别执行，使用已配置的连接别名，从仓库根目录运行。输出只含表名、行数和摘要。多库要在同一停写窗口完成两对核对，缺少任一清单不得继续。
+
+```sh
+set -eu
+test -n "$SOURCE_SERVICE"
+test -n "$RESTORED_SERVICE"
+test "$SOURCE_SERVICE" != "$RESTORED_SERVICE"
+work=$(mktemp -d)
+printf '%s\n' "$work"
+case "$SCOPE" in auth|system|monolith) ;; *) exit 1 ;; esac
+for side in source restored; do
+  service=$SOURCE_SERVICE
+  if [ "$side" = restored ]; then service=$RESTORED_SERVICE; fi
+  psql -XqAt -v ON_ERROR_STOP=1 -d "service=$service" \
+    -c "SET eagle.recovery_scope='$SCOPE'" -f deploy/verification/recovery_inventory.sql > "$work/$SCOPE-$side.txt"
+  test -s "$work/$SCOPE-$side.txt"
+done
+diff -u "$work/$SCOPE-source.txt" "$work/$SCOPE-restored.txt"
+```
+
+恢复点清单应随备份独立留存并核验来源。先确认清单对应实际目标点，禁止用故障后的现库代替历史基线。完整行按 JSONB 表达转为 UTF-8，逐行计算 SHA-256、按摘要排序，每 4096 行成块再逐表聚合，保留重复行。大库需预估全表扫描、排序、临时空间和停写预算。校验不涉及生产自动切流。
+
 ## 暂存恢复、快照与回退复验
 
-- `python3 -B deploy/verification/recovery.py` 对真实临时 PostgreSQL、Redis、MinIO 和本地文件执行备份还原。暂存需按租户和文件 ID 匹配元数据并核验哈希、字节、发布状态、次数、租约、永久保留时间及台账。负例在回滚事务内执行。数据还原耗时不包括应用重启。
-- `./gradlew :eagle-services:eagle-smoke-test:liteRecoveryProbe` 另测停写、备份、还原到新数据库、重启真实应用、旧文件下载和新读写，记录到业务可用为止的时间。`haRecoveryProbe` 使用两个单体实例检查迟到的 Redis 回填，`servicesRecoveryProbe` 走三服务入口。三项任务在各自的一次性环境核对注册权威判定、连接池、缓存故障与普通读写分位数。只有显式指定上版镜像时才做兼容演练，见[独立签收](../release/README.md#归档回退的独立签收)。
+- `python3 -B deploy/verification/recovery.py` 对真实临时 PostgreSQL、Redis、MinIO 和本地文件执行备份还原。暂存需按租户和文件 ID 匹配元数据并核验哈希、字节、发布状态、次数、租约、永久保留时间及台账。五份残缺备份分别恢复到新库，错值在回滚事务内注入。数据还原耗时不包括应用重启。
+- `./gradlew :eagle-services:eagle-smoke-test:liteRecoveryProbe` 与同路径的 `haRecoveryProbe`、`servicesRecoveryProbe` 均执行停写、备份、还原到新库、核对所有表、隔离重启、旧文件下载和新读写。每次执行前用同一份已验清单设置 `EAGLE_CANDIDATE_SHA`、本批统一的 `EAGLE_CANDIDATE_RUN` 和各镜像的 `EAGLE_IMAGE_*`、`EAGLE_ID_*`。逐规格核对重启前后的 `EAGLE_CANDIDATE`、`V01_TABLE` 每表前后行数与摘要、`V01_IDENTITY` 业务断言和 `V01_RESTORE` 总毫秒数。缺项、批次或镜像不符、超时、任务非零退出都拒收。`haRecoveryProbe` 使用两个单体实例检查迟到的 Redis 回填，`servicesRecoveryProbe` 走三服务入口。三项任务在各自的一次性环境核对注册权威判定、连接池、缓存故障与普通读写分位数。只有显式指定上版镜像时才做兼容演练，见[独立签收](../release/README.md#归档回退的独立签收)。
 - 公告 `read_ids` 只记录点击全部已读时可见的 ID，补录、迟提交和获得角色后首次可见的内容需要重新确认。迁移只继承旧读位内已生效、未撤回的全员公告，旧版无法还原历史角色与标签，定向信息会重新提示。停写后升级，回退到旧应用前暂停公告发布和已读操作，防止旧应用写入缺失回执。公告 `active:v2` 和字典 `v5` 读时都需按数据库代次选键。禁止跳过迁移或复用其他数据库的 Redis 空间，恢复数据库时重建相应快照。
 - 文件恢复、文件指标、预约发布各占一个独立的固定延迟任务。黑名单缓存修复最多四个在途任务，满额时仍按数据库结论执行。观察 `eagle_blacklist_repair_active`、`eagle_blacklist_repair_skipped_total` 与 `eagle_blacklist_repair_failures_total`，同时核对缓存写入失败日志。
 

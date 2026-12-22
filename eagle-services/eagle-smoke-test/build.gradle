@@ -216,6 +216,7 @@ tasks.named('check') {
         description = "Run isolated ${mode} rollback, recovery and cache fault probes."
         classpath = sourceSets.smokeTest.runtimeClasspath
         mainClass = 'com.eagle.smoke.RecoveryAcceptanceProbe'
+        systemProperty 'eagle.smoke.inventorySql', rootProject.file('deploy/verification/recovery_inventory.sql').absolutePath
         maxHeapSize = '384m'
         jvmArgs '-XX:ActiveProcessorCount=2'
         jvmArgumentProviders.add(inputs)

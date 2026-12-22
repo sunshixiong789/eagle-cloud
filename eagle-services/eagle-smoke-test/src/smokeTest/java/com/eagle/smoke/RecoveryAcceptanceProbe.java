@@ -23,9 +23,7 @@ public final class RecoveryAcceptanceProbe {
                 send(HTTP, postJson(authorized(gate, "/system/api/tenants", token),
                         Map.of("tenantId", tenant, "name", tenant, "maxMembers", 100)), 201);
             }
-            if (SERVICES instanceof MonolithServices mono && !mono.clustered()) {
-                verifyRestore(mono, token);
-            }
+            token = verifyRestore(token);
             if (System.getenv("EAGLE_PREVIOUS_MONOLITH") != null) {
                 verifyPrevious(token);
             }
@@ -106,22 +104,40 @@ public final class RecoveryAcceptanceProbe {
         }
     }
 
-    private static void verifyRestore(MonolithServices mono, String token) throws Exception {
-        var id = verifyFileRoundTrip(mono.gateway(), token);
+    private static String verifyRestore(String token) throws Exception {
+        boolean lite = SERVICES instanceof MonolithServices mono && !mono.clustered();
+        URI gate = SERVICES.gateway();
+        var id = verifyFileRoundTrip(gate, token);
+        var identity = new RestoredIdentityProbe(gate, token);
+        if (lite) {
+            RestoredInboxProbe.prepare(gate, token);
+        }
         long start = System.nanoTime();
-        RestoredInboxProbe.prepare(mono.gateway(), token);
-        mono.restoreDatabase();
-        await().atMost(Duration.ofSeconds(55)).untilAsserted(RecoveryAcceptanceProbe::checkInventory);
-        assertThat(send(HTTP, authorized(mono.gateway(), "/system/api/files/" + id, token), 200).body())
+        SERVICES.restoreDatabase();
+        URI restored = SERVICES.gateway();
+        if (SERVICES instanceof ProductionServices cluster) {
+            ReliabilityProbe.awaitRegisteredRoutes(HTTP, cluster, 1, restored);
+        }
+        awaitAdminAuthorization();
+        String admin = loginPkce(restored, ProductionServices.ADMIN_USERNAME, SERVICES.adminPassword());
+        assertThat(send(HTTP, authorized(restored, "/system/api/files/" + id, admin), 200).body())
                 .isEqualTo("tenant-content");
-        assertThat(send(HTTP, authorized(mono.gateway(), "/system/api/files/901", token)
-                .header("X-Tenant-Id", "t-alpha"), 200).body()).isEqualTo("OK");
-        verifyFileRoundTrip(mono.gateway(), token);
-        RestoredInboxProbe.verify(mono.gateway(), token);
-        checkInventory();
+        verifyFileRoundTrip(restored, admin);
+        if (lite) {
+            await().atMost(Duration.ofSeconds(55)).untilAsserted(RecoveryAcceptanceProbe::checkInventory);
+            assertThat(send(HTTP, authorized(restored, "/system/api/files/901", token)
+                    .header("X-Tenant-Id", "t-alpha"), 200).body()).isEqualTo("OK");
+            RestoredInboxProbe.verify(restored, token);
+            checkInventory();
+            System.out.printf("T07 restoredAppMs=%d published=1 retained=1 exhausted=1 priorRead=200 newWrite=201%n",
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+        }
+        identity.verify(restored);
         long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
         assertThat(elapsed).isLessThan(300000);
-        System.out.printf("T07 restoredAppMs=%d published=1 retained=1 exhausted=1 priorRead=200 newWrite=201%n", elapsed);
+        System.out.printf("V01_RESTORE mode=%s restoredAppMs=%d priorRead=200 newWrite=201%n",
+                System.getProperty("eagle.smoke.task"), elapsed);
+        return admin;
     }
 
     private static void checkInventory() throws Exception {
