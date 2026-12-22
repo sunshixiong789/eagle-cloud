@@ -1,0 +1,502 @@
+{
+  "gradle": {
+    "tests": 1639,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0,
+    "sha": "4574b16feb320b2191826e28f657255eb6c198d8",
+    "version": "2.0.0-V.2",
+    "seconds": 250,
+    "executed": 110,
+    "upToDate": 81
+  },
+  "releaseTests": 46,
+  "quality": [
+    "coverage-tiers",
+    "redis-compat",
+    "rules",
+    "catalog",
+    "verification-tests",
+    "release-tests",
+    "actionlint",
+    "compose",
+    "compose-tests",
+    "helm"
+  ],
+  "postgres": {
+    "negative_controls": 29,
+    "audits": {
+      "CHANGE_ROLE_SCOPE": "rollback,commit,archive",
+      "REVOKE_INVITATION": "rollback,commit,archive",
+      "ACCEPT_INVITATION": "rollback,commit,archive",
+      "STAFF_REVOKE": "rollback,commit,archive",
+      "USER_LOGOUT": "rollback,commit,archive",
+      "BACKGROUND_CLEANUP": "rollback,commit,archive"
+    },
+    "selection_order": true,
+    "consumer_isolation": true,
+    "table_differences": {
+      "auth": {},
+      "system": {}
+    },
+    "database_hash": {
+      "auth": "9a389616de37351b8773ded043db372c2e8a77a3b853dc2af79416a475555db6",
+      "system": "7292cc3d9621989c9e1c3f3018d2ec7b9cbeb2f304f5578b21282b965f0802a0"
+    }
+  },
+  "tableCounts": {
+    "auth": 20,
+    "system": 30
+  },
+  "outbox": {
+    "outbox": [
+      "EagleOutboxDeliveryFailed fixture monolith firing",
+      "EagleOutboxDeliveryDelayed fixture monolith firing",
+      "EagleOutboxSamplingStale fixture monolith firing",
+      "EagleOutboxDeliveryDelayed fixture monolith resolved",
+      "EagleOutboxDeliveryFailed fixture monolith resolved",
+      "EagleOutboxSamplingStale fixture monolith resolved"
+    ],
+    "allUnknownHeld": true,
+    "backlogHeld": true
+  },
+  "prometheus": "SUCCESS",
+  "budget": {
+    "shared": {
+      "limit": 100,
+      "reserved": 20,
+      "background": 0,
+      "pool": 20,
+      "maxima": [
+        2,
+        2
+      ],
+      "surge": 0
+    },
+    "deniedAt120": [
+      "system.maxReplicas=3",
+      "system.rollingExtra=1",
+      "system.pool=30"
+    ],
+    "source": "release/test_candidate.py, check_helm.sh"
+  },
+  "initialImplementation": "f1aca6273622af75dd1a5865259818713ac018bd",
+  "selectionAuditProbes": {
+    "servicesSelectionAuditProbe": [
+      "V03 switch=A,B,A within60=true login=A unchanged=true",
+      "V05 audited=logout",
+      "V05 audited=force",
+      "V03 unavailableExcluded=true"
+    ],
+    "haSelectionAuditProbe": [
+      "V03 switch=A,B,A within60=true login=A unchanged=true",
+      "V05 audited=logout",
+      "V05 audited=force",
+      "V03 unavailableExcluded=true"
+    ],
+    "liteSelectionAuditProbe": [
+      "V03 switch=A,B,A within60=true login=A unchanged=true",
+      "V05 audited=logout",
+      "V05 audited=force",
+      "V03 unavailableExcluded=true"
+    ]
+  },
+  "candidate": {
+    "at": 1797958932,
+    "sha": "4574b16feb320b2191826e28f657255eb6c198d8",
+    "version": "2.0.0-V.2",
+    "resources": {
+      "dockerCPU": 8,
+      "dockerMemory": 8322727936,
+      "diskBytes": 1000240963584,
+      "hostCPU": 8,
+      "hostMemory": 17179869184
+    },
+    "batch": "4e62d514f42c4e47aee852b1e72ccc94",
+    "images": {
+      "gateway": {
+        "ref": "127.0.0.1:55473/eagle-gateway-service@sha256:1710cc4072844c8a3c87503a2567e4062e03fe2c129c59d7d96ca39a71ce6a3b",
+        "id": "sha256:4ee9f6051c2e670f5ab5c65b3be656af1640dc376d311301fb47123b322fd835",
+        "jar_sha256": "ab309bc90c3b59841e17b6fb4f0e540a8f987219381852e17b0ee1d2a82af2fe"
+      },
+      "auth": {
+        "ref": "127.0.0.1:55473/eagle-auth-service@sha256:90d579bf1f1b3f81f3d0dabeffd61bf9646813fb630278dd609bb867a3a1d9d6",
+        "id": "sha256:6b469b0052183eb94e5ad2751bf5ffc192b0a7e071a50a20cb2981b26eba8d6a",
+        "jar_sha256": "ca1cbb5ec0627f75c8d22b53f695ee2932bbd8054c69a3ca54a22863cc99c577"
+      },
+      "system": {
+        "ref": "127.0.0.1:55473/eagle-system-service@sha256:89d4da3acf4cf247e824b9d6c770668a39651759cfd858759d1586a37a616fe2",
+        "id": "sha256:ad3a0f153f288a71c8cdda19373ca57c4ab227cfe0f2844c6403f97b9144ad78",
+        "jar_sha256": "5d3c478764504f68d38846ab7b3d313d5bed51554bc8b459c4f0393f5f76720d"
+      },
+      "monolith": {
+        "ref": "127.0.0.1:55473/eagle-monolith-service@sha256:1d9a425f821a8226efbd1e704e9f5c5366ca246441ab47e08530c0723cb4d98a",
+        "id": "sha256:6438872cb72a3d2b5d3546f24c74064d404a3f838ae0acfff8a50b3a27e8cfea",
+        "jar_sha256": "8b8f60cb5a190232e2af704aff0e51e08e15069a633c16761281999b3ae6149f"
+      }
+    },
+    "suites": {
+      "cold": {
+        "run": "a20065cd85b44ffd80bb72370cadbe23",
+        "verifiedSha256": "94f1e243c5b97d5fadaed1e19320ab878b9cc99432712eaa39b439ae135d2c9f",
+        "description": "local offline JUnit review",
+        "tasks": {
+          "failureSmokeTest": {
+            "tests": 3,
+            "seconds": 46.136
+          },
+          "monolithSmokeTest": {
+            "tests": 4,
+            "seconds": 246.62,
+            "requests": 840,
+            "maxRequestMs": 1188,
+            "loginPostMaxMs": 1188,
+            "measuredPools": [
+              20.0
+            ],
+            "jvmSamples": 17,
+            "unavailable": 3,
+            "maxObservedWaiters": 0.0,
+            "maxObservedPoolTimeouts": 0.0,
+            "maxObservedGcSeconds": 0.315,
+            "startup": [
+              "monolith ms=34550"
+            ],
+            "registrationMs": [],
+            "slo": [
+              "S05 read n=24 p95=39 p99=59",
+              "S05 write n=24 p95=42 p99=48",
+              "S05 read n=24 p95=40 p99=47",
+              "S05 write n=24 p95=43 p99=46",
+              "R07 samples=60 p95Ms=56 p99Ms=77 errors=0",
+              "R07 samples=20 p95Ms=89 p99Ms=96 errors=0"
+            ]
+          },
+          "monolithHaSmokeTest": {
+            "tests": 4,
+            "seconds": 349.283,
+            "requests": 990,
+            "maxRequestMs": 5290,
+            "loginPostMaxMs": 1174,
+            "measuredPools": [
+              20.0
+            ],
+            "jvmSamples": 42,
+            "unavailable": 13,
+            "maxObservedWaiters": 0.0,
+            "maxObservedPoolTimeouts": 0.0,
+            "maxObservedGcSeconds": 0.681,
+            "startup": [
+              "monolith ms=32281"
+            ],
+            "registrationMs": [],
+            "slo": [
+              "S05 read n=24 p95=38 p99=67",
+              "S05 write n=24 p95=42 p99=46",
+              "S05 read n=24 p95=35 p99=49",
+              "S05 write n=24 p95=41 p99=50",
+              "R07 samples=60 p95Ms=50 p99Ms=75 errors=0",
+              "R07 samples=20 p95Ms=88 p99Ms=95 errors=0"
+            ]
+          },
+          "smokeTest": {
+            "tests": 27,
+            "seconds": 765.754,
+            "requests": 1752,
+            "maxRequestMs": 2693,
+            "loginPostMaxMs": 2261,
+            "measuredPools": [
+              20.0
+            ],
+            "jvmSamples": 192,
+            "unavailable": 16,
+            "maxObservedWaiters": 0.0,
+            "maxObservedPoolTimeouts": 0.0,
+            "maxObservedGcSeconds": 0.645,
+            "startup": [
+              "system ms=32049",
+              "auth ms=28773",
+              "gateway ms=13767",
+              "system ms=30155",
+              "auth ms=30676",
+              "gateway ms=14146"
+            ],
+            "registrationMs": [
+              2387,
+              1578
+            ],
+            "slo": [
+              "S05 read n=24 p95=35 p99=40",
+              "S05 write n=24 p95=38 p99=40",
+              "S05 read n=24 p95=59 p99=123",
+              "S05 write n=24 p95=52 p99=1213",
+              "R07 samples=60 p95Ms=123 p99Ms=244 errors=0",
+              "R07 samples=20 p95Ms=173 p99Ms=175 errors=0"
+            ]
+          }
+        },
+        "timelineSha256": "7e859fb4446a219afd61a47ba11cb2e4a0b827ccd0e7acd64a9ba11beb141796",
+        "resourcesSha256": "c82068b5593136484dca6dd95df7d1d03780ed2f2f61b34b207172a73ace6c2a",
+        "samples": 466,
+        "swapDelta": {
+          "Pageins": 1054589,
+          "Pageouts": 7531,
+          "Swapins": 27747572,
+          "Swapouts": 27151243
+        },
+        "minimumDiskFree": 511113969664,
+        "peakLoad1m": 26.61
+      },
+      "warm1": {
+        "run": "f3440de9d5b14e189b9c82bf2569d0fb",
+        "verifiedSha256": "8c2449c9d30d6a3ab90cc8978bb0635fb2661234f93ff5a5209a6a28a2022a85",
+        "description": "local offline JUnit review",
+        "tasks": {
+          "failureSmokeTest": {
+            "tests": 3,
+            "seconds": 78.004
+          },
+          "monolithSmokeTest": {
+            "tests": 4,
+            "seconds": 242.458,
+            "requests": 842,
+            "maxRequestMs": 1107,
+            "loginPostMaxMs": 1107,
+            "measuredPools": [
+              20.0
+            ],
+            "jvmSamples": 17,
+            "unavailable": 3,
+            "maxObservedWaiters": 0.0,
+            "maxObservedPoolTimeouts": 0.0,
+            "maxObservedGcSeconds": 0.356,
+            "startup": [
+              "monolith ms=34044"
+            ],
+            "registrationMs": [],
+            "slo": [
+              "S05 read n=24 p95=35 p99=45",
+              "S05 write n=24 p95=31 p99=44",
+              "S05 read n=24 p95=31 p99=62",
+              "S05 write n=24 p95=33 p99=36",
+              "R07 samples=60 p95Ms=39 p99Ms=46 errors=0",
+              "R07 samples=20 p95Ms=69 p99Ms=70 errors=0"
+            ]
+          },
+          "monolithHaSmokeTest": {
+            "tests": 4,
+            "seconds": 306.468,
+            "requests": 992,
+            "maxRequestMs": 1451,
+            "loginPostMaxMs": 1451,
+            "measuredPools": [
+              20.0
+            ],
+            "jvmSamples": 40,
+            "unavailable": 9,
+            "maxObservedWaiters": 0.0,
+            "maxObservedPoolTimeouts": 0.0,
+            "maxObservedGcSeconds": 0.33,
+            "startup": [
+              "monolith ms=28161"
+            ],
+            "registrationMs": [],
+            "slo": [
+              "S05 read n=24 p95=38 p99=48",
+              "S05 write n=24 p95=40 p99=41",
+              "S05 read n=24 p95=50 p99=82",
+              "S05 write n=24 p95=75 p99=107",
+              "R07 samples=60 p95Ms=42 p99Ms=47 errors=0",
+              "R07 samples=20 p95Ms=82 p99Ms=83 errors=0"
+            ]
+          },
+          "smokeTest": {
+            "tests": 27,
+            "seconds": 731.213,
+            "requests": 1723,
+            "maxRequestMs": 2384,
+            "loginPostMaxMs": 1871,
+            "measuredPools": [
+              20.0
+            ],
+            "jvmSamples": 194,
+            "unavailable": 14,
+            "maxObservedWaiters": 0.0,
+            "maxObservedPoolTimeouts": 0.0,
+            "maxObservedGcSeconds": 0.567,
+            "startup": [
+              "system ms=30007",
+              "auth ms=29734",
+              "gateway ms=10694",
+              "system ms=28043",
+              "auth ms=28771",
+              "gateway ms=9927"
+            ],
+            "registrationMs": [
+              931,
+              560
+            ],
+            "slo": [
+              "S05 read n=24 p95=38 p99=72",
+              "S05 write n=24 p95=40 p99=40",
+              "S05 read n=24 p95=36 p99=49",
+              "S05 write n=24 p95=37 p99=173",
+              "R07 samples=60 p95Ms=103 p99Ms=153 errors=0",
+              "R07 samples=20 p95Ms=114 p99Ms=125 errors=0"
+            ]
+          }
+        },
+        "timelineSha256": "65ff5ac5878d60e3cb3fceb58f35acf15191cae0baf8f5724fdf11e991a6c71c",
+        "resourcesSha256": "12e6e9f5af1bc70b340df099114ccdcb3d0a0c9620f838a9c876a9f5361c965d",
+        "samples": 451,
+        "swapDelta": {
+          "Pageins": 304123,
+          "Pageouts": 19740,
+          "Swapins": 20014908,
+          "Swapouts": 20717676
+        },
+        "minimumDiskFree": 511579672576,
+        "peakLoad1m": 59.8
+      },
+      "warm2": {
+        "run": "494c76c44dc34bdfabacb6f822bcff9d",
+        "verifiedSha256": "b1c1e8ea72450236971fb57b346b847ce9fe3a2afa03c830144fc2c5bd75c577",
+        "description": "local offline JUnit review",
+        "tasks": {
+          "failureSmokeTest": {
+            "tests": 3,
+            "seconds": 44.512
+          },
+          "monolithSmokeTest": {
+            "tests": 4,
+            "seconds": 247.965,
+            "requests": 839,
+            "maxRequestMs": 1111,
+            "loginPostMaxMs": 1111,
+            "measuredPools": [
+              20.0
+            ],
+            "jvmSamples": 17,
+            "unavailable": 3,
+            "maxObservedWaiters": 0.0,
+            "maxObservedPoolTimeouts": 0.0,
+            "maxObservedGcSeconds": 0.261,
+            "startup": [
+              "monolith ms=37564"
+            ],
+            "registrationMs": [],
+            "slo": [
+              "S05 read n=24 p95=35 p99=48",
+              "S05 write n=24 p95=41 p99=44",
+              "S05 read n=24 p95=35 p99=49",
+              "S05 write n=24 p95=37 p99=37",
+              "R07 samples=60 p95Ms=41 p99Ms=45 errors=0",
+              "R07 samples=20 p95Ms=69 p99Ms=74 errors=0"
+            ]
+          },
+          "monolithHaSmokeTest": {
+            "tests": 4,
+            "seconds": 309.291,
+            "requests": 992,
+            "maxRequestMs": 1148,
+            "loginPostMaxMs": 1114,
+            "measuredPools": [
+              20.0
+            ],
+            "jvmSamples": 41,
+            "unavailable": 9,
+            "maxObservedWaiters": 0.0,
+            "maxObservedPoolTimeouts": 0.0,
+            "maxObservedGcSeconds": 0.344,
+            "startup": [
+              "monolith ms=30323"
+            ],
+            "registrationMs": [],
+            "slo": [
+              "S05 read n=24 p95=42 p99=63",
+              "S05 write n=24 p95=41 p99=42",
+              "S05 read n=24 p95=39 p99=51",
+              "S05 write n=24 p95=39 p99=47",
+              "R07 samples=60 p95Ms=42 p99Ms=61 errors=0",
+              "R07 samples=20 p95Ms=88 p99Ms=130 errors=0"
+            ]
+          },
+          "smokeTest": {
+            "tests": 27,
+            "seconds": 710.249,
+            "requests": 1731,
+            "maxRequestMs": 2029,
+            "loginPostMaxMs": 2029,
+            "measuredPools": [
+              20.0
+            ],
+            "jvmSamples": 191,
+            "unavailable": 13,
+            "maxObservedWaiters": 0.0,
+            "maxObservedPoolTimeouts": 0.0,
+            "maxObservedGcSeconds": 0.351,
+            "startup": [
+              "system ms=28111",
+              "auth ms=27842",
+              "gateway ms=11009",
+              "system ms=26996",
+              "auth ms=29750",
+              "gateway ms=10944"
+            ],
+            "registrationMs": [
+              4573,
+              553
+            ],
+            "slo": [
+              "S05 read n=24 p95=46 p99=98",
+              "S05 write n=24 p95=42 p99=42",
+              "S05 read n=24 p95=45 p99=45",
+              "S05 write n=24 p95=39 p99=40",
+              "R07 samples=60 p95Ms=73 p99Ms=112 errors=0",
+              "R07 samples=20 p95Ms=129 p99Ms=148 errors=0"
+            ]
+          }
+        },
+        "timelineSha256": "b01099b062cf9212f6a2f2b9db3a277b9df4161c200b9b8c20a8ca9186cfeb34",
+        "resourcesSha256": "1343ac5f7f46ef7150b365f3f928e78fbee77d4a592bc565b7d03f71d2454073",
+        "samples": 435,
+        "swapDelta": {
+          "Pageins": 111235,
+          "Pageouts": 5084,
+          "Swapins": 14967682,
+          "Swapouts": 15180587
+        },
+        "minimumDiskFree": 511612538880,
+        "peakLoad1m": 7.28
+      }
+    }
+  },
+  "previousColdRun": {
+    "sha": "b3998319bf05af2ce8107d71c5c1ff6cab75e5e0",
+    "batch": "c9106dec63b04f448e2d9b8f329feac8",
+    "version": "2.0.0-V.1",
+    "verified": false,
+    "smokeTest": {
+      "passed": 22,
+      "seconds": 684.55,
+      "failures": [
+        "PostgreSQL control socket timed out during handshake",
+        "Missing actorId and requestId on Redis failure probe returned 400"
+      ]
+    }
+  },
+  "failedDiagnostics": [
+    "Lite S05 read p99=1549ms",
+    "HA suspend request timeout after two 401 responses per instance",
+    "Shared checkout authorization 502 after 5019ms",
+    "Isolated System startup timed out under host load"
+  ],
+  "scope": {
+    "hostDrill": false,
+    "promoted": false,
+    "kubernetes": "fixture",
+    "loopbackRegistry": true
+  },
+  "junitFiles": 27,
+  "localDevelopmentContainers": "resumed-healthy"
+}
