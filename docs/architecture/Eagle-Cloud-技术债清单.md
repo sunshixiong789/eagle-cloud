@@ -1,5 +1,7 @@
 # Eagle Cloud 2.x 技术债清单
 
+**2026-12-22 第五次复评**　基线 `b7ce1d24` · [17 维核查与 V01–V13 关闭条件](Eagle-Cloud-五次复评.md) · [实测和对照记录](verification/2026-12-22-V-review.json)。待办 13 项，P0 一项、P1 六项、P2 六项。先修复 V01 恢复对账漏报，V07 单列为候选稳定性复验。保持候选，暂停生产切流。R05、R06 物理双机仍单列待验。
+
 **2026-12-22 第四次复评**　基线 `d6d82146` · [17 维核查与 U01–U12 关闭条件](Eagle-Cloud-四次复评.md) · [本机实测和对照记录](verification/2026-12-22-U-review.json)。[U01–U03 三项 P0](verification/2026-12-22-U01-U03.md) 均通过本机验收和候选报告复算，详见[实测记录](verification/2026-12-22-U01-U03.json)。[U04–U09 六项 P1](verification/2026-12-22-U04-U09.md) 已通过本机验收，详见[实测记录](verification/2026-12-22-U04-U09.json)。[U10–U12 三项 P2](verification/2026-12-22-U10-U12.md) 已通过本机验收，四组 38 项同批通过，[脱敏报告复核](verification/2026-12-22-U10-U12.json)拒绝 27 个错误样本。R05、R06 物理双机继续单列待验，尚未批准生产切流。
 
 **第三次复评进度**　[T01–T03 三项 P0](verification/2026-12-21-T01-T03.md) 均通过本机验收，详见[实测记录](verification/2026-12-21-T01-T03.json)。[T04–T13 十项 P1](verification/2026-12-21-T04-T13.md) 均通过本机验收，详见[实测记录](verification/2026-12-21-T04-T13.json)。[T14–T19 六项 P2](verification/2026-12-22-T14-T19.md) 均通过本机验收，详见[实测记录](verification/2026-12-22-T14-T19.json)。R05、R06 物理双机继续单列待验，尚未批准生产切流。

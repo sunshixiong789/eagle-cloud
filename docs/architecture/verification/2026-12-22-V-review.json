@@ -1,0 +1,441 @@
+{
+  "date": "2026-12-22",
+  "baseline": "b7ce1d24ba8c61bb3a91db16045ab355e13a6765",
+  "scope": "local-only",
+  "unverified": [
+    "R05 physical hosts",
+    "R06 physical hosts",
+    "production release",
+    "monthly availability"
+  ],
+  "gates": {
+    "gradle": "--offline --console=plain --max-workers=2 --no-parallel --rerun-tasks --continue build jacocoTestCoverageVerification stageBootJar :eagle-services:eagle-smoke-test:check",
+    "seconds": 594,
+    "executed": 192,
+    "modules": 19,
+    "tests": {
+      "tests": 1636,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0
+    },
+    "systemIncludingNested": {
+      "ModulithArchitectureTest": 10,
+      "LayeredArchitectureTest": 20,
+      "InternalApiContractTest": 7,
+      "ProductionMessageRoutesTest": 1
+    },
+    "quality": {
+      "lint": [
+        "actionlint",
+        "compose",
+        "compose-tests",
+        "helm"
+      ],
+      "checks": [
+        "catalog",
+        "coverage-tiers",
+        "redis-compat",
+        "release-tests",
+        "rules",
+        "verification-tests"
+      ],
+      "verification-tests": 55,
+      "release-tests": 38,
+      "compose-tests": 2
+    },
+    "acmeExistingExport": {
+      "verification-tests": 55,
+      "release-tests": 38,
+      "generatedThisReview": false
+    }
+  },
+  "inherited": {
+    "inherited": {
+      "failureSmokeTest": 3,
+      "monolithHaSmokeTest": 4,
+      "monolithSmokeTest": 4,
+      "smokeTest": 27
+    },
+    "sha": "2ff657af0d572ecf12ca2ce6ca34931f20bb9508",
+    "run": "7b66b8f3556f434782eb331607011c65",
+    "promoted": false,
+    "verified_sha256": "ec5951ee3ff65a8f154726d3800ca2a60747f6a360685f611a49b93580fb193d",
+    "raw_junit_match": true,
+    "archive_match": true
+  },
+  "findings": {
+    "V01": {
+      "level": "P0",
+      "source": "postgres:16-alpine / pg_dump -Fc, one data section omitted in each negative case / pg_restore --exit-on-error into a fresh database / same Auth DB",
+      "inventory": {
+        "full": {
+          "match": true
+        },
+        "sys_account_lifecycle": {
+          "source": 1,
+          "restored": 0,
+          "match": true
+        },
+        "sys_role": {
+          "source": 1,
+          "restored": 0,
+          "match": true
+        },
+        "sys_tenant_member_role": {
+          "source": 1,
+          "restored": 0,
+          "match": true
+        },
+        "sys_tenant_invitation": {
+          "source": 2,
+          "restored": 0,
+          "match": true
+        },
+        "sys_tenant_member": {
+          "source": 1,
+          "restored": 0,
+          "match": false
+        }
+      },
+      "transactional_differences": {
+        "lifecycle_removed": true,
+        "lifecycle_reset": true,
+        "tenant_changed_control": false
+      },
+      "deleted_flag_on_late_check": "f"
+    },
+    "V02": {
+      "level": "P1",
+      "source": "synthetic Deployment, ReplicaSet, pods, HPA; host-drill.example.json, services/A plan only",
+      "databaseMax": 100,
+      "reserve": 20,
+      "perChange": {
+        "unchanged": {
+          "admission": true,
+          "plan": true,
+          "required": 100
+        },
+        "HPA": {
+          "admission": true,
+          "plan": false,
+          "required": 120
+        },
+        "surge": {
+          "admission": true,
+          "plan": false,
+          "required": 120
+        },
+        "pool": {
+          "admission": true,
+          "plan": false,
+          "required": 120
+        }
+      }
+    },
+    "V03": {
+      "level": "P1",
+      "source": "real TenantMembershipCommandImpl + TenantMembershipOrdering, in-memory repository",
+      "spacingMs": 20,
+      "trace": [
+        {
+          "touch": "alpha",
+          "default": "alpha"
+        },
+        {
+          "touch": "beta",
+          "default": "beta"
+        },
+        {
+          "touch": "alpha",
+          "default": "beta"
+        }
+      ],
+      "writes": [
+        "alpha",
+        "beta"
+      ]
+    },
+    "V04": {
+      "level": "P1",
+      "source": "promtool v3.15.0 test rules, no alert delivery",
+      "ruleFile": "config/prometheus/eagle-outbox.rules.yml",
+      "rulesSha256": "b98566881640f2d830e5abb5025ae5b70c2935d43301f8bae76e0153b80d9751",
+      "test": [
+        "rule_files:",
+        "  - outbox.yml",
+        "evaluation_interval: 1m",
+        "tests:",
+        "- interval: 1m",
+        "  input_series:",
+        "  - series: 'up{job=\"auth\",instance=\"a\"}'",
+        "    values: '1+0x10'",
+        "  - series: 'up{job=\"auth\",instance=\"b\"}'",
+        "    values: '1+0x10'",
+        "  - series: 'eagle_outbox_oldest_pending_seconds{job=\"auth\",instance=\"a\"}'",
+        "    values: '401+0x3 NaN NaN NaN NaN NaN 0 0'",
+        "  - series: 'eagle_outbox_oldest_pending_seconds{job=\"auth\",instance=\"b\"}'",
+        "    values: '405+0x3 NaN NaN NaN NaN NaN 0 0'",
+        "  promql_expr_test:",
+        "  - expr: 'count(ALERTS{alertname=\"EagleOutboxDeliveryDelayed\",alertstate=\"firing\"}) or vector(0)'",
+        "    eval_time: 3m",
+        "    exp_samples:",
+        "      - labels: '{}'",
+        "        value: 1",
+        "  - expr: 'count(ALERTS{alertstate=\"firing\"}) or vector(0)'",
+        "    eval_time: 6m",
+        "    exp_samples:",
+        "      - labels: '{}'",
+        "        value: 0",
+        "  - expr: 'sum(up{job=\"auth\"})'",
+        "    eval_time: 6m",
+        "    exp_samples:",
+        "      - labels: '{}'",
+        "        value: 2",
+        "  - expr: 'count(ALERTS{alertstate=\"firing\"}) or vector(0)'",
+        "    eval_time: 10m",
+        "    exp_samples:",
+        "      - labels: '{}'",
+        "        value: 0"
+      ],
+      "passed": true
+    },
+    "V05": {
+      "level": "P1",
+      "source": "postgres:16-alpine; SET LOCAL synthetic actor and request; row trigger; rollback",
+      "columns": [
+        "relation",
+        "subject",
+        "action",
+        "states_equal",
+        "actor_present"
+      ],
+      "history": [
+        [
+          "sys_role",
+          "93541",
+          "UPDATE",
+          "t",
+          "t"
+        ],
+        [
+          "sys_tenant_invitation",
+          "93542",
+          "UPDATE",
+          "t",
+          "t"
+        ],
+        [
+          "sys_tenant_invitation",
+          "93543",
+          "UPDATE",
+          "t",
+          "t"
+        ],
+        [
+          "sys_tenant",
+          "2",
+          "UPDATE",
+          "f",
+          "t"
+        ]
+      ],
+      "authColumns": [
+        "relation",
+        "operation",
+        "actor_missing"
+      ],
+      "auth": [
+        "oauth2_authorization",
+        "DELETE",
+        "t"
+      ]
+    },
+    "V06": {
+      "level": "P1",
+      "source": "postgres:16-alpine, consumer.sql with SELECT on sys_operations_event only; identical ID, attempts and insertion statement, different tenants",
+      "tableKinds": [
+        "INTENT_CONFLICT",
+        "DELIVERY_FAILED"
+      ],
+      "viewColumns": [
+        "event_id",
+        "tag",
+        "status",
+        "total_attempts",
+        "create_time",
+        "resolved_at"
+      ],
+      "rows": 2,
+      "rowsEqual": true
+    },
+    "V07": {
+      "level": "P1",
+      "source": "previous U10-U12 runs, no new candidate executed",
+      "previous": {
+        "implementation": "3292a0e1b706420efd9fd16f8a22accde69eaa61",
+        "first_run": "5b289bf48a0b4d7fb68492a7be4c8d8e",
+        "second_run": "729f13f2f6db4abeac92933a693b21d5",
+        "second_smoke_sha256": "4ca38c2effa3cf4c4c6d8d6e43182d5ad8155e0c80f1a7456f99afa2cd8160fa",
+        "error": "java.net.http.HttpTimeoutException",
+        "stage": "verifyDeniedUpload > loginPkce > POST /login",
+        "timeoutMs": 10000,
+        "third_run": "f250da6a8cb940b888f3159a209b8c3f",
+        "third_result": {
+          "sha": "2ff657af0d572ecf12ca2ce6ca34931f20bb9508",
+          "passed": 37,
+          "smokeTestTimeoutMinutes": 20,
+          "complete": false
+        }
+      },
+      "firstR07": {
+        "samples": 60,
+        "p95Ms": 315,
+        "p99Ms": 409,
+        "errors": 0
+      },
+      "passedSmokeSeconds": 859,
+      "limitSeconds": 1200
+    },
+    "V08": {
+      "level": "P2",
+      "source": "MessageQueryApplicationService, Hibernate 7.4.15.Final, H2 2.5.252, entity manager proxy for find/save, transaction overlap, direct GlobalExceptionHandler call; no HTTP",
+      "observations": [
+        "V_RACE second=OptimisticLockException cause=StaleObjectStateException handler=500",
+        "V_RACE serial=ok read=true version=1"
+      ]
+    },
+    "V09": {
+      "level": "P2",
+      "source": "test_candidate.fixture_manifest with previous, report, archive_reports, validate_release, review_reports.review; elapsedMs, null means omitted",
+      "cases": [
+        {
+          "get": 4200,
+          "post": 1500,
+          "accepted": true
+        },
+        {
+          "get": null,
+          "post": null,
+          "accepted": true
+        },
+        {
+          "get": 0,
+          "post": 2999,
+          "accepted": true
+        },
+        {
+          "get": 60000,
+          "post": 60000,
+          "accepted": true
+        },
+        {
+          "get": 5501,
+          "post": 3000,
+          "accepted": true
+        }
+      ]
+    },
+    "V10": {
+      "level": "P2",
+      "source": "fresh XML and independent in-memory comparisons, no coverage changes",
+      "baseRevision": "d88f572c",
+      "registered": 68,
+      "present": 69,
+      "diff": 18,
+      "failures": 0,
+      "controls": {
+        "TenantTrafficInterceptor": {
+          "old": [
+            28,
+            34
+          ],
+          "fresh": [
+            29,
+            34
+          ],
+          "oldGateErrors": 0,
+          "presentGateErrors": 1
+        },
+        "RedisBlacklistCacheStore": {
+          "old": null,
+          "fresh": [
+            4,
+            4
+          ],
+          "oldGateErrors": 0,
+          "presentGateErrors": 1
+        }
+      },
+      "acme": {
+        "regressed": 0,
+        "base": "d88f572c",
+        "baseFiles": 68,
+        "files": 69,
+        "changes": 18
+      },
+      "acmeControls": {
+        "acme-system-service:io.example.acme.system.base.infrastructure.config.TenantTrafficInterceptor.java": [
+          0,
+          1
+        ],
+        "acme-auth-service:io.example.acme.auth.core.infrastructure.cache.RedisBlacklistCacheStore.java": [
+          0,
+          1
+        ]
+      },
+      "acmeControlColumns": [
+        "storedBaselineErrors",
+        "currentReferenceErrors"
+      ]
+    },
+    "V11": {
+      "level": "P2",
+      "source": "static provider/caller/contract comparison",
+      "scopeRows": 3,
+      "missing": "POST /internal/account-blacklist/batch",
+      "missingNonNullExample": "tenantId"
+    },
+    "V12": {
+      "level": "P2",
+      "source": "scaffold source and previously generated prod YAML, no live readiness test",
+      "templates": {
+        "eagle": {
+          "full": {
+            "datasource": true,
+            "readiness": "readinessState,redis"
+          },
+          "minimal": {
+            "datasource": false,
+            "readiness": "readinessState,redis"
+          }
+        },
+        "acme": {
+          "full": {
+            "datasource": true,
+            "readiness": "readinessState,redis"
+          },
+          "minimal": {
+            "datasource": false,
+            "readiness": "readinessState,redis"
+          }
+        }
+      }
+    },
+    "V13": {
+      "level": "P2",
+      "source": "direct tenant.query imports in userrole, AI rule matrix vs allowedDependencies",
+      "imports": [
+        "userrole/application/service/AuthorizationQueryApplicationService.java:6",
+        "userrole/application/service/AuthorizationQueryApplicationService.java:7",
+        "userrole/application/service/RoleApplicationService.java:13",
+        "userrole/application/service/UserApplicationService.java:9",
+        "userrole/infrastructure/config/RoleDataInitializer.java:7"
+      ],
+      "ruleMismatch": [
+        "file",
+        "message"
+      ]
+    }
+  }
+}
