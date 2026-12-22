@@ -1,0 +1,190 @@
+{
+  "baseline": "a32c5e538ca9bb6e45b106bda7eb988c6c77f27a",
+  "date": "2026-12-22",
+  "scope": "local-only",
+  "physicalHosts": "R05/R06 pending",
+  "tests": {
+    "tests": 1632,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "reports": 450,
+    "reports_sha256": "54c1897f268d8de3a99a9f6515436ef770695993eacf49cb70583ea168b48fc2"
+  },
+  "failureSmokeTest": {
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "reports": 2,
+    "reports_sha256": "fe33ec1d26f17cbac00056127c174fb698bbbbd7306b5aac744f49cc8b810a48",
+    "classes": {
+      "RedisFailureSmokeTest": 1,
+      "DependencyBudgetSmokeTest": 2
+    },
+    "observations": []
+  },
+  "monolithSmokeTest": {
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "reports": 1,
+    "reports_sha256": "f614e0029160f13bcaf64e518ba98607e24c8540b174a15cf51350e72d20714d",
+    "classes": {
+      "MultiTenancySmokeTest": 4
+    },
+    "observations": [
+      "U01 phases=5 lists=2 tenant=0,0,1,0,0 global=0,1,1,1,0",
+      "R07 samples=60 p95Ms=72 p99Ms=92 errors=0",
+      "R07 samples=20 p95Ms=107 p99Ms=110 errors=0",
+      "A08 clustered=false fileRecoveryMs=39636",
+      "U02 clustered=false recreatedReader=true verifiedFiles=2"
+    ]
+  },
+  "monolithHaSmokeTest": {
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "reports": 1,
+    "reports_sha256": "8acab0de25f4dd3823c511f586679cd11cd6d34d6c33d8f2b3ae43cb2e20ffb4",
+    "classes": {
+      "MultiTenancySmokeTest": 4
+    },
+    "observations": [
+      "U01 phases=5 lists=2 tenant=0,0,1,0,0 global=0,1,1,1,0",
+      "R07 samples=60 p95Ms=43 p99Ms=56 errors=0",
+      "R07 samples=20 p95Ms=78 p99Ms=81 errors=0",
+      "A08 clustered=true fileRecoveryMs=524",
+      "U02 clustered=true recreatedReader=true verifiedFiles=2"
+    ]
+  },
+  "smokeTest": {
+    "tests": 27,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "reports": 5,
+    "reports_sha256": "f3c7f4477f958ebf1a29bab27932a5d04e68c509f2368b39388435e593845523",
+    "classes": {
+      "MultiTenancySmokeTest": 4,
+      "ProductionSmokeTest": 16,
+      "OutboxDatabaseSmokeTest": 2,
+      "FlywayUpgradeSmokeTest": 4,
+      "GatewayBudgetSmokeTest": 1
+    },
+    "observations": [
+      "U01 phases=5 lists=2 tenant=0,0,1,0,0 global=0,1,1,1,0",
+      "R07 samples=60 p95Ms=72 p99Ms=96 errors=0",
+      "R07 samples=20 p95Ms=91 p99Ms=92 errors=0",
+      "U03 attempts=8 exhausted=0,1,0 samples=1797917799,1797917817,1797917819 ticket=true,false download=true pending=0"
+    ]
+  },
+  "alerts": {
+    "restarted": 2,
+    "receipts": [
+      "recovery 503",
+      "recovery timeout",
+      "recovery 200 firing",
+      "sampling 200 firing",
+      "recovery 200 resolved",
+      "sampling 200 resolved"
+    ]
+  },
+  "helm": [
+    "U02 render mode=lite fixed=True min=1 max=1 surge=0 pool=20 budget=20 approvedTemplates=true",
+    "U02 render mode=ha fixed=True min=2 max=2 surge=0 pool=20 budget=40 approvedTemplates=true",
+    "U02 render mode=ha fixed=False min=2 max=4 surge=1 pool=20 budget=100 approvedTemplates=true"
+  ],
+  "candidate": {
+    "implementation": "0ab3ffdf4e6420f204b15428857fdcbe9ea81994",
+    "version": "2.0.0-U.1",
+    "run": "2028c83f872247efa2af1fa5c8073616",
+    "promoted": false,
+    "build": "local",
+    "verified_sha256": "13738b3235352e1cdf069e114f06de685874737373f86a830187e40edf3bd86d",
+    "counts": {
+      "failureSmokeTest": 3,
+      "monolithSmokeTest": 4,
+      "monolithHaSmokeTest": 4,
+      "smokeTest": 27
+    },
+    "archived_xml_count": 9,
+    "cli_recalculated": true,
+    "modified_copy_rejected": true,
+    "source": "local loopback registry only",
+    "image_digests": {
+      "auth": "sha256:475caa81eed2e495dc8b0513e48d8bb2f83059fc82fdc1faea5997a47d79d3f5",
+      "gateway": "sha256:cfd613e0df960ae5cabb9911a2998a17d1d486c20466a5a1f390c5a04af5d408",
+      "monolith": "sha256:9b6aa1a62b63e83c67fe8aef9bbf8021523a1c9dcc4e41554aafb16ec0e992da",
+      "system": "sha256:75bac62c0113c3b17760457e3ad5ed862f4f10b0cc9bc6902ada52f865107836"
+    },
+    "observations": {
+      "failureSmokeTest": [],
+      "monolithSmokeTest": [
+        "U01 phases=5 lists=2 tenant=0,0,1,0,0 global=0,1,1,1,0",
+        "R07 samples=60 p95Ms=43 p99Ms=47 errors=0",
+        "R07 samples=20 p95Ms=59 p99Ms=61 errors=0",
+        "A08 clustered=false fileRecoveryMs=67956",
+        "U02 clustered=false recreatedReader=true verifiedFiles=2"
+      ],
+      "monolithHaSmokeTest": [
+        "U01 phases=5 lists=2 tenant=0,0,1,0,0 global=0,1,1,1,0",
+        "R07 samples=60 p95Ms=71 p99Ms=96 errors=0",
+        "R07 samples=20 p95Ms=129 p99Ms=145 errors=0",
+        "A08 clustered=true fileRecoveryMs=493",
+        "U02 clustered=true recreatedReader=true verifiedFiles=2"
+      ],
+      "smokeTest": [
+        "U01 phases=5 lists=2 tenant=0,0,1,0,0 global=0,1,1,1,0",
+        "R07 samples=60 p95Ms=193 p99Ms=271 errors=0",
+        "R07 samples=20 p95Ms=234 p99Ms=363 errors=0",
+        "U03 attempts=8 exhausted=0,1,0 samples=1797919435,1797919455,1797919457 ticket=true,false download=true pending=0"
+      ]
+    }
+  },
+  "checks": {
+    "gradle_build": true,
+    "jacoco": true,
+    "quality_lint": true,
+    "quality_checks": true,
+    "verification_tests": 52,
+    "release_tests": 37,
+    "coverage_advisory_gaps": 22
+  },
+  "minio_image": "coollabsio/minio:RELEASE.2025-04-22T22-12-26Z",
+  "initial_runs": [
+    {
+      "task": "monolithSmokeTest / smokeTest",
+      "result": "failed",
+      "reason": "fixture first joined A while assuming B-only login"
+    },
+    {
+      "task": "monolithSmokeTest",
+      "result": "failed",
+      "parallel_load": true,
+      "read_p95_ms": 518,
+      "read_p99_ms": 848
+    },
+    {
+      "task": "smokeTest",
+      "result": "failed",
+      "case": "first login after System restart",
+      "observed": "no servers, returned login page"
+    },
+    {
+      "task": "smokeTest",
+      "result": "failed",
+      "case": "POST login on second Auth",
+      "timeout_s": 10
+    },
+    {
+      "task": "smokeTest",
+      "result": "failed",
+      "case": "tenant role read in upload probe",
+      "timeout_s": 10
+    }
+  ],
+  "reports_sha256_method": "SHA-256 of concatenated sorted repository-relative XML paths (UTF-8), each followed by NUL and the 32-byte SHA-256 of that file, before candidate rerun"
+}
