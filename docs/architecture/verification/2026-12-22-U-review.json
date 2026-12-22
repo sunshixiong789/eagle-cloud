@@ -1,0 +1,371 @@
+{
+  "date": "2026-12-22",
+  "reviewBase": "d6d82146d5ad4be6124792f078eab86d92d9b02f",
+  "productionApproved": false,
+  "physicalHostsPending": [
+    "R05",
+    "R06"
+  ],
+  "remoteOperations": false,
+  "dimensions": 17,
+  "priorities": {
+    "P0": [
+      "U01",
+      "U02",
+      "U03"
+    ],
+    "P1": [
+      "U04",
+      "U05",
+      "U06",
+      "U07",
+      "U08",
+      "U09"
+    ],
+    "P2": [
+      "U10",
+      "U11",
+      "U12"
+    ]
+  },
+  "gates": {
+    "offlineGradleUpToDate": 192,
+    "defaultXmlModules": 19,
+    "defaultTests": {
+      "tests": 1626,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "criticalFiles": 69,
+    "criticalRegressions": 0,
+    "packagesBelowTarget": 22,
+    "checks": [
+      "catalog",
+      "coverage-tiers",
+      "redis-compat",
+      "release-tests",
+      "rules",
+      "verification-tests"
+    ],
+    "lint": [
+      "actionlint",
+      "compose",
+      "compose-tests",
+      "helm"
+    ]
+  },
+  "priorReportsMatchedBeforeRerun": {
+    "services": {
+      "task": "smokeTest",
+      "passed": 4,
+      "reportSha256": "658b7fb873c183daa90d01453d0689bb9086c785400597f59c8786445a2c9d58"
+    },
+    "ha": {
+      "task": "monolithHaSmokeTest",
+      "passed": 4,
+      "reportSha256": "cbc3a35538f6efd2da195dc4a05f056ac76315a8085945396abffac99af9a326"
+    },
+    "lite": {
+      "task": "monolithSmokeTest",
+      "passed": 4,
+      "reportSha256": "94075393aedc114be34ecbf629b00528fa045964faf31f164ebc812a6123e089"
+    }
+  },
+  "observations": {
+    "U01": {
+      "source": "local HTTP with two tenants and two members of A",
+      "actor": "tenant A admin",
+      "sequence": [
+        "before",
+        "beta",
+        "alpha"
+      ],
+      "results": {
+        "lite": {
+          "before": {
+            "/system/users": {
+              "monitor": 1,
+              "members": 2,
+              "online": false,
+              "loginStatus": "OFFLINE"
+            },
+            "/system/users/query": {
+              "monitor": 1,
+              "members": 2,
+              "online": false,
+              "loginStatus": "OFFLINE"
+            }
+          },
+          "beta": {
+            "/system/users": {
+              "monitor": 1,
+              "members": 2,
+              "online": true,
+              "loginStatus": "ONLINE"
+            },
+            "/system/users/query": {
+              "monitor": 1,
+              "members": 2,
+              "online": true,
+              "loginStatus": "ONLINE"
+            }
+          },
+          "alpha": {
+            "/system/users": {
+              "monitor": 2,
+              "members": 2,
+              "online": true,
+              "loginStatus": "ONLINE"
+            },
+            "/system/users/query": {
+              "monitor": 2,
+              "members": 2,
+              "online": true,
+              "loginStatus": "ONLINE"
+            }
+          }
+        },
+        "ha": {
+          "before": {
+            "/system/users": {
+              "monitor": 1,
+              "members": 2,
+              "online": false,
+              "loginStatus": "OFFLINE"
+            },
+            "/system/users/query": {
+              "monitor": 1,
+              "members": 2,
+              "online": false,
+              "loginStatus": "OFFLINE"
+            }
+          },
+          "beta": {
+            "/system/users": {
+              "monitor": 1,
+              "members": 2,
+              "online": true,
+              "loginStatus": "ONLINE"
+            },
+            "/system/users/query": {
+              "monitor": 1,
+              "members": 2,
+              "online": true,
+              "loginStatus": "ONLINE"
+            }
+          },
+          "alpha": {
+            "/system/users": {
+              "monitor": 2,
+              "members": 2,
+              "online": true,
+              "loginStatus": "ONLINE"
+            },
+            "/system/users/query": {
+              "monitor": 2,
+              "members": 2,
+              "online": true,
+              "loginStatus": "ONLINE"
+            }
+          }
+        },
+        "services": {
+          "before": {
+            "/system/users": {
+              "monitor": 1,
+              "members": 2,
+              "online": false,
+              "loginStatus": "OFFLINE"
+            },
+            "/system/users/query": {
+              "monitor": 1,
+              "members": 2,
+              "online": false,
+              "loginStatus": "OFFLINE"
+            }
+          },
+          "beta": {
+            "/system/users": {
+              "monitor": 1,
+              "members": 2,
+              "online": true,
+              "loginStatus": "ONLINE"
+            },
+            "/system/users/query": {
+              "monitor": 1,
+              "members": 2,
+              "online": true,
+              "loginStatus": "ONLINE"
+            }
+          },
+          "alpha": {
+            "/system/users": {
+              "monitor": 2,
+              "members": 2,
+              "online": true,
+              "loginStatus": "ONLINE"
+            },
+            "/system/users/query": {
+              "monitor": 2,
+              "members": 2,
+              "online": true,
+              "loginStatus": "ONLINE"
+            }
+          }
+        }
+      }
+    },
+    "U02": {
+      "source": "helm template with approval values and monolith name, synthetic deployment and pods",
+      "modes": [
+        "lite",
+        "ha"
+      ],
+      "hpa": [
+        2,
+        8
+      ],
+      "replicaDeclaration": false,
+      "storageTypeDeclared": false,
+      "pvc": false,
+      "acceptedLocalStorageWithDeclaredOneOnTwoNodes": true,
+      "liveKubernetes": false
+    },
+    "U03": {
+      "source": "ProductionSmokeTest, local containers",
+      "task": "smokeTest",
+      "tests": 16,
+      "passed": 15,
+      "failed": 1,
+      "errors": 0,
+      "skipped": 0,
+      "suiteSeconds": 273.748,
+      "reportSha256": "36c40f24d14217bd7068b2123255a95a9e71b1d59e32c91f5483e4ede4928ba3",
+      "failedCase": "文件发布连续失败 8 次后轮询转人工，同一工单只恢复一次并可下载原文",
+      "exception": "org.awaitility.core.ConditionTimeoutException",
+      "line": 436,
+      "httpBeforeFailure": 409,
+      "code": 40010,
+      "downstreamAssertionsReached": false,
+      "independentControl": {
+        "originalTestUnchanged": true,
+        "attempts": 8,
+        "gaugeBeforeReplay": 1,
+        "oldLogPresent": false,
+        "duplicateTicketAccepted": [
+          true,
+          false
+        ],
+        "downloadIdentical": true,
+        "pendingAfter": 0,
+        "gaugeAfter": 0,
+        "officialPass": false
+      }
+    },
+    "U04": {
+      "source": "PostgreSQL 16 pg_dump and pg_restore, two isolated containers",
+      "cleanDigestMatched": true,
+      "changedRowsPerControl": 1,
+      "detected": [
+        "sys_file.size"
+      ],
+      "notDetected": [
+        "sys_amqp_quarantine row",
+        "user_message row",
+        "user_announcement_cursor.read_ids",
+        "sys_dead_letter.payload",
+        "outbox_record.record_key"
+      ]
+    },
+    "U05": {
+      "source": "Redis 8.6.1 production scripts, revocation marker before cleanup",
+      "scopes": [
+        "tenant",
+        "global"
+      ],
+      "sessions": 2,
+      "revoked": 1,
+      "count": 2,
+      "revokedInBatch": true,
+      "page": "session unavailable",
+      "begin": 0
+    },
+    "U06": {
+      "source": "AnnouncementQueryApplicationService with controlled cache and repository",
+      "afterNew": {
+        "receipts": [
+          1,
+          2
+        ],
+        "unread": 0
+      },
+      "afterLate": {
+        "receipts": [
+          1
+        ],
+        "unread": 1
+      },
+      "sameMaxPublishTime": true
+    },
+    "U07": {
+      "source": "Redis 8.6.1 native expiry",
+      "loginSeconds": [
+        1,
+        300
+      ],
+      "activeOriginals": 1,
+      "reverseSetMembers": 2,
+      "reverseSetTtlSeconds": 298
+    },
+    "U08": {
+      "source": "Redis 8.6.1 production scripts, simulated legacy write and separate scoped key loss",
+      "legacyOriginalPresent": true,
+      "legacyBegin": 0,
+      "legacyCount": 0,
+      "scopedSetRemoved": 1,
+      "afterLossBegin": 0,
+      "afterLossCount": 0,
+      "oldImageRun": false
+    },
+    "U09": {
+      "source": "availability.metrics mocked successful probes",
+      "haEquivalentHttpEndpoints": 1,
+      "haReady": 2,
+      "servicesUniqueEndpoints": 2,
+      "reportedByGroup": {
+        "auth": 2,
+        "system": 2,
+        "gateway-server": 2
+      }
+    },
+    "U10": {
+      "source": "SendMessageApplicationService with mock repository",
+      "sameTenantAndKey": true,
+      "attempts": 3,
+      "saved": 1,
+      "identicalSkipped": true,
+      "changedRecipientAndBodySkipped": true
+    },
+    "U11": {
+      "source": "catalog.verify_routes in memory, original and previous template export",
+      "classes": [
+        "ProfileRegistrationConsumer",
+        "ProfileRegistrationDlqListener"
+      ],
+      "variants": [
+        "commented component",
+        "local profile only"
+      ],
+      "acceptedOriginal": 4,
+      "acceptedExport": 4
+    },
+    "U12": {
+      "source": "synthetic fixture_manifest, validate_release and verify_reports",
+      "acceptedMissingRemainingSeconds": true,
+      "acceptedTargetSeconds": 10,
+      "acceptedRemainingSeconds": 9999,
+      "liveCandidate": false
+    }
+  }
+}
