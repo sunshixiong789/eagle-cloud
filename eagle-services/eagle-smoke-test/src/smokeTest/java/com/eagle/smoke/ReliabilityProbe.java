@@ -225,7 +225,7 @@ final class ReliabilityProbe {
             if (env instanceof ProductionServices cluster) {
                 awaitHealthyRoutes(client, cluster, 1);
             }
-            var current = client.send(authorized(env.gateway(), ROLES + "/query?roleCode=prior_version", token)
+            var current = CandidateDiagnostics.send(client, authorized(env.gateway(), ROLES + "/query?roleCode=prior_version", token)
                     .header(TENANT, "t-alpha").build(), HttpResponse.BodyHandlers.ofString());
             assertThat(current.statusCode()).isEqualTo(200);
             assertThat(JSON.readTree(current.body()).path("content").valueStream().map(r -> r.path("roleCode").asString()))
@@ -273,7 +273,7 @@ final class ReliabilityProbe {
 
     private static long send(HttpClient client, HttpRequest.Builder builder, int status) throws Exception {
         long start = System.nanoTime();
-        var response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        var response = CandidateDiagnostics.send(client, builder.build(), HttpResponse.BodyHandlers.ofString());
         long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
         assertThat(response.statusCode()).as("HTTP %s", response.uri().getPath()).isEqualTo(status);
         if (status == 400) {
@@ -292,7 +292,7 @@ final class ReliabilityProbe {
     }
 
     private static HttpResponse<String> get(HttpClient client, URI entry, String path) throws Exception {
-        return client.send(HttpRequest.newBuilder(entry.resolve("/actuator/" + path))
+        return CandidateDiagnostics.send(client, HttpRequest.newBuilder(entry.resolve("/actuator/" + path))
                 .timeout(Duration.ofSeconds(45)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
@@ -314,7 +314,7 @@ final class ReliabilityProbe {
         await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
             for (String service : List.of("auth", "system", "gateway-server")) {
                 URI uri = cluster.consul().resolve("/v1/health/service/" + service + "?passing=true");
-                var response = client.send(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5)).build(),
+                var response = CandidateDiagnostics.send(client, HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5)).build(),
                         HttpResponse.BodyHandlers.ofString());
                 assertThat(response.statusCode()).isEqualTo(200);
                 var healthy = JSON.readTree(response.body());

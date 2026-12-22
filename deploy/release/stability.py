@@ -94,12 +94,17 @@ def clean(sha):
                  "提交或工作区不符")
 
 
+def require_idle():
+    states = gate.read("docker", "ps", "--format", "{{.State}}").splitlines()
+    gate.require(all(state == "paused" for state in states), "执行器已有其他活动容器，不能独占复验")
+
+
 def run(version, port):
     gate.require(1024 <= port <= 65535, "请使用本机非特权端口")
     gate.require(not os.getenv("DOCKER_HOST") and gate.read(
         "docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}").startswith("unix://"),
         "只允许本机 Docker")
-    gate.require(not gate.read("docker", "ps", "-q"), "执行器已有其他容器，不能独占复验")
+    require_idle()
     sha = gate.read("git", "rev-parse", "HEAD")
     clean(sha)
     batch = uuid.uuid4().hex
@@ -114,6 +119,7 @@ def run(version, port):
     if os.getenv("EAGLE_SMOKE_MINIO_IMAGE"):
         gradle.append("-PeagleSmokeMinioImage=" + os.environ["EAGLE_SMOKE_MINIO_IMAGE"])
     gate.run(*gradle, "stageBootJar", ":eagle-services:eagle-smoke-test:check")
+    require_idle()
     registry = "127.0.0.1:" + str(port)
     cid = gate.read("docker", "run", "--rm", "-d", "--network", "host",
                     "-e", "REGISTRY_HTTP_ADDR=" + registry, "registry:2")

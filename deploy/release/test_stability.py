@@ -23,6 +23,14 @@ class StabilityTest(unittest.TestCase):
     def timeline(self):
         return [json.loads(line) for line in (self.folder / "timeline.jsonl").read_text().splitlines()]
 
+    def test_only_inactive_containers_may_remain_before_cold_start(self):
+        for states in ("", "paused", "paused\npaused"):
+            with patch.object(stability.gate, "read", return_value=states):
+                stability.require_idle()
+        for states in ("running", "paused\nrunning", "restarting", "unknown"):
+            with patch.object(stability.gate, "read", return_value=states), self.assertRaises(ValueError):
+                stability.require_idle()
+
     def test_interrupted_suite_keeps_last_success_and_active_case(self):
         with self.assertRaises(ValueError):
             self.run_probe("V07 1 end Probe.a SUCCESS ms=2\nV07 3 begin Probe.b", 1)

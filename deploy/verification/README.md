@@ -141,7 +141,7 @@ Gradle 需提前缓存依赖。上面只选取一条端到端用例在三种规�
 
 ## V03–V06 回归
 
-- 三种规格的多租户冒烟在 60 秒内 A→B→A，检查被拒切换、重复查询、重新登录以及本人退出和工作人员强退的请求与操作人。
+- 三种规格的多租户冒烟在 60 秒内 A→B→A，检查被拒切换、密码错误、重复查询、重新登录以及本人退出和工作人员强退的请求与操作人。单独定位使用 `./gradlew :eagle-services:eagle-smoke-test:liteSelectionAuditProbe`，同路径还有 `haSelectionAuditProbe` 和 `servicesSelectionAuditProbe`。每项独立建库，额外验证停用最近租户后只从可用成员中选择。独立检查不计入整批候选。
 - `python3 -B deploy/verification/recovery.py` 从迁移建库，复核确认顺序、重试、受限视图、失败分类、提交、回滚、归档与恢复。备份包括 Auth 选择顺序序列和 System 值班授权。恢复后核实目标环境角色及授权范围，收回过期许可后再开放查询。
 - `promtool test rules config/prometheus/eagle-outbox.test.yml` 校验时序。`python3 -B deploy/verification/telemetry.py --outbox` 仅向 Docker 隔离接收端发送积压、失败和采样异常的触发与恢复通知。
 
