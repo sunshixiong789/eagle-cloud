@@ -1,0 +1,348 @@
+{
+  "date": "2026-12-22",
+  "revision": "aa359d73c4901ffddf4c04136ceaea81614959b2",
+  "scope": "本机独占 Docker 容器，未推广，R05、R06 物理双机保留待验",
+  "overlap_failure": {
+    "task": "liteRecoveryProbe",
+    "phase": "T13 ALL",
+    "metrics": [
+      "T13 phase=ALL maxActive=3 maxWaiting=0 maxRepairs=3 cacheFailures=0 errors=0",
+      "T13 read n=24 p95=463 p99=1267",
+      "T13 write n=24 p95=311 p99=317"
+    ],
+    "competing_task": "smokeTest",
+    "isolated_rerun": [
+      "T13 phase=ALL maxActive=1 maxWaiting=0 maxRepairs=3 cacheFailures=0 errors=0",
+      "T13 read n=24 p95=249 p99=266",
+      "T13 write n=24 p95=193 p99=257",
+      "T13 phase=WRITE maxActive=1 maxWaiting=0 maxRepairs=2 cacheFailures=0 errors=0",
+      "T13 read n=24 p95=120 p99=147",
+      "T13 write n=24 p95=113 p99=164",
+      "T13 phase=DENY maxActive=1 maxWaiting=0 maxRepairs=2 cacheFailures=36 errors=0",
+      "T13 read n=24 p95=86 p99=106",
+      "T13 write n=24 p95=103 p99=138",
+      "T13 phase=RESTORED maxActive=1 maxWaiting=0 maxRepairs=1 cacheFailures=0 errors=0",
+      "T13 read n=24 p95=112 p99=119",
+      "T13 write n=24 p95=53 p99=64"
+    ]
+  },
+  "default_tests": {
+    "tests": 1634,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "quality": [
+    "actionlint",
+    "compose",
+    "compose-tests",
+    "helm",
+    "coverage-tiers",
+    "redis-compat",
+    "rules",
+    "catalog",
+    "verification-tests",
+    "release-tests"
+  ],
+  "suites": {
+    "monolithSmokeTest": {
+      "tests": 4,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0,
+      "reports": {
+        "TEST-com.eagle.smoke.MultiTenancySmokeTest.xml": "ef7a68490b52b6a9c51e6f6f2be2b28804e448524ea4a9801bb0bc8431126dc9"
+      },
+      "first_401_ms": {
+        "logout": {
+          "1": 15
+        },
+        "force": {
+          "1": 10
+        },
+        "freeze": {
+          "1": 212
+        },
+        "delete": {
+          "1": 207
+        }
+      },
+      "file_pressure": {
+        "read_60": {
+          "p95_ms": 87,
+          "p99_ms": 117,
+          "errors": 0
+        },
+        "write_20": {
+          "p95_ms": 196,
+          "p99_ms": 211,
+          "errors": 0
+        }
+      },
+      "freeze_traffic": {
+        "read_60": {
+          "p95_ms": 77,
+          "p99_ms": 283,
+          "errors": 0
+        },
+        "write_20": {
+          "p95_ms": 213,
+          "p99_ms": 251,
+          "errors": 0
+        }
+      }
+    },
+    "monolithHaSmokeTest": {
+      "tests": 4,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0,
+      "reports": {
+        "TEST-com.eagle.smoke.MultiTenancySmokeTest.xml": "83b3479b7bae59c88d4174900217a22848150e996e43d4d40fa54e9aae0ed081"
+      },
+      "first_401_ms": {
+        "logout": {
+          "1": 11,
+          "2": 32
+        },
+        "force": {
+          "1": 8,
+          "2": 19
+        },
+        "freeze": {
+          "2": 335,
+          "1": 582
+        },
+        "delete": {
+          "2": 65,
+          "1": 224
+        }
+      },
+      "file_pressure": {
+        "read_60": {
+          "p95_ms": 128,
+          "p99_ms": 217,
+          "errors": 0
+        },
+        "write_20": {
+          "p95_ms": 147,
+          "p99_ms": 282,
+          "errors": 0
+        }
+      },
+      "freeze_traffic": {
+        "read_60": {
+          "p95_ms": 146,
+          "p99_ms": 293,
+          "errors": 0
+        },
+        "write_20": {
+          "p95_ms": 209,
+          "p99_ms": 387,
+          "errors": 0
+        }
+      }
+    },
+    "smokeTest": {
+      "tests": 27,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0,
+      "reports": {
+        "TEST-com.eagle.outbox.OutboxDatabaseSmokeTest.xml": "d52779a896e6c5053b5d6bf4a9e6e45fa3b61268928bf6d2fd4605512ebed9c1",
+        "TEST-com.eagle.smoke.FlywayUpgradeSmokeTest.xml": "2456c909d1111f7c0e4a57192a2f97bebe81779932f446ad3d293ea5f809305d",
+        "TEST-com.eagle.smoke.GatewayBudgetSmokeTest.xml": "72e8e893b914625312793736c304ab2551359ae1466c78bd5dd1feefd4129655",
+        "TEST-com.eagle.smoke.MultiTenancySmokeTest.xml": "6b2eaeafc03ca293ef0150dacf91c29957b71a719c7fb33b3a9ff9e43b030975",
+        "TEST-com.eagle.smoke.ProductionSmokeTest.xml": "11478c3d440f34ae0e17a2300abd255a436f9c0cf5d49dfd4a265cfcf040671e"
+      },
+      "first_401_ms": {
+        "logout": {
+          "1": 12,
+          "2": 25
+        },
+        "force": {
+          "1": 8,
+          "2": 20
+        },
+        "freeze": {
+          "2": 39,
+          "1": 199
+        },
+        "delete": {
+          "1": 8,
+          "2": 16
+        }
+      },
+      "file_pressure": {
+        "read_60": {
+          "p95_ms": 92,
+          "p99_ms": 329,
+          "errors": 0
+        },
+        "write_20": {
+          "p95_ms": 146,
+          "p99_ms": 230,
+          "errors": 0
+        }
+      },
+      "freeze_traffic": {
+        "read_60": {
+          "p95_ms": 51,
+          "p99_ms": 56,
+          "errors": 0
+        },
+        "write_20": {
+          "p95_ms": 86,
+          "p99_ms": 91,
+          "errors": 0
+        }
+      }
+    },
+    "failureSmokeTest": {
+      "tests": 3,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0,
+      "reports": {
+        "TEST-com.eagle.auth.core.infrastructure.external.RedisFailureSmokeTest.xml": "8ec245162a3cf89f025e36cd8d40ddbd8650e6e4ec0a0858c7f528d6415f88ca",
+        "TEST-com.eagle.smoke.DependencyBudgetSmokeTest.xml": "4eabb7bdab8ad93524705c835f5f9048e565a5176f5fc8e5dd44bb23b6d5a05e"
+      },
+      "probes": [
+        "U08 legacy=2 missingIndex=unknown aborted=1 retry=1 interleavedLogin=1 revokedAbsent=true",
+        "U05 legacyMarker=1 jdbcInterrupted=1 ackInterrupted=1 rolledBack=1 retryLimit=8 manual=1 survivors=2",
+        "U07 expired=512 legacyStale=128 live=1 reverse=1 commands=55 sql=1 elapsedMs=61",
+        "T19 noise=10 kind=count samples=100 commands=801 bytes=2297 heap=316800 p95us=3432 p99us=3845",
+        "T19 noise=10 kind=page samples=100 commands=1501 bytes=54302 heap=1543944 p95us=4225 p99us=5516",
+        "T19 noise=1000 kind=count samples=100 commands=801 bytes=2302 heap=313600 p95us=2378 p99us=3201",
+        "T19 noise=1000 kind=page samples=100 commands=1501 bytes=54305 heap=1496816 p95us=3149 p99us=3712"
+      ]
+    }
+  },
+  "recovery": {
+    "negative_controls": 14,
+    "staged": 3,
+    "database_hash": {
+      "auth": "b5df6ae3bfb9159882b7eb982be16bd6ae4bbcc65cab36b98e52258f2fa3f1dc",
+      "system": "73112c542e96091f01c1cca83d335a6e1f77b5ea5e63beedf57076a49e8cb281"
+    },
+    "file_sha256": "802a8a58ca9828c7aa5ea26698e00bf92422bf9f9c154d1f47fb5e26c477339a",
+    "tenant_file_sha256": {
+      "blue": "802a8a58ca9828c7aa5ea26698e00bf92422bf9f9c154d1f47fb5e26c477339a",
+      "red": "bf0b46a021c53b9f0d9d593129c2823f70a2c9f3b22f3b9ce44d5a5ed04f850c"
+    },
+    "backup_bytes": 223616,
+    "minio_bytes": 26,
+    "rpo_seconds": 2.559,
+    "rto_seconds": 26.276,
+    "after_snapshot_changes_excluded": 2
+  },
+  "lite_rollback": {
+    "source": "1e1af5db609a98bbbdaa79433c333e0a0ff730ad",
+    "image_id": "sha256:58a53531ca1222d1cded80fe0e4afcc457be80c261ca9c66fe230310577eed35",
+    "observations": [
+      "U06 concurrentFirst=2 oldSnapshotLast=true confirmed=2 lateUnread=1",
+      "U04 restoredMessages=2 unread=1 announcementsUnread=1 replay=true,false profiles=1 audit=1",
+      "T07 restoredAppMs=41900 published=1 retained=1 exhausted=1 priorRead=200 newWrite=201",
+      "U08 oldWriterStopped=true restoredScopes=2 deadlineMatched=true revoked=401 survivor=200",
+      "U08 sampledDamage=1 metrics=4 rebuilt=true",
+      "T06 archivedWrite=201 currentRead=200 currentWrite=201"
+    ]
+  },
+  "alerts": {
+    "availability": [
+      {
+        "profile": "ha",
+        "management_up": 2,
+        "timings": {
+          "ReadyDegraded_firing": 21.01,
+          "ReadyUnavailable_firing": 20.66,
+          "ReadyDegraded_resolved": 20.73,
+          "ReadyUnavailable_resolved": 2.86,
+          "EntryUnavailable_firing": 20.99,
+          "EntryUnavailable_resolved": 3.43,
+          "TargetsMissing_firing": 26.93,
+          "TargetsMissing_resolved": 8.01
+        },
+        "receipts": [
+          "EagleReadyDegraded warning firing",
+          "EagleReadyDegraded warning resolved",
+          "EagleReadyUnavailable critical firing",
+          "EagleReadyUnavailable critical resolved",
+          "EagleEntryUnavailable critical firing",
+          "EagleEntryUnavailable critical resolved",
+          "EagleTargetsMissing critical firing",
+          "EagleTargetsMissing critical resolved"
+        ],
+        "zero_ready_seconds": 28.52,
+        "entry_down_seconds": 22.67
+      },
+      {
+        "profile": "lite",
+        "management_up": 1,
+        "timings": {
+          "ReadyUnavailable_firing": 20.88,
+          "ReadyUnavailable_resolved": 3.4,
+          "EntryUnavailable_firing": 20.59,
+          "EntryUnavailable_resolved": 2.28,
+          "TargetsMissing_firing": 27.95,
+          "TargetsMissing_resolved": 11.2
+        },
+        "receipts": [
+          "EagleReadyUnavailable critical firing",
+          "EagleReadyUnavailable critical resolved",
+          "EagleEntryUnavailable critical firing",
+          "EagleEntryUnavailable critical resolved",
+          "EagleTargetsMissing critical firing",
+          "EagleTargetsMissing critical resolved"
+        ],
+        "zero_ready_seconds": 28.54,
+        "entry_down_seconds": 21.46
+      },
+      {
+        "profile": "services",
+        "management_up": 2,
+        "timings": {
+          "ReadyDegraded_firing": 22.76,
+          "ReadyUnavailable_firing": 20.49,
+          "ReadyDegraded_resolved": 20.56,
+          "ReadyUnavailable_resolved": 3.31,
+          "EntryUnavailable_firing": 20.1,
+          "EntryUnavailable_resolved": 1.23,
+          "TargetsMissing_firing": 25.19,
+          "TargetsMissing_resolved": 4.39,
+          "AvailabilityProbeDown_firing": 34.27,
+          "AvailabilityProbeDown_resolved": 3.72
+        },
+        "receipts": [
+          "EagleReadyDegraded warning firing",
+          "EagleReadyDegraded warning resolved",
+          "EagleReadyUnavailable critical firing",
+          "EagleReadyUnavailable critical resolved",
+          "EagleEntryUnavailable critical firing",
+          "EagleEntryUnavailable critical resolved",
+          "EagleTargetsMissing critical firing",
+          "EagleTargetsMissing critical resolved",
+          "EagleAvailabilityProbeDown critical firing",
+          "EagleAvailabilityProbeDown critical resolved"
+        ],
+        "zero_ready_seconds": 28.78,
+        "entry_down_seconds": 21.15
+      }
+    ],
+    "process_exit": {
+      "targets": 2,
+      "receipts": [
+        "EagleReadyDegraded warning firing",
+        "EagleServiceDown secondary:8080 firing",
+        "EagleServiceDown secondary:8080 resolved",
+        "EagleReadyDegraded warning resolved",
+        "EagleHighP99Latency monolith firing",
+        "EagleHighP99Latency monolith resolved"
+      ],
+      "firing_seconds": 63.66,
+      "resolved_seconds": 2.96,
+      "latency_fired_seconds": 182.53,
+      "latency_resolved_seconds": 24.12
+    }
+  }
+}
