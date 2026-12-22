@@ -30,7 +30,7 @@ Outbox 采用指数退避，`max-retries=8`。分离部署中 Rabbit 模板瞬�
 | E1 `auth.account.registered` → `AccountRegisteredMessage` | 账号、Outbox 同事务，System 首次建档。附带姓名时只发 `eagle_system_profiles`，旧载荷继续使用原路由 | 进程内失败返回 Outbox，分离部署另查死信。失败或已发布待补偿时按工单重放，保持原 ID，检查用户唯一 |
 | E1 `auth.account.deleted` → `AccountDeletedMessage` | 注销终态已记录，成员与授权收敛 | 同注册。保留删除终态，晚到注册不得恢复账号。重复重放查审计和成员 |
 | 预留 `auth.account.phone-changed` | 默认关闭外发，无订阅方，不计入已交付同步 | 启用前按 E1 补齐消费者、路由及契约验收。禁止用注册重放函数替代 |
-| E2 `SendUserMessageMessage` | 租户内业务键唯一，空键使用上游 eventId，均缺失则隔离原件，提交后才推送 | Rabbit 耗尽记录 user_message_failure 并告警，缺字段拒绝确认。由原生产方纠正后沿用原 ID、租户与业务键补发。进程内调用失败由发布方处理。见 SendUserMessageConsumerTest |
+| E2 `SendUserMessageMessage` | 租户内业务键唯一，空键使用 `event:<eventId>`，均缺失则隔离原件。接收人、解析分类、标题和正文固定，冲突记录 INTENT_CONFLICT。每个收件人独立键，仅首次提交后推送 | Rabbit 耗尽记录 user_message_failure 并告警，缺字段拒绝确认。由原生产方纠正后沿用原 ID、租户与业务键补发。进程内调用失败由发布方处理。见 SendUserMessageConsumerTest |
 | E2 暂存文件 | 对象可读且元数据发布，暂存删除 | 5 分钟租约，后台最多 8 次，保留字节和认领历史。修复存储后按工单重新入队，见 FileUploadRecoveryTest |
 | E3 auth.login → `AuthLoginMessage` | 辅助登录日志，登录主链路独立 | 异步发布失败计数，应用层不补发。Rabbit 消费耗尽查死信。见 AuthLoginLogPublisherTest 和 AuthLoginConsumerTest |
 | E3 站内信创建、公告发布和撤回 | 提交后提示或失效，持久化记录可补读 | 自动重试 0 次。失败按类型计数，允许重复提示，通过列表和游标消除影响。见 MessageRealtimePushListenerTest |

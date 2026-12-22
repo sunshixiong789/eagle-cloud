@@ -17,6 +17,7 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from release import quality
+from verification import cache_evidence
 
 PORTS = {"gateway": 8080, "auth": 9090, "system": 8082, "monolith": 8080}
 MULTI = "MultiTenancySmokeTest"
@@ -98,6 +99,7 @@ def build_image(name, repo, version, sha, nonce):
 def report(task, folder, manifest):
     required = SUITES[task]
     counts, images, files, rollback = {}, set(), {}, {}
+    samples = []
     for file in sorted(folder.glob("TEST-*.xml")):
         content = file.read_bytes()
         root = ET.fromstring(content)
@@ -109,6 +111,11 @@ def report(task, folder, manifest):
                     and not list(case.iter("error")), "报告包含未通过的用例")
             name = case.attrib["classname"].split(".")[-1]
             counts.setdefault(name, set()).add(case.attrib["name"])
+        for line in root.findtext("system-out", "").splitlines():
+            if line.startswith(cache_evidence.PREFIX):
+                require(any(c.attrib["classname"].split(".")[-1] == MULTI for c in cases),
+                        "缓存样本不属于多租户套件")
+                samples.append(cache_evidence.parse(line))
         files[file.name] = hashlib.sha256(content).hexdigest()
         probe = False
         launched = {}
@@ -145,6 +152,9 @@ def report(task, folder, manifest):
         expected = set()
     require(images == expected, f"{task} 缺镜像运行证据")
     evidence = {}
+    if task != "failureSmokeTest":
+        cache_evidence.verify(samples)
+        evidence["cache"] = samples
     if "previous" in manifest:
         from verification.evidence import collect
         evidence = collect(task, folder.parent)
@@ -181,6 +191,7 @@ def verify_metrics(task, metrics):
                 {"outer": 8, "inner": 8, "active": 16, "max": 20, "waiting": 0, "committed": 8, "rolledBack": 8},
                 "故障恢复证据不完整")
         return
+    cache_evidence.verify(metrics.get("cache"))
     instances = {"monolithSmokeTest": 1, "monolithHaSmokeTest": 2, "smokeTest": 6}[task]
     pools = single("pools")
     require(pools["count"] == min(4, instances) and pools["maximum"] == 20 * pools["count"]
@@ -272,6 +283,7 @@ def archive_reports(destination, results, manifest, reports):
     """只复制通过的用例结构与已核对的运行标记，剔除任意输出、属性和容器日志。"""
     digests = {}
     for task, data in reports.items():
+        samples = []
         folder = destination / task
         folder.mkdir(parents=True)
         digests[task] = {}
@@ -294,6 +306,10 @@ def archive_reports(destination, results, manifest, reports):
                         "previous" in manifest and line.startswith("EAGLE_ROLLBACK ")):
                     # report 已逐字段比对当前及上版清单，规范化空白后再留存。
                     markers.append(" ".join(line.split()))
+                elif line.startswith(cache_evidence.PREFIX):
+                    row = cache_evidence.parse(line)
+                    samples.append(row)
+                    markers.append(cache_evidence.PREFIX + " ".join(f"{k}={v}" for k, v in row.items()))
                 elif "previous" in manifest and line.startswith("P1_EVIDENCE "):
                     # 已经由 collect 按场景、字段和取值白名单检查。
                     markers.append(line)
@@ -301,6 +317,9 @@ def archive_reports(destination, results, manifest, reports):
             content = ET.tostring(root, encoding="utf-8", xml_declaration=True)
             (folder / name).write_bytes(content)
             digests[task][name] = hashlib.sha256(content).hexdigest()
+        if task != "failureSmokeTest":
+            cache_evidence.verify(samples)
+            require(samples == data["performance"].get("cache"), "归档缓存样本与采集结果不一致")
     return digests
 
 

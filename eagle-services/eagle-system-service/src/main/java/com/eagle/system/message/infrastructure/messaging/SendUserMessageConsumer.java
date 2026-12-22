@@ -5,6 +5,9 @@ import com.eagle.amqp.properties.AmqpProperties;
 import com.eagle.system.message.application.event.SendUserMessageMessage;
 import com.eagle.system.message.application.service.SendMessageApplicationService;
 import com.eagle.system.message.domain.model.MessageCategory;
+import com.eagle.common.tenant.TenantContextHolder;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
@@ -17,6 +20,7 @@ import org.springframework.stereotype.Component;
  *
  * @author sunshixiong
  */
+@Slf4j
 @Component
 public class SendUserMessageConsumer extends AbstractAmqpListener<SendUserMessageMessage> {
 
@@ -30,9 +34,12 @@ public class SendUserMessageConsumer extends AbstractAmqpListener<SendUserMessag
 
     private final SendMessageApplicationService sendMessageApplicationService;
 
+    private final JdbcTemplate jdbc;
+
     public SendUserMessageConsumer(AmqpProperties props,
-                                   SendMessageApplicationService sendMessageApplicationService) {
+                                   SendMessageApplicationService sendMessageApplicationService, JdbcTemplate jdbc) {
         super(props);
+        this.jdbc = jdbc;
         this.sendMessageApplicationService = sendMessageApplicationService;
     }
 
@@ -78,7 +85,17 @@ public class SendUserMessageConsumer extends AbstractAmqpListener<SendUserMessag
             key = "event:" + event.getEventId();
         }
         MessageCategory category = MessageCategory.parse(event.getCategory());
-        sendMessageApplicationService.send(
-                userId, category, title, content, key);
+        try {
+            sendMessageApplicationService.send(userId, category, title, content, key);
+        } catch (SendMessageApplicationService.DeliveryConflict conflict) {
+            // 冲突重试无法修复。先写隔离记录再确认，记录写失败必须交回原有重试和死信路径。
+            String tenant = TenantContextHolder.getTenantId();
+            jdbc.update("""
+                    INSERT INTO user_message_failure (event_id, tenant_id, total_attempts, failure_kind)
+                    VALUES (?, ?, 1, 'INTENT_CONFLICT')
+                    ON CONFLICT (event_id, tenant_id) DO UPDATE SET failure_kind = 'INTENT_CONFLICT'
+                    """, event.getEventId(), tenant == null ? event.getTenantId() : tenant);
+            log.warn("站内信投递意图冲突，已隔离 eventId={}", event.getEventId());
+        }
     }
 }

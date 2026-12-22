@@ -180,7 +180,6 @@ class MultiTenancySmokeTest {
         assertThat(betaRoles.path("content").valueStream().map(n -> n.path("roleCode").asString()))
                 .contains("user", "beta_editor");
         send(HTTP, authorized(gateway, "/system/dicts/type/NOTICE_TYPE", aliceBetaToken), 200);
-        long warming = System.nanoTime();
         verifySharedDictionary(gateway, adminToken, List.of(aliceAlphaToken, aliceBetaToken));
         String mailbox = "blacklist-" + UUID.randomUUID() + "@example.invalid";
         String phone = "13988372961";
@@ -239,8 +238,8 @@ class MultiTenancySmokeTest {
         BlacklistConsistencyProbe.verify(gateway, adminToken, SERVICES instanceof ProductionServices cluster
                 ? List.of(cluster.auth(), cluster.authPeer()) : systems);
         UploadFreezeProbe.verify(gateway, adminToken);
+        ReliabilityProbe.verifyCache(SERVICES, HTTP, adminToken, aliceAlphaToken);
         if (TenantSmokeEnvironment.reliability()) {
-            ReliabilityProbe.verifyCache(SERVICES, HTTP, adminToken, aliceAlphaToken, warming);
             long candidate = registerAndAwaitUser(gateway, "quota-pressure", "13922229993", "p1@example.com");
             ReliabilityProbe.verify(SERVICES, adminToken, aliceAlphaToken, candidate, betaUserRoleId,
                     requestId, aliceAccountId, systems, refreshEndpoint);
@@ -363,7 +362,7 @@ class MultiTenancySmokeTest {
         send(HTTP, authorized(gateway, "/accounts/" + aliceAccountId, adminToken).DELETE(), 204);
         assertRevoked(systems, "delete", roles, finalToken, true);
         refresh(refreshEndpoint, finalGrant, 400);
-        verifyProductionLogs(List.of("private-outbox-marker", mailbox, phone, SERVICES.adminPassword(), alicePassword, adminToken, aliceAlphaToken,
+        verifyProductionLogs(List.of("private-outbox-marker", "private-u10-body", "private-u10-key", mailbox, phone, SERVICES.adminPassword(), alicePassword, adminToken, aliceAlphaToken,
                 aliceBetaToken, reducedToken, json(reducedGrant).path("refresh_token").asString()));
         if (TenantSmokeEnvironment.reliability() && SERVICES instanceof ProductionServices cluster) {
             long id = verifyFileRoundTrip(cluster.gatewayPeer(), adminToken);

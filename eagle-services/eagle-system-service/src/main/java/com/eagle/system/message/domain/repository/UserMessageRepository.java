@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Optional;
+
 /**
  * 站内消息仓储。
  *
@@ -35,12 +37,25 @@ public interface UserMessageRepository extends JpaRepository<UserMessage, Long> 
     long countByUserIdAndIsReadFalse(Long userId);
 
     /**
-     * 检查指定业务幂等键是否已生成站内消息，用于消费防重。
+     * 在本事务中串行化同租户、同业务键的首次投递与重投，锁等待失败时交给消费端重试。
      *
-     * @param bizKey 业务幂等键
-     * @return 已存在时返回 {@code true}
+     * @param tenant 当前租户，未启用租户隔离时为空串
+     * @param bizKey 非空业务键
+     * @return 取得事务锁后返回 1
      */
-    boolean existsByBizKey(String bizKey);
+    @Query(value = """
+            select 1 from pg_advisory_xact_lock(hashtextextended(
+                concat('message-send:', :tenant, ':', :bizKey), 0))
+            """, nativeQuery = true)
+    int lockDelivery(@Param("tenant") String tenant, @Param("bizKey") String bizKey);
+
+    /**
+     * 在当前租户内读取首条投递，用于比对不可变消息内容。读取异常时不允许继续插入。
+     *
+     * @param bizKey 非空业务键
+     * @return 已保存的消息，首次投递返回空
+     */
+    Optional<UserMessage> findByBizKey(String bizKey);
 
     /**
      * 将指定用户的全部未读站内消息批量标记为已读。

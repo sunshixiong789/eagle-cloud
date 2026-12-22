@@ -15,6 +15,20 @@ python3 -B deploy/release/candidate.py 2.0.0-RC1 127.0.0.1:55167
 
 仓库关闭后本地临时地址失效。示例只向回环仓库推送带随机标识的候选镜像。`--offline` 只作用于 Gradle。可以用 `EAGLE_SMOKE_MINIO_IMAGE` 指定已有的兼容测试镜像，在验收记录中保留具体版本。
 
+### 缓存签收
+
+每个部署规格的多租户冒烟均采集五条 `P1_EVIDENCE cache`。探针只在一次性容器中清理对应样本，然后用真实 API 预热。从预热起点到各次 TTL 读取完成，用单调时钟记录累计毫秒数。按下表顺序采样，来源编号由命中键的类型识别，报告不包含 Redis 原键、用户或租户标识。
+
+| 来源 | 区域 | 目标秒数 |
+|---|---|---:|
+| 1 | DICT_TYPE | 1800 |
+| 2 | DICT_TYPES | 1800 |
+| 3 | DASHBOARD_STATS | 300 |
+| 4 | ANNOUNCEMENT_ACTIVE | 60 |
+| 5 | ANNOUNCEMENT_CURSOR | 10 |
+
+复核时逐行比对 `region`、`source`、`ttlSeconds`，只接受固定 `toleranceSeconds=2`。要求 `warmupMs` 非负、非递减且小于 8000，确保最短的 10 秒样本扣除计时及取整误差后仍有正余量。按 `ttlSeconds - floor(warmupMs / 1000) - 2 ≤ remainingSeconds ≤ ttlSeconds` 复算。缺字段、重复、错位和超界均拒绝。暂存候选也要求真实缓存样本。旧版缺字段的报告无法证明该项，须重新运行并下载同批制品，禁止手工补值。
+
 ## 发布检查
 
 1. [Release 工作流](../../.github/workflows/release.yml) 先检查构建逻辑、模板及覆盖率。手动触发时指定版本，例如 `2.0.0-RC1`，使用隔离仓库。推送版本标签时才向 GHCR 推广并按开关发布 Maven 产物。

@@ -51,10 +51,16 @@ def verify_routes(sources, catalog):
             return "#"
         raise ValueError(f"无法核对消息路径 {name}.{method}")
 
+    def production_component(text):
+        # 静态检查排除注释和仅限本机的组件。完整条件表达式与实例绑定由生产上下文测试验证。
+        code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+        return (re.search(r"(?m)^\s*@Component\b", code)
+                and not re.search(r'@(?:[\w.]+\.)?Profile\s*\(\s*"(?:local|!prod)"\s*\)', code))
+
     for base, route in ROUTES.items():
         main, dead = base + "Consumer", base + "DlqListener"
         message, exchange, key, group = route
-        if (any("@Component" not in classes[name] for name in (main, dead))
+        if (any(not production_component(classes[name]) for name in (main, dead))
                 or tuple(binding(main, m) for m in ("getEventClass", "getTopic", "getRoutingKey", "getConsumerGroup")) != route
                 or tuple(binding(dead, m) for m in ("getEventClass", "getOriginalTopic", "getOriginalConsumerGroup"))
                 != (message, exchange, group) or f"{message} | {exchange} | {key} | {group} | {exchange}.{group}.dlq" not in catalog):

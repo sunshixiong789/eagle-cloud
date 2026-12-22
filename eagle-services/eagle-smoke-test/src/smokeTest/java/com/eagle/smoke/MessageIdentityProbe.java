@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Executors;
 
 import static com.eagle.smoke.MultiTenancySmokeTest.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,9 +62,67 @@ final class MessageIdentityProbe {
                 assertThat(frames.stream().filter(f -> f.contains("receipt-t16")).count()).isOne();
             });
             System.out.println("T16 quarantined=3 validDeliveries=3 rows=1 notifications=1");
+            verifyConflicts(cluster, userId, frames, sql);
         } finally {
             socket.abort();
         }
+    }
+
+    private static void verifyConflicts(ProductionServices cluster, long user, List<String> frames,
+                                        java.sql.Statement sql) throws Exception {
+        String batch = "private-u10-key";
+        Map<String, Object> first = Map.of("tenantId", "t-alpha", "userId", user, "bizKey", batch + ":" + user,
+                "category", "TRADE", "title", "receipt-u10", "content", "private-u10-body");
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var barrier = new java.util.concurrent.CyclicBarrier(8);
+            var sends = new java.util.ArrayList<java.util.concurrent.Future<Boolean>>();
+            for (int i = 0; i < 8; i++) {
+                sends.add(pool.submit(() -> {
+                    barrier.await(10, TimeUnit.SECONDS);
+                    publish(cluster, first);
+                    return true;
+                }));
+            }
+            for (var result : sends) {
+                assertThat(result.get(20, TimeUnit.SECONDS)).isTrue();
+            }
+        }
+        await().atMost(Duration.ofSeconds(20)).until(() -> frames.stream().anyMatch(f -> f.contains("receipt-u10")));
+        long other = user + 1000;
+        var second = new HashMap<>(first);
+        second.put("userId", other);
+        second.put("bizKey", batch + ":" + other);
+        publish(cluster, second);
+        publish(cluster, second);
+        var fields = Map.of("userId", (Object) other, "category", "SYSTEM", "title", "changed", "content", "changed");
+        for (var entry : fields.entrySet()) {
+            var conflict = new HashMap<>(first);
+            conflict.put("eventId", "u10-" + entry.getKey());
+            conflict.put(entry.getKey(), entry.getValue());
+            publish(cluster, conflict);
+            publish(cluster, conflict);
+        }
+        await().atMost(Duration.ofSeconds(40)).during(Duration.ofSeconds(2)).untilAsserted(() -> {
+            try (var rows = sql.executeQuery("""
+                    select count(*), count(distinct user_id),
+                        count(*) filter (where category='TRADE' and title='receipt-u10' and content='private-u10-body'
+                            and biz_key='private-u10-key:' || user_id)
+                    from user_message where tenant_id='t-alpha' and biz_key like 'private-u10-key:%'
+                    """)) {
+                assertThat(rows.next()).isTrue();
+                for (int i = 1; i <= 3; i++) assertThat(rows.getInt(i)).isEqualTo(2);
+            }
+            try (var rows = sql.executeQuery("""
+                    select count(*), count(*) filter (where failure_kind='INTENT_CONFLICT')
+                    from user_message_failure where tenant_id='t-alpha'
+                    """)) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getInt(1)).isEqualTo(4);
+                assertThat(rows.getInt(2)).isEqualTo(4);
+            }
+            assertThat(frames.stream().filter(f -> f.contains("receipt-u10")).count()).isOne();
+        });
+        System.out.println("U10 concurrent=8 recipients=2 conflicts=4 repeated=4 notificationsForFirst=1");
     }
 
     private static void publish(ProductionServices cluster, Map<String, Object> body) throws Exception {

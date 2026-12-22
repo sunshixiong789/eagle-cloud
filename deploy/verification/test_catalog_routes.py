@@ -9,6 +9,10 @@ class RouteTest(unittest.TestCase):
         inventory = catalog.INVENTORY.read_text()
         catalog.verify_routes(sources, inventory)
         for name, old, new in [
+                ("ProfileRegistrationConsumer", "@Component", "// @Component"),
+                ("ProfileRegistrationDlqListener", "@Component", "/* @Component */"),
+                ("ProfileRegistrationConsumer", "@Component", '@Component\n@org.springframework.context.annotation.Profile("local")'),
+                ("ProfileRegistrationDlqListener", "@Component", '@Component\n@org.springframework.context.annotation.Profile("local")'),
                 ("ProfileRegistrationConsumer", None, None),
                 ("ProfileRegistrationDlqListener", None, None),
                 ("ProfileRegistrationConsumer", "eagle_system_profiles", "eagle_auth_events"),

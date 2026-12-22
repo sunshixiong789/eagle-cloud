@@ -162,6 +162,14 @@ public class OrderCreatedDlqListener extends AbstractDlqListener<OrderCreatedMes
 }
 ```
 
+## 新增消息通道的生产装配检查
+
+每条主消费和死信通道都要在 `deploy/verification/catalog.py` 的 `ROUTES`、`docs/architecture/verification/P1-inventory.md` 以及 System 的 `ProductionMessageRoutesTest` 登记。相同事件类型走不同交换机时分别登记，不能按消息类或消费组合并。
+
+- 保持无条件组件扫描。生产装配测试设置 `prod`，仅替换外部依赖，实际扫描监听器，核对消息类、带前缀的交换机、路由键、带消费组的队列和对应 DLQ。不要在测试中直接注册消费者或死信监听器。
+- 新增的每条通道应配套四个反例。分别注释主消费者和死信监听器的组件注解，再分别仅对 `local` 启用，确认静态检查及生产装配检查均拒绝。原工程与换名导出工程都要在隔离副本中验证，不能改动真实工作区的生产源文件。恢复后重新执行 `python3 -B deploy/verification/catalog.py` 和 System 的 `test --tests '*ProductionMessageRoutesTest'`。
+- 站内信同租户的一个键仅对应一份投递意图，收件人、分类、标题或正文变化都要换键。批量投递为每个收件人生成稳定独立的键，保留来源事件 ID。不得在日志和告警中输出业务键和信件内容。
+
 ## 重试、DLQ 与跨服务契约同步
 
 - **消费端重试**：由 Boot 容器工厂按 `spring.rabbitmq.listener.simple.retry.*` 构建 retry advice（默认重试 3 次，含首次共 4 次），耗尽后由 `EagleRepublishRecoverer` 投递到 DLX（`x-eagle-attempts` header 记录总次数）。

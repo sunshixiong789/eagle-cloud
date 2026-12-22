@@ -81,6 +81,11 @@ public class UserMessage extends TenantBaseAggregateRoot<UserMessage> {
         registerEvent(new UserMessageCreatedEvent(getId(), userId, category, title, content));
     }
 
+    /** 已读状态可变，接收人、分类、标题和正文必须与首次投递完全一致。 */
+    public boolean matchesDelivery(Long recipient, MessageCategory type, String subject, String body) {
+        return userId.equals(recipient) && category == type && title.equals(subject) && content.equals(body);
+    }
+
     public void markRead() {
         this.isRead = true;
     }

@@ -14,6 +14,10 @@ python3 -B deploy/verification/redis_compat.py
 
 [分级脚本](coverage_tiers.py)写出 `build/reports/coverage-tiers.md`。CI 在 Gradle 的模块指令和领域包分支检查之后，对照[已审查的计数](coverage-baseline.json)逐文件校验安全关键、核心领域、应用服务和列明的关键适配器。已有文件的覆盖比例不得下降。新增文件或净增分支的命中率，安全关键和核心领域至少 85%，其余至少 75%。比较采用未取整计数，净增命中按新旧总命中数之差计算，无法单独识别同一文件内等量替换的分支。文件消失、改名、取消全部分支或改变排除项时，人工核对源码及 XML 后随变更审查基线。禁止用删测试、加排除或自动覆盖基线消除异常。
 
+## 生产消息通道
+
+`python3 -B deploy/verification/catalog.py` 核对源码与清单。System 默认测试 `ProductionMessageRoutesTest` 用 prod 上下文扫描实际监听器，按消息类、前缀交换机、路由键、完整队列与 DLQ 逐一核对。独立运行 `python3 -B deploy/verification/route_mutations.py` 在临时副本分别注释建档消费者或死信监听器的组件注解，或加上仅 local 生效的条件。先验正常，四次须由对应的监听器缺失断言拒绝，最后还原再验正常。编译失败、环境错误和测试跳过均不能作为反例通过。执行 `./gradlew --offline verifyProjectTemplate` 后，在换名工程根目录重复上述两个 Python 命令。
+
 ## Redis 版本兼容性
 
 上面的静态检查读取四个 `build/docker/application.jar`。Auth、System、单体要求 Redisson 4.8.0、`redisson-spring-data-41` 4.8.0 和 Spring Data Redis 4.2.0，Gateway 只带 Spring Data Redis。业务类及内嵌 Eagle 模块的字节码出现 `jsonCommands` 即拒绝，包含同名字符串时也需审查。反射拼接、第三方库内部动态调用仍须单独评审。

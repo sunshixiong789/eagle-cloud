@@ -8,8 +8,10 @@ import sys
 from xml.etree import ElementTree
 
 if __package__:
+    from . import cache_evidence
     from .reliability import MODES
 else:
+    import cache_evidence
     from reliability import MODES
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -18,7 +20,7 @@ from release.candidate import SUITES
 RESULTS = Path("eagle-services/eagle-smoke-test/build/test-results")
 SCENARIOS = {"correlation", "cache", "recovery", "read", "write", "mixed",
              "pools", "probes", "exit", "remaining", "rollback"}
-LABELS = {"requestToEvent", "eventToConsumer", "ttlSeconds", "remainingSeconds", "claims", "published",
+LABELS = {"requestToEvent", "eventToConsumer", "claims", "published",
           "tenants", "n", "p95Ms", "p99Ms", "quotaRejected", "success", "errors", "count", "maximum",
           "dbMaximum", "replicasPerService", "elapsedMs", "instances", "histogram", "isolated", "ready", "live",
           "confirmed", "lost", "newWrites", "previousWrite", "currentRead", "method", "status", "attempts",
@@ -43,6 +45,9 @@ def collect(task, results=None):
             if not line.startswith("P1_EVIDENCE "):
                 continue
             _, scenario, *fields = line.split()
+            if scenario == "cache":
+                data[scenario].append(cache_evidence.parse(line))
+                continue
             row = {}
             for field in fields:
                 key, value = field.split("=", 1)
@@ -60,8 +65,8 @@ def collect(task, results=None):
         expected.update({"discovery", "gateway"})
     if set(data) != expected:
         raise ValueError(f"{task} 指标项目不符 {expected.symmetric_difference(data)}")
-    if "cache" in data and sorted(r["ttlSeconds"] for r in data["cache"]) != [10, 60, 300, 1800, 1800]:
-        raise ValueError("缓存区域覆盖不全")
+    if "cache" in data:
+        cache_evidence.verify(data["cache"])
     for phase in ("rest", "gateway"):
         if phase in data and sorted(r["method"] for r in data[phase]) != ["GET", "POST"]:
             raise ValueError(f"{phase} 超时样本覆盖不全")

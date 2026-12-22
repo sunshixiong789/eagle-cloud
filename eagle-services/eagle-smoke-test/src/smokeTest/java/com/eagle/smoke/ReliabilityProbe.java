@@ -82,34 +82,65 @@ final class ReliabilityProbe {
         }
     }
 
-    // 就地采样，避免把其他副本的启动时间误算成键的初始 TTL 偏差。
-    static void verifyCache(TenantSmokeEnvironment env, HttpClient client, String admin, String alice,
-                            long warming) throws Exception {
-        // 前置的字典删除会使整个区域失效，重新预热单查和批查。
+    private record CacheSample(String region, String pattern, int ttl) {}
+
+    static void verifyCache(TenantSmokeEnvironment env, HttpClient client, String admin, String alice) throws Exception {
+        var samples = List.of(
+                new CacheSample("DICT_TYPE", "*DICT_TYPE::v5:NOTICE_TYPE:*", 1800),
+                new CacheSample("DICT_TYPES", "*DICT_TYPES::v5:2:*NOTICE_TYPE*", 1800),
+                new CacheSample("DASHBOARD_STATS", "*t:t-alpha:DASHBOARD_STATS::v4", 300),
+                new CacheSample("ANNOUNCEMENT_ACTIVE", "*t:t-alpha:announcement:active:v2:"
+                        + MultiTenancySmokeTest.activeRevision(), 60),
+                new CacheSample("ANNOUNCEMENT_CURSOR", "*t:t-alpha:announcement:cursor:v3:*", 10));
+        // 仅清理本次临时 Redis 中的五个合成样本，避免既有键的年龄污染预热耗时。
+        for (var sample : samples) {
+            String existing = sampleKey(env, sample);
+            if (!existing.isEmpty()) {
+                var result = env.cache().execInContainer("redis-cli", "--no-auth-warning", "-a",
+                        env.cachePassword(), "DEL", existing);
+                assertThat(result.getExitCode()).isZero();
+                assertThat(result.getStdout().strip()).isIn("0", "1");
+            }
+        }
+        long start = System.nanoTime();
         send(client, authorized(env.gateway(), "/system/dicts/type/NOTICE_TYPE", alice), 200);
         send(client, authorized(env.gateway(), "/system/dicts/types?dictTypes=NOTICE_TYPE,OPERATION_TYPE", alice), 200);
         send(client, authorized(env.gateway(), "/system/dashboard/stats", admin).header(TENANT, "t-alpha"), 200);
         send(client, authorized(env.gateway(), "/system/announcements/unread-count", alice), 200);
-        var cache = env.cache();
-        for (String pattern : List.of("*DICT_TYPE::v5:NOTICE_TYPE:*", "*DICT_TYPES::v5:2:*NOTICE_TYPE*",
-                "*t:t-alpha:DASHBOARD_STATS::v4", "*t:t-alpha:announcement:active:v2:" + MultiTenancySmokeTest.activeRevision(), "*t:t-alpha:announcement:cursor:v3:*")) {
-            var keys = cache.execInContainer("redis-cli", "--no-auth-warning", "-a", env.cachePassword(),
-                    "--scan", "--pattern", pattern);
-            String key = keys.getStdout().strip();
-            assertThat(key).as(pattern).isNotEmpty().doesNotContain("\n");
-            long ttl = Long.parseLong(cache.execInContainer("redis-cli", "--no-auth-warning", "-a",
-                    env.cachePassword(), "TTL", key).getStdout().strip());
-            long expected = switch (pattern) {
-                case "*t:t-alpha:DASHBOARD_STATS::v4" -> 300;
-                case String name when name.contains("announcement:active:") -> 60;
-                case "*t:t-alpha:announcement:cursor:v3:*" -> 10;
-                default -> 1800;
-            };
-            long elapsed = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - warming);
-            // Redis TTL 取整与本地计时截断各允许一秒误差。
-            assertThat(ttl).as(pattern).isBetween(Math.max(1, expected - elapsed - 2), expected);
-            System.out.printf("P1_EVIDENCE cache ttlSeconds=%d remainingSeconds=%d%n", expected, ttl);
+        for (var sample : samples) {
+            String key = sampleKey(env, sample);
+            assertThat(key).as(sample.region()).isNotEmpty();
+            // 来源编号从真正命中的键独立识别，两个 1800 秒的区域不能只靠 TTL 区分。
+            int source = cacheSource(key);
+            var result = env.cache().execInContainer("redis-cli", "--no-auth-warning", "-a",
+                    env.cachePassword(), "TTL", key);
+            assertThat(result.getExitCode()).isZero();
+            long ttl = Long.parseLong(result.getStdout().strip());
+            long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+            assertThat(source).isEqualTo(samples.indexOf(sample) + 1);
+            assertThat(elapsed).isLessThan(8000L);
+            assertThat(ttl).as(sample.region()).isBetween(sample.ttl() - elapsed / 1000 - 2, (long) sample.ttl());
+            System.out.printf("P1_EVIDENCE cache region=%s source=%d ttlSeconds=%d remainingSeconds=%d warmupMs=%d toleranceSeconds=2%n",
+                    sample.region(), source, sample.ttl(), ttl, elapsed);
         }
+    }
+
+    private static String sampleKey(TenantSmokeEnvironment env, CacheSample sample) throws Exception {
+        var keys = env.cache().execInContainer("redis-cli", "--no-auth-warning", "-a", env.cachePassword(),
+                "--scan", "--pattern", sample.pattern());
+        assertThat(keys.getExitCode()).isZero();
+        String key = keys.getStdout().strip();
+        assertThat(key.contains("\n")).as(sample.region()).isFalse();
+        return key;
+    }
+
+    private static int cacheSource(String key) {
+        if (key.contains("DICT_TYPE::v5:")) return 1;
+        if (key.contains("DICT_TYPES::v5:")) return 2;
+        if (key.endsWith("DASHBOARD_STATS::v4")) return 3;
+        if (key.contains("announcement:active:v2:")) return 4;
+        if (key.contains("announcement:cursor:v3:")) return 5;
+        throw new IllegalStateException("未知的缓存区域");
     }
 
     private static void verifyCorrelation(TenantSmokeEnvironment env, String requestId, long account) throws Exception {

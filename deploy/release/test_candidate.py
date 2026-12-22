@@ -13,6 +13,13 @@ import candidate as c
 import admission
 
 
+def cache_lines():
+    return [f"cache region={region} source={index} ttlSeconds={ttl} remainingSeconds={ttl - 1} "
+            f"warmupMs={index * 250} toleranceSeconds=2"
+            for index, (region, ttl) in enumerate((("DICT_TYPE", 1800), ("DICT_TYPES", 1800),
+                    ("DASHBOARD_STATS", 300), ("ANNOUNCEMENT_ACTIVE", 60), ("ANNOUNCEMENT_CURSOR", 10)), 1)]
+
+
 def evidence(task):
     if task == "failureSmokeTest":
         return ["rest method=GET attempts=3 recovered=204", "rest method=POST attempts=1 recovered=204",
@@ -24,7 +31,7 @@ def evidence(task):
              "exit confirmed=20 lost=0 newWrites=1 elapsedMs=2000", f"pools count={min(4, count)} maximum={min(4, count)*20} dbMaximum=100",
              f"probes instances={count} histogram=true isolated=true ready=200,503,200 live=200",
              "correlation requestToEvent=true eventToConsumer=true"]
-    lines.extend("cache ttlSeconds=" + str(t) for t in [10, 60, 300, 1800, 1800])
+    lines.extend(cache_lines())
     if task == "smokeTest":
         lines.extend(["discovery replicasPerService=2", "discovery replicasPerService=1",
                       "gateway method=GET attempts=3 status=503 elapsedMs=4200",
@@ -115,6 +122,8 @@ class CandidateGateTest(unittest.TestCase):
                 "EAGLE_CANDIDATE {} {} {} {} fresh {}".format(
                     self.manifest["sha"], k, self.manifest["images"][k]["ref"],
                     self.manifest["images"][k]["id"], task) for k in names * 2)
+            if task != "failureSmokeTest":
+                root.find("system-out").text += "".join("\nP1_EVIDENCE " + line for line in cache_lines())
             if task in ("failureSmokeTest", "smokeTest"):
                 root.find("system-out").text += "\nEAGLE_PROBE {} fresh".format(self.manifest["sha"])
             ET.ElementTree(root).write(folder / "TEST-fixture.xml")
@@ -210,6 +219,52 @@ class PromotionTest(unittest.TestCase):
         with self.assertRaises(ValueError), patch.object(c, "push") as push:
             c.finish(self.manifest, self.reports, True)
         push.assert_not_called()
+
+    def test_cache_labels_and_bounds_in_source_release_and_sanitized_download(self):
+        from verification.evidence import collect
+        for task in ("monolithSmokeTest", "monolithHaSmokeTest", "smokeTest"):
+            raw = self.folder / task / "TEST-release.xml"
+            clean = self.folder / "junit" / task / raw.name
+            original, download = raw.read_text(), clean.read_text()
+            for before, after in (("remainingSeconds=9 ", ""), ("remainingSeconds=9 ", "remainingSeconds=9999 "),
+                                  ("remainingSeconds=9 ", "remainingSeconds=6 "), ("warmupMs=1250", "warmupMs=8000"),
+                                  ("warmupMs=1250", "warmupMs=0"), ("toleranceSeconds=2", "toleranceSeconds=3"),
+                                  ("region=DICT_TYPES ", "region=DICT_TYPE "), ("source=1 ", "source=2 "),
+                                  ("ttlSeconds=60 ", "ttlSeconds=59 "), ("source=5 ", ""),
+                                  ("region=DICT_TYPE ", "region=DICT_TYPES source=1 ")):
+                with self.subTest(task=task, change=(before, after)):
+                    raw.write_text(original.replace(before, after))
+                    with self.assertRaises(ValueError):
+                        collect(task, self.folder)
+                    with self.assertRaises(ValueError):
+                        c.report(task, raw.parent, self.manifest)
+                    current = copy.deepcopy(self.reports[task])
+                    current["files"][raw.name] = hashlib.sha256(raw.read_bytes()).hexdigest()
+                    with tempfile.TemporaryDirectory() as dest, self.assertRaises(ValueError):
+                        c.archive_reports(Path(dest), self.folder, self.manifest, {task: current})
+                    clean.write_text(download.replace(before, after))
+                    changed = copy.deepcopy(dict(self.manifest, reports=self.reports))
+                    changed["junit"][task][raw.name] = hashlib.sha256(clean.read_bytes()).hexdigest()
+                    with self.assertRaises(ValueError):
+                        c.verify_reports(self.folder, changed)
+                    clean.write_text(download)
+            raw.write_text(original)
+            for field, value in (("remainingSeconds", 9999), ("warmupMs", True),
+                                 ("toleranceSeconds", 10), ("source", 2), ("region", "DICT_TYPES")):
+                metrics = copy.deepcopy(self.reports[task]["performance"])
+                metrics["cache"][0][field] = value
+                with self.assertRaises(ValueError):
+                    c.verify_metrics(task, metrics)
+            metrics = copy.deepcopy(self.reports[task]["performance"])
+            del metrics["cache"][0]["remainingSeconds"]
+            with self.assertRaises(ValueError):
+                c.verify_metrics(task, metrics)
+            swapped = original.replace("region=DICT_TYPE ", "region=TEMP ").replace(
+                "region=DICT_TYPES ", "region=DICT_TYPE ").replace("region=TEMP ", "region=DICT_TYPES ")
+            raw.write_text(swapped)
+            with self.assertRaises(ValueError):
+                c.report(task, raw.parent, self.manifest)
+            raw.write_text(original)
 
     def test_missing_or_regressed_evidence_is_rejected_even_after_rehash(self):
         task = "smokeTest"

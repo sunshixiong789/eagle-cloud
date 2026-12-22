@@ -26,7 +26,7 @@ class SendUserMessageConsumerTest {
     @DisplayName("缺少业务键时沿用事件 ID，重投不重复生成站内信")
     void shouldDeduplicateWhenMessageIsReplayedWithoutBusinessKey() {
         var repository = mock(UserMessageRepository.class);
-        var consumer = new SendUserMessageConsumer(new AmqpProperties(), new SendMessageApplicationService(repository, mock(MessageWriteGuard.class)));
+        var consumer = new SendUserMessageConsumer(new AmqpProperties(), new SendMessageApplicationService(repository, mock(MessageWriteGuard.class)), mock(JdbcTemplate.class));
         var event = new SendUserMessageMessage();
         event.setUserId(21L);
         event.setTitle("状态更新");
@@ -34,7 +34,9 @@ class SendUserMessageConsumerTest {
         event.setEventId("source-1");
         event.setBizKey(" ");
         String key = "event:" + event.getEventId();
-        when(repository.existsByBizKey(key)).thenReturn(false, true);
+        var saved = UserMessage.create(21L, com.eagle.system.message.domain.model.MessageCategory.SYSTEM,
+                "状态更新", "已完成", key);
+        when(repository.findByBizKey(key)).thenReturn(java.util.Optional.empty(), java.util.Optional.of(saved));
         when(repository.save(any(UserMessage.class))).thenAnswer(call -> call.getArgument(0));
         consumer.handle(event);
         consumer.handle(event);
@@ -60,7 +62,7 @@ class SendUserMessageConsumerTest {
         invalid.setUserId(1L);
         invalid.setContent("测试");
         var service = mock(SendMessageApplicationService.class);
-        assertThatThrownBy(() -> new SendUserMessageConsumer(new AmqpProperties(), service).handle(invalid))
+        assertThatThrownBy(() -> new SendUserMessageConsumer(new AmqpProperties(), service, mock(JdbcTemplate.class)).handle(invalid))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(service);
     }
@@ -73,7 +75,7 @@ class SendUserMessageConsumerTest {
         event.setEventId("source-2");
         event.setTitle("不应写入告警的标题");
         event.setUserId(21L);
-        var consumer = new SendUserMessageConsumer(new AmqpProperties(), service);
+        var consumer = new SendUserMessageConsumer(new AmqpProperties(), service, mock(JdbcTemplate.class));
         assertThatThrownBy(() -> consumer.handle(event)).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(service);
         var jdbc = mock(JdbcTemplate.class);
