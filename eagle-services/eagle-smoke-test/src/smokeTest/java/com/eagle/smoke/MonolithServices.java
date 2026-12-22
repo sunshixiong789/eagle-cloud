@@ -75,7 +75,12 @@ final class MonolithServices extends TenantSmokeEnvironment {
         var keyStore = generateKeyStore(workDir);
         Startables.deepStart(Stream.of(postgres, redis)).join();
         signingKey = MountableFile.forHostPath(keyStore, 0644);
-        app.withEnv("EAGLE_FILE_TENANT_QUOTA_MB", "18")
+        app.withEnv("EAGLE_DEPLOYMENT_SPEC", clustered ? "ha" : "lite")
+                .withEnv("EAGLE_DEPLOYMENT_POOL", "20")
+                .withEnv("EAGLE_DEPLOYMENT_ALLOCATED", clustered ? "40" : "20")
+                .withEnv("EAGLE_DEPLOYMENT_SURGE", "0")
+                .withEnv("DB_POOL_MAX", "20")
+                .withEnv("EAGLE_FILE_TENANT_QUOTA_MB", "18")
                 .withEnv("EAGLE_WEBSOCKET_TENANTSESSIONLIMIT", "2");
         app.withCopyFileToContainer(java.util.Objects.requireNonNull(signingKey), "/jwt.p12");
         if (reliability()) {
@@ -98,6 +103,8 @@ final class MonolithServices extends TenantSmokeEnvironment {
                     .withEnv("EAGLE_STORAGE_MINIO_SECRET_KEY", password);
             peer.withEnv(app.getEnvMap()).withCopyFileToContainer(MountableFile.forHostPath(keyStore, 0644), "/jwt.p12");
         } else {
+            app.withEnv("EAGLE_DEPLOYMENT_REPLICAS", "1").withEnv("EAGLE_STORAGE_TYPE", "local")
+                    .withEnv("EAGLE_STORAGE_BASE_PATH", "/data/eagle/storage");
             postgres.getDockerClient().createVolumeCmd().withName(volume).exec();
             app.withCreateContainerCmdModifier(command -> java.util.Objects.requireNonNull(command.getHostConfig())
                     .withBinds(new Bind(volume, new Volume("/data/eagle/storage"))));

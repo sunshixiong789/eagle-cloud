@@ -272,6 +272,12 @@ final class ReliabilityProbe {
 
     static void awaitHealthyRoutes(HttpClient client, ProductionServices cluster, int count, URI entry) {
         long start = System.nanoTime();
+        awaitRegisteredRoutes(client, cluster, count, entry);
+        System.out.printf("P1_EVIDENCE discovery replicasPerService=%d elapsedMs=%d%n",
+                count, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+    }
+
+    static void awaitRegisteredRoutes(HttpClient client, ProductionServices cluster, int count, URI entry) {
         await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
             for (String service : List.of("auth", "system", "gateway-server")) {
                 URI uri = cluster.consul().resolve("/v1/health/service/" + service + "?passing=true");
@@ -286,8 +292,6 @@ final class ReliabilityProbe {
             send(client, HttpRequest.newBuilder(entry.resolve("/oauth2/jwks"))
                     .timeout(Duration.ofSeconds(10)), 200);
         });
-        System.out.printf("P1_EVIDENCE discovery replicasPerService=%d elapsedMs=%d%n",
-                count, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
     }
 
     private static void verifyProbes(HttpClient client, TenantSmokeEnvironment env) throws Exception {

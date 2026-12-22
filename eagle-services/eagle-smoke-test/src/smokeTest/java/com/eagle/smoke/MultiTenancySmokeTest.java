@@ -63,6 +63,8 @@ class MultiTenancySmokeTest {
         SERVICES.start(workDir);
         if (SERVICES instanceof ProductionServices cluster) {
             InvalidTenantProbe.verify(cluster);
+            // 隔离演练重建了 System。先确认 Consul 已恢复路由，避免首个登录早于服务发现。
+            ReliabilityProbe.awaitRegisteredRoutes(HTTP, cluster, 1, cluster.gateway());
         }
     }
 
@@ -222,6 +224,7 @@ class MultiTenancySmokeTest {
             refreshEndpoint = gateway;
         }
         verifyDashboardScope(systems, adminToken, aliceAlphaToken);
+        OnlineScopeProbe.verify(gateway, adminToken, aliceAlphaToken);
         verifyAnnouncementPrecision(gateway, tenantAlpha, aliceAccountId, aliceAlphaToken, aliceBetaToken, systems);
         verifyAnnouncementExpiry(systems, aliceAccountId, aliceAlphaToken, aliceBetaToken);
         AccountReplayProbe.verifyProfiles(gateway, adminToken);
@@ -372,13 +375,21 @@ class MultiTenancySmokeTest {
             long start = System.nanoTime();
             mono.stopWriter();
             assertThat(send(HTTP, authorized(mono.gateway(), path, adminToken), 200).body()).isEqualTo("tenant-content");
-            verifyFileRoundTrip(mono.gateway(), adminToken);
+            long second = verifyFileRoundTrip(mono.gateway(), adminToken);
             long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
             assertThat(elapsed).isLessThanOrEqualTo(300_000L);
             System.out.printf("A08 clustered=%s fileRecoveryMs=%d%n", mono.clustered(), elapsed);
             if (TenantSmokeEnvironment.reliability()) {
                 ReliabilityProbe.afterExit(SERVICES, adminToken, start);
             }
+            URI reader = mono.clustered() ? mono.startPeer() : mono.gateway();
+            for (long file : List.of(id, second)) {
+                var download = HTTP.send(authorized(reader, "/system/api/files/" + file, adminToken).build(),
+                        HttpResponse.BodyHandlers.ofByteArray());
+                assertThat(download.statusCode()).isEqualTo(200);
+                assertThat(download.body()).containsExactly("tenant-content".getBytes(StandardCharsets.UTF_8));
+            }
+            System.out.printf("U02 clustered=%s recreatedReader=true verifiedFiles=2%n", mono.clustered());
         }
     }
 
@@ -1129,7 +1140,7 @@ class MultiTenancySmokeTest {
                 .findFirst().orElseThrow(() -> new AssertionError("登录未返回授权码"));
     }
 
-    private static JsonNode jwtPayload(String jwt) {
+    static JsonNode jwtPayload(String jwt) {
         String[] segments = jwt.split("[.]", 3);
         assertThat(segments.length).isEqualTo(3);
         return JSON.readTree(Base64.getUrlDecoder().decode(segments[1]));

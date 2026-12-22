@@ -1,5 +1,7 @@
 package com.eagle.system.userrole.domain.port;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -54,10 +56,12 @@ public interface AccountQueryPort {
     /**
      * 批量查询多个账号当前是否存在有效在线会话。
      *
+     * @param tenant 可信上下文选定的租户，null 仅用于全局查询
      * @param accountIds 认证账号 ID 集合
      * @return 当前在线的认证账号 ID 集合
+     * @throws com.eagle.common.exception.ServiceException 租户在线状态查询不可用
      */
-    Set<Long> findOnlineAccountIds(Set<Long> accountIds);
+    Set<Long> findOnlineAccountIds(@Nullable String tenant, Set<Long> accountIds);
 
     /**
      * 批量查询多个账号当前生效的黑名单记录。

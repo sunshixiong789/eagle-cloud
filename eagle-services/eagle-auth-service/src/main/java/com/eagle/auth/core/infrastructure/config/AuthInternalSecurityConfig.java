@@ -35,7 +35,8 @@ public class AuthInternalSecurityConfig {
                                 "/internal/online-users/count", "/internal/online-users/belongs",
                                 "/internal/online-users/by-account/{id:[0-9]+}")
                             .hasAuthority("SCOPE_sessions.read")
-                        .requestMatchers(HttpMethod.POST, "/internal/online-users/online-account-ids")
+                        .requestMatchers(HttpMethod.POST, "/internal/online-users/online-account-ids",
+                                "/internal/online-users/tenant-account-ids")
                             .hasAuthority("SCOPE_sessions.read")
                         .requestMatchers(HttpMethod.DELETE, "/internal/online-users/{tokenId}")
                             .hasAuthority("SCOPE_sessions.revoke")

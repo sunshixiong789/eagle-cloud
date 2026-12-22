@@ -39,7 +39,7 @@ class AccountQueryAdapterTest {
         when(facade.findAccounts(Set.of(100L))).thenReturn(List.of(snapshot));
         when(facade.countAccounts()).thenReturn(10L);
         when(facade.listJtisByAccount(100L)).thenReturn(List.of("jti-1"));
-        when(facade.findOnlineAccountIds(Set.of(100L))).thenReturn(Set.of(100L));
+        when(facade.findOnlineAccountIds(null, Set.of(100L))).thenReturn(Set.of(100L));
         when(facade.findBlacklistByAccountId(100L)).thenReturn(ResponseEntity.noContent().build());
         when(facade.findBlacklistsByAccountIds(Set.of(100L))).thenReturn(List.of(
                 new AccountBlacklistSnapshot(1L, "100"),
@@ -49,7 +49,7 @@ class AccountQueryAdapterTest {
         assertThat(adapter.findAccounts(Set.of(100L))).containsExactly(snapshot);
         assertThat(adapter.countAccounts()).isEqualTo(10L);
         assertThat(adapter.isOnline(100L)).isTrue();
-        assertThat(adapter.findOnlineAccountIds(Set.of(100L))).containsExactly(100L);
+        assertThat(adapter.findOnlineAccountIds(null, Set.of(100L))).containsExactly(100L);
         assertThat(adapter.findBlacklist(100L)).isEmpty();
         assertThat(adapter.findBlacklists(Set.of(100L)))
                 .containsOnlyKeys(100L);

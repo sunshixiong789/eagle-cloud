@@ -7,6 +7,7 @@ import com.eagle.system.userrole.infrastructure.remote.AuthAccountClient;
 import com.eagle.system.userrole.infrastructure.remote.UserRoleAuthClientFacade;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -50,8 +51,8 @@ class AccountQueryAdapter implements AccountQueryPort {
     }
 
     @Override
-    public Set<Long> findOnlineAccountIds(Set<Long> accountIds) {
-        return auth.findOnlineAccountIds(accountIds);
+    public Set<Long> findOnlineAccountIds(@Nullable String tenant, Set<Long> accountIds) {
+        return auth.findOnlineAccountIds(tenant, accountIds);
     }
 
     @Override

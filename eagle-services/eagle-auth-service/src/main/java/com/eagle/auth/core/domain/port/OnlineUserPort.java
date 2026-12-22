@@ -72,8 +72,9 @@ public interface OnlineUserPort {
     /**
      * 批量筛选当前存在有效在线会话的账号 ID 集合。
      *
+     * @param tenant 可信上下文选定的租户，null 仅用于全局查询
      * @param accountIds 待检查的账号 ID 集合
      * @return 当前在线的账号 ID 子集
      */
-    Set<Long> findOnlineAccountIds(Set<Long> accountIds);
+    Set<Long> findOnlineAccountIds(@Nullable String tenant, Set<Long> accountIds);
 }

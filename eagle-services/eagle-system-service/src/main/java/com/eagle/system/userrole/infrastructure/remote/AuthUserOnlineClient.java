@@ -2,6 +2,7 @@ package com.eagle.system.userrole.infrastructure.remote;
 
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.service.annotation.GetExchange;
 import org.springframework.web.service.annotation.HttpExchange;
 import org.springframework.web.service.annotation.PostExchange;
@@ -32,4 +33,14 @@ public interface AuthUserOnlineClient {
      */
     @PostExchange("/online-account-ids")
     Set<Long> findOnlineAccountIds(@RequestBody AccountBatchRequest request);
+
+    /**
+     * 仅查询指定租户中的有效在线会话，失败时不得重试全局接口。
+     *
+     * @param tenant 当前可信租户
+     * @param request 本页账号分片
+     * @return 该租户内在线的账号子集
+     */
+    @PostExchange("/tenant-account-ids")
+    Set<Long> findTenantOnlineAccountIds(@RequestParam String tenant, @RequestBody AccountBatchRequest request);
 }

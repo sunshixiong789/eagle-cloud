@@ -261,7 +261,7 @@ class OnlineUserAdapterTest {
         void shouldReturnOnlineAccountIds() {
             when(redisTemplate.execute(eq(OnlineIndexScripts.ACCOUNTS), any(), any(Object[].class))).thenReturn("1");
 
-            Set<Long> online = adapter.findOnlineAccountIds(Set.of(1L, 2L, 3L));
+            Set<Long> online = adapter.findOnlineAccountIds(null, Set.of(1L, 2L, 3L));
 
             assertEquals(Set.of(1L), online);
         }
@@ -271,7 +271,7 @@ class OnlineUserAdapterTest {
         void shouldFailWhenRedisIsUnavailable() {
             when(redisTemplate.execute(eq(OnlineIndexScripts.ACCOUNTS), any(), any(Object[].class)))
                     .thenThrow(new RedisConnectionFailureException("redis down"));
-            assertThrows(ServiceException.class, () -> adapter.findOnlineAccountIds(Set.of(1L, 2L)));
+            assertThrows(ServiceException.class, () -> adapter.findOnlineAccountIds(null, Set.of(1L, 2L)));
         }
     }
 }

@@ -1,5 +1,7 @@
 {{- $name := include "eagle-service.name" . -}}
-{{- $stateful := or (eq $name "eagle-auth-service") (eq $name "eagle-system-service") (gt (int .Values.database.allocated) 0) -}}
+{{- $mono := eq $name "eagle-monolith-service" -}}
+{{- $lite := and $mono (eq .Values.monolith.mode "lite") -}}
+{{- $stateful := or $mono (eq $name "eagle-auth-service") (eq $name "eagle-system-service") (gt (int .Values.database.allocated) 0) -}}
 {{- $replicas := ternary .Values.autoscaling.maxReplicas .Values.replicaCount .Values.autoscaling.enabled -}}
 {{- $minimum := ternary .Values.autoscaling.minReplicas .Values.replicaCount .Values.autoscaling.enabled -}}
 {{- $nodes := int .Values.topology.minNodes -}}
@@ -12,6 +14,23 @@
 {{- if and $stateful (or (lt (int .Values.database.pool) 1) (gt (mul .Values.database.pool (add $replicas .Values.rollingExtra)) (int64 .Values.database.allocated))) -}}
 {{- fail "connection pools exceed allocated database budget" -}}
 {{- end -}}
+{{- if $mono -}}
+{{- if or (ne .Values.springProfile "prod") (not .Values.monolith.storageBinding) (ne (int $replicas) (int .Values.monolith.maxReplicas)) (ne (int $minimum) (int .Values.topology.minReplicas)) -}}
+{{- fail "monolith requires approved profile, storage and replica limits" -}}
+{{- end -}}
+{{- if $lite -}}
+{{- if or .Values.autoscaling.enabled (ne (int $replicas) 1) (ne $nodes 1) (ne (int .Values.rollingExtra) 0) -}}
+{{- fail "Lite requires a single fixed replica and no surge" -}}
+{{- end -}}
+{{- else if or (ne .Values.monolith.mode "ha") (lt $nodes 2) -}}
+{{- fail "HA monolith requires shared storage and separate nodes" -}}
+{{- end -}}
+{{- range .Values.extraEnv -}}
+{{- if regexMatch "^(EAGLE_DEPLOYMENT_|EAGLE_STORAGE_|EAGLE_FILE_BUCKET$|DB_POOL_MAX$|SPRING_PROFILES_ACTIVE$|SPRING_DATASOURCE_HIKARI_MAXIMUM)" .name -}}
+{{- fail "cannot override approved monolith environment" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -23,10 +42,14 @@ spec:
   replicas: {{ .Values.replicaCount }}
   {{- end }}
   strategy:
+    {{- if $lite }}
+    type: Recreate
+    {{- else }}
     type: RollingUpdate
     rollingUpdate:
       maxSurge: {{ .Values.rollingExtra }}
       maxUnavailable: 1
+    {{- end }}
   selector:
     matchLabels:
       {{- include "eagle-service.selectorLabels" . | nindent 6 }}
@@ -75,6 +98,32 @@ spec:
             - name: DB_POOL_MAX
               value: {{ .Values.database.pool | quote }}
             {{- end }}
+            {{- if $mono }}
+            - name: EAGLE_DEPLOYMENT_SPEC
+              value: {{ .Values.monolith.mode | quote }}
+            - name: EAGLE_DEPLOYMENT_REPLICAS
+              value: {{ $replicas | quote }}
+            - name: EAGLE_DEPLOYMENT_POOL
+              value: {{ .Values.database.pool | quote }}
+            - name: EAGLE_DEPLOYMENT_ALLOCATED
+              value: {{ .Values.database.allocated | quote }}
+            - name: EAGLE_DEPLOYMENT_SURGE
+              value: {{ .Values.rollingExtra | quote }}
+            - name: EAGLE_STORAGE_TYPE
+              value: {{ ternary "local" "minio" $lite | quote }}
+            {{- if $lite }}
+            - name: EAGLE_STORAGE_BASE_PATH
+              value: /data/eagle/storage
+            {{- else }}
+            {{- range list "EAGLE_STORAGE_MINIO_ENDPOINT" "EAGLE_STORAGE_MINIO_ACCESS_KEY" "EAGLE_STORAGE_MINIO_SECRET_KEY" "EAGLE_FILE_BUCKET" }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.monolith.storageBinding | quote }}
+                  key: {{ . }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
             - name: SPRING_PROFILES_ACTIVE
               value: {{ .Values.springProfile | quote }}
             - name: SERVER_PORT
@@ -114,13 +163,26 @@ spec:
             timeoutSeconds: {{ .Values.probes.timeoutSeconds }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-          {{- with .Values.extraVolumeMounts }}
+          {{- if or $lite .Values.extraVolumeMounts }}
           volumeMounts:
+            {{- if $lite }}
+            - name: eagle-files
+              mountPath: /data/eagle/storage
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
-      {{- with .Values.extraVolumes }}
+      {{- if or $lite .Values.extraVolumes }}
       volumes:
+        {{- if $lite }}
+        - name: eagle-files
+          persistentVolumeClaim:
+            claimName: {{ .Values.monolith.storageBinding | quote }}
+        {{- end }}
+        {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

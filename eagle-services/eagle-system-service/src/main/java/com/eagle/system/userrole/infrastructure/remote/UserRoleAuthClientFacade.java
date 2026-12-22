@@ -6,6 +6,7 @@ import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
@@ -88,16 +89,18 @@ public class UserRoleAuthClientFacade {
     }
 
     /**
-     * 按分片（每批最多 100）批量查询当前在线账号 ID；下游不可达时降级为空集合。
+     * 按每批最多 100 个账号查询。租户查询不可用时显式失败，原单租户查询保留空集合降级。
      */
     @CircuitBreaker(name = "eagle-default", fallbackMethod = "findOnlineAccountIdsFallback")
-    public Set<Long> findOnlineAccountIds(Set<Long> accountIds) {
+    public Set<Long> findOnlineAccountIds(@Nullable String tenant, Set<Long> accountIds) {
         if (accountIds == null || accountIds.isEmpty()) {
             return Set.of();
         }
         Set<Long> result = new LinkedHashSet<>();
         for (Set<Long> chunk : partitionAccountIds(accountIds)) {
-            result.addAll(onlineUserClient.findOnlineAccountIds(new AccountBatchRequest(chunk)));
+            var batch = new AccountBatchRequest(chunk);
+            result.addAll(tenant == null ? onlineUserClient.findOnlineAccountIds(batch)
+                    : onlineUserClient.findTenantOnlineAccountIds(tenant, batch));
         }
         return result;
     }
@@ -149,9 +152,12 @@ public class UserRoleAuthClientFacade {
     }
 
     @SuppressWarnings("unused")
-    private Set<Long> findOnlineAccountIdsFallback(Set<Long> accountIds, Throwable ex) {
+    private Set<Long> findOnlineAccountIdsFallback(@Nullable String tenant, Set<Long> accountIds, Throwable ex) {
         if (!isFallbackEligible(ex)) {
             sneakyThrow(ex);
+        }
+        if (tenant != null) {
+            throw com.eagle.common.exception.codes.CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(ex);
         }
         log.warn("findOnlineAccountIds 降级为空集合: accountCount={}", accountIds.size(), ex);
         return Set.of();

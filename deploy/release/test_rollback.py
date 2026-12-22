@@ -42,6 +42,10 @@ class RollbackTest(unittest.TestCase):
             check["sha256"] = self.save("rollback-" + key + ".log", {"case": key})
         self.approval = dict(purpose="rollback", mode="lite", source_sha256=source, verified_sha256=target,
                              approved=True, reviewer="reviewer", approved_at=self.now-15, expires_at=self.now+120)
+        lite = {"monolith": dict(minReplicas=1, minNodes=1, maxReplicas=1, pool=20, allocated=20,
+                                  rollingExtra=0, storageBinding="files")}
+        self.approval["kubernetes"] = lite
+        self.proof["topology"] = lite
         env = patch.dict(os.environ, EAGLE_DEPLOYED_SHA256=source)
         env.start()
         self.addCleanup(env.stop)
@@ -62,6 +66,19 @@ class RollbackTest(unittest.TestCase):
             admission.approved_inputs(self.path, "lite")
         with self.assertRaisesRegex(ValueError, "已过期"):
             candidate.validate_release(self.old, {}, self.now)
+
+    def test_monolith_rollback_binds_exactly_one_runtime_and_its_storage(self):
+        self.approval["docker"] = self.approval["kubernetes"]
+        self.sign()
+        with self.assertRaisesRegex(ValueError, "一个部署目标"):
+            admission.rollback_inputs(self.path, "lite")
+        del self.approval["kubernetes"]
+        self.sign()
+        self.assertEqual(admission.rollback_inputs(self.path, "lite")[0], self.old)
+        self.proof["topology"] = {"monolith": self.approval["docker"]["monolith"] | {"storageBinding": "other"}}
+        self.sign()
+        with self.assertRaisesRegex(ValueError, "拓扑"):
+            admission.rollback_inputs(self.path, "lite")
 
     def test_expired_or_unbound_proof_rejected_before_pull(self):
         for key, bad in (("expires_at", self.now-1), ("expires_at", self.now+3601), ("mode", "services"),
@@ -88,7 +105,8 @@ class RollbackTest(unittest.TestCase):
         self.pull.assert_not_called()
 
     def test_ha_requires_target_host_witnesses(self):
-        topology = {"monolith": {"minReplicas": 2, "minNodes": 2}}
+        topology = {"monolith": dict(minReplicas=2, minNodes=2, maxReplicas=2, pool=20, allocated=40,
+                                      rollingExtra=0, storageBinding="shared-store")}
         self.approval.update(mode="ha", kubernetes=topology, external={})
         self.proof.update(mode="ha", topology=topology)
         self.sign()

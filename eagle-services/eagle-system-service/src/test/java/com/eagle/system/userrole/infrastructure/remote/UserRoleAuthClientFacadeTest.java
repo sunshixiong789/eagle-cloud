@@ -1,5 +1,6 @@
 package com.eagle.system.userrole.infrastructure.remote;
 
+import com.eagle.common.exception.ServiceException;
 import com.eagle.system.userrole.domain.port.AccountBlacklistSnapshot;
 import com.eagle.system.userrole.domain.port.AccountSnapshot;
 import org.junit.jupiter.api.DisplayName;
@@ -9,13 +10,17 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.client.ResourceAccessException;
 
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -38,11 +43,40 @@ class UserRoleAuthClientFacadeTest {
     private UserRoleAuthClientFacade facade;
 
     @Test
+    @DisplayName("租户在线批查每个分片均携带同一租户，不访问全局接口")
+    void shouldKeepTenantWhenPartitioningOnlineQueries() {
+        var ids = new LinkedHashSet<Long>();
+        for (long id = 1; id <= 105; id++) {
+            ids.add(id);
+        }
+        when(onlineUserClient.findTenantOnlineAccountIds(eq("alpha"), any()))
+                .thenReturn(Set.of(1L), Set.of(105L));
+        assertThat(facade.findOnlineAccountIds("alpha", ids)).containsExactly(1L, 105L);
+        verify(onlineUserClient, times(2)).findTenantOnlineAccountIds(eq("alpha"), any());
+        verify(onlineUserClient, times(0)).findOnlineAccountIds(any());
+    }
+
+    @Test
+    @DisplayName("租户批查不可用时保留错误，不向全局查询或将成员标为离线")
+    void shouldRejectFallbackWhenTenantOnlineQueryFails() {
+        var cause = new ResourceAccessException("unavailable");
+        Set<Long> ids = Set.of(1L);
+        when(onlineUserClient.findTenantOnlineAccountIds(eq("alpha"), any())).thenThrow(cause);
+        assertThatThrownBy(() -> facade.findOnlineAccountIds("alpha", ids)).isSameAs(cause);
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(
+                facade, "findOnlineAccountIdsFallback", "alpha", ids, cause))
+                .isInstanceOf(ServiceException.class).hasCause(cause);
+        Set<Long> legacy = ReflectionTestUtils.invokeMethod(facade, "findOnlineAccountIdsFallback", null, ids, cause);
+        assertThat(legacy).isEmpty();
+        verify(onlineUserClient, times(0)).findOnlineAccountIds(any());
+    }
+
+    @Test
     @DisplayName("空集合输入直接返回空结果，不发起远程调用")
     void shouldReturnEmptyForEmptyInputs() {
         assertThat(facade.findAccounts(Set.of())).isEmpty();
         assertThat(facade.findBlacklistsByAccountIds(Set.of())).isEmpty();
-        assertThat(facade.findOnlineAccountIds(Set.of())).isEmpty();
+        assertThat(facade.findOnlineAccountIds(null, Set.of())).isEmpty();
         verifyNoInteractions(onlineUserClient, blacklistClient, accountClient);
     }
 
@@ -59,7 +93,7 @@ class UserRoleAuthClientFacadeTest {
 
         assertThat(facade.findAccounts(ids)).hasSize(2);
         assertThat(facade.findBlacklistsByAccountIds(ids)).hasSize(2);
-        assertThat(facade.findOnlineAccountIds(ids)).containsExactly(1L);
+        assertThat(facade.findOnlineAccountIds(null, ids)).containsExactly(1L);
         verify(accountClient, times(2)).findBatch(any());
         verify(blacklistClient, times(2)).findBatchByAccountIds(any());
         verify(onlineUserClient, times(2)).findOnlineAccountIds(any());

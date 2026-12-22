@@ -4,6 +4,7 @@ import com.eagle.auth.core.domain.port.OnlineUserInfo;
 import com.eagle.auth.core.domain.port.OnlineUserPort;
 import com.eagle.common.exception.codes.CommonErrorCode;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.stereotype.Component;
 
@@ -28,12 +29,12 @@ public class NoOpOnlineUserAdapter implements OnlineUserPort {
     }
 
     @Override
-    public Page page(@org.jspecify.annotations.Nullable String tenant, int page, int size) {
+    public Page page(@Nullable String tenant, int page, int size) {
         throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException();
     }
 
     @Override
-    public long count(@org.jspecify.annotations.Nullable String tenant) {
+    public long count(@Nullable String tenant) {
         throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException();
     }
 
@@ -60,7 +61,7 @@ public class NoOpOnlineUserAdapter implements OnlineUserPort {
     }
 
     @Override
-    public Set<Long> findOnlineAccountIds(Set<Long> accountIds) {
+    public Set<Long> findOnlineAccountIds(@Nullable String tenant, Set<Long> accountIds) {
         log.debug("Online user tracking disabled (no Redis available), returning empty online accounts");
         return Set.of();
     }

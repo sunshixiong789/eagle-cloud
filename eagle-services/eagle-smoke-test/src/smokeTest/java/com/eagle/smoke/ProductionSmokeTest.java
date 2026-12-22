@@ -393,6 +393,7 @@ class ProductionSmokeTest {
         String uploadPath = "/system/api/files";
         awaitAdminAuthorization();
         String token = userToken(gateway);
+        long initialSample = awaitRecoverySample(0, 0);
         String content = "recover this exact file";
         String boundary = "eagle-file-acceptance";
         var multipart = "--" + boundary + "\r\n"
@@ -400,6 +401,7 @@ class ProductionSmokeTest {
                 + "Content-Type: text/plain\r\n\r\n" + content + "\r\n--" + boundary + "--\r\n";
 
         long id;
+        long exhaustedSample;
         String statusPath;
         try (var connection = SERVICES.systemDatabase(); var sql = connection.createStatement()) {
             sql.execute("ALTER TABLE sys_file ADD CONSTRAINT smoke_block_file_publish "
@@ -433,7 +435,7 @@ class ProductionSmokeTest {
                 var terminal = send(HTTP, authorized(gateway, statusPath, token), 409);
                 assertThat(json(terminal).path("errorCode").asInt()).isEqualTo(40010);
                 assertThat(terminal.headers().firstValue("Retry-After")).isEmpty();
-                await().atMost(Duration.ofSeconds(15)).until(() -> SERVICES.systemLogs().contains("文件恢复需要人工处理"));
+                exhaustedSample = awaitRecoverySample(1, initialSample);
             } finally {
                 sql.execute("ALTER TABLE sys_file DROP CONSTRAINT smoke_block_file_publish");
             }
@@ -462,6 +464,24 @@ class ProductionSmokeTest {
                 assertThat(rows.getLong(1)).isZero();
             }
         }
+        long cleared = awaitRecoverySample(0, exhaustedSample);
+        System.out.printf("U03 attempts=8 exhausted=0,1,0 samples=%d,%d,%d ticket=true,false download=true pending=0%n",
+                initialSample, exhaustedSample, cleared);
+    }
+
+    private static long awaitRecoverySample(int expected, long after) {
+        // 同次抓取校验时间和积压量，缺指标不能按零处理。
+        return await().atMost(Duration.ofSeconds(15)).pollInterval(Duration.ofMillis(500)).until(() -> {
+            String body = send(HTTP, request(SERVICES.systemManagement(), "/actuator/prometheus"), 200).body();
+            double value = recoveryGauge(body, "eagle_file_recovery_exhausted");
+            return value == expected ? (long) recoveryGauge(body, "eagle_file_recovery_last_success_seconds") : 0L;
+        }, sample -> sample > after);
+    }
+
+    private static double recoveryGauge(String body, String name) {
+        var matches = body.lines().filter(line -> line.startsWith(name + "{") || line.startsWith(name + " ")).toList();
+        assertThat(matches).as(name).hasSize(1);
+        return Double.parseDouble(matches.getFirst().split(" ")[1]);
     }
 
     @Test

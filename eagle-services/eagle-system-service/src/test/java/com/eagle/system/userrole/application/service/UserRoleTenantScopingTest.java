@@ -121,13 +121,14 @@ class UserRoleTenantScopingTest {
                 .thenReturn(Map.of(1001L, Set.of(30L)));
         when(roleRepository.findAllById(Set.of(30L))).thenReturn(List.of(role));
         when(accountsPort.findAccounts(Set.of(1001L))).thenReturn(List.of());
-        when(accountsPort.findOnlineAccountIds(Set.of(1001L))).thenReturn(Set.of());
+        when(accountsPort.findOnlineAccountIds("t-alpha", Set.of(1001L))).thenReturn(Set.of(1001L));
         when(accountsPort.findBlacklists(Set.of(1001L))).thenReturn(Map.of());
         when(loginHistoryPort.latestSuccessfulLogins(Set.of("alice"))).thenReturn(Map.of());
 
         Page<UserView> result = userService.queryUsers(new UserSearchQuery("ali", null, null), pageable);
 
         assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent().getFirst().online()).isTrue();
         assertThat(result.getContent().getFirst().roles())
                 .extracting(AssignedRoleView::roleCode)
                 .containsExactly("dept_admin");

@@ -405,7 +405,8 @@ final class ProductionServices extends TenantSmokeEnvironment {
                 .withEnv("CONSUL_CONFIG_ENABLED", "true")
                 .withEnv("CONSUL_DISCOVERY_ENABLED", "true")
                 .withEnv("SPRING_CONFIG_IMPORT", "consul:")
-                .withEnv("JAVA_OPTS_APPEND", javaOptsAppend + " -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2")
+                // 六个测试 JVM 共享同一 Docker 主机，避免按主机内存比例把每个初始堆设到上限。
+                .withEnv("JAVA_OPTS_APPEND", javaOptsAppend + " -Xms96m -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2")
                 .withEnv("EAGLE_TRACING_SAMPLING_PROBABILITY", "0")
                 .withExposedPorts(port, managementPort)
                 .waitingFor(new WaitAllStrategy()

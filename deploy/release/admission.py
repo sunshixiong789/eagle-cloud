@@ -10,8 +10,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 if __package__:
+    from .monolith import MonolithPolicy
     from .candidate import validate_release, require, validate_previous, migrations, verify_reports
 else:
+    from monolith import MonolithPolicy
     from candidate import validate_release, require, validate_previous, migrations, verify_reports
 
 SPLIT = ("gateway", "auth", "system")
@@ -25,10 +27,10 @@ class Topology:
 
 def kubernetes_topology(approval):
     mode = approval["mode"]
-    if mode == "lite":
-        return {"monolith": Topology(1, 1)}
-    require(mode in ("ha", "services"), "未知 Kubernetes 部署规格")
-    names = SPLIT if mode == "services" else ("monolith",)
+    if mode in ("lite", "ha"):
+        return {"monolith": MonolithPolicy.parse(approval)}
+    require(mode == "services", "未知 Kubernetes 部署规格")
+    names = SPLIT
     values = approval.get("kubernetes")
     require(isinstance(values, dict) and set(values) == set(names), "缺少或多出 Kubernetes 服务签收")
     result = {}
@@ -100,8 +102,10 @@ def rollback_inputs(path, mode):
             and current["migrations"] == migrations(), "在役迁移或原回退目标不符")
     previous = load("verified.json", target)
     proof = load("rollback-evidence.json", approval["evidence_sha256"])
+    runtime = "docker" if mode != "services" and "docker" in approval else "kubernetes"
+    require(runtime != "docker" or "kubernetes" not in approval, "回退只能指定一个部署目标")
     require(proof["mode"] == mode and proof["source_sha256"] == source and proof["target_sha256"] == target
-            and proof["migrations"] == current["migrations"] and proof["topology"] == approval.get("kubernetes", {})
+            and proof["migrations"] == current["migrations"] and proof["topology"] == approval.get(runtime, {})
             and current["finished"] <= proof["started"] <= proof["finished"] <= approval["approved_at"]
             and now - proof["started"] <= 86400, "复验版本、拓扑、迁移或时效不符")
     for name in ("current_data", "migration", "pending_events", "topology", "return_to_current"):
@@ -109,7 +113,10 @@ def rollback_inputs(path, mode):
         raw = path.with_name("rollback-" + name + ".log").read_bytes()
         require(result["passed"] is True and result["evidence_uri"].strip() and raw.strip()
                 and hashlib.sha256(raw).hexdigest() == result["sha256"], f"回退复验未通过 {name}")
-    kubernetes_topology(approval)
+    if runtime == "docker":
+        MonolithPolicy.parse(approval, runtime)
+    else:
+        kubernetes_topology(approval)
     check_witnesses(path, mode, approval)
     registry = current["images"]["monolith"]["ref"].rsplit("/", 1)[0]
     verified = validate_previous(path.with_name("verified.json").read_bytes(), current["sha"],
@@ -118,7 +125,7 @@ def rollback_inputs(path, mode):
     return previous, approval
 
 
-def verify_docker(manifest, containers, names):
+def verify_docker(manifest, containers, names, policy=None):
     require(len(containers) == len(names), "运行容器不全")
     by_name = {item["Name"]: item for item in containers}
     for name in names:
@@ -127,6 +134,9 @@ def verify_docker(manifest, containers, names):
         require(actual["State"]["Running"] and actual["State"]["Health"]["Status"] == "healthy"
                 and actual["Image"] == target["id"] and actual["Config"]["Image"] == target["ref"],
                 f"{name} 实际镜像或健康状态不符")
+        if name == "monolith":
+            require(isinstance(policy, MonolithPolicy), "缺少单体容器签收")
+            policy.check_docker(actual)
 
 
 REVISION = "deployment.kubernetes.io/revision"
@@ -167,6 +177,19 @@ def verify_rollout(manifest, name, deployment, replicasets, pods, topology=Topol
     require(len(current) == 1 and current[0]["metadata"].get("uid") and current[0]["spec"].get("replicas") == desired
             and app_container(current[0]["spec"]["template"]["spec"]["containers"], app)["image"] == ref,
             f"{app} 当前 ReplicaSet 归属、版本或镜像不符")
+    if name == "monolith":
+        require(isinstance(topology, MonolithPolicy) and desired <= topology.maximum,
+                "单体缺少规格或副本超过签收上限")
+        strategy = spec.get("strategy", {})
+        if topology.mode == "lite":
+            require(strategy.get("type") == "Recreate", "Lite 必须先停旧实例再挂载持久卷")
+        else:
+            rolling = strategy.get("rollingUpdate", {})
+            require(strategy.get("type") == "RollingUpdate" and rolling.get("maxSurge") == topology.surge
+                    and rolling.get("maxUnavailable") == 1, "滚动副本预算不符")
+        for template in (spec["template"], current[0]["spec"]["template"]):
+            pod_spec = template["spec"]
+            topology.check_pod(pod_spec, app_container(pod_spec["containers"], app))
     uid = current[0]["metadata"]["uid"]
     seen = set()
     nodes = set()
@@ -182,6 +205,8 @@ def verify_rollout(manifest, name, deployment, replicasets, pods, topology=Topol
         require(isinstance(node, str) and node and node == node.strip(), f"{app} 缺少实际调度节点")
         nodes.add(node)
         declared = app_container(pod["spec"]["containers"], app)
+        if name == "monolith":
+            topology.check_pod(pod["spec"], declared)
         runtime = app_container(state.get("containerStatuses", []), app)
         image = runtime.get("imageID", "").split("://")[-1]
         require(declared["image"] == ref and runtime.get("ready") is True
@@ -206,12 +231,16 @@ def verify_hosts(app, nodes, topology, read):
 
 
 def verify_autoscaling(app, autoscalers, topology):
+    matches = []
     for hpa in autoscalers:
         spec = hpa["spec"]
         target = spec["scaleTargetRef"]
         if target["kind"] == "Deployment" and target["name"] == app:
+            matches.append(spec)
             minimum = spec.get("minReplicas", 1)
             require(type(minimum) is int and minimum >= topology.replicas, f"{app} HPA 缩容下限不足")
+    if isinstance(topology, MonolithPolicy):
+        topology.check_hpa(matches)
 
 
 def verify_kubernetes(manifest, names, namespace, context=None, *, policies):
@@ -233,6 +262,11 @@ def verify_kubernetes(manifest, names, namespace, context=None, *, policies):
         policy = policies[name]
         nodes = verify_rollout(manifest, name, deployment, replicasets["items"], pods["items"], policy)
         verify_hosts(app, nodes, policy, read)
+        if isinstance(policy, MonolithPolicy) and policy.mode == "lite":
+            claim = read("persistentvolumeclaim", policy.binding)
+            require(claim["metadata"]["name"] == policy.binding and not claim["metadata"].get("deletionTimestamp")
+                    and claim.get("status", {}).get("phase") == "Bound" and claim.get("spec", {}).get("volumeName"),
+                    "Lite 持久卷未绑定或正在释放")
         checked[app] = (deployment["metadata"]["resourceVersion"], labels,
                         {p["metadata"]["uid"]: p["metadata"]["resourceVersion"] for p in pods["items"]})
     # 多服务检查期间任一部署再变更，整批重查，避免拼接不同次发布的状态。
@@ -249,8 +283,12 @@ def verify_kubernetes(manifest, names, namespace, context=None, *, policies):
 
 
 def helm_values(manifest, name, topology=Topology()):
-    return {"image": {"approvedRef": manifest["images"][name]["ref"], "run": manifest["run"]},
-            "topology": {"minReplicas": topology.replicas, "minNodes": topology.nodes}}
+    result = {"image": {"approvedRef": manifest["images"][name]["ref"], "run": manifest["run"]},
+              "topology": {"minReplicas": topology.replicas, "minNodes": topology.nodes}}
+    if name == "monolith":
+        require(isinstance(topology, MonolithPolicy), "缺少单体签收规格")
+        result.update(topology.values())
+    return result
 
 
 def main():
@@ -266,16 +304,24 @@ def main():
     gate = rollback_inputs if args.rollback else approved_inputs
     manifest, approval = gate(args.approval, args.mode)
     names = SPLIT if args.mode == "services" else ("monolith",)
+    docker_policy = None
+    if args.mode != "services" and args.action in ("compose-env", "docker"):
+        docker_policy = MonolithPolicy.parse(approval, "docker")
     if args.action == "helm-values":
         require(args.service in names, "服务与批准规格不符")
         print(json.dumps(helm_values(manifest, args.service, kubernetes_topology(approval)[args.service])))
     elif args.action == "compose-env":
+        if docker_policy:
+            for key, value in docker_policy.env().items():
+                print(f"{key}={value}")
+            binding = "EAGLE_FILE_BUCKET" if args.mode == "ha" else "MONOLITH_VOLUME"
+            print(f"{binding}={docker_policy.binding}")
         for name in names:
             repo, digest = manifest["images"][name]["ref"].split("@sha256:")
             print(f"{name.upper()}_IMAGE={repo}\n{name.upper()}_SHA256={digest}")
     elif args.action == "docker":
         items = json.loads(subprocess.check_output(["docker", "inspect", *["eagle-" + n for n in names]]))
-        verify_docker(manifest, items, names)
+        verify_docker(manifest, items, names, docker_policy)
     else:
         require(args.namespace and re.fullmatch("[a-z0-9][a-z0-9-]*", args.namespace), "请指定命名空间")
         verify_kubernetes(manifest, names, args.namespace, args.context, policies=kubernetes_topology(approval))

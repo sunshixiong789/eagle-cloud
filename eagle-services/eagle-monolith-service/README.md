@@ -31,6 +31,10 @@ Profile 说明：
 - **`dev`**：放开 `com.eagle` / SQL 调试日志与 Actuator 运维端点（`health,info,metrics,loggers,env,beans,mappings,prometheus`）。
 - **`prod`**：关闭 Swagger / API Docs，管理端口隔离至 `${MANAGEMENT_PORT:18080}`（仅暴露 `health,info,prometheus`），启用 ECS 结构化日志；同时强制外部注入 `CORS_ALLOWED_ORIGINS`（禁止 `*`）、`EAGLE_JWT_KEYSTORE_LOCATION`、`EAGLE_ADMIN_PASSWORD`、`EAGLE_REMEMBER_ME_KEY`，缺省或非法配置在启动期 fail-fast。
 
+## 生产规格与存储
+
+从[签收包](../../deploy/release/README.md#单体签收)生成部署值。设置 `EAGLE_DEPLOYMENT_SPEC` 后，启动时要求 prod 并对照容器传入的 `EAGLE_DEPLOYMENT_REPLICAS`、`EAGLE_DEPLOYMENT_POOL`、`EAGLE_DEPLOYMENT_ALLOCATED`、`EAGLE_DEPLOYMENT_SURGE` 与实际 Hikari 池。Lite 单副本挂载可写持久卷到 `/data/eagle/storage`。HA 至少两副本，全部使用同一 MinIO 地址和桶，弹性部署的副本声明取上限。未纳入签收的旧配置仅保留兼容启动能力。存量文件迁移、卷和 Secret 见[部署步骤](../../deploy/helm/README.md#单体部署)。
+
 ## Flyway 多服务单库迁移
 
 在单库 `public` schema 下支持**每个被聚合服务独立执行 Flyway 迁移**，由 `eagle-data-jpa-starter` 的 `MonolithFlywayAutoConfiguration`、`IdempotentSharedTableResourceProvider` 与 `eagle-common-starter` 的 `MonolithDefaultsEnvironmentPostProcessor` 协同完成：

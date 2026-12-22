@@ -39,6 +39,20 @@ class InternalApiContractTest {
     private static final ObjectMapper MAPPER = JsonMapper.builder().findAndAddModules().build();
 
     @Test
+    @DisplayName("租户在线批查使用独立路径和必填租户参数")
+    void shouldRequireTenantWhenQueryingScopedOnlineAccounts() throws Exception {
+        var method = OnlineUserInternalController.class.getMethod(
+                "findTenantOnlineAccountIds", String.class, OnlineUserInternalController.AccountBatchRequest.class);
+        assertThat(method.getAnnotation(org.springframework.web.bind.annotation.PostMapping.class).value())
+                .containsExactly("/tenant-account-ids");
+        var tenant = method.getParameters()[0].getAnnotation(org.springframework.web.bind.annotation.RequestParam.class);
+        assertThat(tenant.required()).isTrue();
+        assertThat(method.getParameters()[0].getName()).isEqualTo("tenant");
+        var batch = new OnlineUserInternalController.AccountBatchRequest(new LinkedHashSet<>(List.of(1001L, 1002L)));
+        assertMatchesContract(batch, "auth-account-batch-request.json");
+    }
+
+    @Test
     @DisplayName("Provider: AccountSnapshot 序列化与契约样例一致")
     void accountSnapshotMatchesContract() throws IOException {
         var sample = new AccountInternalController.AccountSnapshot(1001L, "alice", "13800001234", false);

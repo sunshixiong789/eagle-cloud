@@ -158,7 +158,7 @@ class UserApplicationServiceTest {
                     .thenReturn(Map.of(ACCOUNT_ID, Set.of(1L)));
             when(roleRepository.findAllById(Set.of(1L))).thenReturn(List.of(admin));
             when(loginHistoryPort.latestSuccessfulLogins(Set.of("alice"))).thenReturn(Map.of("alice", lastLoginAt));
-            when(accountsPort.findOnlineAccountIds(Set.of(ACCOUNT_ID))).thenReturn(Set.of(ACCOUNT_ID));
+            when(accountsPort.findOnlineAccountIds(null, Set.of(ACCOUNT_ID))).thenReturn(Set.of(ACCOUNT_ID));
             when(accountsPort.findBlacklists(Set.of(ACCOUNT_ID)))
                     .thenReturn(Map.of(ACCOUNT_ID, new AccountBlacklistSnapshot(300L, ACCOUNT_ID.toString())));
 
@@ -246,7 +246,7 @@ class UserApplicationServiceTest {
                     .thenReturn(Map.of(ACCOUNT_ID, Set.of(1L), 201L, Set.of(2L)));
             when(loginHistoryPort.latestSuccessfulLogins(Set.of("alice", "bob")))
                     .thenReturn(Map.of("alice", aliceLogin));
-            when(accountsPort.findOnlineAccountIds(Set.of(ACCOUNT_ID, 201L)))
+            when(accountsPort.findOnlineAccountIds(null, Set.of(ACCOUNT_ID, 201L)))
                     .thenReturn(Set.of(ACCOUNT_ID));
             when(accountsPort.findBlacklists(Set.of(ACCOUNT_ID, 201L)))
                     .thenReturn(Map.of(201L, new AccountBlacklistSnapshot(301L, "201")));
@@ -264,7 +264,7 @@ class UserApplicationServiceTest {
             assertTrue(page.getContent().get(1).blacklisted());
             assertEquals(301L, page.getContent().get(1).blacklistId());
             verify(accountsPort).findAccounts(Set.of(ACCOUNT_ID, 201L));
-            verify(accountsPort).findOnlineAccountIds(Set.of(ACCOUNT_ID, 201L));
+            verify(accountsPort).findOnlineAccountIds(null, Set.of(ACCOUNT_ID, 201L));
             verify(accountsPort).findBlacklists(Set.of(ACCOUNT_ID, 201L));
             verify(loginHistoryPort).latestSuccessfulLogins(Set.of("alice", "bob"));
             verify(roleRepository).findAllById(Set.of(1L, 2L));

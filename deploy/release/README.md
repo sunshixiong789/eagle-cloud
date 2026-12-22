@@ -43,7 +43,7 @@ python3 -B deploy/release/review_reports.py /path/to/downloaded-run --sha256 "$T
 
 ### Kubernetes 签收下限
 
-`ha` 和 `services` 的 `helm-values`、`kubernetes` 操作还会读取受同一摘要保护的 `approval.json` 中的 `kubernetes` 对象。下方是三服务的字段示例。每个服务分别登记最少 Ready 副本数和最少独立主机数。根据现场容量验收提高下限，两个值须为整数且 `minReplicas >= minNodes >= 2`。
+三种规格的 `helm-values`、`kubernetes` 操作还会读取受同一摘要保护的 `approval.json` 中的 `kubernetes` 对象。下方是三服务的字段示例。每个服务分别登记最少 Ready 副本数和最少独立主机数。根据现场容量验收提高下限，两个值须为整数且 `minReplicas >= minNodes >= 2`。
 
 ```json
 {
@@ -55,7 +55,22 @@ python3 -B deploy/release/review_reports.py /path/to/downloaded-run --sha256 "$T
 }
 ```
 
-高可用单体仅登记 `monolith`。缺少此字段的旧签收包须补齐并重新签收，继续保留原有两份外部见证。Lite 采用单副本、单节点下限。Compose 和 Docker 核验沿用原流程。签收内容和真实调度的核对步骤见 [Helm 部署](../helm/README.md)。
+### 单体签收
+
+单体在目标运行环境下只登记 `monolith`。以下是 `approval.json` 的局部示例，分别用于单副本和弹性单体。已有签收包须补齐并重新签收。高可用规格仍需两份外部见证。
+
+```json
+{"mode":"lite","kubernetes":{"monolith":{"minReplicas":1,"minNodes":1,"maxReplicas":1,"pool":20,"allocated":20,"rollingExtra":0,"storageBinding":"eagle-files-pvc"}}}
+```
+
+```json
+{"mode":"ha","kubernetes":{"monolith":{"minReplicas":2,"minNodes":2,"maxReplicas":4,"pool":20,"allocated":100,"rollingExtra":1,"storageBinding":"eagle-files-store"}}}
+```
+
+- 固定部署的上下限相等。HA 要求至少两个独立节点，弹性时按 HPA 上限声明副本。连接分配 `allocated` 至少为 `pool × (maxReplicas + rollingExtra)`，还应在库侧另留终止中连接、运维和其他使用方的容量。示例把上限从 4 提到 5 时分配须随之提高到至少 120。
+- Kubernetes 的 `storageBinding` 指 Lite 既有 PVC 或 HA 共享对象存储 Secret，详见 [Helm 部署](../helm/README.md#单体部署)。Lite 固定 1 副本、1 节点、0 滚动增量，采用 Recreate。
+- Docker 把上例的 `kubernetes` 改为 `docker`，仅接受固定副本。`storageBinding` 是 Lite 实际命名卷名或 HA 实际桶名。将 `compose-env` 输出的环境变量显式传入单体，镜像按生成的仓库与摘要组合，Lite 把 `MONOLITH_VOLUME` 指定的卷可写挂载到 `/data/eagle/storage`。HA 另由受保护配置注入同一 MinIO 地址和凭据。逐机执行 `docker` 核验，每次只证明该机的容器，主机数和跨机读写仍需现场核实。
+- 生成值包含生产 Profile、规格、池上限、连接分配、滚动增量、固定副本数或最大副本数和存储类型。启动时将声明与实际生效的配置和 Hikari 池核对。未接入签收的旧启动入口保留兼容行为，不能通过这里的生产准入。
 
 ## 运行要求
 
@@ -97,7 +112,7 @@ CI 与正式候选调用同一份 [专项清单](quality.py)。标签流水线�
 新部署继续用原有 24 小时候选门禁。过期归档只允许回退到在役清单的 `previous`。回退不重打标签、不重新构建目标镜像、不执行数据库降级。摘流后暂停写入，先保存在役清单、迁移记录、未完成事件及对象清单。恢复前确认旧应用能读写当前 Schema，不兼容时停止回退。
 
 1. 在隔离环境按归档流程取回目标 `verified.json` 和四个镜像，使用独立发布记录中的 `EAGLE_PREVIOUS_SHA256`。在**在役版本**的源码目录执行 `python3 -B deploy/release/rehearse_rollback.py verified.json lite`，按需要选 `ha` 或 `services`。脚本检查本机镜像的仓储摘要、配置 ID、提交及版本标签。Lite 会恢复临时数据库并停当前、启上版、写入、停上版、重启当前后复查。HA 和三服务的本机兼容演练使用临时上版实例，不能代替实际入口和跨主机切换。正式复验需提供在役四个 `EAGLE_IMAGE_*`、`EAGLE_ID_*` 及 `EAGLE_CANDIDATE_SHA`，使用适用规格的隔离环境补齐真实拓扑、积压事件处理和切换证据。
-2. 将在役原件 `deployed.json`、目标原件 `verified.json` 放在专用签收目录。在 `rollback-evidence.json` 中写入 `source_sha256`、`target_sha256`、`mode`、`started`、`finished`、与在役原件一致的 `migrations`、与签收一致的 `topology`（Lite 为 `{}`）和 `checks`。所有时间为 Unix 秒。复验开始后 24 小时内生效。
+2. 将在役原件 `deployed.json`、目标原件 `verified.json` 放在专用签收目录。在 `rollback-evidence.json` 中写入 `source_sha256`、`target_sha256`、`mode`、`started`、`finished`、与在役原件一致的 `migrations`、与签收一致的 `topology`（复制目标 `kubernetes` 或单体 `docker` 对象，Lite 同样绑定存储与容量）和 `checks`。所有时间为 Unix 秒。复验开始后 24 小时内生效。
 3. `checks` 必须有 `current_data`、`migration`、`pending_events`、`topology`、`return_to_current` 五项。每项为包含 `passed=true`、`evidence_uri` 和 `sha256` 的对象，摘要绑定同目录的 `rollback-<项名>.log` 脱敏原始证据。复核人逐项核对授权、已确认写入、待办无丢失或重复、迁移兼容、流量拓扑和回切结果。工具只核验材料绑定，不替复核人认定现场结果。
-4. 独立签收 `rollback.json` 必须包含 `purpose=rollback`、`approved=true`、`reviewer`、`mode`、`approved_at`、`expires_at`、在役 `source_sha256`、目标 `verified_sha256` 和复验 `evidence_sha256`。签收窗口最多一小时。高可用规格还需原有 `kubernetes`、`external` 和绑定目标摘要的两份跨主机见证。由受保护的部署记录下发 `EAGLE_DEPLOYED_SHA256`，独立审批方下发 `EAGLE_ROLLBACK_SHA256`，均不得从待验目录自取。
+4. 独立签收 `rollback.json` 必须包含 `purpose=rollback`、`approved=true`、`reviewer`、`mode`、`approved_at`、`expires_at`、在役 `source_sha256`、目标 `verified_sha256` 和复验 `evidence_sha256`。签收窗口最多一小时。单体必须且只能声明一个部署目标。高可用规格还需 `external` 和绑定目标摘要的两份跨主机见证。由受保护的部署记录下发 `EAGLE_DEPLOYED_SHA256`，独立审批方下发 `EAGLE_ROLLBACK_SHA256`，均不得从待验目录自取。
 5. 执行 `python3 -B deploy/release/admission.py rollback.json lite compose-env --rollback` 生成原摘要引用，或对相应规格使用 `helm-values --service <名称> --rollback`。切回后仍在同一窗口内执行 `docker --rollback` 或 `kubernetes --namespace <命名空间> --rollback` 子命令核对实例，复核业务读写和待办后才恢复接流。任一证据失效、规格改变或窗口结束均重新签收。普通批准文件与回退文件不能互换。

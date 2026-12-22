@@ -39,6 +39,18 @@ class InternalApiContractTest {
     private static final ObjectMapper MAPPER = JsonMapper.builder().findAndAddModules().build();
 
     @Test
+    @DisplayName("租户在线批查使用独立路径和必填租户参数")
+    void shouldRequireTenantWhenQueryingScopedOnlineAccounts() throws Exception {
+        var method = AuthUserOnlineClient.class.getMethod(
+                "findTenantOnlineAccountIds", String.class, AccountBatchRequest.class);
+        assertThat(method.getAnnotation(org.springframework.web.service.annotation.PostExchange.class).value())
+                .isEqualTo("/tenant-account-ids");
+        var tenant = method.getParameters()[0].getAnnotation(org.springframework.web.bind.annotation.RequestParam.class);
+        assertThat(tenant.required()).isTrue();
+        assertThat(method.getParameters()[0].getName()).isEqualTo("tenant");
+    }
+
+    @Test
     @DisplayName("Provider: AuthorizationView 序列化与契约样例一致")
     void authorizationViewMatchesContract() throws IOException {
         var view = new AuthorizationView("Alice", "https://cdn/a.png", Set.of("admin"));

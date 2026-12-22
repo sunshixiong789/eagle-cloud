@@ -332,9 +332,16 @@ class PromotionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             admission.verify_rollout(self.manifest, name, deployment, replicasets, pods)
 
-    def rollout(self, name="system", nodes=("node-a", "node-b")):
+    def mono_policy(self, mode="ha", minimum=2, maximum=2):
+        lite = mode == "lite"
+        config = dict(minReplicas=1 if lite else minimum, minNodes=1 if lite else 2,
+                      maxReplicas=1 if lite else maximum, pool=20, allocated=20 if lite else maximum * 20,
+                      rollingExtra=0, storageBinding="production-files")
+        return admission.kubernetes_topology(dict(mode=mode, kubernetes={"monolith": config}))["monolith"]
+
+    def rollout(self, name="system", nodes=("node-a", "node-b"), policy=None):
         app = f"eagle-{name}-service"
-        ref = admission.helm_values(self.manifest, name)["image"]["approvedRef"]
+        ref = self.manifest["images"][name]["ref"]
         labels = {"app.kubernetes.io/name": app}
         container = dict(name=app, image=ref)
         revision = {admission.REVISION: "5"}
@@ -351,14 +358,30 @@ class PromotionTest(unittest.TestCase):
                      spec=dict(containers=[container.copy()], nodeName=node),
                      status=dict(phase="Running", conditions=[dict(type="Ready", status="True")],
                                  containerStatuses=[dict(name=app, imageID=ref, ready=True)])) for i, node in enumerate(nodes)]
+        if name == "monolith":
+            policy = policy or self.mono_policy()
+            deployment["spec"]["strategy"] = (dict(type="Recreate") if policy.mode == "lite" else
+                    dict(type="RollingUpdate", rollingUpdate=dict(maxSurge=0, maxUnavailable=1)))
+            for item in [deployment["spec"]["template"], rs["spec"]["template"], *pods]:
+                spec = item["spec"]
+                app = spec["containers"][0]
+                app["env"] = [dict(name=k, value=v) for k, v in policy.env().items()]
+                if policy.mode == "lite":
+                    app["volumeMounts"] = [dict(name="eagle-files", mountPath="/data/eagle/storage")]
+                    spec["volumes"] = [dict(name="eagle-files", persistentVolumeClaim=dict(claimName=policy.binding))]
+                else:
+                    for key in ("EAGLE_STORAGE_MINIO_ENDPOINT", "EAGLE_STORAGE_MINIO_ACCESS_KEY",
+                                "EAGLE_STORAGE_MINIO_SECRET_KEY", "EAGLE_FILE_BUCKET"):
+                        app["env"].append(dict(name=key, valueFrom=dict(secretKeyRef=dict(name=policy.binding, key=key))))
         return deployment, [rs], pods
 
     def test_ready_replicas_must_span_nodes_even_after_scale_down(self):
         for name in (*admission.SPLIT, "monolith"):
-            admission.verify_rollout(self.manifest, name, *self.rollout(name))
+            policy = self.mono_policy() if name == "monolith" else admission.Topology()
+            admission.verify_rollout(self.manifest, name, *self.rollout(name), policy)
             for nodes in [("a",), ("a", "a"), ("a", None), ("a", " "), ("a", "a", "a")]:
                 with self.subTest(name=name, nodes=nodes), self.assertRaises(ValueError):
-                    admission.verify_rollout(self.manifest, name, *self.rollout(name, nodes))
+                    admission.verify_rollout(self.manifest, name, *self.rollout(name, nodes), policy)
 
     def test_approved_topology_is_bound_to_envelope_and_each_service(self):
         manifest = dict(self.manifest, reports=self.reports)
@@ -390,13 +413,99 @@ class PromotionTest(unittest.TestCase):
                 admission.kubernetes_topology(dict(mode="ha", kubernetes=spec))
         with self.assertRaises(ValueError):
             admission.kubernetes_topology(dict(mode="services", kubernetes={"system": dict(minReplicas=2, minNodes=2)}))
-        rule = dict(minReplicas=2, minNodes=2)
-        ha = admission.kubernetes_topology(dict(mode="ha", kubernetes={"monolith": rule}))
-        lite = admission.kubernetes_topology(dict(mode="lite"))
-        resources = self.rollout("monolith", ("a",))
-        admission.verify_rollout(self.manifest, "monolith", *resources, lite["monolith"])
+        lite, ha = self.mono_policy("lite"), self.mono_policy()
+        resources = self.rollout("monolith", ("a",), lite)
+        admission.verify_rollout(self.manifest, "monolith", *resources, lite)
         with self.assertRaises(ValueError):
-            admission.verify_rollout(self.manifest, "monolith", *resources, ha["monolith"])
+            admission.verify_rollout(self.manifest, "monolith", *resources, ha)
+
+    def test_signed_monolith_policy_requires_storage_upper_bound_and_pool_budget(self):
+        for mode in ("lite", "ha"):
+            with self.assertRaises(ValueError):
+                admission.kubernetes_topology(dict(mode=mode))
+            lite = mode == "lite"
+            limit = 1 if lite else 2
+            data = dict(minNodes=limit, minReplicas=limit, maxReplicas=limit, rollingExtra=0,
+                        pool=20, allocated=20 * limit, storageBinding="files")
+            for field in data:
+                partial = data.copy()
+                del partial[field]
+                with self.subTest(mode=mode, field=field), self.assertRaises(ValueError):
+                    admission.kubernetes_topology(dict(mode=mode, kubernetes=dict(monolith=partial)))
+            for change in (dict(maxReplicas=3), dict(storageBinding=""), dict(allocated=0), dict(pool=False),
+                           dict(rollingExtra=1), dict(minNodes=0), dict(minReplicas=0)):
+                with self.subTest(mode=mode, change=change), self.assertRaises(ValueError):
+                    admission.kubernetes_topology(dict(mode=mode, kubernetes=dict(monolith=data | change)))
+        for mode, maximum in (("ha", 4), ("ha", 2), ("lite", 1)):
+            policy = self.mono_policy(mode, maximum=maximum)
+            values = admission.helm_values(self.manifest, "monolith", policy)
+            self.assertEqual(values["autoscaling"]["maxReplicas"], maximum)
+            self.assertEqual(values["autoscaling"]["enabled"], maximum > 2)
+            self.assertEqual(values["database"], dict(pool=20, allocated=maximum * 20))
+            self.assertEqual(values["monolith"]["storageBinding"], policy.binding)
+
+    def test_monolith_rejects_drift_on_templates_and_running_instances(self):
+        for policy in (self.mono_policy("lite"), self.mono_policy(), self.mono_policy(maximum=4)):
+            nodes = ("a",) if policy.mode == "lite" else ("a", "b")
+            good = self.rollout("monolith", nodes, policy)
+            admission.verify_rollout(self.manifest, "monolith", *good, policy)
+            with self.assertRaises(ValueError):
+                admission.verify_rollout(self.manifest, "monolith", *good)
+            for layer in range(3):
+                for key in (*policy.env(), "binding", "missing"):
+                    deployment, rs, pods = copy.deepcopy(good)
+                    spec = (deployment["spec"]["template"], rs[0]["spec"]["template"], pods[-1])[layer]["spec"]
+                    container = spec["containers"][0]
+                    if key == "binding":
+                        if policy.mode == "lite":
+                            spec["volumes"][0]["persistentVolumeClaim"]["claimName"] = "other"
+                        else:
+                            container["env"][-1]["valueFrom"]["secretKeyRef"]["name"] = "other"
+                    elif key == "missing":
+                        del container["env"]
+                    else:
+                        next(x for x in container["env"] if x["name"] == key)["value"] = "wrong"
+                    with self.subTest(layer=layer, key=key, mode=policy.mode), self.assertRaises(ValueError):
+                        admission.verify_rollout(self.manifest, "monolith", deployment, rs, pods, policy)
+        ha = self.mono_policy()
+        bad = self.rollout("monolith", policy=ha)
+        for pod in bad[2]:
+            for entry in pod["spec"]["containers"][0]["env"]:
+                if entry["name"] == "EAGLE_STORAGE_TYPE":
+                    entry["value"] = "local"
+                if entry["name"] == "EAGLE_DEPLOYMENT_REPLICAS":
+                    entry["value"] = "1"
+        with self.assertRaises(ValueError):
+            admission.verify_rollout(self.manifest, "monolith", *bad, ha)
+        with self.assertRaises(ValueError):
+            admission.verify_rollout(self.manifest, "monolith", *self.rollout("monolith", ("a","b","c")), ha)
+
+    def test_hpa_limits_and_docker_mounts_must_match_the_approved_installation(self):
+        app = "eagle-monolith-service"
+        item = dict(spec=dict(scaleTargetRef=dict(kind="Deployment", name=app), minReplicas=2, maxReplicas=4))
+        elastic = self.mono_policy(maximum=4)
+        admission.verify_autoscaling(app, [item], elastic)
+        for bad in [[], [item, item], [dict(spec=dict(item["spec"], maxReplicas=5))]]:
+            with self.assertRaises(ValueError):
+                admission.verify_autoscaling(app, bad, elastic)
+        for rule in [self.mono_policy(), self.mono_policy("lite")]:
+            with self.assertRaises(ValueError):
+                admission.verify_autoscaling(app, [item], rule)
+            values = rule.env()
+            if rule.mode == "ha":
+                values.update(EAGLE_FILE_BUCKET=rule.binding, EAGLE_STORAGE_MINIO_ENDPOINT="http://store",
+                              EAGLE_STORAGE_MINIO_ACCESS_KEY="fixture", EAGLE_STORAGE_MINIO_SECRET_KEY="fixture")
+            target = self.manifest["images"]["monolith"]
+            live = dict(Name="/eagle-monolith", Image=target["id"], State=dict(Running=True, Health=dict(Status="healthy")),
+                        Config=dict(Image=target["ref"], Env=[k+"="+v for k, v in values.items()]),
+                        Mounts=[dict(Type="volume", Name=rule.binding, RW=True, Destination="/data/eagle/storage")])
+            admission.verify_docker(self.manifest, [live], ["monolith"], rule)
+            if rule.mode == "lite":
+                live["Mounts"][0]["RW"] = False
+            else:
+                live["Config"]["Env"].pop()
+            with self.assertRaises(ValueError):
+                admission.verify_docker(self.manifest, [live], ["monolith"], rule)
 
     def test_hpa_cannot_scale_below_signed_replica_floor(self):
         spec = dict(scaleTargetRef=dict(kind="Deployment", name="eagle-system-service"))
@@ -408,8 +517,8 @@ class PromotionTest(unittest.TestCase):
                                      admission.Topology(3, 2))
 
     def test_current_ha_rollout_rejects_missing_node_and_stale_host_distribution(self):
-        policy = admission.Topology(3, 2)
-        resources = self.rollout("monolith", ("a", "b", "a"))
+        policy = self.mono_policy(minimum=3, maximum=3)
+        resources = self.rollout("monolith", ("a", "b", "a"), policy)
         admission.verify_rollout(self.manifest, "monolith", *resources, policy)
         del resources[2][0]["spec"]["nodeName"]
         with self.assertRaisesRegex(ValueError, "调度节点"):
@@ -442,6 +551,24 @@ class PromotionTest(unittest.TestCase):
                 parent[last] = value
                 with self.assertRaises(ValueError):
                     admission.verify_rollout(self.manifest, "system", *resources)
+
+    def test_lite_requires_a_bound_claim_at_runtime(self):
+        policy = self.mono_policy("lite")
+        deployment, rs, pods = self.rollout("monolith", ("node-a",), policy)
+        claim = dict(metadata=dict(name=policy.binding), spec=dict(volumeName="disk"), status=dict(phase="Bound"))
+
+        def verify(pvc):
+            items = (deployment, dict(items=rs), dict(items=pods), pvc, dict(items=[]), dict(items=pods), deployment)
+            with patch.object(admission.subprocess, "check_output", side_effect=[json.dumps(x) for x in items]) as read:
+                admission.verify_kubernetes(self.manifest, ["monolith"], "local", "offline-only",
+                                            policies={"monolith": policy})
+                self.assertIn(policy.binding, read.call_args_list[3].args[0])
+
+        verify(claim)
+        for change in (dict(status={}), dict(status=dict(phase="Pending")), dict(spec={}),
+                       dict(metadata=dict(name="other")), dict(metadata=dict(name=policy.binding, deletionTimestamp="now"))):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "持久卷"):
+                verify(claim | change)
 
     def test_kubernetes_requires_distinct_ready_hosts_and_stable_replicas(self):
         def node(name):

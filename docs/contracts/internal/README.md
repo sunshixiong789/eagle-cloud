@@ -18,6 +18,8 @@
 | `eagle-auth-service` | `eagle-system-service` | `POST` | `/internal/accounts/batch` | `SCOPE_accounts.read` | 请求体为 ID 集合（≤100）；返回存在账号快照数组 | [auth-account-batch-request.json](auth-account-batch-request.json) / [auth-account-snapshot.json](auth-account-snapshot.json) |
 | `eagle-auth-service` | `eagle-system-service` | `POST` | `/internal/accounts/by-phones` | `SCOPE_accounts.read` | 请求体为手机号集合（≤100）；返回存在账号快照数组 | [auth-account-snapshot.json](auth-account-snapshot.json) |
 | `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/online-users` | `SCOPE_sessions.read` | 兼容数组，最多返回平台首批 100 个去重账号 | [auth-online-user.json](auth-online-user.json) |
+| Auth | System | POST | `/internal/online-users/tenant-account-ids` | `SCOPE_sessions.read` | 必填查询参数 tenant，按当前成员页的可信租户选取在线账号。每次最多 100 个账号，失败禁止回落全局 | [请求](auth-account-batch-request.json) |
+| Auth | System | POST | `/internal/online-users/online-account-ids` | `SCOPE_sessions.read` | 原全局批查，保留单租户兼容。多租户成员页禁用 | [请求](auth-account-batch-request.json) |
 | Auth | System | GET | `/internal/online-users/page` | `SCOPE_sessions.read` | tenant 可省略表示平台，page 从 0 开始，size 为 1–100。索引未知或残缺返回 503 | [auth-online-page.json](auth-online-page.json) |
 | Auth | System | GET | `/internal/online-users/count` | `SCOPE_sessions.read` | tenant 可省略表示平台。返回去重人数，读取中断返回 503 | long |
 | Auth | System | GET | `/internal/online-users/belongs` | `SCOPE_sessions.read` | tenant 和 tokenId 必填。仅归属匹配返回 true | boolean |

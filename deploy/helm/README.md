@@ -17,7 +17,7 @@
 set -eu
 approval=/etc/eagle/approval.json
 values=$(mktemp -d)
-for service in system auth gateway; do
+for service in auth system gateway; do
   python3 -B deploy/release/admission.py "$approval" services helm-values --service "$service" > "$values/$service.json"
   helm upgrade --install "eagle-$service" deploy/helm/eagle-service \
     --namespace eagle --wait -f "deploy/helm/values-$service.yaml" -f "$values/$service.json"
@@ -37,6 +37,25 @@ python3 -B deploy/release/admission.py "$approval" services kubernetes --namespa
 4. 全部服务检查完毕后复读 Pod 和 Deployment。Pod 换代、对象资源版本变化时本次结果作废，待稳定后重新执行整批检查。验收与切流之间如有新的变更也需重新执行。滚动升级、扩缩容和重新调度后均应复查。任何失败均停止切流，回退时使用上一份已批准的完整清单并重新核验。
 
 不同 Node 和主机标签无法证明虚拟机拥有独立物理宿主。仍须单列验证物理主机退出、剩余容量和核心写入对账。
+
+## 单体部署
+
+按[单体签收](../release/README.md#单体签收)在安装时选定 `lite` 或 `ha`。站点 values 提供数据库、Redis、签名材料、资源和健康检查等配置，保留签收值的最终优先级。不要重复注入规格、池上限或存储变量。
+
+```bash
+set -eu
+approval=/etc/eagle/approval.json
+mode=ha
+values=$(mktemp)
+python3 -B deploy/release/admission.py "$approval" "$mode" helm-values --service monolith > "$values"
+helm upgrade --install eagle-monolith deploy/helm/eagle-service --namespace eagle --wait \
+  -f /etc/eagle/monolith-site.yaml -f "$values"
+python3 -B deploy/release/admission.py "$approval" "$mode" kubernetes --namespace eagle
+```
+
+- Lite 预建同命名空间的 PVC，核验账号须能读该 PVC。迁移旧目录前先备份并暂停写入，复制存量文件到新卷，核对清单和内容后挂到 `/data/eagle/storage`。准入检查可写挂载、PVC 名称、Bound 状态和实际卷名。升级期间预计有单实例重建窗口。禁止额外挂 HPA。
+- HA 的所有副本使用同一 Secret，四个必填键为 `EAGLE_STORAGE_MINIO_ENDPOINT`、`EAGLE_STORAGE_MINIO_ACCESS_KEY`、`EAGLE_STORAGE_MINIO_SECRET_KEY` 和 `EAGLE_FILE_BUCKET`。先准备共享桶和存量数据。变更 Secret 时换名、重新签收并替换所有 Pod，核验双向上传、交叉下载和重建后原文一致。
+- 核对 Deployment、当前 ReplicaSet 和运行 Pod 的声明。固定副本禁止附加 HPA，弹性部署只允许一个上下限均匹配的 HPA。提高上限或滚动增量前重新计算预算、签收并更新声明。
 
 ## 数据库副本预算
 

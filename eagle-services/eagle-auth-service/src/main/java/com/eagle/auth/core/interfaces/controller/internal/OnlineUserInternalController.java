@@ -71,7 +71,14 @@ public class OnlineUserInternalController {
      */
     @PostMapping("/online-account-ids")
     public Set<Long> findOnlineAccountIds(@Valid @RequestBody AccountBatchRequest request) {
-        return onlineUserPort.findOnlineAccountIds(request.accountIds());
+        return onlineUserPort.findOnlineAccountIds(null, request.accountIds());
+    }
+
+    // 单独的路径使旧版 Auth 明确拒绝新请求，不能静默忽略租户再返回全局状态。
+    @PostMapping("/tenant-account-ids")
+    public Set<Long> findTenantOnlineAccountIds(@RequestParam String tenant,
+                                                 @Valid @RequestBody AccountBatchRequest request) {
+        return onlineUserPort.findOnlineAccountIds(tenant, request.accountIds());
     }
 
     /**

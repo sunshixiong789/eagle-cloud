@@ -176,14 +176,14 @@ public class UserApplicationService {
                     spec,
                     sortedPageable,
                     pageAccountIds -> tenantMembershipQuery.findMemberRoleIdsByAccountIds(
-                            defaultTenantId, pageAccountIds)));
+                            defaultTenantId, pageAccountIds)), null);
         }
         String tenantId = requireActiveTenantId();
         Specification<User> tenantSpec = spec.and(members.active(tenantId));
         return enrichUserPage(userPageLocalQuery.loadPage(
                 tenantSpec,
                 sortedPageable,
-                pageAccountIds -> tenantMembershipQuery.findMemberRoleIdsByAccountIds(tenantId, pageAccountIds)));
+                pageAccountIds -> tenantMembershipQuery.findMemberRoleIdsByAccountIds(tenantId, pageAccountIds)), tenantId);
     }
 
     /**
@@ -230,7 +230,7 @@ public class UserApplicationService {
                 .toList();
     }
 
-    private Page<UserView> enrichUserPage(UserPageLocalQuery.LocalUserPage localPage) {
+    private Page<UserView> enrichUserPage(UserPageLocalQuery.LocalUserPage localPage, @Nullable String tenant) {
         Page<User> page = localPage.page();
         if (page.isEmpty()) {
             return page.map(UserView::of);
@@ -253,7 +253,7 @@ public class UserApplicationService {
                         .collect(Collectors.toMap(AccountSnapshot::accountId, Function.identity(), (left, right) -> left));
         Set<Long> onlineAccountIds = accountIds.isEmpty()
                 ? Set.of()
-                : accountsPort.findOnlineAccountIds(accountIds);
+                : accountsPort.findOnlineAccountIds(tenant, accountIds);
         Map<Long, AccountBlacklistSnapshot> blacklistsByAccountId = accountIds.isEmpty()
                 ? Map.of()
                 : accountsPort.findBlacklists(accountIds);

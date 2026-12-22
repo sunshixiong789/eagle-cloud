@@ -62,8 +62,11 @@ class AuthInternalSecurityConfigTest {
             }
             assertThat(status(chain, "GET", "/internal/online-users", "sessions.read")).isEqualTo(204);
             assertThat(status(chain, "GET", "/internal/online-users/by-account/42", "sessions.read")).isEqualTo(204);
-            assertThat(status(chain, "POST", "/internal/online-users/online-account-ids", "accounts.read")).isEqualTo(403);
-            assertThat(status(chain, "POST", "/internal/online-users/online-account-ids", "sessions.read")).isEqualTo(204);
+            for (String path : List.of("/internal/online-users/online-account-ids",
+                    "/internal/online-users/tenant-account-ids")) {
+                assertThat(status(chain, "POST", path, "sessions.read")).isEqualTo(204);
+                assertThat(status(chain, "POST", path, "accounts.read")).isEqualTo(403);
+            }
             assertThat(status(chain, "DELETE", "/internal/online-users/jti", "sessions.read")).isEqualTo(403);
             assertThat(status(chain, "DELETE", "/internal/online-users/jti", "sessions.revoke")).isEqualTo(204);
             assertThat(status(chain, "GET", "/internal/online-users", "sessions.revoke")).isEqualTo(403);

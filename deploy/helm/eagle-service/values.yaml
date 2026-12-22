@@ -3,6 +3,12 @@ fullnameOverride: ""
 
 replicaCount: 2
 
+# 单体值由签收清单生成，未声明时禁止渲染单体。
+monolith:
+  mode: ""
+  storageBinding: ""
+  maxReplicas: 0
+
 # 生产使用签收包生成的最后一份 values，固定副本和 HPA 共用下限。
 topology:
   minReplicas: 2

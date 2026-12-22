@@ -10,6 +10,7 @@ dependencies {
     // 聚合启动壳所需的 WebMVC、OpenAPI 分组及审计日志注解支持。
     implementation project(':eagle-starter:eagle-audit-log-starter')
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'com.zaxxer:HikariCP'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
 
     // PostgreSQL 驱动、Flyway PG 扩展与本地 .env 支持。

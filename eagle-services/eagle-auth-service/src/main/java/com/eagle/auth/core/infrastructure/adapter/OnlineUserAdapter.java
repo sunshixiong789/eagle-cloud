@@ -179,7 +179,7 @@ public class OnlineUserAdapter implements OnlineUserPort {
     }
 
     @Override
-    public Set<Long> findOnlineAccountIds(Set<Long> accountIds) {
+    public Set<Long> findOnlineAccountIds(@Nullable String tenant, Set<Long> accountIds) {
         if (accountIds == null || accountIds.isEmpty()) {
             return Set.of();
         }
@@ -188,7 +188,7 @@ public class OnlineUserAdapter implements OnlineUserPort {
         }
         return query(() -> {
             var args = new ArrayList<String>();
-            args.add("global");
+            args.add(scope(tenant));
             accountIds.stream().filter(Objects::nonNull).map(String::valueOf).forEach(args::add);
             String raw = Objects.requireNonNull(redisTemplate.execute(OnlineIndexScripts.ACCOUNTS, INDEX, args.toArray()));
             Set<Long> online = new LinkedHashSet<>();

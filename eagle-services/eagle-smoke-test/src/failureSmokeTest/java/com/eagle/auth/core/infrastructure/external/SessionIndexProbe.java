@@ -40,7 +40,9 @@ final class SessionIndexProbe {
         sessions.trackLogin(info("expired", 5, "small", 1));
         await().atMost(Duration.ofSeconds(5)).until(() -> sessions.count("small") == 1);
         sessions.trackLogin(info("second", 2, "small", 600));
-        assertThat(sessions.findOnlineAccountIds(Set.of(1L, 2L, 5L))).isEqualTo(Set.of(1L, 2L));
+        assertThat(sessions.findOnlineAccountIds(null, Set.of(1L, 2L, 5L))).isEqualTo(Set.of(1L, 2L));
+        assertThat(sessions.findOnlineAccountIds("other", Set.of(1L, 2L))).isEmpty();
+        assertThat(sessions.findOnlineAccountIds("small", Set.of(1L, 2L))).containsExactlyInAnyOrder(1L, 2L);
         template.delete("online:v2:ready");
         assertThatThrownBy(() -> sessions.count("small")).isInstanceOf(ServiceException.class);
         sessions.rebuildIfNeeded();
