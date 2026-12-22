@@ -1,6 +1,6 @@
 # Eagle Cloud 2.x 技术债清单
 
-**第三次复评进度**　[T01–T03 三项 P0](verification/2026-12-21-T01-T03.md) 均通过本机验收，详见[实测记录](verification/2026-12-21-T01-T03.json)。[T04–T13 十项 P1](verification/2026-12-21-T04-T13.md) 均通过本机验收，详见[实测记录](verification/2026-12-21-T04-T13.json)。剩余 T14–T19 六项 P2 待整改验收。R05、R06 物理双机继续单列待验，尚未批准生产切流。
+**第三次复评进度**　[T01–T03 三项 P0](verification/2026-12-21-T01-T03.md) 均通过本机验收，详见[实测记录](verification/2026-12-21-T01-T03.json)。[T04–T13 十项 P1](verification/2026-12-21-T04-T13.md) 均通过本机验收，详见[实测记录](verification/2026-12-21-T04-T13.json)。[T14–T19 六项 P2](verification/2026-12-22-T14-T19.md) 均通过本机验收，详见[实测记录](verification/2026-12-22-T14-T19.json)。R05、R06 物理双机继续单列待验，尚未批准生产切流。
 
 **2026-12-21 第三次复评**　基线 `0d6133d5` · [17 维核查与 T01–T19 关闭条件](Eagle-Cloud-三次复评.md) · [本机实测记录](verification/2026-12-21-T-review.json)。本轮原始清单包含 P0 3 项、P1 10 项、P2 6 项。两次分级覆盖率失败为整改前记录。
 

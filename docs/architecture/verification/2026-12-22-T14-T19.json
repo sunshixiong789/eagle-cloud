@@ -1,0 +1,194 @@
+{
+  "reviewBase": "1e1af5db609a98bbbdaa79433c333e0a0ff730ad",
+  "codeCommit": "24fae6cd07055a5ac2abba2b73ff6a15525a655d",
+  "date": "2026-12-22",
+  "productionApproved": false,
+  "docker": "desktop-linux",
+  "pendingPhysicalHosts": [
+    "R05",
+    "R06"
+  ],
+  "specs": {
+    "services": {
+      "task": "smokeTest",
+      "passed": 4,
+      "seconds": 398.073,
+      "reportSha256": "658b7fb873c183daa90d01453d0689bb9086c785400597f59c8786445a2c9d58",
+      "T14": {
+        "concurrent": "201,409",
+        "serial": 409,
+        "builtin": 409,
+        "errorCode": 20007,
+        "tenants": 2,
+        "rows": 2
+      },
+      "T18": {
+        "profiles": 3
+      },
+      "T19": {
+        "local": 1,
+        "platform": 2,
+        "pages": 2,
+        "oversized": 400
+      }
+    },
+    "ha": {
+      "task": "monolithHaSmokeTest",
+      "passed": 4,
+      "seconds": 283.259,
+      "reportSha256": "cbc3a35538f6efd2da195dc4a05f056ac76315a8085945396abffac99af9a326",
+      "T14": {
+        "concurrent": "201,409",
+        "serial": 409,
+        "builtin": 409,
+        "errorCode": 20007,
+        "tenants": 2,
+        "rows": 2
+      },
+      "T18": {
+        "profiles": 3
+      },
+      "T19": {
+        "local": 1,
+        "platform": 2,
+        "pages": 2,
+        "oversized": 400
+      }
+    },
+    "lite": {
+      "task": "monolithSmokeTest",
+      "passed": 4,
+      "seconds": 256.516,
+      "reportSha256": "94075393aedc114be34ecbf629b00528fa045964faf31f164ebc812a6123e089",
+      "T14": {
+        "concurrent": "201,409",
+        "serial": 409,
+        "builtin": 409,
+        "errorCode": 20007,
+        "tenants": 2,
+        "rows": 2
+      },
+      "T18": {
+        "profiles": 3
+      },
+      "T19": {
+        "local": 1,
+        "platform": 2,
+        "pages": 2,
+        "oversized": 400
+      }
+    }
+  },
+  "T16": {
+    "quarantined": 3,
+    "validDeliveries": 3,
+    "rows": 1,
+    "notifications": 1
+  },
+  "redisFailureReportSha256": "c9d6adca12a2b445d5124ae2f1926033f9304e60680c0ae81625a5e58861a450",
+  "T15": {
+    "concurrentConflicts": 1,
+    "mismatch": 1,
+    "restartReplay": 1,
+    "afterCacheLossRows": 1
+  },
+  "T19": {
+    "smallUsers": 2,
+    "maxConcurrentLoadsTested": 4,
+    "redisSamples": [
+      {
+        "noise": 10,
+        "kind": "count",
+        "samples": 100,
+        "commands": 501,
+        "bytes": 2277,
+        "heap": 457808,
+        "p95us": 2144,
+        "p99us": 2337
+      },
+      {
+        "noise": 10,
+        "kind": "page",
+        "samples": 100,
+        "commands": 1201,
+        "bytes": 54286,
+        "heap": 1544256,
+        "p95us": 3098,
+        "p99us": 3850
+      },
+      {
+        "noise": 1000,
+        "kind": "count",
+        "samples": 100,
+        "commands": 501,
+        "bytes": 2298,
+        "heap": 316800,
+        "p95us": 1818,
+        "p99us": 1878
+      },
+      {
+        "noise": 1000,
+        "kind": "page",
+        "samples": 100,
+        "commands": 1201,
+        "bytes": 54299,
+        "heap": 1500000,
+        "p95us": 1996,
+        "p99us": 2256
+      }
+    ]
+  },
+  "T17": {
+    "offlineSuites": 4,
+    "tamperRejected": 12,
+    "source": "isolated synthetic candidate"
+  },
+  "T18": {
+    "exportedTests": {
+      "tests": 1626,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "buildLogic": {
+      "tests": 12,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "routeMutationsRejected": 7,
+    "publisher": 6,
+    "listener": 5
+  },
+  "gates": {
+    "defaultTests": {
+      "tests": 1626,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "checks": [
+      "catalog",
+      "coverage-tiers",
+      "redis-compat",
+      "release-tests",
+      "rules",
+      "verification-tests"
+    ],
+    "lint": [
+      "actionlint",
+      "compose",
+      "compose-tests",
+      "helm"
+    ],
+    "release-tests": 32,
+    "verification-tests": 52,
+    "compose-tests": 2
+  },
+  "stagedJarsSha256": {
+    "auth": "dba1cd5297e99e0e8a325cbad5c53fde6d770e3d1d70cf515493b1dc5ccf7d8d",
+    "system": "00544c2d6a75288f0582f31b77b72f6e236db6443d51b1d2ed039ec2b1388fbb",
+    "gateway": "5864f2f430b547e3f95c50f7372890c490cf51c8325277210f0db92a55b878d8",
+    "monolith": "e50a9594acbe569a22e3d5dd0f444d50e71fc7bf02c194aaee4522e3ec0daa6e"
+  }
+}

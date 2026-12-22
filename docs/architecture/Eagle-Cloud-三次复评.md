@@ -2,7 +2,7 @@
 
 2026-12-21 · 评审基线 `0d6133d5dcfbc702c138b211d24e3af2129f3c13` · [实测记录](verification/2026-12-21-T-review.json) · [生产验收标准](Eagle-Cloud-生产验收标准.md)
 
-**第三次复评进度**　[T01–T03 三项 P0](verification/2026-12-21-T01-T03.md) 均通过本机验收，详见[实测记录](verification/2026-12-21-T01-T03.json)。[T04–T13 十项 P1](verification/2026-12-21-T04-T13.md) 均通过本机验收，详见[实测记录](verification/2026-12-21-T04-T13.json)。剩余 T14–T19 六项 P2 待整改验收。R05、R06 物理双机继续单列待验，尚未批准生产切流。
+**第三次复评进度**　[T01–T03 三项 P0](verification/2026-12-21-T01-T03.md) 均通过本机验收，详见[实测记录](verification/2026-12-21-T01-T03.json)。[T04–T13 十项 P1](verification/2026-12-21-T04-T13.md) 均通过本机验收，详见[实测记录](verification/2026-12-21-T04-T13.json)。[T14–T19 六项 P2](verification/2026-12-22-T14-T19.md) 均通过本机验收，详见[实测记录](verification/2026-12-22-T14-T19.json)。R05、R06 物理双机继续单列待验，尚未批准生产切流。
 
 ## 复评时结论
 
