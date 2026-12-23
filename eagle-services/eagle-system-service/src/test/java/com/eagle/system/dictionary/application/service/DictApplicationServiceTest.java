@@ -226,7 +226,7 @@ class DictApplicationServiceTest {
         var second = dict.addItem("LAST", "末项", 0L, null, 2, null);
         ReflectionTestUtils.setField(first, "id", 101L);
         ReflectionTestUtils.setField(second, "id", 102L);
-        when(dictRepository.findById(DICT_ID)).thenReturn(Optional.of(dict));
+        when(dictRepository.findForTreeUpdate(DICT_ID)).thenReturn(Optional.of(dict));
         var changed = service.updateDictItem(DICT_ID, 101L,
                 new com.eagle.system.dictionary.application.command.UpdateDictItemCommand(
                         null, "新标签", null, null, null));

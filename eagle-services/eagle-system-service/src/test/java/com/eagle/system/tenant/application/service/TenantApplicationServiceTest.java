@@ -245,4 +245,23 @@ class TenantApplicationServiceTest {
             }
         }
     }
+
+    @Test
+    @DisplayName("更新租户域名并发冲突时映射为 TENANT_DOMAIN_EXISTS 409")
+    void shouldTranslateDomainDuplicateWhenUpdatingTenant() {
+        Tenant tenant = Tenant.create("t_acme", "Acme", null, null, null, null, 10, null);
+        when(tenantRepository.findByTenantIdForUpdate("t_acme")).thenReturn(Optional.of(tenant));
+        when(tenantRepository.existsByDomainAndTenantIdNot("dup.acme.io", "t_acme")).thenReturn(false);
+        var sql = new java.sql.SQLException("duplicate", "23505");
+        var failure = new IllegalStateException(new org.hibernate.exception.ConstraintViolationException(
+                "duplicate", sql, "uk_tenant_domain"));
+        doThrow(failure).when(tenantRepository).save(any(Tenant.class));
+
+        var command = new com.eagle.system.tenant.application.command.UpdateTenantCommand(
+                "Acme", "dup.acme.io", null, null, null, 10);
+        assertThatThrownBy(() -> service.updateTenant("t_acme", command))
+                .isInstanceOf(ConflictException.class)
+                .extracting(e -> ((ConflictException) e).getErrorCode())
+                .isEqualTo(TenantErrorCode.TENANT_DOMAIN_EXISTS);
+    }
 }

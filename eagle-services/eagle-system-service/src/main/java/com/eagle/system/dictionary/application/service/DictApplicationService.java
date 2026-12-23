@@ -75,7 +75,7 @@ public class DictApplicationService {
     })
     @Transactional(rollbackFor = Exception.class)
     public DictView updateDict(Long id, UpdateDictCommand command) {
-        Dict dict = findDictById(id);
+        Dict dict = lockDictTree(id);
         dict.updateInfo(
                 command.dictName(),
                 command.description(),
@@ -173,7 +173,7 @@ public class DictApplicationService {
     })
     @Transactional(rollbackFor = Exception.class)
     public void activateDict(Long id) {
-        Dict dict = findDictById(id);
+        Dict dict = lockDictTree(id);
         dict.activate();
         dictRepository.save(dict);
     }
@@ -187,7 +187,7 @@ public class DictApplicationService {
     })
     @Transactional(rollbackFor = Exception.class)
     public void deactivateDict(Long id) {
-        Dict dict = findDictById(id);
+        Dict dict = lockDictTree(id);
         dict.deactivate();
         dictRepository.save(dict);
     }
@@ -237,7 +237,7 @@ public class DictApplicationService {
     })
     @Transactional(rollbackFor = Exception.class)
     public DictItemView updateDictItem(Long dictId, Long itemId, UpdateDictItemCommand command) {
-        Dict dict = findDictById(dictId);
+        Dict dict = lockDictTree(dictId);
         DictItemEntity item = dict.updateItem(
                 itemId,
                 command.itemValue(),
@@ -307,7 +307,7 @@ public class DictApplicationService {
     })
     @Transactional(rollbackFor = Exception.class)
     public void activateDictItem(Long dictId, Long itemId) {
-        Dict dict = findDictById(dictId);
+        Dict dict = lockDictTree(dictId);
         dict.activateItem(itemId);
         dictRepository.save(dict);
     }
@@ -324,7 +324,7 @@ public class DictApplicationService {
     })
     @Transactional(rollbackFor = Exception.class)
     public void deactivateDictItem(Long dictId, Long itemId) {
-        Dict dict = findDictById(dictId);
+        Dict dict = lockDictTree(dictId);
         dict.deactivateItem(itemId);
         dictRepository.save(dict);
     }

@@ -1,5 +1,6 @@
 package com.eagle.system.dictionary.interfaces.controller;
 
+import com.eagle.common.exception.codes.CommonErrorCode;
 import com.eagle.system.dictionary.application.service.DictApplicationService;
 import com.eagle.system.dictionary.interfaces.dto.request.CreateDictItemRequest;
 import com.eagle.system.dictionary.interfaces.dto.request.CreateDictRequest;
@@ -97,7 +98,19 @@ public class DictController {
     @Operation(summary = "批量查询字典", description = "根据多个字典类型批量查询")
     @GetMapping("/types")
     public List<DictResponse> getDictByTypes(@Parameter(description = "字典类型列表") @RequestParam List<String> dictTypes) {
-        return dictApplicationService.getDictByTypes(dictTypes).stream()
+        if (dictTypes.isEmpty() || dictTypes.size() > 50) {
+            throw CommonErrorCode.INVALID_PARAMETER.toDomainException();
+        }
+        // 规范化去重并排序，消除无序排列与重复参数导致的缓存键膨胀。
+        List<String> normalized = dictTypes.stream()
+                .filter(type -> type != null && !type.isBlank())
+                .distinct()
+                .sorted()
+                .toList();
+        if (normalized.isEmpty()) {
+            throw CommonErrorCode.INVALID_PARAMETER.toDomainException();
+        }
+        return dictApplicationService.getDictByTypes(normalized).stream()
                 .map(DictResponse::of)
                 .toList();
     }

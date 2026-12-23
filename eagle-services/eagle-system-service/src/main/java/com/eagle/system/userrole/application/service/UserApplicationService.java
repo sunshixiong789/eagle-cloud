@@ -6,6 +6,8 @@ import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.system.tenant.command.TenantMembershipCommand;
 import com.eagle.system.userrole.domain.port.MemberUserReads;
+import com.eagle.system.userrole.domain.port.RoleWriteGuard;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.eagle.system.userrole.domain.port.MembershipReads;
 import com.eagle.system.userrole.application.command.UpdateProfileCommand;
 import com.eagle.system.userrole.application.command.UpdateUserCommand;
@@ -63,7 +65,6 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class UserApplicationService {
 
     private static final Sort DEFAULT_USER_SORT = Sort.by(Sort.Direction.DESC, "createTime")
@@ -78,6 +79,45 @@ public class UserApplicationService {
     private final MembershipReads membershipReads;
     private final TenantMembershipCommand tenantMembershipCommand;
     private final MemberUserReads members;
+    private final RoleWriteGuard writeGuard;
+
+    @Autowired
+    public UserApplicationService(
+            UserRepository userRepository,
+            RoleRepository roleRepository,
+            UserPageLocalQuery userPageLocalQuery,
+            LoginHistoryPort loginHistoryPort,
+            AccountQueryPort accountsPort,
+            AdminProperties adminProperties,
+            MembershipReads membershipReads,
+            TenantMembershipCommand tenantMembershipCommand,
+            MemberUserReads members,
+            RoleWriteGuard writeGuard) {
+        this.userRepository = userRepository;
+        this.roleRepository = roleRepository;
+        this.userPageLocalQuery = userPageLocalQuery;
+        this.loginHistoryPort = loginHistoryPort;
+        this.accountsPort = accountsPort;
+        this.adminProperties = adminProperties;
+        this.membershipReads = membershipReads;
+        this.tenantMembershipCommand = tenantMembershipCommand;
+        this.members = members;
+        this.writeGuard = writeGuard;
+    }
+
+    UserApplicationService(
+            UserRepository userRepository,
+            RoleRepository roleRepository,
+            UserPageLocalQuery userPageLocalQuery,
+            LoginHistoryPort loginHistoryPort,
+            AccountQueryPort accountsPort,
+            AdminProperties adminProperties,
+            MembershipReads membershipReads,
+            TenantMembershipCommand tenantMembershipCommand,
+            MemberUserReads members) {
+        this(userRepository, roleRepository, userPageLocalQuery, loginHistoryPort, accountsPort,
+                adminProperties, membershipReads, tenantMembershipCommand, members, () -> {});
+    }
 
     /**
      * 更新用户档案信息
@@ -85,6 +125,9 @@ public class UserApplicationService {
     @AuditLog(module = "用户管理", action = "更新用户档案", logArgs = false)
     @Transactional(rollbackFor = Exception.class)
     public User updateUser(Long id, UpdateUserCommand command) {
+        if (TenantRuntime.isEnabled()) {
+            writeGuard.requireWritable();
+        }
         User user = findUserById(id);
         if (TenantRuntime.isEnabled()) {
             ensureActiveTenantMember(user);
@@ -110,6 +153,9 @@ public class UserApplicationService {
     @AuditLog(module = "用户管理", action = "更新个人档案", logArgs = false)
     @Transactional(rollbackFor = Exception.class)
     public User updateCurrentUserByAccountId(Long accountId, UpdateProfileCommand command) {
+        if (TenantRuntime.isEnabled() && TenantContextHolder.getTenantId() != null) {
+            writeGuard.requireWritable();
+        }
         User user = findUserByAccountId(accountId);
         applyProfileFields(user, command.name(), command.nickname(),
                 command.avatar(), command.email());

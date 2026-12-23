@@ -173,12 +173,26 @@ public class TenantApplicationService {
     /**
      * 更新租户基础信息、有效期与成员配额。
      *
+     * <p>事务边界外捕获并发修改域名引发的 {@code uk_tenant_domain} 唯一约束冲突并转换为 409。
+     *
      * @param tenantId 租户业务编码
      * @param command  更新命令
      * @return 更新后的租户读模型
      */
-    @Transactional(rollbackFor = Exception.class)
     public TenantView updateTenant(String tenantId, UpdateTenantCommand command) {
+        try {
+            if (transactionManager == null) {
+                return doUpdateTenant(tenantId, command);
+            }
+            TransactionTemplate tx = new TransactionTemplate(transactionManager);
+            return Objects.requireNonNull(tx.execute(status -> doUpdateTenant(tenantId, command)));
+        } catch (RuntimeException failure) {
+            translateUniqueViolation(failure);
+            throw failure;
+        }
+    }
+
+    private TenantView doUpdateTenant(String tenantId, UpdateTenantCommand command) {
         Tenant tenant = findByTenantIdForUpdate(tenantId);
         if (command.domain() != null) {
             String normalizedDomain = normalizeBlank(command.domain());
@@ -196,6 +210,21 @@ public class TenantApplicationService {
                 command.maxMembers()
         );
         return TenantView.of(tenantRepository.save(tenant));
+    }
+
+    private static void translateUniqueViolation(RuntimeException failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
+                    && "23505".equals(violation.getSQLState())) {
+                switch (violation.getConstraintName()) {
+                    case "uk_tenant_tenant_id" -> throw TenantErrorCode.TENANT_ALREADY_EXISTS.toConflictException();
+                    case "uk_tenant_domain" -> throw TenantErrorCode.TENANT_DOMAIN_EXISTS.toConflictException();
+                    case null, default -> {
+                        return;
+                    }
+                }
+            }
+        }
     }
 
     /**
