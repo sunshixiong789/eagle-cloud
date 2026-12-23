@@ -119,6 +119,13 @@ class IdempotencyAspectTest {
         public String doWork() {
             return "work";
         }
+
+        public org.springframework.http.ResponseEntity<SamplePayload> createEntity() {
+            return org.springframework.http.ResponseEntity.status(201).body(new SamplePayload("ok", 1));
+        }
+    }
+
+    record SamplePayload(String name, int count) {
     }
 
     // ==================== RESULT_CACHE 模式 ====================
@@ -354,6 +361,81 @@ class IdempotencyAspectTest {
             assertEquals("computed", aspect.around(joinPoint, annotation));
             state.updateAndGet(value -> value.substring(0, value.lastIndexOf(':') + 1) + "{");
             assertThrows(ConflictException.class, () -> aspect.around(joinPoint, annotation));
+            verify(joinPoint).proceed();
+        }
+
+        @Test
+        @DisplayName("pending 租约使用 processingLeaseSeconds，完成后按 resultCacheSeconds 缓存")
+        @SuppressWarnings("unchecked")
+        void shouldUseSeparateLeaseAndResultCacheTtls() throws Throwable {
+            properties.setProcessingLeaseSeconds(45);
+            properties.setResultCacheSeconds(3600);
+            when(request.getHeader(TOKEN_HEADER)).thenReturn(SAMPLE_TOKEN);
+            when(request.getUserPrincipal()).thenReturn(() -> "alice");
+            when(joinPoint.getSignature()).thenReturn(methodSignature);
+            when(methodSignature.getMethod()).thenReturn(SampleService.class.getMethod("doWork"));
+            when(joinPoint.getArgs()).thenReturn(new Object[]{"request"});
+            when(redissonClient.getBucket(anyString(), eq(StringCodec.INSTANCE))).thenReturn(bucket);
+            var capturedLease = new AtomicReference<Duration>();
+            when(bucket.setIfAbsent(anyString(), any(Duration.class))).thenAnswer(call -> {
+                capturedLease.set(call.getArgument(1));
+                return state.compareAndSet(null, call.getArgument(0));
+            });
+            var capturedDoneTtl = new AtomicReference<String>();
+            RScript script = mock(RScript.class, call -> {
+                capturedDoneTtl.set(call.getArgument(6));
+                return state.compareAndSet(call.getArgument(4), call.getArgument(5)) ? 1L : 0L;
+            });
+            when(redissonClient.getScript(StringCodec.INSTANCE)).thenReturn(script);
+            when(joinPoint.proceed()).thenReturn("ok");
+
+            assertEquals("ok", aspect.around(joinPoint, annotation));
+            assertEquals(Duration.ofSeconds(45), capturedLease.get());
+            assertEquals("3600", capturedDoneTtl.get());
+        }
+
+        @Test
+        @DisplayName("过滤 ServletRequest/Principal 并规范化无序 Set/Map 参数后仍能正确命中回放")
+        void shouldIgnoreFrameworkArgsAndCanonicalizeUnorderedCollections() throws Throwable {
+            prepare(false);
+            java.util.LinkedHashSet<String> firstSet = new java.util.LinkedHashSet<>(java.util.List.of("b", "a"));
+            java.util.LinkedHashMap<String, Object> firstMap = new java.util.LinkedHashMap<>();
+            firstMap.put("z", 1);
+            firstMap.put("a", 2);
+            when(joinPoint.getArgs()).thenReturn(new Object[]{
+                    request, (java.security.Principal) () -> "alice", firstSet, firstMap});
+            when(joinPoint.proceed()).thenReturn("normalized");
+
+            assertEquals("normalized", aspect.around(joinPoint, annotation));
+
+            java.util.LinkedHashSet<String> reorderedSet = new java.util.LinkedHashSet<>(java.util.List.of("a", "b"));
+            java.util.LinkedHashMap<String, Object> reorderedMap = new java.util.LinkedHashMap<>();
+            reorderedMap.put("a", 2);
+            reorderedMap.put("z", 1);
+            when(joinPoint.getArgs()).thenReturn(new Object[]{
+                    mock(HttpServletRequest.class), (java.security.Principal) () -> "alice", reorderedSet, reorderedMap});
+
+            assertEquals("normalized", aspect.around(joinPoint, annotation));
+            verify(joinPoint).proceed();
+        }
+
+        @Test
+        @DisplayName("ResponseEntity 响应可安全序列化并在重投时按原状态码、头与泛型体回放")
+        void shouldRoundTripResponseEntityResult() throws Throwable {
+            prepare(false);
+            when(methodSignature.getMethod()).thenReturn(SampleService.class.getMethod("createEntity"));
+            var expected = org.springframework.http.ResponseEntity.status(201)
+                    .header("X-Trace", "t-1")
+                    .body(new SamplePayload("item", 7));
+            when(joinPoint.proceed()).thenReturn(expected);
+
+            var first = (org.springframework.http.ResponseEntity<?>) aspect.around(joinPoint, annotation);
+            var replayed = (org.springframework.http.ResponseEntity<?>) aspect.around(joinPoint, annotation);
+
+            assertEquals(expected, first);
+            assertEquals(201, replayed.getStatusCode().value());
+            assertEquals("t-1", replayed.getHeaders().getFirst("X-Trace"));
+            assertEquals(new SamplePayload("item", 7), replayed.getBody());
             verify(joinPoint).proceed();
         }
     }

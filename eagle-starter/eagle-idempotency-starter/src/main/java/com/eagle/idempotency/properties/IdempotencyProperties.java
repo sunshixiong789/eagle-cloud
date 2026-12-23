@@ -29,9 +29,16 @@ public class IdempotencyProperties {
 
     /**
      * 业务键幂等结果缓存时长（秒），默认 86400 秒（24 小时）。
-     * <p>BUSINESS_KEY 模式下，相同业务键在此时间内的重复请求将被拦截。
+     * <p>BUSINESS_KEY 模式下，相同业务键在此时间内的重复请求将被拦截；
+     * RESULT_CACHE 模式下，成功响应结果将缓存此时长供重投回放。
      */
     private long resultCacheSeconds = 86400;
+
+    /**
+     * RESULT_CACHE 模式下单次请求处理中（pending）的租约时长（秒），默认 60 秒。
+     * <p>防止进程异常退出或网络中断导致 pending 占位长时间锁死同一幂等键。
+     */
+    private long processingLeaseSeconds = 60;
 
     /**
      * Redis key 前缀，用于区分不同服务的幂等键。

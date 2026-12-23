@@ -205,9 +205,11 @@ public class EagleAmqpAutoConfiguration {
                 RabbitAdmin eagleRabbitAdmin,
                 AmqpMessageDispatcher dispatcher,
                 RabbitListenerContainerFactory<?> eagleAmqpListenerContainerFactory,
-                RabbitListenerContainerFactory<?> eagleAmqpDlqListenerContainerFactory) {
+                RabbitListenerContainerFactory<?> eagleAmqpDlqListenerContainerFactory,
+                ObjectProvider<MalformedMessageStore> malformedMessageStores) {
             return new AmqpListenerRegistrar(listeners, eagleRabbitAdmin, dispatcher,
-                    eagleAmqpListenerContainerFactory, eagleAmqpDlqListenerContainerFactory);
+                    eagleAmqpListenerContainerFactory, eagleAmqpDlqListenerContainerFactory,
+                    malformedMessageStores);
         }
     }
 }

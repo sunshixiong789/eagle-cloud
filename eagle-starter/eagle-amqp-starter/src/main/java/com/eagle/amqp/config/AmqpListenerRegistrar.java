@@ -6,6 +6,7 @@ import com.eagle.amqp.listener.AbstractDlqListener;
 import com.eagle.amqp.properties.AmqpProperties;
 import com.eagle.amqp.support.AmqpMessageDispatcher;
 import com.eagle.amqp.support.ExchangeNaming;
+import com.eagle.amqp.support.MalformedMessageStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Binding;
@@ -64,13 +65,24 @@ public class AmqpListenerRegistrar implements RabbitListenerConfigurer {
     private final AmqpMessageDispatcher dispatcher;
     private final RabbitListenerContainerFactory<?> eagleAmqpListenerContainerFactory;
     private final RabbitListenerContainerFactory<?> eagleAmqpDlqListenerContainerFactory;
+    private final ObjectProvider<MalformedMessageStore> malformedMessageStores;
 
     @Override
     public void configureRabbitListeners(RabbitListenerEndpointRegistrar registrar) {
         List<AbstractAmqpListener<?>> all = listeners.stream().toList();
         validateMainConsumers(all);
+        validateDeadLetterQuarantine(all);
         all.forEach(listener -> register(registrar, listener));
         log.info("[AMQP] {} listener endpoint(s) registered", all.size());
+    }
+
+    private void validateDeadLetterQuarantine(List<AbstractAmqpListener<?>> all) {
+        boolean hasDlqListener = all.stream().anyMatch(AbstractDlqListener.class::isInstance);
+        if (hasDlqListener && malformedMessageStores.getIfAvailable() == null) {
+            throw AmqpErrorCode.CONSUMER_INIT_FAILED.toServiceException(
+                    new IllegalStateException(
+                            "注册了 AbstractDlqListener 但缺少 MalformedMessageStore Bean，损坏死信无法隔离"));
+        }
     }
 
     /**

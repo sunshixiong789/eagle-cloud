@@ -5,6 +5,7 @@ import com.eagle.amqp.exception.AmqpErrorCode;
 import com.eagle.amqp.listener.AbstractAmqpListener;
 import com.eagle.amqp.listener.AbstractDlqListener;
 import com.eagle.amqp.properties.AmqpProperties;
+import com.eagle.amqp.support.MalformedMessageStore;
 import com.eagle.common.event.BaseEvent;
 import com.eagle.common.exception.ServiceException;
 import org.aopalliance.aop.Advice;
@@ -104,7 +105,8 @@ class AmqpListenerRegistrationTest {
     @Test
     @DisplayName("独立死信消费者只声明死信队列，使用无重试容器并收到原尝试次数")
     void shouldDeclareOnlyDeadLetterQueueAndDeliverWhenMainConsumerIsAbsent() {
-        runner.withBean(SampleDeadLetterConsumer.class).run(context -> {
+        runner.withBean(MalformedMessageStore.class, () -> (id, queue, payload) -> true)
+                .withBean(SampleDeadLetterConsumer.class).run(context -> {
             var registry = context.getBean(RabbitListenerEndpointRegistry.class);
             assertThat(registry.getListenerContainerIds()).containsExactly(DLQ);
             var container = (SimpleMessageListenerContainer) registry.getListenerContainer(DLQ);
@@ -135,9 +137,26 @@ class AmqpListenerRegistrationTest {
     @Test
     @DisplayName("主消费者和守护同一主队列的死信消费者可同时注册")
     void shouldRegisterBothEndpointsWhenDeadLetterConsumerUsesSameMainQueue() {
-        runner.withBean(SampleConsumer.class).withBean(SampleDeadLetterConsumer.class).run(context -> {
+        runner.withBean(MalformedMessageStore.class, () -> (id, queue, payload) -> true)
+                .withBean(SampleConsumer.class).withBean(SampleDeadLetterConsumer.class).run(context -> {
             var registry = context.getBean(RabbitListenerEndpointRegistry.class);
             assertThat(registry.getListenerContainerIds()).containsExactlyInAnyOrder(MAIN_QUEUE, DLQ);
+        });
+    }
+
+    @Test
+    @DisplayName("注册了死信消费者但缺少 MalformedMessageStore 时在拓扑声明前快速失败")
+    void shouldFailFastWhenDlqListenerLacksMalformedMessageStore() {
+        runner.withBean(SampleDeadLetterConsumer.class).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).isInstanceOfSatisfying(ServiceException.class, error -> {
+                assertThat(error.getErrorCode()).isEqualTo(AmqpErrorCode.CONSUMER_INIT_FAILED);
+                assertThat(error.getCause()).isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("MalformedMessageStore");
+            });
+            verify(admin, never()).declareExchange(any(Exchange.class));
+            verify(admin, never()).declareQueue(any(Queue.class));
+            verify(admin, never()).declareBinding(any(Binding.class));
         });
     }
 
