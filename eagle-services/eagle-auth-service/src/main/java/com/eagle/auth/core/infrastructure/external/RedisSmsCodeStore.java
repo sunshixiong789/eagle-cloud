@@ -29,7 +29,14 @@ class RedisSmsCodeStore implements SmsCodeStore {
             return 1
             """, Long.class);
     private static final DefaultRedisScript<Long> CONSUME = new DefaultRedisScript<>("""
-            if redis.call('HGET', KEYS[2], 'digest') ~= ARGV[1] then return 0 end
+            local expected = redis.call('HGET', KEYS[2], 'digest')
+            if not expected then return 0 end
+            if expected ~= ARGV[1] then
+              if redis.call('HINCRBY', KEYS[2], 'failures', 1) >= 5 then
+                redis.call('DEL', KEYS[2])
+              end
+              return 0
+            end
             return redis.call('DEL', KEYS[2])
             """, Long.class);
 

@@ -66,6 +66,15 @@ class BlacklistAwareJwtDecoderTest {
         assertSame(jwt, decoder.decode("token"));
     }
 
+    @Test
+    @DisplayName("JTI 为空白字符串时应拒绝认证")
+    void shouldRejectBlankJti() {
+        Jwt jwt = jwtWithJti("   ");
+        when(delegate.decode("token")).thenReturn(jwt);
+
+        assertThrows(BadJwtException.class, () -> decoder.decode("token"));
+    }
+
     private Jwt jwtWithJti(String jti) {
         return Jwt.withTokenValue("token")
                 .header("alg", "RS256")

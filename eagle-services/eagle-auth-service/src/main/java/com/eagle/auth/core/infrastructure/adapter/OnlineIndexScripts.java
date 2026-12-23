@@ -118,6 +118,10 @@ final class OnlineIndexScripts {
                 redis.call('zrem',tokens,member)
               elseif deadline > now then
                 redis.call('zadd',tokens,deadline,member)
+                local overflow = redis.call('zcard',tokens) - 100
+                if overflow > 0 then
+                  redis.call('zremrangebyrank',tokens,0,overflow-1)
+                end
               end
               for _,key in ipairs({index,tokens}) do
                 local stale = redis.call('zrangebyscore',key,'-inf',now,'LIMIT',0,64)
@@ -176,9 +180,8 @@ final class OnlineIndexScripts {
             if offset < total then
               local ids = redis.call('zrevrange',index,offset,math.min(total,offset+size)-1)
               for _,id in ipairs(ids) do
-                local tokens = redis.call('zrangebyscore',index..':'..id,'('..now,'+inf','LIMIT',0,101)
+                local tokens = redis.call('zrevrangebyscore',index..':'..id,'+inf','('..now,'LIMIT',0,100)
                 if #tokens == 0 then return damaged() end
-                if #tokens > 100 then return redis.error_reply('invalid session fanout') end
                 local latest = tokens[1]
                 for _,member in ipairs(tokens) do if member > latest then latest = member end end
                 local token = string.sub(latest,string.find(latest,'|',1,true)+1)

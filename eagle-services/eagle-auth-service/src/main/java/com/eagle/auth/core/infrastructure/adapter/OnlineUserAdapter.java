@@ -462,7 +462,11 @@ public class OnlineUserAdapter implements OnlineUserPort {
     @Override
     public boolean isBlacklisted(String jti) {
         try {
-            return Boolean.TRUE.equals(redisTemplate.hasKey(BLACKLIST_KEY_PREFIX + jti));
+            Boolean exists = redisTemplate.hasKey(BLACKLIST_KEY_PREFIX + jti);
+            if (exists == null) {
+                throw new IllegalStateException("Redis 未确认令牌黑名单状态");
+            }
+            return exists;
         } catch (Exception e) {
             throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(e);
         }

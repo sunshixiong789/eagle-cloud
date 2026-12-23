@@ -5,15 +5,12 @@ import com.eagle.auth.core.domain.port.AuthorizationPort;
 import com.eagle.auth.core.infrastructure.remote.SystemAuthorizationClient;
 import com.eagle.auth.core.infrastructure.remote.dto.AuthorizationInfoDto;
 import com.eagle.auth.core.infrastructure.security.TenantSelectionStore;
-import com.eagle.common.exception.NotFoundException;
 import com.eagle.common.exception.codes.CommonErrorCode;
 import com.eagle.common.tenant.TenantRuntime;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
-import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
-import io.github.resilience4j.retry.annotation.Retry;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -28,65 +25,64 @@ import java.util.Set;
  * {@link AuthorizationPort} 的远程实现:通过 RestClient 调 eagle-system-service
  * 的 {@code /internal/authorization/{accountId}} 内部端点,把姓名 + 角色码 + 租户上下文注入到 JWT claims。
  *
- * <p><strong>容错与多租户安全策略</strong>:
- * <ul>
- *   <li>仅兼容单租户的网络/下游不可达异常（{@link RestClientException} / {@link CallNotPermittedException}）走 Redis 缓存降级</li>
- *   <li>HTTP 403 ({@code ForbiddenException}) 必须原样传播，<strong>严禁</strong>降级命中缓存</li>
- *   <li>缓存键按租户分桶隔离：{@code eagle:auth:authorization:{accountId}} 或 {@code ...:{accountId}:t:{tenantId}}</li>
- * </ul>
+ * <p>本地选租读取（{@link TenantSelectionStore}）与 Redis 缓存操作均在远程断路器与重试作用域之外完成，
+ * 避免 Auth 本地数据库或 Redis 抖动污染 {@code eagle-default} 远程熔断状态。
  *
  * @author sunshixiong
  */
 @Slf4j
 @Component
 @ConditionalOnProperty(prefix = "eagle.authorization.system", name = "enabled", havingValue = "true")
-@RequiredArgsConstructor
 public class RemoteAuthorizationAdapter implements AuthorizationPort {
 
     private static final String CACHE_KEY_PREFIX = "eagle:auth:authorization:";
     private static final Duration CACHE_TTL = Duration.ofHours(24);
 
-    private final SystemAuthorizationClient systemAuthorizationClient;
+    private final RemoteAuthorizationClientInvoker invoker;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
     private final TenantSelectionStore selections;
 
+    @Autowired
+    public RemoteAuthorizationAdapter(RemoteAuthorizationClientInvoker invoker,
+                                      StringRedisTemplate redisTemplate,
+                                      ObjectMapper objectMapper,
+                                      TenantSelectionStore selections) {
+        this.invoker = invoker;
+        this.redisTemplate = redisTemplate;
+        this.objectMapper = objectMapper;
+        this.selections = selections;
+    }
+
+    /** 测试便捷构造器，兼容既有单元测试。 */
+    RemoteAuthorizationAdapter(SystemAuthorizationClient systemAuthorizationClient,
+                               StringRedisTemplate redisTemplate,
+                               ObjectMapper objectMapper,
+                               TenantSelectionStore selections) {
+        this(new RemoteAuthorizationClientInvoker(systemAuthorizationClient), redisTemplate, objectMapper, selections);
+    }
+
     @Override
-    @Retry(name = "eagle-default")
-    @CircuitBreaker(name = "eagle-default", fallbackMethod = "findFromCache")
     public Optional<AuthorizationInfo> findAuthorizationInfo(Long accountId) {
-        return fetchAndCache(accountId, null);
+        return findAuthorizationInfo(accountId, null);
     }
 
     @Override
-    @Retry(name = "eagle-default")
-    @CircuitBreaker(name = "eagle-default", fallbackMethod = "findFromCache")
     public Optional<AuthorizationInfo> findAuthorizationInfo(Long accountId, @Nullable String tenantId) {
-        return fetchAndCache(accountId, tenantId);
-    }
-
-    private Optional<AuthorizationInfo> fetchAndCache(Long accountId, @Nullable String tenantId) {
-        AuthorizationInfoDto dto;
+        String preferred = tenantId == null && TenantRuntime.isEnabled() ? selections.preferred(accountId) : null;
         try {
-            if (tenantId == null) {
-                String preferred = TenantRuntime.isEnabled() ? selections.preferred(accountId) : null;
-                dto = preferred == null ? systemAuthorizationClient.findByAccountId(accountId)
-                        : systemAuthorizationClient.findPreferred(accountId, preferred);
-            } else {
-                dto = systemAuthorizationClient.findByAccountId(accountId, tenantId);
+            Optional<AuthorizationInfoDto> remote = invoker.fetch(accountId, tenantId, preferred);
+            if (remote.isEmpty()) {
+                evictCache(accountId, tenantId);
+                log.debug("authorization not found, accountId={}, tenantId={}", accountId, tenantId);
+                return Optional.empty();
             }
-        } catch (NotFoundException ex) {
-            try {
-                redisTemplate.delete(cacheKey(accountId, tenantId));
-            } catch (RuntimeException cacheEx) {
-                log.warn("authorization cache eviction failed: accountId={}, tenantId={}",
-                        accountId, tenantId, cacheEx);
-            }
-            log.debug("authorization not found, accountId={}, tenantId={}", accountId, tenantId);
-            return Optional.empty();
+            AuthorizationInfoDto dto = remote.get();
+            cache(accountId, tenantId, dto);
+            return Optional.of(toAuthorizationInfo(dto));
+        } catch (RestClientException | CallNotPermittedException ex) {
+            return findFromCache(accountId, tenantId, ex);
         }
-        cache(accountId, tenantId, dto);
-        return Optional.of(toAuthorizationInfo(dto));
     }
 
     /**
@@ -123,6 +119,15 @@ public class RemoteAuthorizationAdapter implements AuthorizationPort {
     private static AuthorizationInfo toAuthorizationInfo(AuthorizationInfoDto dto) {
         Set<String> roleCodes = dto.roleCodes() != null ? dto.roleCodes() : Set.of();
         return new AuthorizationInfo(dto.name(), dto.avatar(), roleCodes, dto.tenantId());
+    }
+
+    private void evictCache(Long accountId, @Nullable String tenantId) {
+        try {
+            redisTemplate.delete(cacheKey(accountId, tenantId));
+        } catch (RuntimeException cacheEx) {
+            log.warn("authorization cache eviction failed: accountId={}, tenantId={}",
+                    accountId, tenantId, cacheEx);
+        }
     }
 
     private void cache(Long accountId, @Nullable String tenantId, AuthorizationInfoDto dto) {

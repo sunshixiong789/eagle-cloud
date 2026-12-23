@@ -275,8 +275,11 @@ class OnlineUserAdapterTest {
         @DisplayName("无法确认撤销状态时拒绝认证")
         void shouldFailClosedWhenBlacklistUnavailable() {
             when(redisTemplate.hasKey(any(String.class)))
-                    .thenThrow(new RedisConnectionFailureException("redis down"));
+                    .thenThrow(new RedisConnectionFailureException("redis down"))
+                    .thenReturn(null);
             assertThrows(ServiceException.class, () -> adapter.isBlacklisted(JTI));
+            assertThrows(ServiceException.class, () -> adapter.isBlacklisted(JTI));
+            assertThrows(ServiceException.class, () -> new NoOpOnlineUserAdapter().isBlacklisted(JTI));
         }
     }
 

@@ -126,6 +126,25 @@ class BlacklistApplicationServiceTest {
         }
 
         @Test
+        @DisplayName("既有记录已过期时允许替换重新加黑")
+        void shouldReplaceExpiredEntryWhenReadding() {
+            Blacklist expired = org.mockito.Mockito.spy(Blacklist.create(
+                    BlacklistType.PHONE, "13800138000", null,
+                    LocalDateTime.now().plusDays(1), 99L, "admin"));
+            org.mockito.Mockito.doReturn(true).when(expired).isExpired(any());
+            when(repository.findByTypeAndValue(BlacklistType.PHONE, "13800138000"))
+                    .thenReturn(Optional.of(expired));
+            when(repository.save(any(Blacklist.class))).thenAnswer(i -> i.getArgument(0));
+
+            service.addToBlacklist(new AddBlacklistCommand(
+                    BlacklistType.PHONE, "13800138000", "reban", null, 99L, "admin"));
+
+            verify(repository).delete(expired);
+            verify(repository).flush();
+            verify(repository).save(any(Blacklist.class));
+        }
+
+        @Test
         @DisplayName("账号已不存在时仍拒绝重复规则，不读取缓存或误判管理员")
         void shouldRejectDuplicateWhenAccountHasBeenRemoved() {
             var type = BlacklistType.ACCOUNT_ID;

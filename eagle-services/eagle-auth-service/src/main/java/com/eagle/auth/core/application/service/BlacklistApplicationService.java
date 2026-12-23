@@ -18,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,11 +55,17 @@ public class BlacklistApplicationService {
     @Transactional(rollbackFor = Exception.class)
     public Blacklist addToBlacklist(AddBlacklistCommand cmd) {
         ensureNotAdminAccountBlacklist(cmd);
-        if (cmd.expiresAt() != null && !cmd.expiresAt().isAfter(LocalDateTime.now())) {
+        LocalDateTime now = LocalDateTime.now();
+        if (cmd.expiresAt() != null && !cmd.expiresAt().isAfter(now)) {
             throw AuthErrorCode.ACCOUNT_FREEZE_UNTIL_INVALID.toDomainException();
         }
-        repository.findByTypeAndValue(cmd.type(), cmd.value()).ifPresent(b -> {
-            throw AuthErrorCode.BLACKLIST_DUPLICATE.toConflictException();
+        repository.findByTypeAndValue(cmd.type(), cmd.value()).ifPresent(existing -> {
+            if (!existing.isExpired(now)) {
+                throw AuthErrorCode.BLACKLIST_DUPLICATE.toConflictException();
+            }
+            // 已过期但尚未被定时任务清理的条目直接移除后允许重新加黑。
+            repository.delete(existing);
+            repository.flush();
         });
         Blacklist blacklist = Blacklist.create(
                 cmd.type(), cmd.value(), cmd.reason(), cmd.expiresAt(),
@@ -115,10 +122,11 @@ public class BlacklistApplicationService {
     }
 
     /**
-     * 清理过期的黑名单条目（独立事务，供定时任务调用）。
+     * 清理过期的黑名单条目（独立事务，每 5 分钟自动清理一次）。
      *
      * @return 被清理的条目数
      */
+    @Scheduled(fixedDelay = 300_000L, initialDelay = 60_000L)
     @Transactional(rollbackFor = Exception.class)
     public int purgeExpired() {
         LocalDateTime now = LocalDateTime.now();

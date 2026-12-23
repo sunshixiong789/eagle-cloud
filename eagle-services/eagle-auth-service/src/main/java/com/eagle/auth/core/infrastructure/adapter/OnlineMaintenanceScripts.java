@@ -44,14 +44,23 @@ final class OnlineMaintenanceScripts {
             end
             local items
             if mode == 'sorted' then
-              local stale = redis.call('zrangebyscore',KEYS[1],'-inf',now,'LIMIT',0,64)
-              if #stale > 0 then
-                redis.call('zrem',KEYS[1],unpack(stale))
-                redis.call('srem',KEYS[2],unpack(stale))
+              -- 使用 ZSCAN 游标扫描，避免并发下线/过期导致 LIMIT offset 前移漏查有效 JTI，顺带淘汰已过期成员。
+              local batch = redis.call('zscan',KEYS[1],cursor,'COUNT',64)
+              cursor = batch[1]
+              items = {}
+              local expired = {}
+              for i=1,#batch[2],2 do
+                local jti, deadline = batch[2][i], tonumber(batch[2][i+1])
+                if deadline <= now then
+                  table.insert(expired,jti)
+                else
+                  table.insert(items,jti)
+                end
               end
-              local offset = tonumber(cursor)
-              items = redis.call('zrevrangebyscore',KEYS[1],'+inf','('..now,'LIMIT',offset,100)
-              cursor = #items == 100 and tostring(offset+100) or '0'
+              if #expired > 0 then
+                redis.call('zrem',KEYS[1],unpack(expired))
+                redis.call('srem',KEYS[2],unpack(expired))
+              end
             else
               local batch = redis.call('sscan',KEYS[2],cursor,'COUNT',64)
               cursor, items = batch[1],batch[2]

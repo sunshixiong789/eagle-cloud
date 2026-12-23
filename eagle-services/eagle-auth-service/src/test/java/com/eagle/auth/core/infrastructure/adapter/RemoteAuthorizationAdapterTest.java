@@ -7,11 +7,11 @@ import com.eagle.common.exception.ErrorCode;
 import com.eagle.common.exception.NotFoundException;
 import tools.jackson.databind.ObjectMapper;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -47,8 +47,12 @@ class RemoteAuthorizationAdapterTest {
     ValueOperations<String, String> valueOps;
     @Spy
     ObjectMapper objectMapper = new ObjectMapper();
-    @InjectMocks
     RemoteAuthorizationAdapter adapter;
+
+    @BeforeEach
+    void setUp() {
+        adapter = new RemoteAuthorizationAdapter(client, redisTemplate, objectMapper, selections);
+    }
 
     @Nested
     @DisplayName("findAuthorizationInfo - 主路径")

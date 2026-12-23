@@ -64,6 +64,9 @@ public class BlacklistAwareJwtDecoder implements RevocationAwareJwtDecoder {
         }
         Jwt jwt = activeDelegate.decode(token);
         String jti = jwt.getId();
+        if (jti != null && jti.isBlank()) {
+            throw new BadJwtException("Token jti must not be blank");
+        }
         try {
             if (jti != null && onlineUserPort.isBlacklisted(jti)) {
                 throw new BadJwtException("Token has been revoked");

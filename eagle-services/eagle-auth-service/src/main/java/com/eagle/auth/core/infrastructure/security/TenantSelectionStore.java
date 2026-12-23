@@ -26,4 +26,8 @@ public class TenantSelectionStore {
         return jdbc.queryForObject("SELECT (SELECT tenant_id FROM auth_tenant_selection WHERE account_id=?)",
                 String.class, account);
     }
+
+    public void delete(long account) {
+        jdbc.update("DELETE FROM auth_tenant_selection WHERE account_id = ?", account);
+    }
 }

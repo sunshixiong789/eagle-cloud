@@ -50,8 +50,7 @@ public class NoOpOnlineUserAdapter implements OnlineUserPort {
 
     @Override
     public boolean isBlacklisted(String jti) {
-        log.debug("Online user tracking disabled (no Redis available), defaulting isBlacklisted to false for jti: {}", jti);
-        return false;
+        throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException();
     }
 
     @Override

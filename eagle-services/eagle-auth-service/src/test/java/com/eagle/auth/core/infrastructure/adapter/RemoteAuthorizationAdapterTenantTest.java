@@ -6,10 +6,11 @@ import com.eagle.auth.core.infrastructure.remote.dto.AuthorizationInfoDto;
 import com.eagle.common.exception.ErrorCode;
 import com.eagle.common.exception.ForbiddenException;
 import com.eagle.common.exception.NotFoundException;
+import com.eagle.auth.core.infrastructure.security.TenantSelectionStore;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -38,13 +39,19 @@ class RemoteAuthorizationAdapterTenantTest {
     @Mock
     SystemAuthorizationClient client;
     @Mock
+    TenantSelectionStore selections;
+    @Mock
     StringRedisTemplate redisTemplate;
     @Mock
     ValueOperations<String, String> valueOps;
     @Spy
     ObjectMapper objectMapper = new ObjectMapper();
-    @InjectMocks
     RemoteAuthorizationAdapter adapter;
+
+    @BeforeEach
+    void setUp() {
+        adapter = new RemoteAuthorizationAdapter(client, redisTemplate, objectMapper, selections);
+    }
 
     @Test
     @DisplayName("指定 tenantId 时按 {accountId}:t:{tenantId} 分桶缓存并返回 tenantId")
