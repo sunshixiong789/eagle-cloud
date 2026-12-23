@@ -73,6 +73,12 @@ class RedisFailureSmokeTest {
                 assertThat(sms.reserve("test", "sample", "attempt")).isTrue();
                 assertThat(sms.consume("test", "sample")).isTrue();
                 assertThat(sms.consume("test", "sample")).isFalse();
+                // 连续 5 次输错验证码后自动作废，第 6 次即便传正确验证码也必须拒绝。
+                assertThat(sms.reserve("cap", "right", "attempt")).isTrue();
+                for (int i = 0; i < 5; i++) {
+                    assertThat(sms.consume("cap", "wrong")).isFalse();
+                }
+                assertThat(sms.consume("cap", "right")).isFalse();
                 sessions.forceLogout("session");
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM oauth2_authorization", Long.class)).isZero();
                 assertThat(sessions.isBlacklisted("session")).isTrue();

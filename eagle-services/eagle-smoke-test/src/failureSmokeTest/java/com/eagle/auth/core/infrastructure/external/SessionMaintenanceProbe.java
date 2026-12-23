@@ -54,9 +54,9 @@ final class SessionMaintenanceProbe {
         redis.opsForValue().set("online:users:broken", "invalid", Duration.ofMinutes(1));
         sessions.rebuildIfNeeded();
         assertThat(redis.hasKey(READY)).isFalse();
+        assertThat(redis.hasKey("online:v2:building")).isFalse();
         assertThatThrownBy(() -> sessions.page(null, 0, 10)).isInstanceOf(ServiceException.class);
         redis.delete("online:users:broken");
-        redis.delete("online:v2:building"); // 在本次独占实例模拟失败持有者租约到期。
         var concurrent = new StringRedisTemplate(redis.getRequiredConnectionFactory()) {
             @Override
             public Cursor<String> scan(ScanOptions options) {
@@ -110,6 +110,7 @@ final class SessionMaintenanceProbe {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM oauth2_authorization WHERE eagle_access_jti='victim'",
                     Integer.class)).isZero();
             assertThat(redis.opsForZSet().score(PENDING, "victim")).isNull();
+            assertThat(redis.opsForHash().hasKey("online:revoke:meta", "victim")).isFalse();
             assertThat(restarted.isBlacklisted("victim")).isTrue();
         }
         var tx = new TransactionTemplate(new DataSourceTransactionManager(

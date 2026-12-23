@@ -131,8 +131,8 @@ def exercise(cid):
     for db in ("auth", "system"):
         migrate(cid, db, db)
     sql(cid, "auth", """
-        INSERT INTO auth_account(id,create_time,version,status,username,password)
-            VALUES (72,now(),0,'ACTIVE','synthetic','never-record-secret');
+        INSERT INTO auth_account(id,create_time,version,status,username,password,phone)
+            VALUES (72,now(),0,'ACTIVE','synthetic','never-record-secret','13800138072');
         INSERT INTO outbox_record(id,status,record_key,record_type,payload,created_at,next_retry_at,failure_count,
             partition_no,handler_id,failure_reason)
         VALUES ('r','FAILED','account-72','com.eagle.auth.core.domain.event.AccountRegisteredEvent',
@@ -188,6 +188,8 @@ def exercise(cid):
     sql(cid, "auth", "SET ROLE reader;\n" + operation("replay"), *bindings, deny=True)
     for expected in ("t", "f"):
         check(sql(cid, "auth", operation("replay"), *bindings) == expected, "重放未幂等")
+    check(sql(cid, "auth", "SELECT payload::jsonb->>'phone' FROM outbox_record WHERE id='r'") == "13800138072",
+          "注册事件重放未回填权威手机号")
     check(sql(cid, "auth", """SELECT count(*) FROM eagle_account_event_replay WHERE operator_name=session_user
          AND event_id='event-72' AND reason='OPS-72' AND previous_status='FAILED'""") == "1", "重放审计缺失")
     # 消费端仍有未结死信。归档不得让受限检索、旧工单去重或源端身份校验失效。

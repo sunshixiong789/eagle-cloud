@@ -174,7 +174,30 @@ class MultiTenancySmokeTest {
                 Map.of("dictType", "OPERATION_TYPE", "dictName", "非法写入", "description", "", "remarks", "")), 403);
         send(HTTP, postJson(authorized(gateway, "/system/api/tenants", aliceAlphaToken),
                 Map.of("tenantId", "t-rogue", "name", "越权租户")), 403);
+        send(HTTP, postJson(authorized(gateway, "/accounts", aliceAlphaToken),
+                Map.of("username", "rogue-admin-acct", "password", "Password#12345")), 403);
         send(HTTP, authorized(gateway, "/system/roles", aliceAlphaToken).header("X-Tenant-Id", tenantBeta), 403);
+
+        // 4.2.1 批量字典去重排序与上限、X-Request-Id 非法值拦截、refresh_token 轮换撤销旧 access_token
+        var dedupDicts = json(send(HTTP, authorized(gateway,
+                "/system/dicts/types?dictTypes=NOTICE_TYPE&dictTypes=NOTICE_TYPE", aliceAlphaToken), 200));
+        assertThat(dedupDicts.size()).isOne();
+        String oversizedTypes = java.util.stream.IntStream.range(0, 51)
+                .mapToObj(i -> "dictTypes=T" + i)
+                .collect(Collectors.joining("&"));
+        send(HTTP, authorized(gateway, "/system/dicts/types?" + oversizedTypes, aliceAlphaToken), 400);
+        String overlongRequestId = "x".repeat(129);
+        var badReqIdResp = send(HTTP, authorized(gateway, "/system/dicts/type/NOTICE_TYPE", aliceAlphaToken)
+                .header("X-Request-Id", overlongRequestId), 200);
+        assertThat(badReqIdResp.headers().firstValue("X-Request-Id").orElse("")).isNotEqualTo(overlongRequestId);
+        var rotatableGrant = switchTenant(gateway, aliceAlphaToken, tenantBeta);
+        String oldAccessToken = accessToken(rotatableGrant);
+        send(HTTP, authorized(gateway, "/system/roles?size=5", oldAccessToken), 200);
+        var rotatedGrant = refresh(gateway, rotatableGrant, 200);
+        String newAccessToken = accessToken(rotatedGrant);
+        assertThat(newAccessToken).isNotEqualTo(oldAccessToken);
+        send(HTTP, authorized(gateway, "/system/roles?size=5", oldAccessToken), 401);
+        send(HTTP, authorized(gateway, "/system/roles?size=5", newAccessToken), 200);
 
         // 4.3 切换至 t-beta：角色变为仅 user，且可见 t-beta 下的 beta_editor 与同一份共享字典
         var betaGrant = switchTenant(gateway, aliceAlphaToken, tenantBeta);
@@ -275,7 +298,7 @@ class MultiTenancySmokeTest {
                 .POST(HttpRequest.BodyPublishers.noBody()), 204);
         assertRevoked(systems, "suspend", roles, aliceBetaToken);
         verifyStompRejected(gateway, aliceBetaToken);
-        refresh(refreshEndpoint, betaGrant, 401);
+        refresh(refreshEndpoint, betaGrant, 400);
         var suspendedSwitch = postForm(request(gateway, "/oauth2/token"), Map.of(
                 "grant_type", "tenant_switch",
                 "client_id", "eagleWeb",
@@ -312,7 +335,7 @@ class MultiTenancySmokeTest {
         send(HTTP, authorized(gateway, "/system/api/tenant/members/" + aliceAccountId, adminToken)
                 .header("X-Tenant-Id", tenantBeta).DELETE(), 204);
         assertRevoked(systems, "remove", roles, renewedBeta);
-        refresh(refreshEndpoint, renewedGrant, 401);
+        refresh(refreshEndpoint, renewedGrant, 400);
         send(HTTP, authorized(gateway, "/system/roles?size=5", renewedBeta), 401);
         send(HTTP, authorized(gateway, "/system/api/tenant/members", aliceAlphaToken), 200);
 

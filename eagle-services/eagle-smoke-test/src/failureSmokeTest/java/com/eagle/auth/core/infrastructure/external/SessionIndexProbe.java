@@ -48,6 +48,17 @@ final class SessionIndexProbe {
         sessions.rebuildIfNeeded();
         assertThat(sessions.page("small", 0, 1).users()).isNotEqualTo(sessions.page("small", 1, 1).users());
         assertThat(sessions.page("small", 2, 1).users()).isEmpty();
+        // 单账号写入超过 100 个活跃会话时 tokens ZSET 须严格裁剪到 100 以内，防止分页扇出放大。
+        for (int k = 1; k <= 105; k++) {
+            sessions.trackLogin(info("cap-" + k, 9999, "cap", 300));
+        }
+        String gen = template.opsForValue().get("online:v2:ready");
+        assertThat(template.opsForZSet().size("online:v2:" + gen + ":u:9999")).isLessThanOrEqualTo(100L);
+        assertThat(sessions.page("cap", 0, 10).users()).hasSize(1);
+        for (int k = 1; k <= 105; k++) {
+            sessions.forceLogout("cap-" + k);
+        }
+        assertThat(sessions.count("cap")).isZero();
         for (int n = 1; n <= 1000; n++) {
             sessions.trackLogin(info("noise-" + n, 100 + n, "noise", 600));
             if (n == 10 || n == 1000) {
