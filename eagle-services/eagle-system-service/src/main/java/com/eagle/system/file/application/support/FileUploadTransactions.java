@@ -134,6 +134,14 @@ public class FileUploadTransactions {
         return Optional.of(metadata);
     }
 
+    /** 租户永久关闭后将已耗尽重试的暂存记录转入保留态，避免指标持续告警。 */
+    @Transactional(rollbackFor = Exception.class)
+    public void retainIfClosed(Long id) {
+        if (writes.lockAndCheck() == FileWriteGuard.State.CLOSED) {
+            retain(id);
+        }
+    }
+
     private void retain(Long id) {
         pending.findByFileId(id).ifPresent(task -> task.retain(LocalDateTime.now(clock)));
     }

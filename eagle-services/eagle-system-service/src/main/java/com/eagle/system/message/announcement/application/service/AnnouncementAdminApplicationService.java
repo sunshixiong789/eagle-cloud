@@ -72,11 +72,29 @@ public class AnnouncementAdminApplicationService {
         log.info("announcement revoked: id={}", announcementId);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void activate(Long id) {
-        writes.requireWritable();
+        var state = writes.lockAndCheck();
+        LocalDateTime now = LocalDateTime.now();
+        if (state == MessageWriteGuard.State.CLOSED) {
+            announcementRepository.lockForPublication(id).ifPresent(announcement -> {
+                if (announcement.cancelPendingPublication()) {
+                    announcementRepository.save(announcement);
+                }
+            });
+            return;
+        }
+        if (state != MessageWriteGuard.State.WRITABLE) {
+            // 租户暂时冻结或过期时：若预约公告本身已过期或撤回则直接收口，否则静默跳过等待恢复，避免每秒抛异常回滚。
+            announcementRepository.lockForPublication(id).ifPresent(announcement -> {
+                if (!announcement.isActiveAt(now) && announcement.cancelPendingPublication()) {
+                    announcementRepository.save(announcement);
+                }
+            });
+            return;
+        }
         announcementRepository.lockForPublication(id).ifPresent(announcement -> {
-            if (announcement.activateIfDue(LocalDateTime.now())) {
+            if (announcement.activateIfDue(now)) {
                 announcementRepository.save(announcement);
             }
         });

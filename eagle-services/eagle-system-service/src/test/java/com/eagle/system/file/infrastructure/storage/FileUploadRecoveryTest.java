@@ -481,4 +481,33 @@ class FileUploadRecoveryTest {
             }
         });
     }
+
+    @Test
+    @DisplayName("已耗尽自动恢复的暂存文件在租户永久关闭后应自动转入保留态并使耗尽指标归零")
+    void shouldRetainAlreadyExhaustedUploadsWhenTenantCloses() {
+        var properties = new TenantProperties();
+        properties.setEnabled(true);
+        TenantRuntime.configureForTest(properties);
+        Long id = TenantContextHolder.runAsTenant("exhaust-closed", () -> {
+            var file = FileMetadata.pendingUpload("bucket", "exhaust-closed/f.txt", "f.txt", 1L, "text/plain", "42");
+            Long saved = uploads.reserve(file, new byte[]{1}).getId();
+            transaction.executeWithoutResult(tx -> {
+                var task = pending.findByFileId(saved).orElseThrow();
+                for (int i = 0; i < PendingFileUpload.MAX_RECOVERY_ATTEMPTS; i++) {
+                    task.deferRetryUntil(LocalDateTime.now().minusMinutes(1));
+                }
+            });
+            return saved;
+        });
+        metrics.sample();
+        assertThat(meters.get("eagle.file.recovery.exhausted").gauge().value()).isEqualTo(1);
+        when(writes.lockAndCheck()).thenReturn(CLOSED);
+        recovery.retryPendingUploads();
+        metrics.sample();
+        assertThat(meters.get("eagle.file.recovery.exhausted").gauge().value()).isZero();
+        TenantContextHolder.runAsTenant("exhaust-closed", () -> transaction.executeWithoutResult(tx -> {
+            assertThat(pending.findByFileId(id).orElseThrow().getRetainedAt()).isNotNull();
+            files.findById(id).orElseThrow().markDeleted();
+        }));
+    }
 }

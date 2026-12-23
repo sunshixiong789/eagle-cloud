@@ -36,6 +36,18 @@ public interface PendingFileUploadRepository extends JpaRepository<PendingFileUp
     List<DueUpload> findDue(LocalDateTime now, Pageable page);
 
     /**
+     * 查询已耗尽自动恢复但尚未归档保留的任务路由信息，供租户永久关闭时收口。
+     *
+     * @param now 到期时间上界
+     * @param page 批次上限
+     * @return 租户与文件标识
+     */
+    @Query("select p.tenantId as tenantId, p.fileId as fileId from PendingFileUpload p "
+            + "where p.retainedAt is null and p.retryAt <= :now and p.recoveryAttempts >= " + PendingFileUpload.MAX_RECOVERY_ATTEMPTS
+            + " order by p.retryAt, p.id")
+    List<DueUpload> findExhaustedDue(LocalDateTime now, Pageable page);
+
+    /**
      * 原子移除暂存内容，同一事务内发布对应文件。
      * @param fileId 当前租户文件 ID
      * @return 移除行数，零表示已经发布

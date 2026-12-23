@@ -204,6 +204,11 @@ public class FileApplicationService {
         return new UploadReceipt(metadata, metadata.isDeleted());
     }
 
+    /** 租户永久关闭时收口已耗尽自动恢复的暂存上传记录。 */
+    public void retainUploadIfTenantClosed(Long id) {
+        uploads.retainIfClosed(id);
+    }
+
     /**
      * 软删除文件：所有者或 admin。底层存储延后清理。
      */
@@ -234,7 +239,7 @@ public class FileApplicationService {
             throw FileErrorCode.FILE_TOO_LARGE.toDomainException(properties.getMaxSizeMb());
         }
         String original = file.getOriginalFilename();
-        if (original == null || original.isBlank() || containsPathTraversal(original)) {
+        if (original == null || original.isBlank() || original.length() > 255 || containsPathTraversal(original)) {
             throw FileErrorCode.INVALID_FILE_NAME.toDomainException();
         }
         String ext = extensionOf(original).toLowerCase();
@@ -272,7 +277,7 @@ public class FileApplicationService {
 
     private String resolveContentType(MultipartFile file) {
         String type = file.getContentType();
-        return (type == null || type.isBlank()) ? "application/octet-stream" : type;
+        return (type == null || type.isBlank() || type.length() > 128) ? "application/octet-stream" : type;
     }
 
     private String currentUserId() {

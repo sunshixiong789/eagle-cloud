@@ -139,6 +139,15 @@ public class Announcement extends TenantBaseAggregateRoot<Announcement> {
         return true;
     }
 
+    /** 永久关闭或停用过期时终止预约发布，不发送广播事件。 */
+    public boolean cancelPendingPublication() {
+        if (!publicationPending) {
+            return false;
+        }
+        publicationPending = false;
+        return true;
+    }
+
     private void publishEvent() {
         registerEvent(new AnnouncementPublishedEvent(getId(), category, targetType, title, content, expireTime));
     }

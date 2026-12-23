@@ -72,6 +72,16 @@ class UserRoleAuthClientFacadeTest {
     }
 
     @Test
+    @DisplayName("滚动升级期间旧版 Auth 返回 404 时应转换为 503 依赖不可用而非透传 404")
+    void shouldTranslateNotFoundToServiceUnavailableDuringRollingUpgrade() {
+        var notFound = com.eagle.common.exception.codes.CommonErrorCode.NOT_FOUND.toNotFoundException();
+        when(onlineUserClient.findTenantOnlineAccountIds(eq("alpha"), any())).thenThrow(notFound);
+        assertThatThrownBy(() -> facade.findOnlineAccountIds("alpha", Set.of(1L)))
+                .isInstanceOf(ServiceException.class)
+                .hasCause(notFound);
+    }
+
+    @Test
     @DisplayName("空集合输入直接返回空结果，不发起远程调用")
     void shouldReturnEmptyForEmptyInputs() {
         assertThat(facade.findAccounts(Set.of())).isEmpty();

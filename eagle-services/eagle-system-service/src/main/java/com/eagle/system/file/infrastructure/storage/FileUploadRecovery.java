@@ -24,13 +24,24 @@ class FileUploadRecovery {
 
     @Scheduled(scheduler = "fileRecoveryScheduler", fixedDelayString = "${eagle.file.recovery-delay:PT1M}")
     public void retryPendingUploads() {
+        LocalDateTime now = LocalDateTime.now(clock);
         var tasks = TenantContextHolder.runIgnoringTenant(
-                () -> pending.findDue(LocalDateTime.now(clock), PageRequest.of(0, 32)));
+                () -> pending.findDue(now, PageRequest.of(0, 32)));
         for (var task : tasks) {
             try {
                 TenantContextHolder.runAsTenant(task.getTenantId(), () -> files.retryUpload(task.getFileId()));
             } catch (RuntimeException ex) {
                 log.warn("文件上传重试失败，保留暂存记录: fileId={}，原因={}", task.getFileId(), ex.getClass().getSimpleName());
+            }
+        }
+        var exhausted = TenantContextHolder.runIgnoringTenant(
+                () -> pending.findExhaustedDue(now, PageRequest.of(0, 32)));
+        for (var task : exhausted) {
+            try {
+                TenantContextHolder.runAsTenant(task.getTenantId(),
+                        () -> files.retainUploadIfTenantClosed(task.getFileId()));
+            } catch (RuntimeException ex) {
+                log.warn("收口已关闭租户的耗尽上传失败: fileId={}，原因={}", task.getFileId(), ex.getClass().getSimpleName());
             }
         }
     }

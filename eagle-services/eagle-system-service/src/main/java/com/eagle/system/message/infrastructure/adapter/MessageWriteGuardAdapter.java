@@ -15,4 +15,13 @@ class MessageWriteGuardAdapter implements MessageWriteGuard {
     public void requireWritable() {
         tenants.requireWritable();
     }
+
+    @Override
+    public State lockAndCheck() {
+        return switch (tenants.lockAndCheck()) {
+            case WRITABLE -> State.WRITABLE;
+            case PAUSED -> State.PAUSED;
+            case CLOSED -> State.CLOSED;
+        };
+    }
 }

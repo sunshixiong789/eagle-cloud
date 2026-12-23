@@ -75,4 +75,12 @@ class OnlineSessionAdapterTest {
         adapter.forceLogout("jti-1");
         verify(client).forceLogout("jti-1", 72L, "operator-test");
     }
+
+    @Test
+    @DisplayName("MDC 中包含非法字符的请求标识时拒绝透传强退调用")
+    void shouldRejectMalformedRequestIdBeforeCallingAuth() {
+        org.slf4j.MDC.put(com.eagle.common.dto.ErrorResult.MDC_REQUEST_ID, "bad/req id");
+        assertThatThrownBy(() -> adapter.forceLogout("jti-1"))
+                .isInstanceOf(IllegalStateException.class);
+    }
 }

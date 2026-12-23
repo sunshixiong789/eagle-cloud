@@ -1,5 +1,7 @@
 package com.eagle.system.userrole.infrastructure.remote;
 
+import com.eagle.common.exception.NotFoundException;
+import com.eagle.common.exception.codes.CommonErrorCode;
 import com.eagle.system.userrole.domain.port.AccountBlacklistSnapshot;
 import com.eagle.system.userrole.domain.port.AccountSnapshot;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
@@ -99,8 +101,16 @@ public class UserRoleAuthClientFacade {
         Set<Long> result = new LinkedHashSet<>();
         for (Set<Long> chunk : partitionAccountIds(accountIds)) {
             var batch = new AccountBatchRequest(chunk);
-            result.addAll(tenant == null ? onlineUserClient.findOnlineAccountIds(batch)
-                    : onlineUserClient.findTenantOnlineAccountIds(tenant, batch));
+            if (tenant == null) {
+                result.addAll(onlineUserClient.findOnlineAccountIds(batch));
+            } else {
+                try {
+                    result.addAll(onlineUserClient.findTenantOnlineAccountIds(tenant, batch));
+                } catch (NotFoundException ex) {
+                    // 滚动升级窗口内旧版 Auth 尚未暴露租户在线批查端点，对外统一表现为依赖不可用而非 404。
+                    throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(ex);
+                }
+            }
         }
         return result;
     }

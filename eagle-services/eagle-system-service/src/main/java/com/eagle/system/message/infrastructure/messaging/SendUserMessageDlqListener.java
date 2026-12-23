@@ -5,13 +5,16 @@ import com.eagle.amqp.properties.AmqpProperties;
 import com.eagle.common.alert.AlertEvent;
 import com.eagle.common.alert.AlertService;
 import com.eagle.common.alert.AlertSeverity;
+import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.system.message.application.event.SendUserMessageMessage;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * SendUserMessage DLQ 兜底——重试耗尽（{@code spring.rabbitmq.listener.simple.retry.max-retries}）仍失败时进入此处。
@@ -26,6 +29,7 @@ public class SendUserMessageDlqListener extends AbstractDlqListener<SendUserMess
 
     private static final String ALERT_SOURCE = "eagle-system-service";
     private static final String ALERT_CATEGORY = "mq-dlq";
+    private static final int MAX_EVENT_ID_LENGTH = 64;
 
     private final AlertService alertService;
     private final JdbcTemplate jdbc;
@@ -54,22 +58,50 @@ public class SendUserMessageDlqListener extends AbstractDlqListener<SendUserMess
 
     @Override
     protected void handleDeadLetter(SendUserMessageMessage event, int totalAttempts) {
-        jdbc.update("""
-                INSERT INTO user_message_failure (event_id, tenant_id, total_attempts) VALUES (?, ?, ?)
-                ON CONFLICT (event_id, tenant_id) DO UPDATE
-                SET total_attempts = greatest(user_message_failure.total_attempts, EXCLUDED.total_attempts)
-                """, event.getEventId(), event.getTenantId(), totalAttempts);
-        log.error("站内信投递失败 eventId={} attempts={}", event.getEventId(), totalAttempts);
-        alertService.send(new AlertEvent(
-                AlertSeverity.ERROR,
-                ALERT_SOURCE,
-                ALERT_CATEGORY,
-                "SendUserMessage 死信投递",
-                "站内信落库失败，用户可能收不到消息，需人工补发",
-                Map.of(
-                        "eventId", String.valueOf(event.getEventId()),
-                        "totalAttempts", String.valueOf(totalAttempts)),
-                null,
-                Instant.now()));
+        String eventId = normalizeEventId(event.getEventId());
+        String contextTenant = TenantContextHolder.getTenantId();
+        String tenantId = contextTenant == null ? event.getTenantId() : contextTenant;
+        log.error("站内信投递失败 eventId={} attempts={}", eventId, totalAttempts);
+        RuntimeException persistFailure = null;
+        try {
+            jdbc.update("""
+                    INSERT INTO user_message_failure (event_id, tenant_id, total_attempts) VALUES (?, ?, ?)
+                    ON CONFLICT (event_id, tenant_id) DO UPDATE
+                    SET total_attempts = greatest(user_message_failure.total_attempts, EXCLUDED.total_attempts)
+                    """, eventId, tenantId, totalAttempts);
+        } catch (RuntimeException ex) {
+            log.error("站内信死信落库失败 eventId={}", eventId, ex);
+            persistFailure = ex;
+        }
+        try {
+            alertService.send(new AlertEvent(
+                    AlertSeverity.ERROR,
+                    ALERT_SOURCE,
+                    ALERT_CATEGORY,
+                    "SendUserMessage 死信投递",
+                    "站内信落库失败，用户可能收不到消息，需人工补发",
+                    Map.of(
+                            "eventId", eventId,
+                            "totalAttempts", String.valueOf(totalAttempts)),
+                    null,
+                    Instant.now()));
+        } catch (RuntimeException alertEx) {
+            if (persistFailure != null) {
+                persistFailure.addSuppressed(alertEx);
+            } else {
+                throw alertEx;
+            }
+        }
+        if (persistFailure != null) {
+            throw persistFailure;
+        }
+    }
+
+    private static String normalizeEventId(@Nullable String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "missing-" + UUID.randomUUID();
+        }
+        String trimmed = raw.trim();
+        return trimmed.length() <= MAX_EVENT_ID_LENGTH ? trimmed : trimmed.substring(0, MAX_EVENT_ID_LENGTH);
     }
 }

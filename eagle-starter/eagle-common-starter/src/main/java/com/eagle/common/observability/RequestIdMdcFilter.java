@@ -11,6 +11,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Request ID 解析 + MDC 注入过滤器（Servlet 环境）。
@@ -29,14 +30,15 @@ import java.util.UUID;
 public class RequestIdMdcFilter extends OncePerRequestFilter {
 
     public static final String REQUEST_ID_HEADER = "X-Request-Id";
+    private static final Pattern SAFE_REQUEST_ID = Pattern.compile("[a-zA-Z0-9._:-]{1,128}");
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
         String requestId = request.getHeader(REQUEST_ID_HEADER);
-        if (requestId == null || requestId.isBlank()) {
-            // 兜底:直连业务服务时网关不在路径上,自行生成保证日志与异常响应可关联
+        if (requestId == null || !SAFE_REQUEST_ID.matcher(requestId).matches()) {
+            // 兜底:直连业务服务或外部请求 ID 含非法字符/超长时，生成受控 UUID，防止污染日志或被下游内部端点拒绝
             requestId = UUID.randomUUID().toString();
         }
         try {

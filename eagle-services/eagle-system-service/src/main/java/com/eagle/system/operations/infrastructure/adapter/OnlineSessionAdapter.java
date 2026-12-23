@@ -42,6 +42,9 @@ public class OnlineSessionAdapter implements OnlineSessionPort {
         return read(() -> onlineUserClient.belongsTo(tenant, tokenId));
     }
 
+    private static final java.util.regex.Pattern SAFE_REQUEST_ID =
+            java.util.regex.Pattern.compile("[a-zA-Z0-9._:-]{1,128}");
+
     /**
      * 强制下线指定 token。不走熔断/降级——这是写操作，必须由调用方感知失败。
      */
@@ -49,8 +52,8 @@ public class OnlineSessionAdapter implements OnlineSessionPort {
     public void forceLogout(String tokenId) {
         Long actor = SecurityUtils.getCurrentUserId();
         String request = MDC.get(ErrorResult.MDC_REQUEST_ID);
-        if (actor == null || request == null || request.isBlank()) {
-            throw new IllegalStateException("强制下线缺少已认证的操作人或请求标识");
+        if (actor == null || request == null || !SAFE_REQUEST_ID.matcher(request).matches()) {
+            throw new IllegalStateException("强制下线缺少合法的已认证操作人或请求标识");
         }
         onlineUserClient.forceLogout(tokenId, actor, request);
     }

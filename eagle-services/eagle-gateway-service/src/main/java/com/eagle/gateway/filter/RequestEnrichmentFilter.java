@@ -49,6 +49,7 @@ public class RequestEnrichmentFilter extends OncePerRequestFilter implements Ord
     private static final String HEADER_X_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
     private static final String HEADER_X_FRAME_OPTIONS = "X-Frame-Options";
     private static final String HEADER_REFERRER_POLICY = "Referrer-Policy";
+    private static final Pattern SAFE_REQUEST_ID = Pattern.compile("[a-zA-Z0-9._:-]{1,128}");
 
     private final @Nullable Pattern trustedProxiesPattern;
 
@@ -110,11 +111,11 @@ public class RequestEnrichmentFilter extends OncePerRequestFilter implements Ord
 
     private String resolveRequestId(HttpServletRequest request) {
         String mdcRequestId = MDC.get(ErrorResult.MDC_REQUEST_ID);
-        if (mdcRequestId != null && !mdcRequestId.isBlank()) {
+        if (mdcRequestId != null && SAFE_REQUEST_ID.matcher(mdcRequestId).matches()) {
             return mdcRequestId;
         }
         String upstream = request.getHeader(REQUEST_ID_HEADER);
-        if (upstream != null && !upstream.isBlank()) {
+        if (upstream != null && SAFE_REQUEST_ID.matcher(upstream).matches()) {
             return upstream;
         }
         return UUID.randomUUID().toString();

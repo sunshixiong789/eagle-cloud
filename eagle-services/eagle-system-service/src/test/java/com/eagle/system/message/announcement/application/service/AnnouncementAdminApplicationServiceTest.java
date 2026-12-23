@@ -44,6 +44,7 @@ class AnnouncementAdminApplicationServiceTest {
     @Test
     @DisplayName("预约持久化不触发即时发布，撤回与发布复核使用同一把锁")
     void shouldCancelPendingPublicationWhenRevoked() {
+        when(writes.lockAndCheck()).thenReturn(MessageWriteGuard.State.WRITABLE);
         when(repository.save(any(Announcement.class))).thenAnswer(call -> call.getArgument(0));
         var future = service.publish(new PublishAnnouncementCommand(AnnouncementCategory.SYSTEM, "t", "c",
                 TargetType.ALL, null, LocalDateTime.of(2100, 1, 1, 0, 0), null));
@@ -61,13 +62,41 @@ class AnnouncementAdminApplicationServiceTest {
     @Test
     @DisplayName("两个副本依次锁到同一条到点预约时仅第一次保存事件")
     void shouldSaveOnceWhenBothReplicasActivate() {
+        when(writes.lockAndCheck()).thenReturn(MessageWriteGuard.State.WRITABLE);
         var due = LocalDateTime.of(2020, 1, 1, 0, 0);
         var item = Announcement.publish(AnnouncementCategory.SYSTEM, "t", "c", TargetType.ALL, null,
                 due, null, due.minusSeconds(10));
         when(repository.lockForPublication(2L)).thenReturn(Optional.of(item));
         service.activate(2L);
         service.activate(2L);
-        verify(writes, times(2)).requireWritable();
+        verify(writes, times(2)).lockAndCheck();
         verify(repository).save(item);
+    }
+
+    @Test
+    @DisplayName("租户永久关闭时终止预约不再重扫，暂冻结时未过期公告静默跳过、已过期直接收口")
+    void shouldHandleClosedAndPausedTenantsWithoutRollbackStorm() {
+        var due = LocalDateTime.of(2020, 1, 1, 0, 0);
+        var closedItem = Announcement.publish(AnnouncementCategory.SYSTEM, "t", "c", TargetType.ALL, null,
+                due, null, due.minusSeconds(10));
+        when(writes.lockAndCheck()).thenReturn(MessageWriteGuard.State.CLOSED);
+        when(repository.lockForPublication(3L)).thenReturn(Optional.of(closedItem));
+        service.activate(3L);
+        assertThat(closedItem.isPublicationPending()).isFalse();
+        verify(repository).save(closedItem);
+
+        var pausedActive = Announcement.publish(AnnouncementCategory.SYSTEM, "t", "c", TargetType.ALL, null,
+                due, LocalDateTime.of(2100, 1, 1, 0, 0), due.minusSeconds(10));
+        var pausedExpired = Announcement.publish(AnnouncementCategory.SYSTEM, "t", "c", TargetType.ALL, null,
+                due, due.plusMinutes(5), due.minusSeconds(10));
+        when(writes.lockAndCheck()).thenReturn(MessageWriteGuard.State.PAUSED);
+        when(repository.lockForPublication(4L)).thenReturn(Optional.of(pausedActive));
+        when(repository.lockForPublication(5L)).thenReturn(Optional.of(pausedExpired));
+        service.activate(4L);
+        service.activate(5L);
+        assertThat(pausedActive.isPublicationPending()).isTrue();
+        assertThat(pausedExpired.isPublicationPending()).isFalse();
+        verify(repository, times(0)).save(pausedActive);
+        verify(repository).save(pausedExpired);
     }
 }
