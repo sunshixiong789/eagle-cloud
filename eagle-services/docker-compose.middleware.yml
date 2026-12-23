@@ -47,7 +47,7 @@ services:
     mem_limit: 3072m
     mem_reservation: 1024m
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?必须设置 Redis 密码 REDIS_PASSWORD}", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli --no-auth-warning ping"]
       interval: 10s
       timeout: 5s
       retries: 5

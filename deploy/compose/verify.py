@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from release.admission import approved
+from release.admission import approved, rollback_inputs
 
 ROOT = Path(__file__).resolve().parents[2] / "eagle-services"
 PORTS = {"gateway": (8080, 18080), "auth": (9090, 19090), "system": (8082, 18082)}
@@ -86,9 +86,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--env-file", type=Path, help="在目标宿主机上检查真实配置及挂载文件")
     parser.add_argument("--approval", type=Path)
+    parser.add_argument("--rollback", action="store_true", help="使用回退审批校验生产 Compose 回退配置")
     args = parser.parse_args()
     require(bool(args.env_file) == bool(args.approval), "真实配置必须同时提供 --env-file 和 --approval")
-    manifest = approved(args.approval, "services") if args.approval else None
+    if args.rollback:
+        require(bool(args.approval), "回退校验必须提供 --approval")
+        manifest, approval = rollback_inputs(args.approval, "services")
+        require("docker" in approval, "回退审批未绑定 Docker 运行时")
+    else:
+        manifest = approved(args.approval, "services") if args.approval else None
     verify(render(args.env_file), bool(args.env_file), manifest)
     if not args.env_file:
         verify(render(monitoring=True), False)

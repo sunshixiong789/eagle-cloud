@@ -173,7 +173,7 @@ def rollback_inputs(path, mode):
             and current["migrations"] == migrations(), "在役迁移或原回退目标不符")
     previous = load("verified.json", target)
     proof = load("rollback-evidence.json", approval["evidence_sha256"])
-    runtime = "docker" if mode != "services" and "docker" in approval else "kubernetes"
+    runtime = "docker" if "docker" in approval else "kubernetes"
     require(runtime != "docker" or "kubernetes" not in approval, "回退只能指定一个部署目标")
     require(proof["mode"] == mode and proof["source_sha256"] == source and proof["target_sha256"] == target
             and proof["migrations"] == current["migrations"] and proof["topology"] == approval.get(runtime, {})
@@ -185,7 +185,11 @@ def rollback_inputs(path, mode):
         require(result["passed"] is True and result["evidence_uri"].strip() and raw.strip()
                 and hashlib.sha256(raw).hexdigest() == result["sha256"], f"回退复验未通过 {name}")
     if runtime == "docker":
-        MonolithPolicy.parse(approval, runtime)
+        if mode != "services":
+            MonolithPolicy.parse(approval, runtime)
+        else:
+            require(isinstance(approval["docker"], dict) and approval["docker"],
+                    "服务模式 Docker 回退缺少目标拓扑")
     else:
         kubernetes_topology(approval)
     check_witnesses(path, mode, approval)
@@ -405,6 +409,8 @@ def main():
     gate = rollback_inputs if args.rollback else approved_inputs
     manifest, approval = gate(args.approval, args.mode)
     names = SPLIT if args.mode == "services" else ("monolith",)
+    if args.rollback and args.action in ("compose-env", "docker"):
+        require("docker" in approval, "回退审批未绑定 Docker 运行时")
     docker_policy = None
     if args.mode != "services" and args.action in ("compose-env", "docker"):
         docker_policy = MonolithPolicy.parse(approval, "docker")

@@ -33,7 +33,7 @@ def docker(*args, data=None, reject=False):
 @contextmanager
 def server(image):
     params = ["-e", "POSTGRES_HOST_AUTH_METHOD=trust", PG] if image == PG else [
-        image, "redis-server", "--appendonly", "no", "--save", ""]
+        image, "redis-server", "--appendonly", "yes", "--appendfsync", "always"]
     cid = docker("run", "--rm", "--network", "none", "-d", *params).decode().strip()
     try:
         wait(cid, image)
@@ -591,8 +591,7 @@ def main():
             docker("exec", "-i", store, "mc", "pipe", f"fixture/smoke/{tenant}/fixture", data=payload)
         # 备份窗口内暂停合成写入，记录最后一致点。快照之后再提交一个可量化的哨兵。
         snapshot = time.monotonic()
-        docker("exec", redis, "redis-cli", "SAVE")
-        rdb = docker("exec", redis, "cat", "/data/dump.rdb")
+        aof = docker("exec", redis, "tar", "cf", "-", "-C", "/data", "appendonlydir")
         dumps = {db: docker("exec", pg, "pg_dump", "-Fc", "-U", "postgres", "-d", db) for db in expected}
         objects = {tenant: docker("exec", store, "mc", "cat", f"fixture/smoke/{tenant}/fixture")
                    for tenant in PAYLOADS}
@@ -609,7 +608,8 @@ def main():
         for db, dump in dumps.items():
             docker("exec", "-i", target, "pg_restore", "--exit-on-error", "-U", "postgres", "-d", db, data=dump)
         docker("exec", "-i", target, "sh", "-ec", "mkdir /files; tar xf - -C /files", data=files)
-        docker("exec", "-i", cache, "sh", "-ec", "cat > /data/dump.rdb; chown redis /data/dump.rdb", data=rdb)
+        docker("exec", "-i", cache, "sh", "-ec",
+               "rm -rf /data/appendonlydir && tar xf - -C /data && chown -R redis:redis /data/appendonlydir", data=aof)
         docker("restart", cache)
         wait(cache, REDIS)
         actual = inventory(target)
@@ -641,7 +641,7 @@ def main():
               audits=audits, consumer_isolation=True, selection_order=True, staged=3, database_hash=roots, table_inventory=expected, table_differences=compared,
               rejected_partial_restores=partial, rejected_equal_counts=rejected,
               file_sha256=hashes["blue"], tenant_file_sha256=hashes,
-              backup_bytes=sum(map(len,dumps.values()))+len(rdb)+len(files)+sizes, minio_bytes=sizes,
+              backup_bytes=sum(map(len,dumps.values()))+len(aof)+len(files)+sizes, minio_bytes=sizes,
               rpo_seconds=round(start-snapshot,3), rto_seconds=round(elapsed,3), after_snapshot_changes_excluded=2)))
 
 

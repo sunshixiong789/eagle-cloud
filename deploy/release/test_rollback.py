@@ -127,3 +127,39 @@ class RollbackTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "摘要"):
             admission.rollback_inputs(self.path, "lite")
         self.pull.assert_not_called()
+
+    def test_private_registry_allowed_and_malformed_registry_rejected(self):
+        registry = "registry.corp.internal:5000/team/eagle"
+        old = dict(self.old, images={
+            name: dict(ref=f"{registry}/eagle-{name}-service@sha256:{i}" + str(i) * 63,
+                       id=f"sha256:{i}" + str(i) * 63)
+            for i, name in enumerate(candidate.PORTS)
+        })
+        raw = json.dumps(old).encode()
+        digest = hashlib.sha256(raw).hexdigest()
+        verified = candidate.validate_previous(raw, "a" * 40, "2.0.0", registry, digest)
+        self.assertEqual(verified["images"], old["images"])
+        self.pull.reset_mock()
+        for bad in ("https://ghcr.io/team", "ghcr.io/../team", "GHCR.IO/team", ""):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "回退仓库"):
+                candidate.validate_previous(raw, "a" * 40, "2.0.0", bad, digest)
+        self.pull.assert_not_called()
+
+    def test_services_docker_compose_rollback_allowed_without_kubernetes(self):
+        compose_target = {"compose": "eagle-prod"}
+        self.approval.pop("kubernetes")
+        self.approval.update(mode="services", docker=compose_target, external={})
+        self.proof.update(mode="services", topology=compose_target)
+        for item in ("P1-07", "P1-13"):
+            self.approval["external"][item] = self.save(item + ".json", dict(
+                mode="services", item=item, accepted=True, reviewer="fixture", evidence_uri="fixture",
+                verified_sha256=self.approval["verified_sha256"]))
+        self.sign()
+        manifest, approval = admission.rollback_inputs(self.path, "services")
+        self.assertEqual(manifest, self.old)
+        self.assertEqual(approval["docker"], compose_target)
+        self.approval["docker"] = {}
+        self.proof["topology"] = {}
+        self.sign()
+        with self.assertRaisesRegex(ValueError, "目标拓扑"):
+            admission.rollback_inputs(self.path, "services")

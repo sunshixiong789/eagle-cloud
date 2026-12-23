@@ -42,6 +42,7 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=prod
       - EAGLE_TRACING_OTLP_ENDPOINT
+      - EAGLE_TRACING_SAMPLING_PROBABILITY
       - SERVER_PORT=${AUTH_SERVER_PORT:-9090}
       - MANAGEMENT_PORT=${AUTH_MANAGEMENT_PORT:-19090}
       # 生产强制外部挂载 JWT 密钥库文件（如 /etc/eagle/jwt-keystore.p12 -> 容器内只读挂载 + file:/etc/eagle/jwt-keystore.p12）
@@ -115,8 +116,8 @@ services:
       - APPLE_TEAM_ID
       - APPLE_KEY_ID
       - APPLE_PRIVATE_KEY
-      - DB_NAME=eagle_auth          # 每服务固定，不进 KV
-      - REDIS_DATABASE=0            # 每服务固定，不进 KV
+      - DB_NAME=${AUTH_DB_NAME:-eagle_auth}
+      - REDIS_DATABASE=${REDIS_DATABASE:-0}
       - JAVA_OPTS=${AUTH_JAVA_OPTS:--server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0 -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=96m -XX:MaxDirectMemorySize=128m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai}
       - TZ=${TZ:-Asia/Shanghai}
     volumes:
@@ -159,6 +160,7 @@ services:
     environment:
       - SPRING_PROFILES_ACTIVE=prod
       - EAGLE_TRACING_OTLP_ENDPOINT
+      - EAGLE_TRACING_SAMPLING_PROBABILITY
       - SERVER_PORT=${SERVER_PORT:-8082}
       - MANAGEMENT_PORT=${SYSTEM_MANAGEMENT_PORT:-18082}
       # Consul
@@ -206,8 +208,8 @@ services:
       - EAGLE_TENANT_ENABLED
       - EAGLE_ENCRYPT_SECRET_KEY
       - EAGLE_GRAY_TAG
-      - DB_NAME=eagle_system        # 每服务固定，不进 KV
-      - REDIS_DATABASE=0            # 每服务固定，不进 KV
+      - DB_NAME=${DB_NAME:-eagle_system}
+      - REDIS_DATABASE=${REDIS_DATABASE:-0}
       - JAVA_OPTS=${SYSTEM_JAVA_OPTS:--server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0 -XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=128m -XX:MaxDirectMemorySize=512m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai}
       - TZ=${TZ:-Asia/Shanghai}
     volumes:
@@ -243,6 +245,7 @@ services:
       - EAGLE_FILE_MAX_SIZE_MB=${EAGLE_FILE_MAX_SIZE_MB:-8}
       - SPRING_PROFILES_ACTIVE=prod
       - EAGLE_TRACING_OTLP_ENDPOINT
+      - EAGLE_TRACING_SAMPLING_PROBABILITY
       - SERVER_PORT=8080
       - MANAGEMENT_PORT=${GATEWAY_MANAGEMENT_PORT:-18080}
       - GATEWAY_TRUSTED_PROXIES=${GATEWAY_TRUSTED_PROXIES:?必须指定前置代理地址正则}
@@ -262,7 +265,7 @@ services:
       - CORS_ALLOWED_ORIGINS
       - GATEWAY_RATE_LIMIT_ENABLED
       - EAGLE_TENANT_ENABLED
-      - REDIS_DATABASE=0            # 每服务固定，不进 KV
+      - REDIS_DATABASE=${REDIS_DATABASE:-0}
       - JAVA_OPTS=${GATEWAY_JAVA_OPTS:--server -XX:+UseContainerSupport -XX:MaxRAMPercentage=50.0 -XX:InitialRAMPercentage=25.0 -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m -XX:MaxDirectMemorySize=256m -Xss768k -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/heapdump -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai}
       - TZ=${TZ:-Asia/Shanghai}
     volumes:

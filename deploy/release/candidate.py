@@ -237,7 +237,8 @@ def migrations():
 
 
 def validate_previous(raw, sha, version, registry, trusted_checksum):
-    require(re.fullmatch(r"(127\.0\.0\.1:[0-9]+|ghcr\.io/[a-z0-9-]+)", registry), "回退仓库无效")
+    require(re.fullmatch(r"[a-z0-9][a-z0-9.-]*(?::[0-9]+)?(?:/[a-z0-9._-]+)*", registry)
+            and ".." not in registry, "回退仓库无效")
     checksum = hashlib.sha256(raw).hexdigest()
     require(checksum == trusted_checksum, "回退清单与受保护的摘要不符")
     previous = parse_manifest(raw)
