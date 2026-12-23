@@ -55,10 +55,16 @@ public class AccountApplicationService {
         if (phone == null || !PHONE_PATTERN.matcher(phone).matches()) {
             throw DataErrorCode.INVALID_PHONE_FORMAT.toDomainException();
         }
+        blacklistChecker.checkLogin(null, phone, clientContextPort.currentClientIp(), null);
         if (!smsService.verifyCode(phone, code)) {
             throw AuthErrorCode.SMS_CODE_INVALID.toDomainException();
         }
-        return findByPhone(phone).orElseThrow(AuthErrorCode.SMS_CODE_INVALID::toDomainException);
+        Account account = findByPhone(phone).orElseThrow(AuthErrorCode.SMS_CODE_INVALID::toDomainException);
+        blacklistChecker.checkAccount(account.getId());
+        if (account.getStatus() == AccountStatus.FROZEN) {
+            throw AuthErrorCode.ACCOUNT_FROZEN.toDomainException();
+        }
+        return account;
     }
 
     /**

@@ -93,12 +93,15 @@ class LoginRateLimitFilterTest {
         }
 
         @Test
-        @DisplayName("开启且为 POST /login 时执行过滤")
+        @DisplayName("开启且为 POST /login 或 POST /login/sms 时执行过滤")
         void shouldFilterPostLoginWhenEnabled() {
             MockHttpServletRequest request = new MockHttpServletRequest("POST", "/login");
             request.setServletPath("/login");
-
             assertThat(filter.shouldNotFilter(request)).isFalse();
+
+            MockHttpServletRequest smsRequest = new MockHttpServletRequest("POST", "/login/sms");
+            smsRequest.setServletPath("/login/sms");
+            assertThat(filter.shouldNotFilter(smsRequest)).isFalse();
         }
     }
 

@@ -82,6 +82,30 @@ class TokenTrackingHandlerTest {
         verify(selections).confirm(72L, "blue", 13);
     }
 
+    @Test
+    @DisplayName("切租确认失败返回 503 前应回滚已写入的在线会话，避免遗留幽灵会话")
+    void shouldRevokeTrackedSessionWhenSelectionConfirmFails() throws Exception {
+        var claims = Map.<String, Object>of("jti", "switch-jti", SecurityConstants.DETAILS_USER_ID, 72L,
+                SecurityConstants.DETAILS_TENANT_ID, "blue");
+        var token = buildTokenAuth("switch-tok", "alice", claims, Instant.now().plusSeconds(300));
+        var saved = OAuth2Authorization.withRegisteredClient(token.getRegisteredClient())
+                .principalName("alice").authorizationGrantType(TenantSwitchAuthenticationToken.TENANT_SWITCH)
+                .attribute(TenantSelectionStore.ORDER, 21L)
+                .token(token.getAccessToken(), md -> md.put(OAuth2Authorization.Token.CLAIMS_METADATA_NAME, claims))
+                .build();
+        when(authorizationService.findByToken("switch-tok", OAuth2TokenType.ACCESS_TOKEN)).thenReturn(saved);
+        doThrow(new RuntimeException("db timeout")).when(selections).confirm(72L, "blue", 21L);
+
+        var request = new MockHttpServletRequest();
+        request.setParameter("grant_type", "tenant_switch");
+        var response = new MockHttpServletResponse();
+        handler.onAuthenticationSuccess(request, response, token);
+
+        assertThat(response.getStatus()).isEqualTo(503);
+        verify(onlineUserPort).trackLogin(any());
+        verify(onlineUserPort).forceLogout("switch-jti");
+    }
+
     @AfterEach
     void cleanup() {
         ClientIpHolder.clear();

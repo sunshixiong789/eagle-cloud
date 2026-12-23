@@ -1,6 +1,10 @@
 package com.eagle.auth.core.infrastructure.security;
 
 import com.eagle.common.dto.EagleUser;
+import com.eagle.common.exception.DomainException;
+import com.eagle.common.exception.ForbiddenException;
+import com.eagle.common.exception.NotFoundException;
+import com.eagle.common.exception.ServiceException;
 import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.Account;
 import com.eagle.auth.core.domain.model.enums.AccountStatus;
@@ -19,6 +23,7 @@ import org.springframework.security.oauth2.core.ClaimAccessor;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.OAuth2RefreshToken;
 import org.springframework.security.oauth2.core.OAuth2Token;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
@@ -105,15 +110,27 @@ public abstract class AbstractCustomGrantAuthenticationProvider
             throw new OAuth2AuthenticationException(new OAuth2Error("unauthorized_client"));
         }
 
-        Account account = authenticateGrant(authentication);
-        if (account.getStatus() == AccountStatus.FROZEN) {
-            throw new OAuth2AuthenticationException(new OAuth2Error(
-                    "account_frozen",
-                    AuthErrorCode.ACCOUNT_FROZEN.getDefaultMessage(),
-                    null));
+        Account account;
+        EagleUser eagleUser;
+        try {
+            account = authenticateGrant(authentication);
+            if (account.getStatus() == AccountStatus.FROZEN) {
+                throw new OAuth2AuthenticationException(new OAuth2Error(
+                        "account_frozen",
+                        AuthErrorCode.ACCOUNT_FROZEN.getDefaultMessage(),
+                        null));
+            }
+            eagleUser = (EagleUser) userDetailsService.loadUserByUsername(account.getUsername());
+        } catch (ForbiddenException | NotFoundException | DomainException ex) {
+            throw new OAuth2AuthenticationException(
+                    new OAuth2Error(OAuth2ErrorCodes.ACCESS_DENIED, ex.getMessage(), null), ex);
+        } catch (ServiceException ex) {
+            String oauthCode = (ex.getErrorCode() == AuthErrorCode.IDENTITY_BLACKLISTED
+                    || ex.getErrorCode() == AuthErrorCode.IP_BLACKLISTED)
+                    ? OAuth2ErrorCodes.ACCESS_DENIED
+                    : OAuth2ErrorCodes.TEMPORARILY_UNAVAILABLE;
+            throw new OAuth2AuthenticationException(new OAuth2Error(oauthCode, ex.getMessage(), null), ex);
         }
-
-        EagleUser eagleUser = (EagleUser) userDetailsService.loadUserByUsername(account.getUsername());
         return generateTokens(eagleUser, registeredClient, clientPrincipal, grant);
     }
 

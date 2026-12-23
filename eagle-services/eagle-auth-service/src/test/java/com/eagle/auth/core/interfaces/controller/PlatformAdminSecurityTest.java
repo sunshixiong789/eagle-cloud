@@ -9,6 +9,7 @@ import com.eagle.auth.core.infrastructure.config.AuthWebSecurityConfig;
 import com.eagle.auth.core.infrastructure.config.RememberMeProperties;
 import com.eagle.auth.core.infrastructure.security.BlacklistAwareJwtDecoder;
 import com.eagle.auth.core.infrastructure.security.LoginRateLimitFilter;
+import com.eagle.auth.core.interfaces.dto.request.CreateAccountRequest;
 import com.eagle.auth.core.interfaces.dto.request.FreezeAccountRequest;
 import com.eagle.common.constant.SecurityConstants;
 import com.eagle.common.dto.EagleUser;
@@ -133,9 +134,17 @@ class PlatformAdminSecurityTest {
         void shouldAllowAdminWhenDisabled() {
             when(oAuthClientApplicationService.queryClients(any())).thenReturn(Page.empty());
             when(blacklistApplicationService.queryBlacklist(any(), any())).thenReturn(Page.empty());
+            when(accountApplicationService.createAccount(any(), any(), any(), any(), any(), any())).thenReturn(100L);
+            var createReq = new CreateAccountRequest("newuser", "Passw0rd!", null, null, null, null);
+
+            authenticateAs(99L, "ROLE_user");
+            assertThatThrownBy(() -> accountController.createAccount(createReq))
+                    .isInstanceOf(AccessDeniedException.class);
 
             for (String role : List.of("ROLE_admin", "ROLE_super_admin")) {
                 EagleUser principal = authenticateAs(1L, role);
+                assertThatCode(() -> accountController.createAccount(createReq))
+                        .doesNotThrowAnyException();
                 assertThatCode(() -> oauthClientController.queryClients(Pageable.unpaged()))
                         .doesNotThrowAnyException();
                 assertThatCode(() -> blacklistController.query(null, null, Pageable.unpaged()))
@@ -156,8 +165,12 @@ class PlatformAdminSecurityTest {
             enableMultiTenancy();
             when(oAuthClientApplicationService.queryClients(any())).thenReturn(Page.empty());
             when(blacklistApplicationService.queryBlacklist(any(), any())).thenReturn(Page.empty());
+            when(accountApplicationService.createAccount(any(), any(), any(), any(), any(), any())).thenReturn(100L);
+            var createReq = new CreateAccountRequest("newuser", "Passw0rd!", null, null, null, null);
 
             EagleUser tenantAdmin = authenticateAs(77L, "ROLE_admin");
+            assertThatThrownBy(() -> accountController.createAccount(createReq))
+                    .isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> oauthClientController.queryClients(Pageable.unpaged()))
                     .isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> blacklistController.query(null, null, Pageable.unpaged()))
@@ -174,6 +187,8 @@ class PlatformAdminSecurityTest {
                     .doesNotThrowAnyException();
 
             EagleUser superAdmin = authenticateAs(1L, "ROLE_super_admin");
+            assertThatCode(() -> accountController.createAccount(createReq))
+                    .doesNotThrowAnyException();
             assertThatCode(() -> oauthClientController.queryClients(Pageable.unpaged()))
                     .doesNotThrowAnyException();
             assertThatCode(() -> blacklistController.query(null, null, Pageable.unpaged()))

@@ -135,7 +135,17 @@ public class TokenTrackingHandler implements AuthenticationSuccessHandler {
                 && TenantSwitchAuthenticationToken.TENANT_SWITCH.equals(authorization.getAuthorizationGrantType())
                 && "tenant_switch".equals(request.getParameter("grant_type"))
                 && authorization.getAttribute(TenantSelectionStore.ORDER) instanceof Number order) {
-            selections.confirm(accountId, tenantId, order.longValue());
+            try {
+                selections.confirm(accountId, tenantId, order.longValue());
+            } catch (RuntimeException ex) {
+                // 确认默认租户失败时会拒绝返回令牌，必须同步撤销已写入的在线会话与授权记录，避免遗留幽灵会话。
+                try {
+                    onlineUserPort.forceLogout(jti);
+                } catch (RuntimeException rollbackEx) {
+                    log.warn("回滚未返回凭据的切租会话失败，等待补偿清理, jti={}", jti, rollbackEx);
+                }
+                throw ex;
+            }
         }
         log.debug("Tracked online user: {}, jti: {}", sub, jti);
     }

@@ -65,6 +65,18 @@ public interface OnlineUserPort {
     }
 
     /**
+     * 将用户主动登出与授权删除审计及后台补偿元数据关联。
+     *
+     * @param tokenId 会话标识
+     * @param actorId 操作账号标识，可为空
+     * @param requestId 来源请求标识，可为空
+     * @throws com.eagle.common.exception.ServiceException 无法确认撤销时抛出，允许重试
+     */
+    default void forceLogoutByUser(String tokenId, @Nullable Object actorId, @Nullable String requestId) {
+        forceLogout(tokenId);
+    }
+
+    /**
      * 检查 JWT JTI 是否已被加入黑名单（token 已被吊销）。
      *
      * @param jti JWT JTI

@@ -1,10 +1,14 @@
 package com.eagle.auth.core.application.service;
 
+import com.eagle.auth.core.application.support.BlacklistChecker;
 import com.eagle.auth.core.domain.model.Account;
+import com.eagle.auth.core.domain.model.enums.FreezeReason;
 import com.eagle.auth.core.domain.model.valueobject.ProfileHints;
 import com.eagle.auth.core.domain.model.enums.WechatChannel;
+import com.eagle.auth.core.domain.port.ClientContextPort;
 import com.eagle.auth.core.domain.repository.AccountRepository;
 import com.eagle.auth.core.domain.service.WechatWebService.WechatWebUserInfo;
+import com.eagle.common.exception.DomainException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -33,6 +37,10 @@ class WechatWebUserApplicationServiceTest {
 
     @Mock
     AccountRepository accountRepository;
+    @Mock
+    BlacklistChecker blacklistChecker;
+    @Mock
+    ClientContextPort clientContextPort;
     @InjectMocks
     WechatWebUserApplicationService service;
 
@@ -118,6 +126,17 @@ class WechatWebUserApplicationServiceTest {
             Account result = service.findOrCreateWechatWebAccount(info("h5", OPENID, UNIONID));
 
             assertEquals(OPENID, result.getWechatBinding().getMpOpenid());
+        }
+
+        @Test
+        @DisplayName("冻结账号通过微信 Web 登录应拒绝")
+        void shouldRejectFrozenAccountOnWechatWebLogin() {
+            Account frozen = Account.createFromWechatWeb(OPENID, null, "Nick", null);
+            frozen.freezeByAdmin(1L, "admin", FreezeReason.ADMIN, null, "test");
+            when(accountRepository.findByWechatBindingWebOpenid(OPENID)).thenReturn(Optional.of(frozen));
+
+            org.junit.jupiter.api.Assertions.assertThrows(DomainException.class,
+                    () -> service.findOrCreateWechatWebAccount(info("pc", OPENID, null)));
         }
     }
 

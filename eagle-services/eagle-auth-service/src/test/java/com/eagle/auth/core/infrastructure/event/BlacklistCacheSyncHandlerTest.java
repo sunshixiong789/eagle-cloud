@@ -45,6 +45,14 @@ class BlacklistCacheSyncHandlerTest {
     class OnAdded {
 
         @Test
+        @DisplayName("onAdded 不应绑定只读事务，避免后续 forceLogout 删除授权记录触发 PostgreSQL 25006")
+        void shouldNotBindReadOnlyTransactionOnAdded() throws Exception {
+            var method = BlacklistCacheSyncHandler.class.getMethod("onAdded", BlacklistAddedEvent.class);
+            var tx = method.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+            org.assertj.core.api.Assertions.assertThat(tx).isNull();
+        }
+
+        @Test
         @DisplayName("账号 ID 加入黑名单时应强制登出所有会话")
         void shouldForceLogoutAllSessionsForAccountId() {
             BlacklistAddedEvent event = new BlacklistAddedEvent(1L, BlacklistType.ACCOUNT_ID, "42", null);

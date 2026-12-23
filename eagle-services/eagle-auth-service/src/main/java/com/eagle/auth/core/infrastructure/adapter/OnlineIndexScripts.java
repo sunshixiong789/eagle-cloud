@@ -24,6 +24,12 @@ final class OnlineIndexScripts {
             return 1
             """, Long.class);
 
+    static final DefaultRedisScript<Long> RELEASE = new DefaultRedisScript<>("""
+            if redis.call('get',KEYS[1]) ~= ARGV[1] then return 0 end
+            redis.call('del',KEYS[1])
+            return 1
+            """, Long.class);
+
     static final String CLOCK = """
             local t = redis.call('time')
             local now = tonumber(t[1])*1000 + math.floor(tonumber(t[2])/1000)
@@ -68,8 +74,9 @@ final class OnlineIndexScripts {
                 local remaining = redis.call('pttl',KEYS[2])
                 if remaining <= 0 then remaining = 3600000 end
                 -- 标记和清理任务同一脚本登记。先拒绝令牌，再收回派生状态，绝不提前确认数据库清理。
+                -- 留出 15 秒事务宽限期，避免后台补偿抢先删行导致强退/登出审计归属退化为后台清理。
                 redis.call('set',KEYS[3],'1','NX','PX',remaining)
-                redis.call('zadd','online:revoke:pending','NX',now+1000,token)
+                redis.call('zadd','online:revoke:pending','NX',now+15000,token)
               end
               if not old then return 1 end
               redis.call('del',KEYS[2])

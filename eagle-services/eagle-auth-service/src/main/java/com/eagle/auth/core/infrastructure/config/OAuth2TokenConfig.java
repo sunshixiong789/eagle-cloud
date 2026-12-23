@@ -1,5 +1,6 @@
 package com.eagle.auth.core.infrastructure.config;
 
+import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.enums.MachineClient;
 import com.eagle.auth.core.infrastructure.adapter.EagleUserDetailsServiceImpl;
 import com.eagle.auth.core.infrastructure.security.JwtKeyProperties;
@@ -8,6 +9,7 @@ import com.eagle.common.dto.EagleUser;
 import com.eagle.common.exception.DomainException;
 import com.eagle.common.exception.ForbiddenException;
 import com.eagle.common.exception.NotFoundException;
+import com.eagle.common.exception.ServiceException;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
 import com.nimbusds.jose.jwk.JWKSet;
@@ -181,11 +183,11 @@ public class OAuth2TokenConfig {
             UserDetailsService userDetailsService,
             JwtEncodingContext context,
             String username) {
-        if (!TenantRuntime.isEnabled()) {
-            return (EagleUser) userDetailsService.loadUserByUsername(username);
-        }
-        String targetTenantId = resolveRequestedTenantId(context);
         try {
+            if (!TenantRuntime.isEnabled()) {
+                return (EagleUser) userDetailsService.loadUserByUsername(username);
+            }
+            String targetTenantId = resolveRequestedTenantId(context);
             if (userDetailsService instanceof EagleUserDetailsServiceImpl eagleUserDetailsService) {
                 return eagleUserDetailsService.loadUserByUsernameAndTenant(username, targetTenantId);
             }
@@ -193,6 +195,12 @@ public class OAuth2TokenConfig {
         } catch (ForbiddenException | NotFoundException | DomainException ex) {
             throw new OAuth2AuthenticationException(
                     new OAuth2Error(OAuth2ErrorCodes.ACCESS_DENIED, ex.getMessage(), null), ex);
+        } catch (ServiceException ex) {
+            String oauthCode = (ex.getErrorCode() == AuthErrorCode.IDENTITY_BLACKLISTED
+                    || ex.getErrorCode() == AuthErrorCode.IP_BLACKLISTED)
+                    ? OAuth2ErrorCodes.ACCESS_DENIED
+                    : OAuth2ErrorCodes.TEMPORARILY_UNAVAILABLE;
+            throw new OAuth2AuthenticationException(new OAuth2Error(oauthCode, ex.getMessage(), null), ex);
         }
     }
 

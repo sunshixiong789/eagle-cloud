@@ -114,7 +114,15 @@ public class OnlineUserAdapter implements OnlineUserPort {
     @Scheduled(fixedRate = 30000)
     public void rebuildIfNeeded() {
         String owner = UUID.randomUUID().toString();
-        if (!Long.valueOf(1).equals(redisTemplate.execute(OnlineIndexScripts.BEGIN, BUILD, owner))) {
+        boolean acquired;
+        try {
+            acquired = Long.valueOf(1).equals(redisTemplate.execute(OnlineIndexScripts.BEGIN, BUILD, owner));
+        } catch (RuntimeException failure) {
+            repairsFailed.incrementAndGet();
+            log.error("在线索引重建申请租约失败，原因={}", failure.getClass().getSimpleName());
+            return;
+        }
+        if (!acquired) {
             return;
         }
         try (var cursor = redisTemplate.scan(ScanOptions.scanOptions().match(ONLINE_KEY_PREFIX + "*").count(100).build())) {
@@ -136,14 +144,22 @@ public class OnlineUserAdapter implements OnlineUserPort {
                     update("restore", info, body, owner);
                 }
             }
+            if (!Long.valueOf(1).equals(redisTemplate.execute(OnlineIndexScripts.FINISH, BUILD, owner))) {
+                throw new IllegalStateException("在线会话重建租约已失效");
+            }
         } catch (RuntimeException failure) {
-            // 不输出含会话原文的解析异常。租约超时后另起新代，失败代不会对外提供统计。
+            // 不输出含会话原文的解析异常。主动释放自身租约，避免坏键解除后仍被空锁 120 秒。
             repairsFailed.incrementAndGet();
+            releaseRebuildLease(owner);
             log.error("在线索引重建中断，等待重试，原因={}", failure.getClass().getSimpleName());
-            return;
         }
-        if (!Long.valueOf(1).equals(redisTemplate.execute(OnlineIndexScripts.FINISH, BUILD, owner))) {
-            throw new IllegalStateException("在线会话重建租约已失效");
+    }
+
+    private void releaseRebuildLease(String owner) {
+        try {
+            redisTemplate.execute(OnlineIndexScripts.RELEASE, List.of(OnlineIndexScripts.LEASE), owner);
+        } catch (RuntimeException ignored) {
+            // 租约自带 120s TTL 兜底
         }
     }
 
@@ -192,7 +208,8 @@ public class OnlineUserAdapter implements OnlineUserPort {
 
     @Override
     public boolean belongsTo(String tenant, String tokenId) {
-        return query(() -> {
+        // 强退前租户归属校验属于安全控制路径，不与普通看板读争夺 CacheLoadBudget。
+        return executeRedis(() -> {
             String raw = redisTemplate.opsForValue().get(ONLINE_KEY_PREFIX + tokenId);
             if (raw == null) {
                 return false;
@@ -203,13 +220,15 @@ public class OnlineUserAdapter implements OnlineUserPort {
     }
 
     private <T> T query(Supplier<T> loader) {
-        return reads.load(() -> {
-            try {
-                return loader.get();
-            } catch (RuntimeException ex) {
-                throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(ex);
-            }
-        });
+        return reads.load(() -> executeRedis(loader));
+    }
+
+    private <T> T executeRedis(Supplier<T> loader) {
+        try {
+            return loader.get();
+        } catch (RuntimeException ex) {
+            throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(ex);
+        }
     }
 
     @Override
@@ -217,7 +236,8 @@ public class OnlineUserAdapter implements OnlineUserPort {
         if (accountId == null) {
             return List.of();
         }
-        return query(() -> {
+        // 账号冻结、注销、加黑撤销会话的关键路径不得被普通查询流量挤占。
+        return executeRedis(() -> {
             var keys = List.of("online:deadline:u:" + accountId, ACCOUNT_INDEX_PREFIX + accountId);
             var jtis = new LinkedHashSet<String>();
             String cursor = "0";
@@ -246,9 +266,10 @@ public class OnlineUserAdapter implements OnlineUserPort {
         if (accountIds.size() > 100) {
             throw CommonErrorCode.INVALID_PARAMETER.toDomainException();
         }
+        String group = scope(tenant);
         return query(() -> {
             var args = new ArrayList<String>();
-            args.add(scope(tenant));
+            args.add(group);
             accountIds.stream().filter(Objects::nonNull).map(String::valueOf).forEach(args::add);
             String raw = Objects.requireNonNull(redisTemplate.execute(OnlineIndexScripts.ACCOUNTS, INDEX, args.toArray()));
             Set<Long> online = new LinkedHashSet<>();
@@ -265,6 +286,14 @@ public class OnlineUserAdapter implements OnlineUserPort {
     @org.springframework.transaction.annotation.Transactional
     public void forceLogoutByStaff(String tokenId, long actorId, String requestId) {
         RevocationAudit.bind(jdbc, "STAFF_REVOKE", actorId, requestId);
+        recordRevocationMeta(tokenId, "STAFF_REVOKE", Long.toString(actorId), requestId);
+        forceLogout(tokenId);
+    }
+
+    @Override
+    public void forceLogoutByUser(String tokenId, @Nullable Object actorId, @Nullable String requestId) {
+        recordRevocationMeta(tokenId, "USER_LOGOUT", actorId == null ? "" : actorId.toString(),
+                requestId == null ? "" : requestId);
         forceLogout(tokenId);
     }
 
@@ -272,7 +301,7 @@ public class OnlineUserAdapter implements OnlineUserPort {
     public void forceLogout(String tokenId) {
         try {
             beginRevocation(tokenId);
-            clearAuthorization(tokenId);
+            clearAuthorization(tokenId, null);
         } catch (RuntimeException ex) {
             throw CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException(ex);
         }
@@ -298,15 +327,58 @@ public class OnlineUserAdapter implements OnlineUserPort {
         return info;
     }
 
-    private void clearAuthorization(String token) {
+    private record RevocationMeta(String action, String actor, String request) {}
+
+    private void recordRevocationMeta(String tokenId, String action, String actor, String request) {
+        try {
+            var hashOps = redisTemplate.opsForHash();
+            if (hashOps == null) {
+                return;
+            }
+            hashOps.put(OnlineMaintenanceScripts.META, tokenId,
+                    objectMapper.writeValueAsString(new RevocationMeta(action, actor, request)));
+            redisTemplate.expire(OnlineMaintenanceScripts.META, java.time.Duration.ofDays(7));
+        } catch (RuntimeException failure) {
+            log.warn("写入撤销补偿审计上下文失败，原因={}", failure.getClass().getSimpleName());
+        }
+    }
+
+    private @Nullable RevocationMeta readRevocationMeta(String tokenId) {
+        try {
+            var hashOps = redisTemplate.opsForHash();
+            if (hashOps == null) {
+                return null;
+            }
+            Object raw = hashOps.get(OnlineMaintenanceScripts.META, tokenId);
+            if (raw instanceof String json && !json.isBlank()) {
+                return objectMapper.readValue(json, RevocationMeta.class);
+            }
+        } catch (RuntimeException failure) {
+            log.warn("读取撤销补偿审计上下文失败，回退默认归属，原因={}", failure.getClass().getSimpleName());
+        }
+        return null;
+    }
+
+    private void clearAuthorization(String token, @Nullable RevocationMeta meta) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()
                 && Boolean.TRUE.equals(jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>) connection ->
                         "PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())))) {
-            // 定时清理没有外层事务，设置来源和删除必须在同一条语句内完成。
-            jdbc.update("""
-                    WITH audit AS MATERIALIZED (SELECT set_config('eagle.revocation','BACKGROUND_CLEANUP',true))
-                    DELETE FROM oauth2_authorization USING audit WHERE eagle_access_jti = ?
-                    """, token);
+            // 定时清理没有外层事务，设置来源和删除必须在同一条语句内完成；优先还原补偿元数据中的操作者归属。
+            if (meta != null && !meta.action().isBlank()) {
+                jdbc.update("""
+                        WITH audit AS MATERIALIZED (
+                            SELECT set_config('eagle.actor', ?, true),
+                                   set_config('eagle.request', ?, true),
+                                   set_config('eagle.revocation', ?, true)
+                        )
+                        DELETE FROM oauth2_authorization USING audit WHERE eagle_access_jti = ?
+                        """, meta.actor(), meta.request(), meta.action(), token);
+            } else {
+                jdbc.update("""
+                        WITH audit AS MATERIALIZED (SELECT set_config('eagle.revocation','BACKGROUND_CLEANUP',true))
+                        DELETE FROM oauth2_authorization USING audit WHERE eagle_access_jti = ?
+                        """, token);
+            }
         } else {
             jdbc.update("DELETE FROM oauth2_authorization WHERE eagle_access_jti = ?", token);
         }
@@ -328,7 +400,14 @@ public class OnlineUserAdapter implements OnlineUserPort {
 
     @Scheduled(fixedRate = 1000)
     public void retryRevocations() {
-        String[] claims = batch(OnlineMaintenanceScripts.CLAIM, REVOKE);
+        String[] claims;
+        try {
+            claims = batch(OnlineMaintenanceScripts.CLAIM, REVOKE);
+        } catch (RuntimeException failure) {
+            repairsFailed.incrementAndGet();
+            log.warn("领取撤销补偿批次失败，原因={}", failure.getClass().getSimpleName());
+            return;
+        }
         pending.set(Long.parseLong(claims[0]));
         exhausted.set(Long.parseLong(claims[1]));
         inconsistencies.set(Long.parseLong(claims[2]));
@@ -339,7 +418,7 @@ public class OnlineUserAdapter implements OnlineUserPort {
                 if (json != null) {
                     update("cleanup", decode(token, json), json, "");
                 }
-                clearAuthorization(token);
+                clearAuthorization(token, readRevocationMeta(token));
             } catch (RuntimeException failure) {
                 repairsFailed.incrementAndGet();
                 log.warn("撤销清理未确认，保留任务，原因={}", failure.getClass().getSimpleName());
@@ -350,7 +429,14 @@ public class OnlineUserAdapter implements OnlineUserPort {
     // 后台轮转抽查会话原件，避免在计数、批查和分页请求上执行全库扫描。
     @Scheduled(fixedRate = 2000)
     public void auditSessions() {
-        String[] keys = batch(OnlineMaintenanceScripts.SAMPLE, List.of("online:v3:scan"));
+        String[] keys;
+        try {
+            keys = batch(OnlineMaintenanceScripts.SAMPLE, List.of("online:v3:scan"));
+        } catch (RuntimeException failure) {
+            repairsFailed.incrementAndGet();
+            log.warn("会话抽查扫描失败，原因={}", failure.getClass().getSimpleName());
+            return;
+        }
         for (int i = 1; i < keys.length; i++) {
             try {
                 String body = redisTemplate.opsForValue().get(keys[i]);

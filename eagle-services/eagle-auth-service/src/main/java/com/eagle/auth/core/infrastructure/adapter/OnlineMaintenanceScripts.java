@@ -7,6 +7,7 @@ final class OnlineMaintenanceScripts {
     static final String PENDING = "online:revoke:pending";
     static final String ATTEMPTS = "online:revoke:attempts";
     static final String EXHAUSTED = "online:revoke:exhausted";
+    static final String META = "online:revoke:meta";
 
     static final DefaultRedisScript<String> CLAIM = new DefaultRedisScript<>(OnlineIndexScripts.CLOCK + """
             local due = redis.call('zrangebyscore',KEYS[1],'-inf',now,'LIMIT',0,32)
@@ -29,6 +30,7 @@ final class OnlineMaintenanceScripts {
             redis.call('zrem',KEYS[1],ARGV[1])
             redis.call('hdel',KEYS[2],ARGV[1])
             redis.call('srem',KEYS[3],ARGV[1])
+            redis.call('hdel','online:revoke:meta',ARGV[1])
             return 1
             """, Long.class);
 

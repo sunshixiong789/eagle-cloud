@@ -61,6 +61,7 @@ public class AccountController {
     @Operation(summary = "管理员创建账号")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public Map<String, Long> createAccount(@Valid @RequestBody CreateAccountRequest request) {
         Long accountId = accountApplicationService.createAccount(
                 request.username(), request.password(), request.phone(),

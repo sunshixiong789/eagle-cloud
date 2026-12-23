@@ -2,6 +2,7 @@ package com.eagle.auth.core.interfaces.controller;
 
 import com.eagle.common.exception.AppException;
 import com.eagle.auth.core.application.service.AccountApplicationService;
+import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.Account;
 import com.eagle.auth.core.config.WechatWebProperties;
 import io.swagger.v3.oas.annotations.Operation;
@@ -106,6 +107,9 @@ public class LoginController {
                          HttpServletResponse response) throws IOException {
         Account account = accountApplicationService.authenticateBySmsCode(phone, code);
         UserDetails userDetails = userDetailsService.loadUserByUsername(account.getUsername());
+        if (!userDetails.isEnabled() || !userDetails.isAccountNonLocked()) {
+            throw AuthErrorCode.ACCOUNT_FROZEN.toDomainException();
+        }
 
         // SAS 7.0 OIDC id_token 生成要求 Authentication 携带 FactorGrantedAuthority 以提供 auth_time；
         // 短信验证码属于一次性凭证（One-Time-Token）因子。
@@ -114,8 +118,11 @@ public class LoginController {
 
         UsernamePasswordAuthenticationToken authToken =
                 new UsernamePasswordAuthenticationToken(userDetails, null, authorities);
-        // 手工登录不经过 ProviderManager，保存共享会话前先清除认证凭据。
+        // 手工登录不经过 ProviderManager，保存共享会话前先清除认证凭据并轮换 Session ID 防会话固定。
         authToken.eraseCredentials();
+        if (request.getSession(false) != null) {
+            request.changeSessionId();
+        }
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authToken);
         SecurityContextHolder.setContext(context);

@@ -39,6 +39,7 @@ import java.nio.charset.StandardCharsets;
 public class LoginRateLimitFilter extends OncePerRequestFilter {
 
     private static final String LOGIN_PATH = "/login";
+    private static final String SMS_LOGIN_PATH = "/login/sms";
     private static final String POST_METHOD = "POST";
 
     private final LoginAttemptService loginAttemptService;
@@ -58,7 +59,11 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
             return;
         }
         try {
-            blacklistChecker.checkLogin(request.getParameter("username"), null, ip, null);
+            if (SMS_LOGIN_PATH.equals(request.getServletPath())) {
+                blacklistChecker.checkLogin(null, request.getParameter("phone"), ip, null);
+            } else {
+                blacklistChecker.checkLogin(request.getParameter("username"), null, ip, null);
+            }
         } catch (AppException ex) {
             var status = ex.getErrorCode() == CommonErrorCode.SERVICE_UNAVAILABLE
                     ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.FORBIDDEN;
@@ -74,7 +79,8 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
         if (!properties.isEnabled()) {
             return true;
         }
-        return !(LOGIN_PATH.equals(request.getServletPath())
+        String path = request.getServletPath();
+        return !((LOGIN_PATH.equals(path) || SMS_LOGIN_PATH.equals(path))
                 && POST_METHOD.equalsIgnoreCase(request.getMethod()));
     }
 

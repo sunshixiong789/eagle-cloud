@@ -129,6 +129,13 @@ class OnlineUserAdapterTest {
                     assertThrows(ServiceException.class, () -> adapter.count("small"));
                     assertThrows(ServiceException.class, () -> adapter.page(null, 0, 1));
                     verify(redisTemplate, never()).execute(eq(OnlineIndexScripts.PAGE), any(), any(Object[].class));
+                    // 安全关键路径 listJtisByAccount 与 belongsTo 不受看板读预算挤占
+                    when(redisTemplate.execute(eq(OnlineMaintenanceScripts.REVERSE), any(), any(Object[].class)))
+                            .thenReturn("[\"0\",\"sorted\",\"jti-safe\"]");
+                    assertEquals(List.of("jti-safe"), adapter.listJtisByAccount(7L));
+                    when(redisTemplate.opsForValue()).thenReturn(valueOps);
+                    when(valueOps.get("online:users:jti-safe")).thenReturn(null);
+                    assertFalse(adapter.belongsTo("small", "jti-safe"));
                 } finally {
                     finish.countDown();
                 }
@@ -163,7 +170,7 @@ class OnlineUserAdapterTest {
         }
 
         @Test
-        @DisplayName("重建遇到损坏的原件时不得发布新索引")
+        @DisplayName("重建遇到损坏的原件时不得发布新索引且主动释放租约")
         void shouldKeepIndexUnavailableWhenRebuildFails() {
             when(redisTemplate.execute(eq(OnlineIndexScripts.BEGIN), any(), any(Object[].class))).thenReturn(1L);
             var cursor = stubCursor(List.of("online:users:bad"));
@@ -172,6 +179,7 @@ class OnlineUserAdapterTest {
             when(valueOps.get("online:users:bad")).thenReturn("{not valid json");
             adapter.rebuildIfNeeded();
             verify(redisTemplate, never()).execute(eq(OnlineIndexScripts.FINISH), any(), any(Object[].class));
+            verify(redisTemplate).execute(eq(OnlineIndexScripts.RELEASE), eq(List.of(OnlineIndexScripts.LEASE)), any());
         }
     }
 
@@ -283,6 +291,13 @@ class OnlineUserAdapterTest {
             Set<Long> online = adapter.findOnlineAccountIds(null, Set.of(1L, 2L, 3L));
 
             assertEquals(Set.of(1L), online);
+        }
+
+        @Test
+        @DisplayName("批量查询传入非法租户标识应直接抛出 400 DomainException")
+        void shouldRejectInvalidTenantWithDomainException() {
+            assertThrows(com.eagle.common.exception.DomainException.class,
+                    () -> adapter.findOnlineAccountIds("bad tenant!", Set.of(1L)));
         }
 
         @Test

@@ -200,9 +200,39 @@ class JwtTokenCustomizerTenantTest {
                 .containsExactly("editor");
 
         // 租户停用或成员被禁用后 refresh 必须失败
-        when(userDetailsService.loadUserByUsernameAndTenant("alice", "t_acme"))
-                .thenThrow(new ForbiddenException(AuthErrorCode.IDENTITY_BLACKLISTED, "tenant suspended"));
+        org.mockito.Mockito.doThrow(new ForbiddenException(AuthErrorCode.IDENTITY_BLACKLISTED, "tenant suspended"))
+                .when(userDetailsService).loadUserByUsernameAndTenant("alice", "t_acme");
         assertThatThrownBy(() -> customizer.customize(refreshCtx))
+                .isInstanceOfSatisfying(OAuth2AuthenticationException.class,
+                        ex -> assertThat(ex.getError().getErrorCode()).isEqualTo(OAuth2ErrorCodes.ACCESS_DENIED));
+
+        // 黑名单 ServiceException 应映射为 access_denied，依赖不可用 ServiceException 映射为 temporarily_unavailable
+        org.mockito.Mockito.doThrow(AuthErrorCode.IDENTITY_BLACKLISTED.toServiceException())
+                .when(userDetailsService).loadUserByUsernameAndTenant("alice", "t_acme");
+        assertThatThrownBy(() -> customizer.customize(refreshCtx))
+                .isInstanceOfSatisfying(OAuth2AuthenticationException.class,
+                        ex -> assertThat(ex.getError().getErrorCode()).isEqualTo(OAuth2ErrorCodes.ACCESS_DENIED));
+
+        org.mockito.Mockito.doThrow(com.eagle.common.exception.codes.CommonErrorCode.SERVICE_UNAVAILABLE.toServiceException())
+                .when(userDetailsService).loadUserByUsernameAndTenant("alice", "t_acme");
+        assertThatThrownBy(() -> customizer.customize(refreshCtx))
+                .isInstanceOfSatisfying(OAuth2AuthenticationException.class,
+                        ex -> assertThat(ex.getError().getErrorCode()).isEqualTo(OAuth2ErrorCodes.TEMPORARILY_UNAVAILABLE));
+    }
+
+    @Test
+    @DisplayName("单租户模式下已注销或黑名单账号换票应返回标准 OAuth2 异常而非 500")
+    void shouldTranslateExceptionsWhenMultiTenancyDisabled() {
+        var ctx = JwtEncodingContext.with(JwsHeader.with(SignatureAlgorithm.RS256), JwtClaimsSet.builder())
+                .registeredClient(webClient())
+                .principal(new UsernamePasswordAuthenticationToken("deleted", null, List.of()))
+                .authorizationGrantType(AuthorizationGrantType.REFRESH_TOKEN)
+                .tokenType(OAuth2TokenType.ACCESS_TOKEN)
+                .authorizedScopes(Set.of(OidcScopes.OPENID))
+                .build();
+        when(userDetailsService.loadUserByUsername("deleted"))
+                .thenThrow(AuthErrorCode.ACCOUNT_NOT_FOUND.toNotFoundException());
+        assertThatThrownBy(() -> customizer.customize(ctx))
                 .isInstanceOfSatisfying(OAuth2AuthenticationException.class,
                         ex -> assertThat(ex.getError().getErrorCode()).isEqualTo(OAuth2ErrorCodes.ACCESS_DENIED));
     }

@@ -1,7 +1,11 @@
 package com.eagle.auth.core.application.service;
 
+import com.eagle.auth.core.application.support.BlacklistChecker;
+import com.eagle.auth.core.domain.AuthErrorCode;
 import com.eagle.auth.core.domain.model.Account;
+import com.eagle.auth.core.domain.model.enums.AccountStatus;
 import com.eagle.auth.core.domain.model.enums.WechatChannel;
+import com.eagle.auth.core.domain.port.ClientContextPort;
 import com.eagle.auth.core.domain.repository.AccountRepository;
 import com.eagle.auth.core.domain.service.WechatWebService.WechatWebUserInfo;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +32,8 @@ public class WechatWebUserApplicationService {
     private static final Logger log = LoggerFactory.getLogger(WechatWebUserApplicationService.class);
 
     private final AccountRepository accountRepository;
+    private final BlacklistChecker blacklistChecker;
+    private final ClientContextPort clientContextPort;
 
     /**
      * 四渠道统一查找微信账号（不创建）。
@@ -74,8 +80,14 @@ public class WechatWebUserApplicationService {
 
     @Transactional(rollbackFor = Exception.class)
     public Account findOrCreateWechatWebAccount(WechatWebUserInfo info) {
-        return findOrCreateWechatAccount(
+        blacklistChecker.checkWechat(info.openid(), clientContextPort.currentClientIp());
+        Account account = findOrCreateWechatAccount(
                 webChannelOf(info.channel()), info.openid(), info.unionid(), info.nickname(), info.avatar());
+        blacklistChecker.checkAccount(account.getId());
+        if (account.getStatus() == AccountStatus.FROZEN) {
+            throw AuthErrorCode.ACCOUNT_FROZEN.toDomainException();
+        }
+        return account;
     }
 
     @Transactional(rollbackFor = Exception.class)
