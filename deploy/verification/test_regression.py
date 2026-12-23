@@ -3,13 +3,35 @@ import unittest
 from xml.etree.ElementTree import fromstring
 from zipfile import ZipFile
 
-from coverage_tiers import critical_files, regressions
+import json
+
+from coverage_tiers import BASELINE, FLOOR, check_baselines, critical_files, regressions
 from redis_compat import ADAPTER, DATA, verify_jar
 
 
 class CoverageTest(unittest.TestCase):
     app = "eagle-system-service:com.eagle.system.file.application.service.Upload.java"
     auth = "eagle-auth-service:com.eagle.auth.core.infrastructure.security.Grant.java"
+
+    def test_accepted_snapshot_blocks_disappearing_files_and_lost_improvements(self):
+        previous = json.loads(BASELINE.read_text())["files"]
+        minimum = json.loads(FLOOR.read_text())["files"]
+        self.assertEqual([], check_baselines(previous, minimum, previous))
+        for filename, damage in (("RedisBlacklistCacheStore", None), ("TenantTrafficInterceptor", [28, 34])):
+            key, = (name for name in previous if name.endswith("." + filename + ".java"))
+            current = dict(previous)
+            if damage is None:
+                del current[key]
+            else:
+                current[key] = damage
+            self.assertEqual([], regressions(minimum, current))
+            failures = check_baselines(current, minimum, previous)
+            self.assertEqual(1, len(failures))
+            self.assertIn(key, failures[0])
+
+    def test_floor_cannot_be_replaced_by_a_weaker_snapshot(self):
+        with self.assertRaisesRegex(ValueError, "固定下限"):
+            check_baselines({self.app: [7, 8]}, {self.app: [4, 4]}, {self.app: [7, 8]})
 
     def test_keep_historical_gap_but_fail_on_decline_and_removal(self):
         baseline = {self.app: [1, 3], self.auth: [5, 7]}

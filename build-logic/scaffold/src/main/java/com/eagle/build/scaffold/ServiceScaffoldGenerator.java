@@ -653,7 +653,7 @@ public final class ServiceScaffoldGenerator {
                         enabled: true
                       group:
                         readiness:
-                          include: readinessState,redis
+                          include: %s
                   server:
                     port: ${MANAGEMENT_PORT:%d}
                   endpoints:
@@ -682,8 +682,12 @@ public final class ServiceScaffoldGenerator {
                     sampling-probability: ${EAGLE_TRACING_SAMPLING_PROBABILITY:0.1}
                     otlp:
                       endpoint: ${EAGLE_TRACING_OTLP_ENDPOINT:}
-                """.formatted(spec.mgmtPort()));
+                """.formatted(readinessGroup(spec), spec.mgmtPort()));
         return sb.toString();
+    }
+
+    private static String readinessGroup(ScaffoldSpec spec) {
+        return spec.features().contains(ScaffoldFeature.JPA) ? "readinessState,db,redis" : "readinessState,redis";
     }
 
     private String renderFlywayInitSql(ScaffoldSpec spec) {
@@ -831,7 +835,7 @@ public final class ServiceScaffoldGenerator {
                                     .isEqualTo("/actuator/health/readiness");
                             assertThat(env.getProperty("spring.cloud.consul.discovery.query-passing")).isEqualTo("true");
                             assertThat(env.getProperty("management.endpoint.health.group.readiness.include"))
-                                    .isEqualTo("readinessState,redis");
+                                    .isEqualTo("%s");
                         });
                         var factory = org.mockito.Mockito.mock(org.springframework.data.redis.connection.RedisConnectionFactory.class);
                         var connection = org.mockito.Mockito.mock(org.springframework.data.redis.connection.RedisConnection.class);
@@ -892,7 +896,7 @@ public final class ServiceScaffoldGenerator {
                 %s        });
                     }
                 }
-                """.formatted(spec.basePackage(), spec.mgmtPort(), jpaAssertions);
+                """.formatted(spec.basePackage(), readinessGroup(spec), spec.mgmtPort(), jpaAssertions);
     }
 
     private String renderServiceReadme(ScaffoldSpec spec) {

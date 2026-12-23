@@ -2,6 +2,11 @@
 from pathlib import Path
 import re
 
+if __package__:
+    from . import internal_contracts
+else:
+    import internal_contracts
+
 ROOT = Path(__file__).resolve().parents[2]
 REF = ".agents/skills/eagle-cloud/references/"
 EVENT = ["README.md", "AGENTS.md", ".agents/rules/02-architecture.md",
@@ -33,7 +38,23 @@ def check_phone_default(guide, configs):
         raise ValueError("请核对 Auth、单体及运维指南的手机号事件默认外发策略")
 
 
+def check_module(module, declaration, guide):
+    dependencies, = re.findall(r'allowedDependencies\s*=\s*\{([^}]+)\}', declaration)
+    expected = set(re.findall(r'"([^"]+)"', dependencies))
+    rows = [row for row in guide.splitlines()
+            if re.match(r"^\| `(?:[\w.]+\.)?" + module + r"` \|", row)]
+    if (len(rows) != 1 or "完全隔离" in rows[0]
+            or set(re.findall(r"[\w-]+::[\w-]+", rows[0])) != expected):
+        raise ValueError(f"{module} 依赖与模块声明不符")
+
+
 def verify():
+    internal_contracts.verify(ROOT)
+    base = ROOT / "eagle-services/eagle-system-service/src/main/java"
+    for module in ("file", "message", "userrole"):
+        declaration = next(base.glob(f"**/system/{module}/package-info.java")).read_text()
+        for guide in (".agents/rules/02-architecture.md", REF + "conventions.md", "eagle-services/docs/service-modules.md"):
+            check_module(module, declaration, (ROOT / guide).read_text())
     for name in set(EVENT + CACHE):
         check(name, (ROOT / name).read_text())
     services = ROOT / "eagle-services"
@@ -54,7 +75,7 @@ def verify():
     ttl = next((ROOT / "eagle-starter").glob("eagle-redis-starter/src/main/**/RedisProperties.java")).read_text()
     if "defaultTtl = Duration.ofMinutes(30)" not in ttl:
         raise ValueError("Redis 默认时效变化")
-    print("Outbox、Redis、架构规则及 Skill 引用一致")
+    print("内部接口、Outbox、Redis、架构规则及 Skill 引用一致")
 
 
 if __name__ == "__main__":

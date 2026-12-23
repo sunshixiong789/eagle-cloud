@@ -85,7 +85,8 @@ abstract class VerifyServiceTemplateTask extends DefaultTask {
                     '--no-daemon', '--max-workers=2',
                     "-Dorg.gradle.java.home=${javaHome}",
                     'checkstyleMain',
-                    'test'
+                    'test',
+                    'bootJar'
             ] + (offlineBuild.get() ? ['--offline'] : [])
         }
     }
@@ -118,7 +119,7 @@ def offlineRequested = gradle.startParameter.offline
 tasks.register('verifyServiceTemplate', VerifyServiceTemplateTask) {
     offlineBuild.set(offlineRequested)
     group = 'verification'
-    description = 'Publishes convention plugins to staging, generates a sample standalone microservice, and runs checkstyleMain + test.'
+    description = 'Publishes convention plugins to staging, generates a sample standalone microservice, and runs checkstyleMain + test + bootJar.'
     dependsOn(gradle.includedBuild('build-logic').task(':publishAllPublicationsToStagingRepository'))
     repoRootDir.set(layout.projectDirectory)
     eagleVersion.set(providers.provider { project.version.toString() })

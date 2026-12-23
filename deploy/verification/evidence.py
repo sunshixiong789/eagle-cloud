@@ -8,10 +8,10 @@ import sys
 from xml.etree import ElementTree
 
 if __package__:
-    from . import cache_evidence
+    from . import cache_evidence, dependency_evidence
     from .reliability import MODES
 else:
-    import cache_evidence
+    import cache_evidence, dependency_evidence
     from reliability import MODES
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -67,9 +67,10 @@ def collect(task, results=None):
         raise ValueError(f"{task} 指标项目不符 {expected.symmetric_difference(data)}")
     if "cache" in data:
         cache_evidence.verify(data["cache"])
-    for phase in ("rest", "gateway"):
-        if phase in data and sorted(r["method"] for r in data[phase]) != ["GET", "POST"]:
-            raise ValueError(f"{phase} 超时样本覆盖不全")
+    if "rest" in data:
+        dependency_evidence.verify(data["rest"])
+    if "gateway" in data and sorted(r["method"] for r in data["gateway"]) != ["GET", "POST"]:
+        raise ValueError("gateway 超时样本覆盖不全")
     return {"passed": sum(len(names) for names in tests.values()), **data}
 
 

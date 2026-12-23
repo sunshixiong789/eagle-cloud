@@ -1,4 +1,5 @@
-"""先执行 verifyServiceTemplate，并分别在生成的根目录和 build/minimal 执行 bootJar。"""
+"""先执行 verifyServiceTemplate。默认测注册，--readiness 单独演练数据库故障。"""
+import argparse
 import json
 import time
 import uuid
@@ -24,7 +25,62 @@ print(json.dumps(sorted(endpoints)))
 """
 
 
-def verify(folder):
+LIVENESS = """
+import os, sys, time, urllib.request
+with open('/tmp/live','w') as out:
+    while not os.path.exists('/tmp/finish'):
+        with urllib.request.urlopen(sys.argv[1]+'liveness',timeout=3) as r:
+            print(r.status,file=out,flush=True)
+        time.sleep(.5)
+print('complete',file=open('/tmp/complete','w'))
+"""
+
+READINESS = """
+import json, sys, time, urllib.error, urllib.request
+end=time.monotonic()+50
+while True:
+    try:
+        r=urllib.request.urlopen(sys.argv[1]+'readiness', timeout=15)
+    except urllib.error.HTTPError as response:
+        r=response
+    with r:
+        body=json.load(r)
+        if r.status==int(sys.argv[2]):
+            assert body['status']==('UP' if r.status==200 else 'DOWN'),body
+            print(r.status)
+            break
+        assert r.status==503 and sys.argv[2]=='200' and time.monotonic()<end,body
+    time.sleep(1)
+"""
+
+
+def verify_health(probe, ip, db):
+    url = f"http://{ip}:18089/actuator/health/"
+
+    def ready(expected):
+        return int(docker('exec', probe, 'python', '-c', READINESS, url, str(expected)))
+
+    docker('exec', '-d', probe, 'python', '-c', LIVENESS, url)
+    states = [ready(200)]
+    if db:
+        docker('stop', '-t', '10', db)
+        states.append(ready(503))
+        # 单独在确认断库的窗口发一次请求，避免短暂故障落在两次定时采样之间。
+        docker('exec', probe, 'python', '-c',
+               "import sys,urllib.request as u; assert u.urlopen(sys.argv[1],timeout=3).status==200",
+               url + 'liveness')
+        docker('start', db)
+    else:
+        time.sleep(2)
+    states.append(ready(200))
+    docker('exec', probe, 'touch', '/tmp/finish')
+    docker('exec', probe, 'sh', '-ec', 'for i in 1 2 3 4 5; do test -f /tmp/complete && exit 0; sleep 1; done; exit 1')
+    live = docker('exec', probe, 'cat', '/tmp/live').splitlines()
+    check(len(live) >= 2 and set(live) == {b'200'}, '存活探针失败或缺少连续采样')
+    print(json.dumps(dict(jpa=bool(db), readiness=states, live=200, samples=len(live))), flush=True)
+
+
+def verify(folder, readiness=False):
     jar, = (folder / 'build/libs').glob('*.jar')
     network = "eagle-discovery-" + uuid.uuid4().hex[:12]
     with ExitStack() as stack:
@@ -43,7 +99,9 @@ def verify(folder):
 
         consul = start('consul', 'hashicorp/consul:1.20', 'agent', '-dev', '-client=0.0.0.0')
         start('cache', REDIS)
-        start('db', PG, env=['POSTGRES_HOST_AUTH_METHOD=trust', 'POSTGRES_DB=eagle_sample'])
+        db = None
+        if folder.name != 'minimal':
+            db = start('db', PG, env=['POSTGRES_HOST_AUTH_METHOD=trust', 'POSTGRES_DB=eagle_sample'])
         password = uuid.uuid4().hex
         start('mq', 'rabbitmq:4.2-management', env=['RABBITMQ_DEFAULT_USER=sample', 'RABBITMQ_DEFAULT_PASS='+password])
         probe = start('check', 'python:3.12.12-slim-bookworm', 'sleep', '1800')
@@ -81,6 +139,9 @@ def verify(folder):
 
         first = app('first')
         expect(first)
+        if readiness:
+            verify_health(probe, address(first), db)
+            return
         original = address(first)
         docker('kill', first)
         docker('start', first)
@@ -94,6 +155,9 @@ def verify(folder):
 
 
 if __name__ == '__main__':
+    cli = argparse.ArgumentParser()
+    cli.add_argument('--readiness', action='store_true')
+    options = cli.parse_args()
     base = ROOT / 'build/verify-service-template/eagle-sample-service'
     for project in (base / 'build/minimal', base):
-        verify(project)
+        verify(project, options.readiness)

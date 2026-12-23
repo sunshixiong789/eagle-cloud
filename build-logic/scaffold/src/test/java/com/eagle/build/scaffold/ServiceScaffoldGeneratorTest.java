@@ -64,6 +64,7 @@ class ServiceScaffoldGeneratorTest {
         String prod = Files.readString(targetDir.resolve("src/main/resources/application-prod.yml"));
         assertTrue(prod.contains("instance-id: ${spring.application.name}-${spring.cloud.consul.discovery.ip-address}-${server.port}"));
         assertFalse(prod.contains("random.value"));
+        assertTrue(prod.contains("include: readinessState,db,redis"));
         assertTrue(Files.exists(targetDir.resolve("src/main/resources/db/migration/order/V1__init.sql")));
         assertTrue(Files.exists(targetDir.resolve("src/test/java/com/eagle/order/LayeredArchitectureTest.java")));
         assertTrue(Files.exists(targetDir.resolve("src/test/java/com/eagle/order/ModulithArchitectureTest.java")));
@@ -193,6 +194,23 @@ class ServiceScaffoldGeneratorTest {
                 8083, 18083, 50000, Set.of(), "2.0.0", Map.of(), nonEmpty, false);
         assertThrows(IllegalStateException.class, () -> new ServiceScaffoldGenerator(repoRoot).generate(spec));
         assertEquals("EagleOrderApplication", spec.applicationClassName());
+    }
+
+    @Test
+    @DisplayName("就绪组只在显式或间接依赖 JPA 时检查数据库，生成测试同步验证")
+    void shouldIncludeDatabaseOnlyWhenJpaIsRequired(@TempDir Path tempDir) throws IOException {
+        Path repo = createFakeRepoRoot(tempDir.resolve("repo"));
+        for (String feature : new String[]{"", "jpa", "outbox"}) {
+            Path target = tempDir.resolve("sample-" + feature);
+            var spec = new ScaffoldSpec("order", ScaffoldMode.IN_REPO, "com.eagle", "com.eagle.order", "core",
+                    8083, 18083, 50000, ScaffoldFeature.parseCsv(feature), "2.0.0-SNAPSHOT", Map.of(), target, false);
+            new ServiceScaffoldGenerator(repo).generate(spec);
+            String expected = feature.isEmpty() ? "readinessState,redis" : "readinessState,db,redis";
+            String prod = Files.readString(target.resolve("src/main/resources/application-prod.yml"));
+            assertTrue(prod.lines().map(String::strip).anyMatch(("include: " + expected)::equals));
+            String test = Files.readString(target.resolve("src/test/java/com/eagle/order/ProfileConfigurationTest.java"));
+            assertTrue(test.contains(".isEqualTo(\"" + expected + "\");"));
+        }
     }
 
     private static Path createFakeRepoRoot(Path root) throws IOException {

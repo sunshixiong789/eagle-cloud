@@ -1,7 +1,7 @@
 package com.eagle.system.userrole.application.service;
 
 import com.eagle.system.tenant.command.TenantMembershipCommand;
-import com.eagle.system.tenant.query.TenantMembershipQuery;
+import com.eagle.system.userrole.domain.port.MembershipReads;
 import com.eagle.system.userrole.application.dto.AuthorizationResult;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
@@ -44,7 +44,7 @@ class AuthorizationQueryApplicationServiceTest {
     @Mock
     RoleRepository roleRepository;
     @Mock
-    TenantMembershipQuery tenantMembershipQuery;
+    MembershipReads membershipReads;
     @Mock
     TenantMembershipCommand tenantMembershipCommand;
     AuthorizationQueryApplicationService service;
@@ -52,7 +52,7 @@ class AuthorizationQueryApplicationServiceTest {
     @BeforeEach
     void setUp() {
         service = new AuthorizationQueryApplicationService(
-                userRepository, roleRepository, tenantMembershipQuery, Optional.empty());
+                userRepository, roleRepository, membershipReads, Optional.empty());
     }
 
     private User sampleUser() {
@@ -76,7 +76,7 @@ class AuthorizationQueryApplicationServiceTest {
         @DisplayName("无角色时应正常返回用户资料与空角色集合")
         void shouldHandleUserWithoutRoles() {
             when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(sampleUser()));
-            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID)))
+            when(membershipReads.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID)))
                     .thenReturn(Map.of());
 
             AuthorizationResult view = service.findByAccountId(ACCOUNT_ID).orElseThrow();
@@ -91,7 +91,7 @@ class AuthorizationQueryApplicationServiceTest {
         void shouldMapRoleCodes() {
             User user = sampleUser();
             when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
-            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID)))
+            when(membershipReads.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID)))
                     .thenReturn(Map.of(ACCOUNT_ID, Set.of(1L, 2L)));
             Role admin = Role.create("Admin", "admin", null, 1);
             Role operator = Role.create("Operator", "operator", null, 2);
@@ -109,7 +109,7 @@ class AuthorizationQueryApplicationServiceTest {
             Role disabled = Role.create("Reviewer", "reviewer", null, 2);
             disabled.disable();
             when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
-            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID)))
+            when(membershipReads.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID)))
                     .thenReturn(Map.of(ACCOUNT_ID, Set.of(1L, 2L)));
             when(roleRepository.findAllById(Set.of(1L, 2L))).thenReturn(List.of(active, disabled));
 
@@ -123,7 +123,7 @@ class AuthorizationQueryApplicationServiceTest {
         void shouldHandleNullProfile() {
             User user = User.create(ACCOUNT_ID, "alice", "alice@example.com", null);
             when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
-            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID)))
+            when(membershipReads.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID)))
                     .thenReturn(Map.of());
 
             AuthorizationResult view = service.findByAccountId(ACCOUNT_ID).orElseThrow();

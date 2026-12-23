@@ -37,7 +37,7 @@ public class MessageQueryApplicationService {
     @Transactional
     public void markRead(Long userId, Long messageId) {
         writes.requireWritable();
-        UserMessage m = userMessageRepository.findById(messageId)
+        UserMessage m = userMessageRepository.findForReadUpdate(messageId)
                 .orElseThrow(() -> MessageErrorCode.MESSAGE_NOT_FOUND.toNotFoundException());
         m.assertOwnedBy(userId);
         if (!m.isRead()) {

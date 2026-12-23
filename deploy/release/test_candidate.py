@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import candidate as c
 import admission
+import review_reports
 
 
 def cache_lines():
@@ -22,7 +23,7 @@ def cache_lines():
 
 def evidence(task):
     if task == "failureSmokeTest":
-        return ["rest method=GET attempts=3 recovered=204", "rest method=POST attempts=1 recovered=204",
+        return ["rest method=GET attempts=3 elapsedMs=4200 recovered=204", "rest method=POST attempts=1 elapsedMs=1500 recovered=204",
                 "nested outer=8 inner=8 active=16 max=20 waiting=0 committed=8 rolledBack=8"]
     count = {"monolithSmokeTest": 1, "monolithHaSmokeTest": 2, "smokeTest": 6}[task]
     lines = ["read n=60 p95Ms=25 p99Ms=31", "write n=20 p95Ms=40 p99Ms=45",
@@ -122,8 +123,8 @@ class CandidateGateTest(unittest.TestCase):
                 "EAGLE_CANDIDATE {} {} {} {} fresh {}".format(
                     self.manifest["sha"], k, self.manifest["images"][k]["ref"],
                     self.manifest["images"][k]["id"], task) for k in names * 2)
-            if task != "failureSmokeTest":
-                root.find("system-out").text += "".join("\nP1_EVIDENCE " + line for line in cache_lines())
+            samples = evidence(task) if task == "failureSmokeTest" else cache_lines()
+            root.find("system-out").text += "".join("\nP1_EVIDENCE " + line for line in samples)
             if task in ("failureSmokeTest", "smokeTest"):
                 root.find("system-out").text += "\nEAGLE_PROBE {} fresh".format(self.manifest["sha"])
             ET.ElementTree(root).write(folder / "TEST-fixture.xml")
@@ -219,6 +220,66 @@ class PromotionTest(unittest.TestCase):
         with self.assertRaises(ValueError), patch.object(c, "push") as push:
             c.finish(self.manifest, self.reports, True)
         push.assert_not_called()
+
+    def test_reject_duplicate_elapsed_field_even_if_last_value_would_pass(self):
+        content = json.dumps(dict(self.manifest, reports=self.reports)).encode()
+        raw = content.replace(b'"elapsedMs": 4200', b'"elapsedMs": 60000, "elapsedMs": 4200')
+        self.assertNotEqual(content, raw)
+        (self.folder / "verified.json").write_bytes(raw)
+        with self.assertRaisesRegex(ValueError, "重复字段"):
+            review_reports.review(self.folder, hashlib.sha256(raw).hexdigest())
+
+    def test_dependency_time_boundaries_in_collection_release_and_recomputed_archive(self):
+        from verification.evidence import collect
+        task = "failureSmokeTest"
+        raw = self.folder / task / "TEST-release.xml"
+        clean = self.folder / "junit" / task / raw.name
+        text, archived = raw.read_text(), clean.read_text()
+        for get, post in ((3500, 2999), (5500, 1500)):
+            with self.subTest(get=get, post=post):
+                raw.write_text(text.replace("4200", str(get)).replace("1500", str(post)))
+                reports = {**self.reports, task: c.report(task, raw.parent, self.manifest)}
+                c.validate_release(self.manifest, reports, int(time.time()))
+                with tempfile.TemporaryDirectory() as tmp:
+                    folder = Path(tmp)
+                    junit = c.archive_reports(folder / "junit", self.folder, self.manifest, reports)
+                    content = json.dumps(dict(self.manifest, junit=junit, reports=reports)).encode()
+                    (folder / "verified.json").write_bytes(content)
+                    review_reports.review(folder, hashlib.sha256(content).hexdigest())
+        for before, after in ((" elapsedMs=4200", ""), (" elapsedMs=1500", ""),
+                              ("elapsedMs=4200", "elapsedMs=4200 elapsedMs=4200"),
+                              ("4200", "3499"), ("4200", "5501"), ("4200", "0"),
+                              ("4200", "60000"), ("1500", "60000"), ("1500", "3000"),
+                              ("1500", "true"), ("4200", "4200.0"), ("method=POST", "method=GET"),
+                              ("attempts=3", "attempts=1"), ("recovered=204", "recovered=500")):
+            with self.subTest(before=before, after=after):
+                raw.write_text(text.replace(before, after))
+                with self.assertRaises(ValueError):
+                    collect(task, self.folder)
+                with self.assertRaises(ValueError):
+                    c.report(task, raw.parent, self.manifest)
+                current = copy.deepcopy(self.reports[task])
+                current["files"][raw.name] = hashlib.sha256(raw.read_bytes()).hexdigest()
+                with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+                    c.archive_reports(Path(tmp), self.folder, self.manifest, {task: current})
+                clean.write_text(archived.replace(before, after))
+                modified = copy.deepcopy(dict(self.manifest, reports=self.reports))
+                modified["junit"][task][raw.name] = hashlib.sha256(clean.read_bytes()).hexdigest()
+                content = json.dumps(modified).encode()
+                (self.folder / "verified.json").write_bytes(content)
+                with self.assertRaises(ValueError):
+                    review_reports.review(self.folder, hashlib.sha256(content).hexdigest())
+        clean.write_text(archived)
+        raw.write_text(text)
+        for key, value in (("elapsedMs", 4200.0), ("elapsedMs", True), ("elapsedMs", "4200"),
+                           ("elapsedMs", 3499), ("attempts", 3.0), ("recovered", 204.0)):
+            revised = copy.deepcopy(self.reports)
+            revised[task]["performance"]["rest"][0][key] = value
+            with self.subTest(key=key, value=value):
+                with self.assertRaises(ValueError):
+                    c.validate_release(self.manifest, revised, int(time.time()))
+                with self.assertRaises(ValueError):
+                    c.verify_reports(self.folder, dict(self.manifest, reports=revised))
 
     def test_cache_labels_and_bounds_in_source_release_and_sanitized_download(self):
         from verification.evidence import collect

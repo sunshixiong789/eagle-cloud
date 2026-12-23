@@ -3,7 +3,7 @@ package com.eagle.system.userrole.application.service;
 import com.eagle.common.exception.AppException;
 import com.eagle.common.exception.NotFoundException;
 import com.eagle.system.tenant.command.TenantMembershipCommand;
-import com.eagle.system.tenant.query.TenantMembershipQuery;
+import com.eagle.system.userrole.domain.port.MembershipReads;
 import com.eagle.system.userrole.application.command.UpdateProfileCommand;
 import com.eagle.system.userrole.application.command.UpdateUserCommand;
 import com.eagle.system.userrole.application.command.UserSearchQuery;
@@ -72,7 +72,7 @@ class UserApplicationServiceTest {
     @Mock
     AdminProperties adminProperties;
     @Mock
-    TenantMembershipQuery tenantMembershipQuery;
+    MembershipReads membershipReads;
     @Mock
     TenantMembershipCommand tenantMembershipCommand;
     UserApplicationService service;
@@ -87,7 +87,7 @@ class UserApplicationServiceTest {
                 loginHistoryPort,
                 accountsPort,
                 adminProperties,
-                tenantMembershipQuery,
+                membershipReads,
                 tenantMembershipCommand, org.mockito.Mockito.mock(MemberUserReads.class));
     }
 
@@ -154,7 +154,7 @@ class UserApplicationServiceTest {
             when(userRepository.findAll(ArgumentMatchers.<Specification<User>>notNull(),
                     any(PageRequest.class)))
                     .thenReturn(new PageImpl<>(List.of(user)));
-            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID)))
+            when(membershipReads.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID)))
                     .thenReturn(Map.of(ACCOUNT_ID, Set.of(1L)));
             when(roleRepository.findAllById(Set.of(1L))).thenReturn(List.of(admin));
             when(loginHistoryPort.latestSuccessfulLogins(Set.of("alice"))).thenReturn(Map.of("alice", lastLoginAt));
@@ -242,7 +242,7 @@ class UserApplicationServiceTest {
             when(adminProperties.getUsername()).thenReturn("admin");
             when(userRepository.findAll(ArgumentMatchers.<Specification<User>>notNull(),
                     any(PageRequest.class))).thenReturn(new PageImpl<>(List.of(first, second)));
-            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID, 201L)))
+            when(membershipReads.findMemberRoleIdsByAccountIds("0", Set.of(ACCOUNT_ID, 201L)))
                     .thenReturn(Map.of(ACCOUNT_ID, Set.of(1L), 201L, Set.of(2L)));
             when(loginHistoryPort.latestSuccessfulLogins(Set.of("alice", "bob")))
                     .thenReturn(Map.of("alice", aliceLogin));
@@ -374,7 +374,7 @@ class UserApplicationServiceTest {
         void shouldReturnEmpty() {
             User user = sampleUser();
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
-            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", List.of(ACCOUNT_ID)))
+            when(membershipReads.findMemberRoleIdsByAccountIds("0", List.of(ACCOUNT_ID)))
                     .thenReturn(Map.of());
 
             List<AssignedRoleView> roles = service.getUserRoles(USER_ID);
@@ -386,7 +386,7 @@ class UserApplicationServiceTest {
         void shouldMapRoles() {
             User user = sampleUser();
             when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
-            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", List.of(ACCOUNT_ID)))
+            when(membershipReads.findMemberRoleIdsByAccountIds("0", List.of(ACCOUNT_ID)))
                     .thenReturn(Map.of(ACCOUNT_ID, Set.of(1L, 2L)));
             Role r1 = Role.create("Admin", "admin", null, 1);
             Role r2 = Role.create("Op", "op", null, 2);

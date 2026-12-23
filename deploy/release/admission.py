@@ -11,10 +11,10 @@ from pathlib import Path
 
 if __package__:
     from .monolith import MonolithPolicy
-    from .candidate import validate_release, require, validate_previous, migrations, verify_reports
+    from .candidate import parse_manifest, validate_release, require, validate_previous, migrations, verify_reports
 else:
     from monolith import MonolithPolicy
-    from candidate import validate_release, require, validate_previous, migrations, verify_reports
+    from candidate import parse_manifest, validate_release, require, validate_previous, migrations, verify_reports
 
 SPLIT = ("gateway", "auth", "system")
 
@@ -131,7 +131,7 @@ def approved_inputs(path, mode):
             and approval["approved_at"] <= now < approval["expires_at"], "生产签收未通过、已过期或规格不符")
     raw = path.with_name("verified.json").read_bytes()
     require(hashlib.sha256(raw).hexdigest() == approval["verified_sha256"], "候选清单未获批准")
-    manifest = json.loads(raw)
+    manifest = parse_manifest(raw)
     require(manifest["promoted"] is True and manifest["started"] <= manifest["finished"] <= approval["approved_at"],
             "候选未完成推广或时间不符")
     validate_release(manifest, manifest["reports"], now)

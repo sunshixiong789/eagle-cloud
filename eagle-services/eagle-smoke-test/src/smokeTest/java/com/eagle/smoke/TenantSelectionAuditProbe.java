@@ -40,11 +40,17 @@ public final class TenantSelectionAuditProbe {
             verifyRecentSelection(gateway, beta, username, password, account, start);
 
             if (SERVICES instanceof ProductionServices cluster) {
-                verifyRevocationAudit(gateway, List.of(cluster.system()), cluster.auth(), admin, account, alpha);
+                cluster.startPeers();
+                ReliabilityProbe.awaitRegisteredRoutes(HTTP, cluster, 2, gateway);
+                var systems = List.of(cluster.system(), cluster.systemPeer());
+                MessageReadProbe.verify(systems, alpha, beta);
+                verifyRevocationAudit(gateway, systems, cluster.auth(), admin, account, alpha);
             } else if (SERVICES instanceof MonolithServices mono && mono.clustered()) {
                 var peer = mono.startPeer();
+                MessageReadProbe.verify(List.of(gateway, peer), alpha, beta);
                 verifyRevocationAudit(gateway, List.of(gateway, peer), peer, admin, account, alpha);
             } else {
+                MessageReadProbe.verify(List.of(gateway), alpha, beta);
                 verifyRevocationAudit(gateway, List.of(gateway), gateway, admin, account, alpha);
             }
             // 最近成功选择的 B 随后停用，登录应按当前可用成员重新决策。

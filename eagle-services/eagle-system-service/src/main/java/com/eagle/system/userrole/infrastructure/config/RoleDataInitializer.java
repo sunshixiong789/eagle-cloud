@@ -4,7 +4,7 @@ import com.eagle.common.exception.NotFoundException;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.system.tenant.command.TenantMembershipCommand;
-import com.eagle.system.tenant.query.TenantMembershipQuery;
+import com.eagle.system.userrole.domain.port.MembershipReads;
 import com.eagle.system.userrole.application.event.AccountRegisteredMessage;
 import com.eagle.system.userrole.application.service.AccountEventApplicationService;
 import com.eagle.system.userrole.config.AdminProperties;
@@ -53,7 +53,7 @@ public class RoleDataInitializer {
     private final AdminProperties adminProperties;
     private final AccountQueryPort accountsPort;
     private final AccountEventApplicationService accountEventService;
-    private final TenantMembershipQuery tenantMembershipQuery;
+    private final MembershipReads membershipReads;
     private final TenantMembershipCommand tenantMembershipCommand;
     private final PlatformTransactionManager transactionManager;
 
@@ -132,7 +132,7 @@ public class RoleDataInitializer {
             roleRepository.findByRoleCode(ADMIN_ROLE_CODE).map(Role::getId).ifPresent(ids::add);
             return Set.copyOf(ids);
         });
-        Set<Long> existing = tenantMembershipQuery
+        Set<Long> existing = membershipReads
                 .findMemberRoleIdsByAccountIds(defaultTenantId, Set.of(accountId))
                 .getOrDefault(accountId, Set.of());
         Set<Long> merged = new HashSet<>(existing);

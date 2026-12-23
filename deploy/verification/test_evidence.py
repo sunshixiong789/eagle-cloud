@@ -24,8 +24,8 @@ class EvidenceTest(unittest.TestCase):
             for i in range(count):
                 ET.SubElement(self.root, "testcase", classname=name, name=str(i))
         self.out = ET.SubElement(self.root, "system-out")
-        self.out.text = ("internal log is private\nP1_EVIDENCE rest method=GET attempts=3\n"
-                         "P1_EVIDENCE rest method=POST attempts=1\nP1_EVIDENCE nested waiting=0")
+        self.out.text = ("internal log is private\nP1_EVIDENCE rest method=GET attempts=3 elapsedMs=4200 recovered=204\n"
+                         "P1_EVIDENCE rest method=POST attempts=1 elapsedMs=1500 recovered=204\nP1_EVIDENCE nested waiting=0")
 
     def collect(self):
         ET.ElementTree(self.root).write(self.file)

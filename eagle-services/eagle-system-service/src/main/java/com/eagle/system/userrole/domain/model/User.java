@@ -171,7 +171,7 @@ public class User extends BaseAggregateRoot<User> {
      * 获取历史角色 ID 视图。
      *
      * @deprecated 角色分配权威来源已统一迁移至 {@code tenant} 模块的 {@code TenantMember}，
-     *             请通过 {@code TenantMembershipQuery} 读取。
+     *             请通过 {@code MembershipReads} 读取。
      */
     @Deprecated
     public Set<Long> getRoleIds() {

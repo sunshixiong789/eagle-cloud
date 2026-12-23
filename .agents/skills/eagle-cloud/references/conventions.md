@@ -14,6 +14,7 @@
 
 - **四层依赖方向**：`interfaces -> application -> domain <- infrastructure`。
 - **同服务跨模块通信**：同步读走「上游 OHS（`@NamedInterface("query")` / `"dead-letter"`）+ 下游 ACL（`infrastructure/adapter/`）」，禁核心域或共享基础模块反向依赖边缘域，禁将上游 DTO 直接透传给下游 Controller；异步通知走领域事件（`@NamedInterface("event")`），禁业务域旁路自建第二套推送/广播通道。
+- 成员读取经 `userrole` 自有端口 `MembershipReads` 和 `TenantMembershipReadAdapter` 接入 `tenant::query`。角色初始化器 `RoleDataInitializer` 也使用该端口。成员写协同沿用 `tenant::command` 与反转的 `tenant::port`，保持原事务边界。
 - **跨服务通信**：异步写走聚合根 `registerEvent()` + Outbox → RabbitMQ（`@OutboxHandler` 禁对特定消费方加点对点 HTTP 兜底）；同步读走 `/internal/**` + 各业务域自有 `infrastructure/remote/` ACL。
 - **Java 25 默认写法**：
   - `interfaces.dto` 下顶层 DTO 与值对象一律用 Java `record`（不用 Lombok）；
@@ -31,6 +32,14 @@
   - 写操作加 `@Transactional(rollbackFor = Exception.class)`，只读加 `@Transactional(readOnly = true)`，**禁止在 `@Transactional` 内调用远程服务**（本地 DB 与 `@ElementCollection` 读取收进独立短只读事务后再做远程聚合）；
   - 缓存失效放在 `@TransactionalEventListener(AFTER_COMMIT)` 执行，禁止事务提交前清缓存；纯 Redis/非 DB 监听器**禁止**加 `@Transactional`；
   - 过期/冻结/冷却等时间逻辑注入 `java.time.Clock`；金额统一 `BigDecimal`（禁 `new BigDecimal(double)`、除法指定 `RoundingMode`、判等用 `compareTo == 0`）。
+
+### 成员及租户相关模块允许依赖
+
+| 模块 | allowedDependencies |
+|---|---|
+| `userrole` | `base::dead-letter`、`log::query`、`tenant::query`、`tenant::command`、`tenant::port` |
+| `file` | `userrole::query`、`tenant::query` |
+| `message` | `tenant::query` |
 
 ## 三、REST API、异常、配置与安全
 

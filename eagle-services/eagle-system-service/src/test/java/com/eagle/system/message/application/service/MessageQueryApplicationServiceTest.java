@@ -46,7 +46,7 @@ class MessageQueryApplicationServiceTest {
         @Test
         @DisplayName("不存在 → NotFoundException")
         void shouldThrowWhenNotFound() {
-            when(userMessageRepository.findById(99L)).thenReturn(Optional.empty());
+            when(userMessageRepository.findForReadUpdate(99L)).thenReturn(Optional.empty());
             assertThrows(NotFoundException.class, () -> service.markRead(USER_ID, 99L));
         }
 
@@ -54,7 +54,7 @@ class MessageQueryApplicationServiceTest {
         @DisplayName("非本人 → DomainException")
         void shouldRejectNonOwner() {
             UserMessage m = UserMessage.create(999L, MessageCategory.SYSTEM, "t", "c", null);
-            when(userMessageRepository.findById(1L)).thenReturn(Optional.of(m));
+            when(userMessageRepository.findForReadUpdate(1L)).thenReturn(Optional.of(m));
             assertThrows(DomainException.class, () -> service.markRead(USER_ID, 1L));
         }
 
@@ -63,7 +63,7 @@ class MessageQueryApplicationServiceTest {
         void shouldSkipWhenAlreadyRead() {
             UserMessage m = UserMessage.create(USER_ID, MessageCategory.SYSTEM, "t", "c", null);
             m.markRead();
-            when(userMessageRepository.findById(1L)).thenReturn(Optional.of(m));
+            when(userMessageRepository.findForReadUpdate(1L)).thenReturn(Optional.of(m));
 
             service.markRead(USER_ID, 1L);
 
@@ -74,7 +74,7 @@ class MessageQueryApplicationServiceTest {
         @DisplayName("未读时 save 并置已读")
         void shouldSaveWhenUnread() {
             UserMessage m = UserMessage.create(USER_ID, MessageCategory.SYSTEM, "t", "c", null);
-            when(userMessageRepository.findById(1L)).thenReturn(Optional.of(m));
+            when(userMessageRepository.findForReadUpdate(1L)).thenReturn(Optional.of(m));
             when(userMessageRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
             service.markRead(USER_ID, 1L);

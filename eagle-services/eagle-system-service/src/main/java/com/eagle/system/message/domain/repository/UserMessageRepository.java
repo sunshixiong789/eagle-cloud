@@ -1,9 +1,11 @@
 package com.eagle.system.message.domain.repository;
 
 import com.eagle.system.message.domain.model.UserMessage;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -58,12 +60,23 @@ public interface UserMessageRepository extends JpaRepository<UserMessage, Long> 
     Optional<UserMessage> findByBizKey(String bizKey);
 
     /**
+     * 在当前租户内锁定一封消息，等待并发已读提交后再读取状态，保留聚合的收件人校验。
+     *
+     * @param id 消息标识
+     * @return 当前租户的消息，不存在或不在当前租户时为空
+     * @throws org.springframework.dao.DataAccessException 获取锁或读取失败，当前事务回滚
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from UserMessage m where m.id = :id")
+    Optional<UserMessage> findForReadUpdate(@Param("id") Long id);
+
+    /**
      * 将指定用户的全部未读站内消息批量标记为已读。
      *
      * @param userId 接收用户 ID
      * @return 实际更新的记录条数
      */
     @Modifying
-    @Query("UPDATE UserMessage m SET m.isRead = true WHERE m.userId = :userId AND m.isRead = false")
+    @Query("UPDATE UserMessage m SET m.isRead = true, m.version = m.version + 1 WHERE m.userId = :userId AND m.isRead = false")
     int markAllReadByUserId(@Param("userId") Long userId);
 }

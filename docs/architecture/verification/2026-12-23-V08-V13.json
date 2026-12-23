@@ -1,0 +1,271 @@
+{
+  "date": "2026-12-23",
+  "base": "917ae27fd2d322e47b1346a77c1fc3ca996d2bc4",
+  "scope": "isolated local changes over base",
+  "pending": [
+    "R05 physical hosts",
+    "R06 physical hosts",
+    "site acceptance and promotion"
+  ],
+  "gates": {
+    "original": {
+      "coverage": {
+        "files": 69,
+        "errors": [],
+        "controls": {
+          "RedisBlacklistCacheStore": [
+            0,
+            1
+          ],
+          "TenantTrafficInterceptor": [
+            0,
+            1
+          ]
+        }
+      },
+      "all": {
+        "tests": 1646,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "buildLogic": {
+        "tests": 17,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "sample": {
+        "tests": 54,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "releaseTests": 48,
+      "verificationTests": 63
+    },
+    "acme": {
+      "coverage": {
+        "files": 69,
+        "errors": [],
+        "controls": {
+          "RedisBlacklistCacheStore": [
+            0,
+            1
+          ],
+          "TenantTrafficInterceptor": [
+            0,
+            1
+          ]
+        }
+      },
+      "all": {
+        "tests": 1646,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "buildLogic": {
+        "tests": 17,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "sample": {
+        "tests": 54,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0
+      },
+      "releaseTests": 48,
+      "verificationTests": 63
+    }
+  },
+  "V08": {
+    "probes": {
+      "ha": {
+        "replicas": 2,
+        "patterns": [
+          "one-one",
+          "one-all",
+          "all-one"
+        ],
+        "waitingBackends": 2,
+        "http": [
+          200,
+          200
+        ],
+        "unread": [
+          1,
+          0
+        ],
+        "version": 1
+      },
+      "services": {
+        "replicas": 2,
+        "patterns": [
+          "one-one",
+          "one-all",
+          "all-one"
+        ],
+        "waitingBackends": 2,
+        "http": [
+          200,
+          200
+        ],
+        "unread": [
+          1,
+          0
+        ],
+        "version": 1
+      },
+      "lite": {
+        "replicas": 1,
+        "patterns": [
+          "one-one",
+          "one-all",
+          "all-one"
+        ],
+        "waitingBackends": 2,
+        "http": [
+          200,
+          200
+        ],
+        "unread": [
+          1,
+          0
+        ],
+        "version": 1
+      }
+    },
+    "otherRecipient": [
+      400,
+      30502
+    ],
+    "absentOrOtherTenant": [
+      404,
+      30501
+    ]
+  },
+  "V09": {
+    "failureSmokeTest": {
+      "metrics": {
+        "passed": 3,
+        "rest": [
+          {
+            "method": "POST",
+            "attempts": 1,
+            "elapsedMs": 865,
+            "recovered": 204
+          },
+          {
+            "method": "GET",
+            "attempts": 3,
+            "elapsedMs": 3944,
+            "recovered": 204
+          }
+        ],
+        "nested": [
+          {
+            "outer": 8,
+            "inner": 8,
+            "active": 16,
+            "max": 20,
+            "waiting": 0,
+            "committed": 8,
+            "rolledBack": 8
+          }
+        ]
+      },
+      "source": {
+        "TEST-com.eagle.auth.core.infrastructure.external.RedisFailureSmokeTest.xml": "2cbdfa4a6d59afbe708ab2f813e210b603e7a00540f82a1cb96e6a5d7880deba",
+        "TEST-com.eagle.smoke.DependencyBudgetSmokeTest.xml": "e73c4d49f79493b5750600eb2bb1856c84e89669cff792ae485d5fb0f94f689c"
+      },
+      "archive": {
+        "TEST-com.eagle.auth.core.infrastructure.external.RedisFailureSmokeTest.xml": "355ad16d9655229df2fdcf460763e87f739bf01487d2e0797c5aab732332eb3e",
+        "TEST-com.eagle.smoke.DependencyBudgetSmokeTest.xml": "ab3a828cf23d16144ca146f3c83f9201cd75e632de374de088f7dbeba0d875c3"
+      }
+    },
+    "fixtureGetPass": [
+      3500,
+      5500
+    ],
+    "fixtureGetReject": [
+      3499,
+      5501
+    ],
+    "fixturePostPass": 2999,
+    "fixturePostReject": 3000
+  },
+  "V10": {
+    "floor": "d88f572c",
+    "accepted": "917ae27f",
+    "floorFiles": 68,
+    "acceptedFiles": 69,
+    "reviewDelta": 18,
+    "acceptedDelta": 20,
+    "controlColumns": [
+      "floorOnlyFailures",
+      "bothBaselinesFailures"
+    ]
+  },
+  "V11": {
+    "routes": 18,
+    "providerOnly": 5,
+    "contractFieldsMutated": 7,
+    "routeOrScopeMutations": 12
+  },
+  "V12": {
+    "original": [
+      {
+        "jpa": false,
+        "readiness": [
+          200,
+          200
+        ],
+        "live": 200,
+        "samples": 7
+      },
+      {
+        "jpa": true,
+        "readiness": [
+          200,
+          503,
+          200
+        ],
+        "live": 200,
+        "samples": 33
+      }
+    ],
+    "acme": [
+      {
+        "jpa": false,
+        "readiness": [
+          200,
+          200
+        ],
+        "live": 200,
+        "samples": 6
+      },
+      {
+        "jpa": true,
+        "readiness": [
+          200,
+          503,
+          200
+        ],
+        "live": 200,
+        "samples": 16
+      }
+    ]
+  },
+  "V13": {
+    "guidesChecked": [
+      "file",
+      "message",
+      "userrole"
+    ],
+    "adapterBoundary": "pass",
+    "invalidDependencyRejected": true
+  }
+}

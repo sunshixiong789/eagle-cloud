@@ -10,7 +10,7 @@ import com.eagle.common.tenant.TenantContextErrorCode;
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.system.userrole.domain.port.MemberUserReads;
-import com.eagle.system.tenant.query.TenantMembershipQuery;
+import com.eagle.system.userrole.domain.port.MembershipReads;
 import com.eagle.system.userrole.application.command.CreateRoleCommand;
 import com.eagle.system.userrole.application.command.RoleSearchQuery;
 import com.eagle.system.userrole.application.command.UpdateRoleCommand;
@@ -40,7 +40,7 @@ public class RoleApplicationService implements DataScopeQuery {
 
     private final RoleRepository roleRepository;
     private final MemberUserReads members;
-    private final TenantMembershipQuery tenantMembershipQuery;
+    private final MembershipReads membershipReads;
     private final RoleWriteGuard writes;
 
     private final PlatformTransactionManager transactions;
@@ -86,7 +86,7 @@ public class RoleApplicationService implements DataScopeQuery {
         Role role = findRoleById(id);
         role.assertDeletable();
         // 成员分配先取得同一租户的排他锁，再校验角色。此处共享锁持续到删除提交。
-        if (tenantMembershipQuery.isRoleReferenced(resolveTargetTenantId(), id)) {
+        if (membershipReads.isRoleReferenced(resolveTargetTenantId(), id)) {
             throw SystemErrorCode.ROLE_IN_USE.toConflictException();
         }
         roleRepository.delete(role);
@@ -170,7 +170,7 @@ public class RoleApplicationService implements DataScopeQuery {
         String tenantId = resolveTargetTenantId();
         Role role = findRoleById(id);
         if (!tenantId.equals(role.getTenantId()) || owners.size() > 100 || (!owners.isEmpty()
-                && !tenantMembershipQuery.findMemberRoleIdsByAccountIds(tenantId, owners).keySet().containsAll(owners))) {
+                && !membershipReads.findMemberRoleIdsByAccountIds(tenantId, owners).keySet().containsAll(owners))) {
             throw CommonErrorCode.INVALID_PARAMETER.toDomainException();
         }
         role.configureScope(scope, owners);
@@ -183,7 +183,7 @@ public class RoleApplicationService implements DataScopeQuery {
         if (!tenantId.equals(resolveTargetTenantId())) {
             return new Scope(false, Set.of());
         }
-        Set<Long> ids = tenantMembershipQuery.findMemberRoleIdsByAccountIds(tenantId, Set.of(accountId))
+        Set<Long> ids = membershipReads.findMemberRoleIdsByAccountIds(tenantId, Set.of(accountId))
                 .getOrDefault(accountId, Set.of());
         Set<Long> owners = new HashSet<>();
         for (Role role : roleRepository.findAllById(ids)) {
@@ -198,7 +198,7 @@ public class RoleApplicationService implements DataScopeQuery {
             }
         }
         if (!owners.isEmpty()) {
-            var active = tenantMembershipQuery.findMemberRoleIdsByAccountIds(tenantId, owners);
+            var active = membershipReads.findMemberRoleIdsByAccountIds(tenantId, owners);
             owners.retainAll(active.keySet());
         }
         return new Scope(false, owners);

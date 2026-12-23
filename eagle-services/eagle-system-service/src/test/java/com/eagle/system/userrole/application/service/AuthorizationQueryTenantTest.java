@@ -4,8 +4,7 @@ import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantProperties;
 import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.system.tenant.command.TenantMembershipCommand;
-import com.eagle.system.tenant.query.TenantAuthorizationSnapshot;
-import com.eagle.system.tenant.query.TenantMembershipQuery;
+import com.eagle.system.userrole.domain.port.MembershipReads;
 import com.eagle.system.userrole.application.dto.AuthorizationResult;
 import com.eagle.system.userrole.application.event.AccountDeletedMessage;
 import com.eagle.system.userrole.application.event.AccountRegisteredMessage;
@@ -53,7 +52,7 @@ class AuthorizationQueryTenantTest {
     @Mock
     private RoleRepository roleRepository;
     @Mock
-    private TenantMembershipQuery tenantMembershipQuery;
+    private MembershipReads membershipReads;
     @Mock
     private TenantMembershipCommand tenantMembershipCommand;
     @Mock
@@ -72,7 +71,7 @@ class AuthorizationQueryTenantTest {
     @BeforeEach
     void setUp() {
         authQueryService = new AuthorizationQueryApplicationService(
-                userRepository, roleRepository, tenantMembershipQuery, Optional.empty());
+                userRepository, roleRepository, membershipReads, Optional.empty());
         accountEventService = new AccountEventApplicationService(
                 userRepository, accountLifecycle, roleRepository, adminProperties,
                 tenantMembershipCommand, Optional.empty());
@@ -80,7 +79,7 @@ class AuthorizationQueryTenantTest {
                 userRepository, roleRepository,
                 new UserPageLocalQuery(userRepository, roleRepository),
                 loginHistoryPort, accountQueryPort, adminProperties,
-                tenantMembershipQuery, tenantMembershipCommand, org.mockito.Mockito.mock(MemberUserReads.class));
+                membershipReads, tenantMembershipCommand, org.mockito.Mockito.mock(MemberUserReads.class));
     }
 
     @AfterEach
@@ -104,14 +103,14 @@ class AuthorizationQueryTenantTest {
         void shouldCheckOnlyOriginalTenantAndRolesWhenValidatingGrant() {
             enableMultiTenancy();
             when(userRepository.findByAccountId(42L)).thenReturn(Optional.of(User.create(42L, "alice", null, null)));
-            when(tenantMembershipQuery.resolveAuthorization(42L, "t_acme", false))
-                    .thenReturn(Optional.of(new TenantAuthorizationSnapshot("t_acme", Set.of(20L), true)));
+            when(membershipReads.resolveAuthorization(42L, "t_acme", false))
+                    .thenReturn(Optional.of(new MembershipReads.Selection("t_acme", Set.of(20L), true)));
             when(roleRepository.findAllById(Set.of(20L))).thenReturn(List.of(Role.create("Editor", "editor", null, 1)));
 
             assertThat(authQueryService.isGrantCurrent(42L, "t_acme", List.of("editor"))).isTrue();
             assertThat(authQueryService.isGrantCurrent(42L, "t_acme", List.of("editor", "admin"))).isFalse();
             assertThat(authQueryService.isGrantCurrent(42L, null, List.of("editor"))).isFalse();
-            verify(tenantMembershipQuery, never()).resolveAuthorization(42L, null, false);
+            verify(membershipReads, never()).resolveAuthorization(42L, null, false);
             verifyNoInteractions(tenantMembershipCommand);
         }
 
@@ -119,7 +118,7 @@ class AuthorizationQueryTenantTest {
         @DisplayName("单租户复核默认成员角色时拒绝已被撤回的平台管理员权限")
         void shouldRejectStaleAdminWhenDefaultMembershipChanged() {
             when(userRepository.findByAccountId(42L)).thenReturn(Optional.of(User.create(42L, "alice", null, null)));
-            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(42L)))
+            when(membershipReads.findMemberRoleIdsByAccountIds("0", Set.of(42L)))
                     .thenReturn(Map.of(42L, Set.of(10L)));
             when(roleRepository.findAllById(Set.of(10L))).thenReturn(List.of(Role.create("User", "user", null, 1)));
 
@@ -135,7 +134,7 @@ class AuthorizationQueryTenantTest {
                     new UserProfile("a.png", "Ali", "Alice", null, null));
             Role ops = Role.create("Ops", "operator", null, 1);
             when(userRepository.findByAccountId(42L)).thenReturn(Optional.of(user));
-            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(42L)))
+            when(membershipReads.findMemberRoleIdsByAccountIds("0", Set.of(42L)))
                     .thenReturn(Map.of(42L, Set.of(10L)));
             when(roleRepository.findAllById(Set.of(10L))).thenReturn(List.of(ops));
 
@@ -151,9 +150,9 @@ class AuthorizationQueryTenantTest {
         void shouldResolveFallbackWhenPreferredMembershipIsUnavailable() {
             enableMultiTenancy();
             when(userRepository.findByAccountId(42L)).thenReturn(Optional.of(User.create(42L, "alice", null, null)));
-            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(42L))).thenReturn(Map.of());
-            when(tenantMembershipQuery.resolvePreferred(42L, "closed"))
-                    .thenReturn(Optional.of(new TenantAuthorizationSnapshot("other", Set.of(), true)));
+            when(membershipReads.findMemberRoleIdsByAccountIds("0", Set.of(42L))).thenReturn(Map.of());
+            when(membershipReads.resolvePreferred(42L, "closed"))
+                    .thenReturn(Optional.of(new MembershipReads.Selection("other", Set.of(), true)));
             assertThat(authQueryService.findPreferred(42L, "closed").orElseThrow().tenantId()).isEqualTo("other");
             verifyNoInteractions(tenantMembershipCommand);
         }
@@ -168,10 +167,10 @@ class AuthorizationQueryTenantTest {
             Role disabled = Role.create("Disabled", "disabled", null, 3);
             disabled.disable();
             when(userRepository.findByAccountId(42L)).thenReturn(Optional.of(user));
-            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(42L)))
+            when(membershipReads.findMemberRoleIdsByAccountIds("0", Set.of(42L)))
                     .thenReturn(Map.of());
-            when(tenantMembershipQuery.resolveAuthorization(42L, "t_acme", false))
-                    .thenReturn(Optional.of(new TenantAuthorizationSnapshot("t_acme", Set.of(20L, 21L), true)));
+            when(membershipReads.resolveAuthorization(42L, "t_acme", false))
+                    .thenReturn(Optional.of(new MembershipReads.Selection("t_acme", Set.of(20L, 21L), true)));
             when(roleRepository.findAllById(Set.of(20L, 21L))).thenAnswer(inv -> {
                 assertThat(TenantContextHolder.getTenantId()).isEqualTo("t_acme");
                 return List.of(editor, disabled);
@@ -190,9 +189,9 @@ class AuthorizationQueryTenantTest {
             enableMultiTenancy();
             User user = User.create(42L, "alice", null, null);
             when(userRepository.findByAccountId(42L)).thenReturn(Optional.of(user));
-            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(42L)))
+            when(membershipReads.findMemberRoleIdsByAccountIds("0", Set.of(42L)))
                     .thenReturn(Map.of());
-            when(tenantMembershipQuery.resolveAuthorization(42L, null, false))
+            when(membershipReads.resolveAuthorization(42L, null, false))
                     .thenReturn(Optional.empty());
 
             AuthorizationResult result = authQueryService.findByAccountId(42L, null).orElseThrow();
@@ -211,14 +210,14 @@ class AuthorizationQueryTenantTest {
             Role tenantAdminRole = Role.create("租户管理员", "admin", null, 1);
 
             when(userRepository.findByAccountId(1L)).thenReturn(Optional.of(superUser));
-            when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(1L)))
+            when(membershipReads.findMemberRoleIdsByAccountIds("0", Set.of(1L)))
                     .thenReturn(Map.of(1L, Set.of(1L)));
             when(roleRepository.findAllById(Set.of(1L))).thenAnswer(inv -> {
                 assertThat(TenantContextHolder.getTenantId()).isEqualTo("0");
                 return List.of(superAdminRole);
             });
-            when(tenantMembershipQuery.resolveAuthorization(1L, "t_acme", true))
-                    .thenReturn(Optional.of(new TenantAuthorizationSnapshot("t_acme", Set.of(50L), false)));
+            when(membershipReads.resolveAuthorization(1L, "t_acme", true))
+                    .thenReturn(Optional.of(new MembershipReads.Selection("t_acme", Set.of(50L), false)));
             when(roleRepository.findAllById(Set.of(50L))).thenAnswer(inv -> {
                 assertThat(TenantContextHolder.getTenantId()).isEqualTo("t_acme");
                 return List.of(tenantAdminRole);

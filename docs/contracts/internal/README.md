@@ -26,9 +26,13 @@
 | `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/online-users/by-account/{accountId}` | `SCOPE_sessions.read` | 200 返回 JTI 字符串列表 | — |
 | `eagle-auth-service` | `eagle-system-service` | `DELETE` | `/internal/online-users/{tokenId}` | `SCOPE_sessions.revoke` | 必填 actorId、requestId，由 System 从当前操作人和请求上下文提取。先升级调用端，强退结果与审计按请求关联 | — |
 | `eagle-auth-service` | `eagle-system-service` | `GET` | `/internal/account-blacklist/{accountId}` | `SCOPE_blacklist.read` | 200 返回黑名单记录；204 无记录 | [auth-account-blacklist.json](auth-account-blacklist.json) |
-| `eagle-system-service` | `eagle-auth-service` | `GET` | `/internal/authorization/{accountId}` | `SCOPE_internal.authz.read` | 只读。显式 tenantId 优先，无指定租户时 Auth 可传 preferredTenantId，失效成员按可用成员排序回退。404 表示不存在 | [system-authorization-view.json](system-authorization-view.json) |
-| `eagle-system-service` | `eagle-auth-service` | `POST` | `/internal/users/from-account` | `SCOPE_internal.users.sync` | 204 幂等同步创建（与 `AccountRegistered.json` 同构）。缺少 accountId 或用户名为空白返回 400 | [../AccountRegistered.json](../AccountRegistered.json) |
-| `eagle-system-service` | `eagle-auth-service` | `DELETE` | `/internal/users/from-account/{accountId}` | `SCOPE_internal.users.sync` | 204 幂等同步删除 | — |
+| `eagle-auth-service` | `eagle-system-service` | `POST` | `/internal/account-blacklist/batch` | `SCOPE_blacklist.read` | 只读，按 accountIds 批查，200 返回命中记录数组 | [请求](auth-account-blacklist-batch-request.json) / [响应](auth-account-blacklist-batch-response.json) |
+| `eagle-system-service` | `eagle-auth-service` | `GET` | `/internal/authorization/{accountId}` | `SCOPE_authorization.read` | 只读。显式 tenantId 优先，无指定租户时 Auth 可传 preferredTenantId，失效成员按可用成员排序回退。404 表示不存在 | [无租户](system-authorization-view.json) / [有租户](system-authorization-tenant-view.json) |
+| `eagle-system-service` | `eagle-auth-service` | `POST` | `/internal/users/from-account` | `SCOPE_users.sync` | 204 幂等同步创建（与 `AccountRegistered.json` 同构）。缺少 accountId 或用户名为空白返回 400 | [../AccountRegistered.json](../AccountRegistered.json) |
+| `eagle-system-service` | `eagle-auth-service` | `DELETE` | `/internal/users/from-account/{accountId}` | `SCOPE_users.sync` | 204 幂等同步删除 | — |
+
+两条 from-account 接口仅保留兼容。当前账号创建和删除经 Outbox 投递事件，禁止补发 HTTP 写请求。
+执行 python3 -B deploy/verification/rules.py 校对台账、服务端路由、调用端声明、授权规则及机器客户端权限。
 
 ## 兼容性规则
 

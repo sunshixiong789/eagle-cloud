@@ -2,8 +2,7 @@ package com.eagle.system.userrole.application.service;
 
 import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
-import com.eagle.system.tenant.query.TenantAuthorizationSnapshot;
-import com.eagle.system.tenant.query.TenantMembershipQuery;
+import com.eagle.system.userrole.domain.port.MembershipReads;
 import com.eagle.system.userrole.application.dto.AuthorizationResult;
 import com.eagle.system.userrole.domain.model.Role;
 import com.eagle.system.userrole.domain.model.User;
@@ -41,18 +40,18 @@ public class AuthorizationQueryApplicationService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
-    private final TenantMembershipQuery tenantMembershipQuery;
+    private final MembershipReads membershipReads;
     private final @Nullable PlatformTransactionManager transactionManager;
 
     @Autowired
     public AuthorizationQueryApplicationService(
             UserRepository userRepository,
             RoleRepository roleRepository,
-            TenantMembershipQuery tenantMembershipQuery,
+            MembershipReads membershipReads,
             Optional<PlatformTransactionManager> transactionManager) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
-        this.tenantMembershipQuery = tenantMembershipQuery;
+        this.membershipReads = membershipReads;
         this.transactionManager = transactionManager != null ? transactionManager.orElse(null) : null;
     }
 
@@ -107,7 +106,7 @@ public class AuthorizationQueryApplicationService {
 
         if (!TenantRuntime.isEnabled()) {
             String defaultTenantId = TenantRuntime.getDefaultTenantId();
-            Set<Long> roleIds = tenantMembershipQuery.findMemberRoleIdsByAccountIds(
+            Set<Long> roleIds = membershipReads.findMemberRoleIdsByAccountIds(
                             defaultTenantId, Set.of(accountId))
                     .getOrDefault(accountId, Set.of());
             Set<String> roleCodes = roleIds.isEmpty()
@@ -117,14 +116,14 @@ public class AuthorizationQueryApplicationService {
         }
 
         boolean isPlatformSuperAdmin = isPlatformSuperAdmin(accountId);
-        Optional<TenantAuthorizationSnapshot> snapshotOpt = preferred == null
-                ? tenantMembershipQuery.resolveAuthorization(accountId, requestedTenantId, isPlatformSuperAdmin)
-                : tenantMembershipQuery.resolvePreferred(accountId, preferred);
+        Optional<MembershipReads.Selection> snapshotOpt = preferred == null
+                ? membershipReads.resolveAuthorization(accountId, requestedTenantId, isPlatformSuperAdmin)
+                : membershipReads.resolvePreferred(accountId, preferred);
         if (snapshotOpt.isEmpty()) {
             return Optional.of(new AuthorizationResult(profile.name(), profile.avatar(), Set.of(), null));
         }
 
-        TenantAuthorizationSnapshot snapshot = snapshotOpt.get();
+        MembershipReads.Selection snapshot = snapshotOpt.get();
         Set<String> roleCodes = new LinkedHashSet<>();
         if (!snapshot.roleIds().isEmpty()) {
             roleCodes.addAll(loadActiveRoleCodesInTenant(snapshot.tenantId(), snapshot.roleIds()));
@@ -138,7 +137,7 @@ public class AuthorizationQueryApplicationService {
 
     private boolean isPlatformSuperAdmin(Long accountId) {
         String defaultTenantId = TenantRuntime.getDefaultTenantId();
-        Map<Long, Set<Long>> roleMap = tenantMembershipQuery.findMemberRoleIdsByAccountIds(
+        Map<Long, Set<Long>> roleMap = membershipReads.findMemberRoleIdsByAccountIds(
                 defaultTenantId, Set.of(accountId));
         Set<Long> defaultRoleIds = roleMap.get(accountId);
         if (defaultRoleIds == null || defaultRoleIds.isEmpty()) {

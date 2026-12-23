@@ -1,6 +1,6 @@
 # Eagle Cloud 2.x 架构与交付
 
-**2026-12-22 第五次复评**　基线 `b7ce1d24` · [17 维核查与 V01–V13 关闭条件](Eagle-Cloud-五次复评.md) · [实测和对照记录](verification/2026-12-22-V-review.json)。[V01 恢复对账](verification/2026-12-22-V01.md)已通过三规格本机验收，详见[逐表实测](verification/2026-12-22-V01.json)。[V02–V07 六项 P1](verification/2026-12-23-V02-V07.md) 已通过本机验收，候选 `4574b16f` 三批各 38 项通过，详见[逐批证据](verification/2026-12-23-V02-V07.json)。剩余 V08–V13 六项 P2。保持候选，暂停生产切流。R05、R06 物理双机仍单列待验。
+**2026-12-22 第五次复评**　基线 `b7ce1d24` · [17 维核查与 V01–V13 关闭条件](Eagle-Cloud-五次复评.md) · [实测和对照记录](verification/2026-12-22-V-review.json)。[V01 恢复对账](verification/2026-12-22-V01.md)已通过三规格本机验收，详见[逐表实测](verification/2026-12-22-V01.json)。[V02–V07 六项 P1](verification/2026-12-23-V02-V07.md) 已通过本机验收，候选 `4574b16f` 三批各 38 项通过，详见[逐批证据](verification/2026-12-23-V02-V07.json)。[V08–V13 六项 P2](verification/2026-12-23-V08-V13.md) 已通过本机验收，详见[实测摘要](verification/2026-12-23-V08-V13.json)。保持候选，暂停生产切流。R05、R06 物理双机仍单列待验。
 
 **2026-12-22 第四次复评**　基线 `d6d82146` · [17 维核查与 U01–U12 关闭条件](Eagle-Cloud-四次复评.md) · [本机实测和对照记录](verification/2026-12-22-U-review.json)。[U01–U03 三项 P0](verification/2026-12-22-U01-U03.md) 均通过本机验收和候选报告复算，详见[实测记录](verification/2026-12-22-U01-U03.json)。[U04–U09 六项 P1](verification/2026-12-22-U04-U09.md) 已通过本机验收，详见[实测记录](verification/2026-12-22-U04-U09.json)。[U10–U12 三项 P2](verification/2026-12-22-U10-U12.md) 已通过本机验收，四组 38 项同批通过，[脱敏报告复核](verification/2026-12-22-U10-U12.json)拒绝 27 个错误样本。R05、R06 物理双机继续单列待验，尚未批准生产切流。
 

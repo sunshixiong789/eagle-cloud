@@ -230,6 +230,7 @@ class MultiTenancySmokeTest {
             systems = List.of(gateway);
             refreshEndpoint = gateway;
         }
+        MessageReadProbe.verify(systems, aliceAlphaToken, aliceBetaToken);
         verifyDashboardScope(systems, adminToken, aliceAlphaToken);
         OnlineScopeProbe.verify(gateway, adminToken, aliceAlphaToken);
         verifyAnnouncementPrecision(gateway, tenantAlpha, aliceAccountId, aliceAlphaToken, aliceBetaToken, systems);

@@ -35,15 +35,17 @@ core/
 | `com.eagle.system.operations` | eagle-system-service | `log::query`、`userrole::query` |
 | `com.eagle.system.log` | eagle-system-service | `base::dead-letter`（对外提供 `query`） |
 | `com.eagle.system.dictionary` | eagle-system-service | `{}`（完全隔离） |
-| `com.eagle.system.file` | eagle-system-service | `{}`（完全隔离） |
-| `com.eagle.system.message` | eagle-system-service | `{}`（完全隔离，对外发布 `event`、`announcement-event`） |
+| `com.eagle.system.file` | eagle-system-service | `userrole::query`、`tenant::query` |
+| `com.eagle.system.message` | eagle-system-service | `tenant::query`（对外发布 `event`、`announcement-event`） |
 | `com.eagle.system.realtime` | eagle-system-service | `message::event`、`message::announcement-event` |
 | `com.eagle.auth.core` | **eagle-auth-service** | `{}`（完全隔离） |
+
+成员读取经 `userrole` 自有端口 `MembershipReads` 和 `TenantMembershipReadAdapter` 接入 `tenant::query`。角色初始化器 `RoleDataInitializer` 也使用该端口。成员写协同沿用 `tenant::command` 与反转的 `tenant::port`，保持原事务边界。
 
 由此推出两条：
 
 - **system ↔ auth 是跨服务调用**，走各自业务域内部的 HTTP ACL 客户端（`infrastructure/remote/` + `infrastructure/adapter/`）与集成事件，**不是** `auth::port` 这类 Named Interface
-- `base`、`tenant`、`dictionary`、`file`、`message` 与 `auth.core` 已声明 `{}`，**新增任何跨模块 import 都会让架构测试失败** —— 需要协作就用「上游 OHS + 下游 ACL」、反转 `port` 或走领域事件，不要去放宽反向依赖
+- `base`、`tenant`、`dictionary` 与 `auth.core` 已声明 `{}`，**新增任何跨模块 import 都会让架构测试失败** —— 需要协作就用「上游 OHS + 下游 ACL」、反转 `port` 或走领域事件，不要去放宽反向依赖
 
 ## 领域与模块间通信规范（统一决策矩阵）
 

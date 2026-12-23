@@ -12,7 +12,13 @@ python3 -B deploy/verification/coverage_tiers.py --check
 python3 -B deploy/verification/redis_compat.py
 ```
 
-[分级脚本](coverage_tiers.py)写出 `build/reports/coverage-tiers.md`。CI 在 Gradle 的模块指令和领域包分支检查之后，对照[已审查的计数](coverage-baseline.json)逐文件校验安全关键、核心领域、应用服务和列明的关键适配器。已有文件的覆盖比例不得下降。新增文件或净增分支的命中率，安全关键和核心领域至少 85%，其余至少 75%。比较采用未取整计数，净增命中按新旧总命中数之差计算，无法单独识别同一文件内等量替换的分支。文件消失、改名、取消全部分支或改变排除项时，人工核对源码及 XML 后随变更审查基线。禁止用删测试、加排除或自动覆盖基线消除异常。
+[分级脚本](coverage_tiers.py)写出 `build/reports/coverage-tiers.md`。CI 在 Gradle 的模块指令和领域包分支检查之后，同时对照[固定下限](coverage-floor.json)和[上次签收的计数](coverage-baseline.json)逐文件校验安全关键、核心领域、应用服务和列明的关键适配器。已有文件的覆盖比例不得下降。新增文件或净增分支的命中率，安全关键和核心领域至少 85%，其余至少 75%。比较采用未取整计数，净增命中按新旧总命中数之差计算，无法单独识别同一文件内等量替换的分支。文件消失、改名、取消全部分支或改变排除项时，人工核对源码及 XML 后随变更审查基线。禁止用删测试、加排除或自动覆盖基线消除异常。
+
+固定下限保留 `d88f572c` 的 68 个文件。上次签收为 `917ae27f` 的 69 个文件，含 RedisBlacklistCacheStore。先检查签收计数自身不低于固定下限，再将本次完整 XML 分别与两者比较。只允许人工审查后使用已验收版本的计数推进对照，禁止从待测构建写回。
+
+## 站内信已读并发
+
+逐个执行 `:eagle-services:eagle-smoke-test:liteSelectionAuditProbe`、`haSelectionAuditProbe`、`servicesSelectionAuditProbe`（后二者使用同一任务前缀）。等待两个 PostgreSQL 后端进入锁等待后放行，检查单条与单条、单条与全部的两个顺序、串行重试、版本、未读数及跨收件人和跨租户隔离。HA 和三服务使用两副本，Lite 使用单副本双连接。多租户冒烟也执行相同断言。
 
 ## 生产消息通道
 
@@ -206,9 +212,8 @@ System 和单体从共享库定时读取已耗尽且租约到期的数量 `eagle
 python3 -B deploy/verification/membership.py
 
 ./gradlew verifyServiceTemplate
-./gradlew -p build/verify-service-template/eagle-sample-service bootJar
-./gradlew -p build/verify-service-template/eagle-sample-service/build/minimal bootJar
 python3 -B deploy/verification/service_discovery.py
+python3 -B deploy/verification/service_discovery.py --readiness
 ```
 
-成员诊断从 System 包加载实际适配器，在历史库装载合成数据，应用全部迁移后对比千、万、十万成员。输出页内传递的键数、语句占位符数、当前线程累计分配字节及小租户查询 P95，完整执行计划保存在 `build/reports/membership-plans.log`。分配字节不代表存活堆大小。服务探针分别验证两份生成包的 Consul 注册、异常重启、双副本扩容与摘除。
+成员诊断从 System 包加载实际适配器，在历史库装载合成数据，应用全部迁移后对比千、万、十万成员。输出页内传递的键数、语句占位符数、当前线程累计分配字节及小租户查询 P95，完整执行计划保存在 `build/reports/membership-plans.log`。分配字节不代表存活堆大小。服务探针分别验证两份生成包的 Consul 注册、异常重启、双副本扩容与摘除。使用 `--readiness` 时独立检查就绪和存活。最小样例不启动数据库，JPA 样例停启本轮创建的 PostgreSQL，检查就绪按 200、503、200 变化且存活始终为 200。

@@ -29,6 +29,7 @@ EXTRA = {"TenantAvailabilityQueryImpl", "TenantMembershipCommandImpl", "FileUplo
          "AnnouncementCache", "LogMask", "RedisBlacklistCacheStore", "AbstractAmqpListener",
          "GatewayExceptionHandler", "TenantTrafficInterceptor", "UploadLimitAdvice"}
 BASELINE = Path(__file__).with_name("coverage-baseline.json")
+FLOOR = Path(__file__).with_name("coverage-floor.json")
 
 
 def critical_files(module, packages):
@@ -69,6 +70,14 @@ def regressions(previous, current):
     for key in sorted(previous.keys() - current.keys()):
         failures.append(f"{key} 已消失，核查删除、重命名和排除项")
     return failures
+
+
+def check_baselines(current, floor, accepted):
+    # 两版均来自已审查提交，不以本次待测 XML 重写。删除、改名和新增分支同时对照两版。
+    invalid = regressions(floor, accepted)
+    if invalid:
+        raise ValueError("签收基线低于固定下限：" + "，".join(invalid))
+    return list(dict.fromkeys(regressions(accepted, current) + regressions(floor, current)))
 
 
 def report(root=ROOT, critical=None):
@@ -119,8 +128,9 @@ if __name__ == "__main__":
     files = {}
     body = report(critical=files)
     baseline = json.loads(BASELINE.read_text())
-    failed = regressions(baseline["files"], files)
-    body += f'\n## 关键文件分支差异\n\n基线 {baseline["revision"]}，本次 {len(files)} 个文件，异常 {len(failed)} 项。\n'
+    floor = json.loads(FLOOR.read_text())
+    failed = check_baselines(files, floor["files"], baseline["files"])
+    body += f'\n## 关键文件分支差异\n\n固定下限 {floor["revision"]}，上次签收 {baseline["revision"]}，本次 {len(files)} 个文件，异常 {len(failed)} 项。\n'
     body += "".join(f"\n- {line}" for line in failed)
     path.write_text(body.rstrip() + "\n")
     print(path)

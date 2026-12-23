@@ -8,7 +8,7 @@ import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantProperties;
 import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.system.tenant.command.TenantMembershipCommand;
-import com.eagle.system.tenant.query.TenantMembershipQuery;
+import com.eagle.system.userrole.domain.port.MembershipReads;
 import com.eagle.system.userrole.application.command.UserSearchQuery;
 import com.eagle.system.userrole.application.dto.AssignedRoleView;
 import com.eagle.system.userrole.application.dto.UserView;
@@ -67,7 +67,7 @@ class UserRoleTenantScopingTest {
     @Mock
     private AccountQueryPort accountsPort;
     @Mock
-    private TenantMembershipQuery tenantMembershipQuery;
+    private MembershipReads membershipReads;
     @Mock
     private TenantMembershipCommand tenantMembershipCommand;
 
@@ -92,9 +92,9 @@ class UserRoleTenantScopingTest {
                 loginHistoryPort,
                 accountsPort,
                 adminProperties,
-                tenantMembershipQuery,
+                membershipReads,
                 tenantMembershipCommand, reads);
-        roleService = new RoleApplicationService(roleRepository, reads, tenantMembershipQuery, mock(RoleWriteGuard.class),
+        roleService = new RoleApplicationService(roleRepository, reads, membershipReads, mock(RoleWriteGuard.class),
                 mock(org.springframework.transaction.PlatformTransactionManager.class));
         statisticsService = new UserRoleStatisticsApplicationService(
                 userRepository, roleRepository, adminProperties, accountsPort, reads);
@@ -117,7 +117,7 @@ class UserRoleTenantScopingTest {
         when(reads.active("t-alpha")).thenReturn(Specification.unrestricted());
         when(userRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(alice), pageable, 1));
-        when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("t-alpha", Set.of(1001L)))
+        when(membershipReads.findMemberRoleIdsByAccountIds("t-alpha", Set.of(1001L)))
                 .thenReturn(Map.of(1001L, Set.of(30L)));
         when(roleRepository.findAllById(Set.of(30L))).thenReturn(List.of(role));
         when(accountsPort.findAccounts(Set.of(1001L))).thenReturn(List.of());
@@ -177,7 +177,7 @@ class UserRoleTenantScopingTest {
         TenantContextHolder.setTenantId("t-alpha");
         User outsider = createUser(20L, 2002L, "outsider");
         when(userRepository.findById(20L)).thenReturn(Optional.of(outsider));
-        when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("t-alpha", List.of(2002L)))
+        when(membershipReads.findMemberRoleIdsByAccountIds("t-alpha", List.of(2002L)))
                 .thenReturn(Map.of());
 
         assertThatThrownBy(() -> userService.getUserById(20L))
@@ -193,7 +193,7 @@ class UserRoleTenantScopingTest {
         User member = createUser(10L, 1001L, "alice");
         Role role = createRole(31L, "编辑", "editor");
         when(userRepository.findById(10L)).thenReturn(Optional.of(member));
-        when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("t-alpha", List.of(1001L)))
+        when(membershipReads.findMemberRoleIdsByAccountIds("t-alpha", List.of(1001L)))
                 .thenReturn(Map.of(1001L, Set.of(31L)));
         when(roleRepository.findAllById(Set.of(31L))).thenReturn(List.of(role));
 

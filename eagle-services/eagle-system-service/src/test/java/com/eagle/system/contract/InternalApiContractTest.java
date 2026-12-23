@@ -55,6 +55,22 @@ class InternalApiContractTest {
     void authorizationViewMatchesContract() throws IOException {
         var view = new AuthorizationView("Alice", "https://cdn/a.png", Set.of("admin"));
         assertMatchesContract(view, "system-authorization-view.json");
+        assertMatchesContract(new AuthorizationView("Alice", "https://cdn/a.png", Set.of("admin"), "t-alpha"),
+                "system-authorization-tenant-view.json");
+    }
+
+    @Test
+    @DisplayName("黑名单批查发送账号集合并完整读取命中数组")
+    void shouldReadMatchesWhenLookingUpBlacklistBatch() throws Exception {
+        var method = AuthAccountBlacklistClient.class.getMethod("findBatchByAccountIds",
+                AccountBatchRequest.class);
+        assertThat(method.getReturnType()).isEqualTo(List.class);
+        var response = (java.lang.reflect.ParameterizedType) method.getGenericReturnType();
+        assertThat(response.getActualTypeArguments()).containsExactly(AccountBlacklistSnapshot.class);
+        var request = new AccountBatchRequest(new LinkedHashSet<>(List.of(1001L, 1002L)));
+        assertMatchesContract(request, "auth-account-blacklist-batch-request.json");
+        assertThat(readContract("auth-account-blacklist-batch-response.json", AccountBlacklistSnapshot[].class))
+                .containsExactly(new AccountBlacklistSnapshot(10L, "1001"));
     }
 
     @Test

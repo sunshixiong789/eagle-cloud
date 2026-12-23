@@ -215,8 +215,8 @@ eagleCoverage {
 
 ## 统一 SaaS 生成服务的生产撤权
 
-最小模板也包含 Redis Starter。生产连接 Auth 使用的同一撤权库和键前缀，配置 `eagle.resource-server.token-blacklist.fail-open=false`。缺少令牌标识、Redis Bean 或可用校验结果时拒绝访问。就绪探针包含 Redis。新服务接入前执行 `verifyServiceTemplate`，覆盖最小与完整特性两组。既有生成服务需要同步上述依赖、配置及行为测试。
+最小模板也包含 Redis Starter。生产连接 Auth 使用的同一撤权库和键前缀，配置 `eagle.resource-server.token-blacklist.fail-open=false`。缺少令牌标识、Redis Bean 或可用校验结果时拒绝访问。就绪探针始终包含 Redis，启用 JPA（含 Outbox 隐式启用）时同时检查 db。存活组不依赖数据库。新服务接入前执行 `verifyServiceTemplate`，覆盖最小与完整特性两组。既有生成服务需要同步上述依赖、配置及行为测试。
 
 ## 生产注册与接入复核
 
-独立进程使用 prod、可路由的 CONSUL_INSTANCE_IP、业务 SERVER_PORT 和管理 MANAGEMENT_PORT。注册 ID 由服务名、发现地址和业务端口组成。升级随机 ID 的旧模板时逐副本摘旧、重启、核对 readiness 和 passing 端点，检查业务、审计、Outbox 的 Flyway 列表缩进一致。单体通过 eagle-monolith-service 聚合，合并扫描、配置、OpenAPI 和路由前缀。底座验收同时覆盖 monolithSmokeTest、monolithHaSmokeTest 和 smokeTest，生成服务执行 verifyServiceTemplate 后分别打包完整和最小样例，再用 deploy/verification/service_discovery.py 验证注册数。
+独立进程使用 prod、可路由的 CONSUL_INSTANCE_IP、业务 SERVER_PORT 和管理 MANAGEMENT_PORT。注册 ID 由服务名、发现地址和业务端口组成。升级随机 ID 的旧模板时逐副本摘旧、重启、核对 readiness 和 passing 端点，检查业务、审计、Outbox 的 Flyway 列表缩进一致。单体通过 eagle-monolith-service 聚合，合并扫描、配置、OpenAPI 和路由前缀。底座验收同时覆盖 monolithSmokeTest、monolithHaSmokeTest 和 smokeTest，生成服务执行 verifyServiceTemplate 会打包完整和最小样例。用 python3 -B deploy/verification/service_discovery.py 验证注册数，加 --readiness 实测临时数据库断开与恢复。

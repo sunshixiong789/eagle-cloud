@@ -17,7 +17,7 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from release import quality
-from verification import cache_evidence
+from verification import cache_evidence, dependency_evidence
 
 PORTS = {"gateway": 8080, "auth": 9090, "system": 8082, "monolith": 8080}
 MULTI = "MultiTenancySmokeTest"
@@ -36,6 +36,16 @@ DIGEST = r"sha256:[a-f0-9]{64}"
 def require(valid, message):
     if not valid:
         raise ValueError(message)
+
+
+def parse_manifest(raw):
+    # JSON 默认保留最后一个同名字段，会让前面越界的耗时在验收前消失。
+    def unique(pairs):
+        result = dict(pairs)
+        require(len(result) == len(pairs), "候选清单包含重复字段")
+        return result
+
+    return json.loads(raw, object_pairs_hook=unique)
 
 
 def read(*args):
@@ -155,10 +165,11 @@ def report(task, folder, manifest):
     if task != "failureSmokeTest":
         cache_evidence.verify(samples)
         evidence["cache"] = samples
-    if "previous" in manifest:
+    if task == "failureSmokeTest" or "previous" in manifest:
         from verification.evidence import collect
         evidence = collect(task, folder.parent)
         verify_metrics(task, evidence)
+    if "previous" in manifest:
         required_previous = expected - {"gateway"}
         require(rollback == {name: manifest["previous"]["images"][name] for name in required_previous},
                 "缺少实跑的回退镜像或与清单不符")
@@ -173,6 +184,7 @@ def gate(manifest, reports):
     for name, data in manifest["images"].items():
         require(re.fullmatch(r".+/eagle-" + name + r"-service@" + DIGEST, data["ref"])
                 and re.fullmatch(DIGEST, data["id"]), "候选摘要无效")
+    verify_metrics("failureSmokeTest", reports["failureSmokeTest"]["performance"])
     for task in SUITES:
         require(reports[task] == report(task, RESULTS / task, manifest), "报告与原始证据不一致")
 
@@ -186,8 +198,8 @@ def verify_metrics(task, metrics):
         return metrics[key][0]
 
     if task == "failureSmokeTest":
-        require(sorted((m["method"], m["attempts"], m["recovered"]) for m in metrics["rest"]) ==
-                [("GET", 3, 204), ("POST", 1, 204)] and single("nested") ==
+        dependency_evidence.verify(metrics.get("rest"))
+        require(single("nested") ==
                 {"outer": 8, "inner": 8, "active": 16, "max": 20, "waiting": 0, "committed": 8, "rolledBack": 8},
                 "故障恢复证据不完整")
         return
@@ -228,7 +240,7 @@ def validate_previous(raw, sha, version, registry, trusted_checksum):
     require(re.fullmatch(r"(127\.0\.0\.1:[0-9]+|ghcr\.io/[a-z0-9-]+)", registry), "回退仓库无效")
     checksum = hashlib.sha256(raw).hexdigest()
     require(checksum == trusted_checksum, "回退清单与受保护的摘要不符")
-    previous = json.loads(raw)
+    previous = parse_manifest(raw)
     require(previous["promoted"] is True and previous["sha"] != sha and previous["version"] != version
             and re.fullmatch("[0-9a-f]{40}", previous["sha"]) and set(previous["images"]) == set(PORTS),
             "回退目标必须是完整的历史推广版本")
@@ -310,14 +322,17 @@ def archive_reports(destination, results, manifest, reports):
                     row = cache_evidence.parse(line)
                     samples.append(row)
                     markers.append(cache_evidence.PREFIX + " ".join(f"{k}={v}" for k, v in row.items()))
-                elif "previous" in manifest and line.startswith("P1_EVIDENCE "):
+                elif (task == "failureSmokeTest" or "previous" in manifest) and line.startswith("P1_EVIDENCE "):
                     # 已经由 collect 按场景、字段和取值白名单检查。
                     markers.append(line)
             ET.SubElement(root, "system-out").text = "\n".join(markers)
             content = ET.tostring(root, encoding="utf-8", xml_declaration=True)
             (folder / name).write_bytes(content)
             digests[task][name] = hashlib.sha256(content).hexdigest()
-        if task != "failureSmokeTest":
+        if task == "failureSmokeTest":
+            verify_metrics(task, data["performance"])
+            require(report(task, folder, manifest)["performance"] == data["performance"], "归档依赖样本与采集结果不一致")
+        else:
             cache_evidence.verify(samples)
             require(samples == data["performance"].get("cache"), "归档缓存样本与采集结果不一致")
     return digests
@@ -342,6 +357,8 @@ def verify_reports(directory, manifest):
             xml = ET.fromstring(content)
             require(xml.get("source_sha256") == expected["files"][file.name] and xml.get("task") == task
                     and all(xml.get(k) == manifest[k] for k in ("run", "sha")), "报告来源、规格或批次不符")
+        if task == "failureSmokeTest":
+            verify_metrics(task, expected["performance"])
         require(report(task, folder, manifest) == dict(expected, files=manifest["junit"][task]),
                 "归档报告与候选结论不符")
 

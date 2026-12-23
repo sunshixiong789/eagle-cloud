@@ -2,7 +2,7 @@ package com.eagle.system.userrole.interfaces.controller;
 
 import com.eagle.system.userrole.domain.port.RoleWriteGuard;
 import com.eagle.system.tenant.command.TenantMembershipCommand;
-import com.eagle.system.tenant.query.TenantMembershipQuery;
+import com.eagle.system.userrole.domain.port.MembershipReads;
 import com.eagle.system.userrole.application.service.AuthorizationQueryApplicationService;
 import com.eagle.system.userrole.application.service.RoleApplicationService;
 import com.eagle.system.userrole.application.service.UserApplicationService;
@@ -72,7 +72,7 @@ class UserRoleHttpContractTest {
     @MockitoBean org.springframework.transaction.PlatformTransactionManager transactions;
     @MockitoBean AccountQueryPort accounts;
     @MockitoBean LoginHistoryPort loginHistoryPort;
-    @MockitoBean TenantMembershipQuery tenantMembershipQuery;
+    @MockitoBean MembershipReads membershipReads;
     @MockitoBean TenantMembershipCommand tenantMembershipCommand;
     private MockMvc mvc;
 
@@ -99,9 +99,9 @@ class UserRoleHttpContractTest {
         when(userRepository.findByAccountId(42L)).thenReturn(Optional.of(user));
         when(roleRepository.findById(3L)).thenReturn(Optional.of(role));
         when(roleRepository.findAllById(Set.of(3L))).thenReturn(List.of(role));
-        when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", List.of(42L)))
+        when(membershipReads.findMemberRoleIdsByAccountIds("0", List.of(42L)))
                 .thenReturn(Map.of(42L, Set.of(3L)));
-        when(tenantMembershipQuery.findMemberRoleIdsByAccountIds("0", Set.of(42L)))
+        when(membershipReads.findMemberRoleIdsByAccountIds("0", Set.of(42L)))
                 .thenReturn(Map.of(42L, Set.of(3L)));
 
         mvc.perform(get("/users/7")).andExpect(status().isOk())

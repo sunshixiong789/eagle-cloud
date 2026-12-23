@@ -5,9 +5,9 @@ import json
 from pathlib import Path
 
 if __package__:
-    from .candidate import require, verify_reports
+    from .candidate import parse_manifest, require, verify_reports
 else:
-    from candidate import require, verify_reports
+    from candidate import parse_manifest, require, verify_reports
 
 
 def review(directory, expected):
@@ -15,7 +15,7 @@ def review(directory, expected):
     require(path.is_file() and not path.is_symlink(), "缺少候选清单")
     raw = path.read_bytes()
     require(hashlib.sha256(raw).hexdigest() == expected, "候选清单与指定摘要不符")
-    manifest = json.loads(raw)
+    manifest = parse_manifest(raw)
     verify_reports(directory, manifest)
     return {k: manifest[k] for k in ("sha", "run", "version", "promoted", "junit")}
 

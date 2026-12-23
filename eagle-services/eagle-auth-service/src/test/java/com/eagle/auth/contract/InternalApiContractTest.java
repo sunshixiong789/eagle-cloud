@@ -92,11 +92,46 @@ class InternalApiContractTest {
     }
 
     @Test
+    @DisplayName("黑名单批查请求使用账号集合，响应返回命中数组")
+    void shouldMatchContractWhenLookingUpBlacklistBatch() throws Exception {
+        var method = AccountBlacklistInternalController.class.getMethod("findAccountBlacklists",
+                AccountBlacklistInternalController.AccountBatchRequest.class);
+        assertThat(method.getReturnType()).isEqualTo(List.class);
+        var response = (java.lang.reflect.ParameterizedType) method.getGenericReturnType();
+        assertThat(response.getActualTypeArguments()).containsExactly(AccountBlacklistInfo.class);
+        var request = new AccountBlacklistInternalController.AccountBatchRequest(
+                new LinkedHashSet<>(List.of(1001L, 1002L)));
+        assertMatchesContract(request, "auth-account-blacklist-batch-request.json");
+        assertMatchesContract(List.of(new AccountBlacklistInfo(10L, "1001")), "auth-account-blacklist-batch-response.json");
+    }
+
+    @Test
+    @DisplayName("旧客户端省略租户，新客户端按声明传入可选租户")
+    void shouldOmitTenantWhenCallingLegacyAuthorization() throws Exception {
+        var client = org.mockito.Mockito.mock(SystemAuthorizationClient.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        client.findByAccountId(1001L);
+        org.mockito.Mockito.verify(client).findByAccountId(1001L, null);
+        var method = SystemAuthorizationClient.class.getMethod("findByAccountId", Long.class, String.class);
+        var tenant = method.getParameters()[1].getAnnotation(org.springframework.web.bind.annotation.RequestParam.class);
+        assertThat(tenant.value()).isEqualTo("tenantId");
+        assertThat(tenant.required()).isFalse();
+    }
+
+    @Test
     @DisplayName("Consumer: AuthorizationInfoDto 可反序列化 system-service 授权契约且容忍未知字段")
     void authorizationInfoDtoReadsContractAndIgnoresUnknownFields() throws IOException {
         try (var stream = getClass().getResourceAsStream("/internal-contracts/system-authorization-view.json")) {
             assertThat(stream).isNotNull();
             AuthorizationInfoDto dto = MAPPER.readValue(stream, AuthorizationInfoDto.class);
+            assertThat(dto.name()).isEqualTo("Alice");
+            assertThat(dto.avatar()).isEqualTo("https://cdn/a.png");
+            assertThat(dto.roleCodes()).containsExactly("admin");
+            assertThat(dto.tenantId()).isNull();
+        }
+        try (var stream = getClass().getResourceAsStream("/internal-contracts/system-authorization-tenant-view.json")) {
+            assertThat(stream).isNotNull();
+            AuthorizationInfoDto dto = MAPPER.readValue(stream, AuthorizationInfoDto.class);
+            assertThat(dto.tenantId()).isEqualTo("t-alpha");
             assertThat(dto.name()).isEqualTo("Alice");
             assertThat(dto.avatar()).isEqualTo("https://cdn/a.png");
             assertThat(dto.roleCodes()).containsExactly("admin");

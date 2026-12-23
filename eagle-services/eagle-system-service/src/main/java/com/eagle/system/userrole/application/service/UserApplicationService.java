@@ -6,7 +6,7 @@ import com.eagle.common.tenant.TenantContextHolder;
 import com.eagle.common.tenant.TenantRuntime;
 import com.eagle.system.tenant.command.TenantMembershipCommand;
 import com.eagle.system.userrole.domain.port.MemberUserReads;
-import com.eagle.system.tenant.query.TenantMembershipQuery;
+import com.eagle.system.userrole.domain.port.MembershipReads;
 import com.eagle.system.userrole.application.command.UpdateProfileCommand;
 import com.eagle.system.userrole.application.command.UpdateUserCommand;
 import com.eagle.system.userrole.application.command.UserSearchQuery;
@@ -75,7 +75,7 @@ public class UserApplicationService {
     private final LoginHistoryPort loginHistoryPort;
     private final AccountQueryPort accountsPort;
     private final AdminProperties adminProperties;
-    private final TenantMembershipQuery tenantMembershipQuery;
+    private final MembershipReads membershipReads;
     private final TenantMembershipCommand tenantMembershipCommand;
     private final MemberUserReads members;
 
@@ -175,7 +175,7 @@ public class UserApplicationService {
             return enrichUserPage(userPageLocalQuery.loadPage(
                     spec,
                     sortedPageable,
-                    pageAccountIds -> tenantMembershipQuery.findMemberRoleIdsByAccountIds(
+                    pageAccountIds -> membershipReads.findMemberRoleIdsByAccountIds(
                             defaultTenantId, pageAccountIds)), null);
         }
         String tenantId = requireActiveTenantId();
@@ -183,7 +183,7 @@ public class UserApplicationService {
         return enrichUserPage(userPageLocalQuery.loadPage(
                 tenantSpec,
                 sortedPageable,
-                pageAccountIds -> tenantMembershipQuery.findMemberRoleIdsByAccountIds(tenantId, pageAccountIds)), tenantId);
+                pageAccountIds -> membershipReads.findMemberRoleIdsByAccountIds(tenantId, pageAccountIds)), tenantId);
     }
 
     /**
@@ -338,7 +338,7 @@ public class UserApplicationService {
         if (accountId == null) {
             return Set.of();
         }
-        return tenantMembershipQuery.findMemberRoleIdsByAccountIds(
+        return membershipReads.findMemberRoleIdsByAccountIds(
                         TenantRuntime.getDefaultTenantId(), List.of(accountId))
                 .getOrDefault(accountId, Set.of());
     }
@@ -348,7 +348,7 @@ public class UserApplicationService {
         if (accountId == null) {
             throw UserErrorCode.USER_NOT_FOUND.toNotFoundException();
         }
-        Map<Long, Set<Long>> roleIdsByAccount = tenantMembershipQuery.findMemberRoleIdsByAccountIds(
+        Map<Long, Set<Long>> roleIdsByAccount = membershipReads.findMemberRoleIdsByAccountIds(
                 tenantId, List.of(accountId));
         if (!roleIdsByAccount.containsKey(accountId)) {
             throw UserErrorCode.USER_NOT_FOUND.toNotFoundException();

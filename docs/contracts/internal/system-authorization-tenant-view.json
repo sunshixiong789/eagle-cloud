@@ -1,0 +1,8 @@
+{
+  "name": "Alice",
+  "avatar": "https://cdn/a.png",
+  "roleCodes": [
+    "admin"
+  ],
+  "tenantId": "t-alpha"
+}
