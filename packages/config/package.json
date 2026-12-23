@@ -1,0 +1,33 @@
+{
+  "name": "@eagle/config",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "files": [
+    "dist",
+    "tsconfig.react.json",
+    "tsconfig.lib.json"
+  ],
+  "exports": {
+    "./tsconfig.react.json": "./tsconfig.react.json",
+    "./tsconfig.lib.json": "./tsconfig.lib.json",
+    "./rsbuild-preset": "./src/rsbuild-preset.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      "./tsconfig.react.json": "./tsconfig.react.json",
+      "./tsconfig.lib.json": "./tsconfig.lib.json",
+      "./rsbuild-preset": {
+        "types": "./dist/rsbuild-preset.d.ts",
+        "import": "./dist/rsbuild-preset.js"
+      }
+    }
+  },
+  "scripts": {
+    "build:pkg": "rslib build",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

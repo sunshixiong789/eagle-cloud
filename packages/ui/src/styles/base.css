@@ -1,0 +1,174 @@
+/*
+ * Ant Design v6 (<StyleProvider layer>) + Tailwind CSS v4 级联层顺序：
+ * antd 位于 base 之后、components/utilities 之前，Tailwind 工具类天然覆盖 AntD 样式无需 !important
+ */
+@layer theme, base, antd, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme {
+  --color-eagle-brand: var(--eagle-brand);
+  --color-eagle-surface: var(--eagle-surface);
+  --color-eagle-panel: var(--eagle-panel);
+  --color-eagle-subtle: var(--eagle-subtle);
+  --color-eagle-border: var(--eagle-border);
+  --color-eagle-border-subtle: var(--eagle-border-subtle);
+  --color-eagle-text: var(--eagle-text);
+  --color-eagle-muted: var(--eagle-muted);
+  --color-eagle-success: var(--eagle-success);
+  --color-eagle-warning: var(--eagle-warning);
+  --color-eagle-danger: var(--eagle-danger);
+  --color-eagle-info: var(--eagle-info);
+  --font-sans: var(--eagle-font-sans);
+  --font-mono: var(--eagle-font-mono);
+}
+
+:root {
+  color-scheme: light dark;
+
+  --eagle-font-sans:
+    -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --eagle-font-mono:
+    "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+
+  --eagle-page-padding: 20px;
+
+  /* 原始浅/深色 Token 对（与 DESIGN.md 保持单一真源） */
+  --eagle-brand-light: #1677ff;
+  --eagle-brand-dark: #3c89e8;
+  --eagle-surface-light: #f5f7fa;
+  --eagle-surface-dark: #0b1017;
+  --eagle-panel-light: #ffffff;
+  --eagle-panel-dark: #141b24;
+  --eagle-subtle-light: #f8fafc;
+  --eagle-subtle-dark: #1a2330;
+  --eagle-border-light: #e4e9f2;
+  --eagle-border-dark: #253244;
+  --eagle-border-subtle-light: #eef2f7;
+  --eagle-border-subtle-dark: #1e2938;
+  --eagle-text-light: #172030;
+  --eagle-text-dark: #eef2f8;
+  --eagle-muted-light: #64748b;
+  --eagle-muted-dark: #94a3b8;
+  --eagle-success-light: #16a34a;
+  --eagle-success-dark: #4ade80;
+  --eagle-warning-light: #d97706;
+  --eagle-warning-dark: #fbbf24;
+  --eagle-danger-light: #dc2626;
+  --eagle-danger-dark: #f87171;
+  --eagle-info-light: #1677ff;
+  --eagle-info-dark: #60a5fa;
+  --eagle-scrollbar-thumb-light: #cbd5e1;
+  --eagle-scrollbar-thumb-dark: #334155;
+  --eagle-scrollbar-track-light: transparent;
+  --eagle-scrollbar-track-dark: transparent;
+
+  --eagle-brand: var(--eagle-brand-light);
+  --eagle-surface: var(--eagle-surface-light);
+  --eagle-panel: var(--eagle-panel-light);
+  --eagle-subtle: var(--eagle-subtle-light);
+  --eagle-border: var(--eagle-border-light);
+  --eagle-border-subtle: var(--eagle-border-subtle-light);
+  --eagle-text: var(--eagle-text-light);
+  --eagle-muted: var(--eagle-muted-light);
+  --eagle-success: var(--eagle-success-light);
+  --eagle-warning: var(--eagle-warning-light);
+  --eagle-danger: var(--eagle-danger-light);
+  --eagle-info: var(--eagle-info-light);
+  --eagle-scrollbar-thumb: var(--eagle-scrollbar-thumb-light);
+  --eagle-scrollbar-track: var(--eagle-scrollbar-track-light);
+
+  /* 回退方案：兼容尚未支持 light-dark() 的浏览器 */
+  @media (prefers-color-scheme: dark) {
+    --eagle-brand: var(--eagle-brand-dark);
+    --eagle-surface: var(--eagle-surface-dark);
+    --eagle-panel: var(--eagle-panel-dark);
+    --eagle-subtle: var(--eagle-subtle-dark);
+    --eagle-border: var(--eagle-border-dark);
+    --eagle-border-subtle: var(--eagle-border-subtle-dark);
+    --eagle-text: var(--eagle-text-dark);
+    --eagle-muted: var(--eagle-muted-dark);
+    --eagle-success: var(--eagle-success-dark);
+    --eagle-warning: var(--eagle-warning-dark);
+    --eagle-danger: var(--eagle-danger-dark);
+    --eagle-info: var(--eagle-info-dark);
+    --eagle-scrollbar-thumb: var(--eagle-scrollbar-thumb-dark);
+    --eagle-scrollbar-track: var(--eagle-scrollbar-track-dark);
+  }
+
+  /* 渐进增强：自动跟随 <meta name="color-scheme"> 与局部 color-scheme 切换 */
+  @supports (color: light-dark(white, black)) {
+    --eagle-brand: light-dark(var(--eagle-brand-light), var(--eagle-brand-dark));
+    --eagle-surface: light-dark(var(--eagle-surface-light), var(--eagle-surface-dark));
+    --eagle-panel: light-dark(var(--eagle-panel-light), var(--eagle-panel-dark));
+    --eagle-subtle: light-dark(var(--eagle-subtle-light), var(--eagle-subtle-dark));
+    --eagle-border: light-dark(var(--eagle-border-light), var(--eagle-border-dark));
+    --eagle-border-subtle: light-dark(
+      var(--eagle-border-subtle-light),
+      var(--eagle-border-subtle-dark)
+    );
+    --eagle-text: light-dark(var(--eagle-text-light), var(--eagle-text-dark));
+    --eagle-muted: light-dark(var(--eagle-muted-light), var(--eagle-muted-dark));
+    --eagle-success: light-dark(var(--eagle-success-light), var(--eagle-success-dark));
+    --eagle-warning: light-dark(var(--eagle-warning-light), var(--eagle-warning-dark));
+    --eagle-danger: light-dark(var(--eagle-danger-light), var(--eagle-danger-dark));
+    --eagle-info: light-dark(var(--eagle-info-light), var(--eagle-info-dark));
+    --eagle-scrollbar-thumb: light-dark(
+      var(--eagle-scrollbar-thumb-light),
+      var(--eagle-scrollbar-thumb-dark)
+    );
+    --eagle-scrollbar-track: light-dark(
+      var(--eagle-scrollbar-track-light),
+      var(--eagle-scrollbar-track-dark)
+    );
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  accent-color: var(--eagle-brand);
+  scrollbar-color: var(--eagle-scrollbar-thumb) var(--eagle-scrollbar-track);
+}
+
+:root[data-density="compact"] {
+  --eagle-page-padding: 16px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background-color: var(--eagle-surface);
+    color: var(--eagle-text);
+    font-family: var(--eagle-font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+@layer components {
+  .eagle-page-shell {
+    padding: var(--eagle-page-padding);
+  }
+
+  .eagle-scroll-region {
+    scrollbar-gutter: stable;
+    overscroll-behavior: contain;
+  }
+
+  .eagle-tabular-nums,
+  .ant-table-cell,
+  .ant-statistic-content-value {
+    font-variant-numeric: tabular-nums;
+  }
+}

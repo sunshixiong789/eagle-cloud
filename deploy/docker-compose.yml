@@ -1,0 +1,36 @@
+services:
+  eagle-web-shell:
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        BUILD_TARGET: shell
+    image: eagle-cloud-web-shell:local
+    ports:
+      - "${EAGLE_WEB_PORT:-3000}:8080"
+    environment:
+      # 对接后端 eagle-gateway-service 或 eagle-monolith-service
+      EAGLE_GATEWAY_UPSTREAM: "${EAGLE_GATEWAY_UPSTREAM:-http://host.docker.internal:8080}"
+      EAGLE_MAX_UPLOAD_MB: "${EAGLE_MAX_UPLOAD_MB:-10m}"
+      EAGLE_OAUTH_CLIENT_ID: "${EAGLE_OAUTH_CLIENT_ID:-eagleWeb}"
+      EAGLE_ENABLE_MOCK: "${EAGLE_ENABLE_MOCK:-false}"
+      EAGLE_ENABLE_REMOTE_MF: "${EAGLE_ENABLE_REMOTE_MF:-false}"
+      EAGLE_ENABLE_AI: "${EAGLE_ENABLE_AI:-true}"
+      EAGLE_AI_ENDPOINT: "${EAGLE_AI_ENDPOINT:-/system/api/ai/chat}"
+      EAGLE_TELEMETRY_ENDPOINT: "${EAGLE_TELEMETRY_ENDPOINT:-}"
+      EAGLE_REMOTES_JSON: '${EAGLE_REMOTES_JSON:-[{"mfName":"ops_remote","entry":"http://localhost:3001/mf-manifest.json","exposedModule":"./module","displayName":"运维观测中心 (ops_remote)"}]}'
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  eagle-web-ops-remote:
+    profiles: ["mf"]
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        BUILD_TARGET: ops-remote
+    image: eagle-cloud-web-ops-remote:local
+    ports:
+      - "${EAGLE_OPS_REMOTE_PORT:-3001}:8080"
+    restart: unless-stopped

@@ -1,0 +1,95 @@
+server {
+    listen 8080;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # 对齐后端 oss-minio.md：入口代理上限至少为业务文件上限(默认8M) + 2M 表单开销
+    client_max_body_size ${EAGLE_MAX_UPLOAD_MB};
+
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml image/svg+xml;
+
+    # 安全响应头（Modern Web Guidance 基线）
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "camera=(), geolocation=(), microphone=()" always;
+    add_header Cross-Origin-Opener-Policy "same-origin-allow-popups" always;
+    add_header Cross-Origin-Resource-Policy "same-origin" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' ${EAGLE_CSP_SCRIPT_SRC}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ws: wss: ${EAGLE_CSP_CONNECT_SRC}; object-src 'none'; base-uri 'none'; frame-ancestors 'none';" always;
+
+    location = /healthz {
+        access_log off;
+        add_header Content-Type text/plain;
+        return 200 "ok\n";
+    }
+
+    # SPA 入口、运行期配置与 MF 2.0 Manifest 严禁浏览器/CDN 强缓存
+    location ~* ^/(index\.html|env-config\.js|mf-manifest\.json|mf-stats\.json|remotes\.json)$ {
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        add_header Pragma "no-cache" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        try_files $uri =404;
+    }
+
+    # 带内容哈希的静态资源启用 1 年不可变长缓存
+    location /static/ {
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+
+    # STOMP WebSocket 实时消息通道（对齐 eagle-services/docs/websocket.md）
+    location /system/ws-stomp {
+        proxy_pass ${EAGLE_GATEWAY_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # 后端网关反代（对齐 packages/config/src/rsbuild-preset.ts；流式 AI SSE 自动关闭缓冲）
+    # 浏览器刷新 SPA 页面（Accept 含 text/html）走 /index.html，仅 API 请求转发至网关
+    location ~ ^/(system|auth)(/|$) {
+        if ($http_accept ~* "text/html") {
+            rewrite ^ /index.html last;
+        }
+        proxy_pass ${EAGLE_GATEWAY_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+    }
+
+    location ~ ^/(oauth2|\.well-known|userinfo|logout|accounts|sms|v3/api-docs)(/|$) {
+        proxy_pass ${EAGLE_GATEWAY_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+    }
+
+    # SPA History 模式兜底
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

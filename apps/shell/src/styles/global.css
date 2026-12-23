@@ -1,0 +1,6 @@
+@import "@eagle/ui/styles/base.css";
+
+/* 让 Tailwind CSS v4 扫描 Monorepo 内的共享 UI / AI 包与所有业务模块源码（apps/shell/src/styles -> 根目录需 4 层） */
+@source "../../../../packages/ui/src";
+@source "../../../../packages/ai/src";
+@source "../../../../modules";
