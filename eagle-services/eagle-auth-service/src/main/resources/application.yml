@@ -9,10 +9,13 @@
 server:
   port: ${SERVER_PORT:9090}
   shutdown: graceful
-  forward-headers-strategy: framework
   servlet:
     session:
       tracking-modes: cookie
+  request:
+    header:
+      forwarded:
+        strategy:
 
 spring:
   session:
