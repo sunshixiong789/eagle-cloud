@@ -201,6 +201,30 @@ class AccountApplicationServiceTest {
     }
 
     @Nested
+    @DisplayName("verifySmsLogin")
+    class VerifySmsLogin {
+
+        @Test
+        @DisplayName("短信登录校验通过时返回活跃账号，账号冻结时抛出 ACCOUNT_FROZEN")
+        void shouldVerifySmsLoginAndRejectFrozenAccount() {
+            Account active = existingAccount();
+            when(smsService.verifyCode(PHONE, "123456")).thenReturn(true);
+            when(accountRepository.findByPhone(PHONE)).thenReturn(Optional.of(active));
+
+            Account result = service.authenticateBySmsCode(PHONE, "123456");
+            assertEquals(USERNAME, result.getUsername());
+
+            Account frozen = existingAccount();
+            frozen.freezeByAdmin(1L, "admin",
+                    com.eagle.auth.core.domain.model.enums.FreezeReason.OTHER, null, "test");
+            when(accountRepository.findByPhone(PHONE)).thenReturn(Optional.of(frozen));
+
+            AppException ex = assertThrows(DomainException.class, () -> service.authenticateBySmsCode(PHONE, "123456"));
+            assertEquals(AuthErrorCode.ACCOUNT_FROZEN, ex.getErrorCode());
+        }
+    }
+
+    @Nested
     @DisplayName("freezeAccount")
     class FreezeAccount {
         @Test

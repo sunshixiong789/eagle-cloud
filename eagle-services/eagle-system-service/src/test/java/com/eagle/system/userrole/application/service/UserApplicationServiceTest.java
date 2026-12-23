@@ -364,6 +364,43 @@ class UserApplicationServiceTest {
                     () -> service.updateCurrentUserByAccountId(ACCOUNT_ID, new UpdateProfileCommand(null, null, null, null)));
             assertEquals(UserErrorCode.USER_NOT_FOUND, ex.getErrorCode());
         }
+
+        @Test
+        @DisplayName("多租户开启时 updateUser 与 updateCurrentUserByAccountId 按租户上下文校验写守卫")
+        void shouldInvokeWriteGuardWhenMultiTenantEnabled() {
+            var guard = org.mockito.Mockito.mock(com.eagle.system.userrole.domain.port.RoleWriteGuard.class);
+            var guarded = new UserApplicationService(
+                    userRepository, roleRepository, new UserPageLocalQuery(userRepository, roleRepository),
+                    loginHistoryPort, accountsPort, adminProperties,
+                    membershipReads, tenantMembershipCommand,
+                    org.mockito.Mockito.mock(MemberUserReads.class), guard);
+            var props = new com.eagle.common.tenant.TenantProperties();
+            props.setEnabled(true);
+            com.eagle.common.tenant.TenantRuntime.configureForTest(props);
+            try {
+                User user = sampleUser();
+                when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+                when(userRepository.findByAccountId(ACCOUNT_ID)).thenReturn(Optional.of(user));
+                when(userRepository.save(user)).thenReturn(user);
+                when(membershipReads.findMemberRoleIdsByAccountIds("t_blue", List.of(ACCOUNT_ID)))
+                        .thenReturn(Map.of(ACCOUNT_ID, Set.of(1L)));
+
+                // 未绑定租户时自助修改个人资料不触发租户写守卫
+                com.eagle.common.tenant.TenantContextHolder.clear();
+                guarded.updateCurrentUserByAccountId(ACCOUNT_ID, new UpdateProfileCommand(null, "N1", null, null));
+                org.mockito.Mockito.verifyNoInteractions(guard);
+
+                // 绑定租户时 updateUser 与 updateCurrentUserByAccountId 均执行写守卫
+                com.eagle.common.tenant.TenantContextHolder.runAsTenant("t_blue", () -> {
+                    guarded.updateUser(USER_ID, new UpdateUserCommand(null, "N2", null, null));
+                    guarded.updateCurrentUserByAccountId(ACCOUNT_ID, new UpdateProfileCommand(null, "N3", null, null));
+                });
+                org.mockito.Mockito.verify(guard, org.mockito.Mockito.times(2)).requireWritable();
+            } finally {
+                com.eagle.common.tenant.TenantContextHolder.clear();
+                com.eagle.common.tenant.TenantRuntime.reset();
+            }
+        }
     }
 
     @Nested

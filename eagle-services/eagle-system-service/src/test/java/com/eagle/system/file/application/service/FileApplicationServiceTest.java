@@ -220,6 +220,29 @@ class FileApplicationServiceTest {
         }
 
         @Test
+        @DisplayName("文件名超 255 字符应拒绝，超长 Content-Type 应降级为 application/octet-stream")
+        void shouldRejectOverlongFilenameAndFallbackOverlongContentType() {
+            String tooLongName = "a".repeat(252) + ".pdf";
+            MultipartFile badFile = new MockMultipartFile("file", tooLongName, "application/pdf", new byte[]{1});
+            assertThrows(com.eagle.common.exception.DomainException.class, () -> service.upload(badFile));
+            Mockito.verifyNoInteractions(uploads, storageService);
+
+            String tooLongType = "application/" + "x".repeat(120);
+            MultipartFile okFile = new MockMultipartFile("file", "report.pdf", tooLongType, "hello".getBytes());
+            when(storageService.upload(eq(BUCKET), anyString(), any(), anyLong(), eq("application/octet-stream")))
+                    .thenReturn(FAKE_URL);
+            stubReservation();
+            when(uploads.publish(1L)).thenAnswer(invocation -> {
+                var saved = reservation.getValue();
+                saved.publishUpload();
+                return Optional.of(saved);
+            });
+
+            FileMetadata metadata = service.upload(okFile).metadata();
+            assertEquals("application/octet-stream", metadata.getContentType());
+        }
+
+        @Test
         @DisplayName("暂存事务失败时不会写入对象存储")
         void shouldSkipStorageWhenReservationFails() {
             when(uploads.reserve(any(), any())).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("db"));

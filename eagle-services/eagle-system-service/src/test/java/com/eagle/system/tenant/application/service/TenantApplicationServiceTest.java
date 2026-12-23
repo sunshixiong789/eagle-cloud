@@ -247,21 +247,48 @@ class TenantApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("更新租户域名并发冲突时映射为 TENANT_DOMAIN_EXISTS 409")
+    @DisplayName("更新租户域名并发冲突时映射为 TENANT_DOMAIN_EXISTS 409，并透传其他数据库异常")
     void shouldTranslateDomainDuplicateWhenUpdatingTenant() {
+        var txManager = org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenReturn(new org.springframework.transaction.support.SimpleTransactionStatus());
+        var txService = new TenantApplicationService(
+                tenantRepository, tenantMemberRepository, accountLifecycle,
+                Optional.of(tenantRoleProvisioningPort), Optional.of(txManager));
+
         Tenant tenant = Tenant.create("t_acme", "Acme", null, null, null, null, 10, null);
         when(tenantRepository.findByTenantIdForUpdate("t_acme")).thenReturn(Optional.of(tenant));
         when(tenantRepository.existsByDomainAndTenantIdNot("dup.acme.io", "t_acme")).thenReturn(false);
-        var sql = new java.sql.SQLException("duplicate", "23505");
-        var failure = new IllegalStateException(new org.hibernate.exception.ConstraintViolationException(
-                "duplicate", sql, "uk_tenant_domain"));
-        doThrow(failure).when(tenantRepository).save(any(Tenant.class));
+
+        var dupSql = new java.sql.SQLException("duplicate", "23505");
+        var dupFailure = new IllegalStateException(new org.hibernate.exception.ConstraintViolationException(
+                "duplicate", dupSql, "uk_tenant_domain"));
+        doThrow(dupFailure).when(tenantRepository).save(any(Tenant.class));
 
         var command = new com.eagle.system.tenant.application.command.UpdateTenantCommand(
                 "Acme", "dup.acme.io", null, null, null, 10);
-        assertThatThrownBy(() -> service.updateTenant("t_acme", command))
+        assertThatThrownBy(() -> txService.updateTenant("t_acme", command))
                 .isInstanceOf(ConflictException.class)
                 .extracting(e -> ((ConflictException) e).getErrorCode())
                 .isEqualTo(TenantErrorCode.TENANT_DOMAIN_EXISTS);
+
+        var idDup = new IllegalStateException(new org.hibernate.exception.ConstraintViolationException(
+                "duplicate", dupSql, "uk_tenant_tenant_id"));
+        doThrow(idDup).when(tenantRepository).save(any(Tenant.class));
+        assertThatThrownBy(() -> service.updateTenant("t_acme", command))
+                .isInstanceOf(ConflictException.class)
+                .extracting(e -> ((ConflictException) e).getErrorCode())
+                .isEqualTo(TenantErrorCode.TENANT_ALREADY_EXISTS);
+
+        var unknownConstraint = new IllegalStateException(new org.hibernate.exception.ConstraintViolationException(
+                "other", dupSql, null));
+        doThrow(unknownConstraint).when(tenantRepository).save(any(Tenant.class));
+        assertThatThrownBy(() -> service.updateTenant("t_acme", command))
+                .isSameAs(unknownConstraint);
+
+        var fkFailure = new IllegalStateException(new org.hibernate.exception.ConstraintViolationException(
+                "fk", new java.sql.SQLException("fk", "23503"), "uk_tenant_domain"));
+        doThrow(fkFailure).when(tenantRepository).save(any(Tenant.class));
+        assertThatThrownBy(() -> service.updateTenant("t_acme", command))
+                .isSameAs(fkFailure);
     }
 }

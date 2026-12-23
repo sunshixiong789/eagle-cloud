@@ -152,6 +152,25 @@ class LoginRateLimitFilterTest {
         }
 
         @Test
+        @DisplayName("POST /login/sms 按手机号执行黑名单校验并放行合法请求")
+        void shouldCheckPhoneBlacklistOnSmsLogin() throws Exception {
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/login/sms");
+            request.setServletPath("/login/sms");
+            request.setRequestURI("/login/sms");
+            request.setParameter("phone", "13800138000");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            when(requestIpResolver.resolve(request)).thenReturn("203.0.113.11");
+            when(loginAttemptService.isBlocked("203.0.113.11")).thenReturn(false);
+
+            filter.doFilterInternal(request, response, filterChain);
+
+            org.mockito.Mockito.verify(blacklistChecker)
+                    .checkLogin(null, "13800138000", "203.0.113.11", null);
+            org.mockito.Mockito.verify(filterChain).doFilter(request, response);
+        }
+
+        @Test
         @DisplayName("黑名单权威查询不可用时返回 503 并终止登录")
         void shouldReturn503WhenBlacklistUnavailable() throws Exception {
             var request = new MockHttpServletRequest("POST", "/login");

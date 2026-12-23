@@ -85,6 +85,10 @@ class AnnouncementAdminApplicationServiceTest {
         assertThat(closedItem.isPublicationPending()).isFalse();
         verify(repository).save(closedItem);
 
+        // 已经收口（非 pending）的公告在 CLOSED / PAUSED 下不再重复写库。
+        service.activate(3L);
+        verify(repository, times(1)).save(closedItem);
+
         var pausedActive = Announcement.publish(AnnouncementCategory.SYSTEM, "t", "c", TargetType.ALL, null,
                 due, LocalDateTime.of(2100, 1, 1, 0, 0), due.minusSeconds(10));
         var pausedExpired = Announcement.publish(AnnouncementCategory.SYSTEM, "t", "c", TargetType.ALL, null,
@@ -94,9 +98,10 @@ class AnnouncementAdminApplicationServiceTest {
         when(repository.lockForPublication(5L)).thenReturn(Optional.of(pausedExpired));
         service.activate(4L);
         service.activate(5L);
+        service.activate(5L);
         assertThat(pausedActive.isPublicationPending()).isTrue();
         assertThat(pausedExpired.isPublicationPending()).isFalse();
         verify(repository, times(0)).save(pausedActive);
-        verify(repository).save(pausedExpired);
+        verify(repository, times(1)).save(pausedExpired);
     }
 }
