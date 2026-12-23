@@ -198,6 +198,22 @@ public Page<UserResponse> queryUsers(@ParameterObject
 
 缺 `@ParameterObject` 会让 Swagger UI 把分页参数错误地渲染成 JSON 请求体。
 
+## 离线 OpenAPI 与错误码契约快照（AI 编程单一真源）
+
+- `eagle-openapi-starter` 自动输出面向前端与 AI 编程的机器可读契约元数据：
+  - `x-eagle-auth`（解析 `@PreAuthorize` 角色 / `platformAdmin` / `selfAllowed` / `public`）
+  - `x-eagle-idempotent`（解析 `@Idempotent` 或 `Idempotency-Key` 请求头）
+  - `x-eagle-pagination`（识别 `Pageable` / `Page` / `StablePage` 0-based 分页）
+  - `x-eagle-errors`（解析 `@ApiResponse` 描述中的 `ERROR_NAME(12345)` 错误码提示）
+  - `x-eagle-risk`（按 HTTP 方法自动标注 `read` / `write` / `destructive`）
+  - `JSpecifyRecordModelConverter`：自动将 `@NullMarked` / `@Nullable` 同步到 Java `record` 的 OpenAPI 3.1 `required` 与 `["<type>", "null"]`（Request DTO 仅以约束/基本类型推导必填）
+  - `deterministicOperationIdOpenApiCustomizer`：消除重载方法的随机数字后缀，保证 `operationId` 跨 JVM 稳定
+- 修改任何对外 Controller、DTO 或 `ErrorCode` 后，**必须**离线同步契约快照：
+  ```bash
+  ./gradlew updateOpenApiContracts
+  ```
+  产物提交到 `docs/contracts/openapi/`（`auth.openapi.json`、`system.openapi.json`、`error-codes.json`），由双侧 `OpenApiContractSnapshotTest` 在默认离线 `./gradlew test` 中作为漂移门禁守护。
+
 ## 生产环境关闭
 
 ```yaml

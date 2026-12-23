@@ -17,14 +17,18 @@ publishing.publications.register('mavenJava', MavenPublication) { publication ->
 
 def eventContractsDirectory = rootProject.layout.projectDirectory.dir('docs/contracts')
 def internalContractsDirectory = rootProject.layout.projectDirectory.dir('docs/contracts/internal')
+def openApiContractsDirectory = rootProject.layout.projectDirectory.dir('docs/contracts/openapi')
 
-// 测试从类路径读取提交到仓库的事件与内部 HTTP API 契约样例。
+// 测试从类路径读取提交到仓库的事件、内部 HTTP API 与对外 OpenAPI 契约样例。
 tasks.named('processTestResources', ProcessResources) {
     from(eventContractsDirectory) {
         into 'event-contracts'
     }
     from(internalContractsDirectory) {
         into 'internal-contracts'
+    }
+    from(openApiContractsDirectory) {
+        into 'openapi-contracts'
     }
 }
 
@@ -34,6 +38,14 @@ tasks.register('updateEventContracts', JavaExec) {
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'com.eagle.auth.contract.IntegrationEventContractSamples'
     args(eventContractsDirectory.asFile.absolutePath)
+}
+
+tasks.register('updateOpenApiContracts', JavaExec) {
+    group = 'verification'
+    description = 'Exports offline OpenAPI and ErrorCode contract snapshots for eagle-auth-service.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.eagle.auth.contract.OpenApiContractExporter'
+    args(openApiContractsDirectory.asFile.absolutePath)
 }
 
 dependencies {

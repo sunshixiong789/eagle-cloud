@@ -1,0 +1,641 @@
+{
+  "version" : "1.0",
+  "codes" : [ {
+    "code" : 400,
+    "name" : "INVALID_PARAMETER",
+    "domain" : "common",
+    "enumClass" : "com.eagle.common.exception.codes.CommonErrorCode",
+    "messageKey" : "error.common.invalid_parameter",
+    "defaultMessage" : "请求参数错误"
+  }, {
+    "code" : 401,
+    "name" : "UNAUTHORIZED",
+    "domain" : "common",
+    "enumClass" : "com.eagle.common.exception.codes.CommonErrorCode",
+    "messageKey" : "error.common.unauthorized",
+    "defaultMessage" : "未授权，请先登录"
+  }, {
+    "code" : 403,
+    "name" : "FORBIDDEN",
+    "domain" : "common",
+    "enumClass" : "com.eagle.common.exception.codes.CommonErrorCode",
+    "messageKey" : "error.common.forbidden",
+    "defaultMessage" : "无权限访问"
+  }, {
+    "code" : 404,
+    "name" : "NOT_FOUND",
+    "domain" : "common",
+    "enumClass" : "com.eagle.common.exception.codes.CommonErrorCode",
+    "messageKey" : "error.common.not_found",
+    "defaultMessage" : "资源不存在"
+  }, {
+    "code" : 405,
+    "name" : "METHOD_NOT_ALLOWED",
+    "domain" : "common",
+    "enumClass" : "com.eagle.common.exception.codes.CommonErrorCode",
+    "messageKey" : "error.common.method_not_allowed",
+    "defaultMessage" : "请求方法不支持"
+  }, {
+    "code" : 409,
+    "name" : "CONFLICT",
+    "domain" : "common",
+    "enumClass" : "com.eagle.common.exception.codes.CommonErrorCode",
+    "messageKey" : "error.common.conflict",
+    "defaultMessage" : "请求冲突"
+  }, {
+    "code" : 429,
+    "name" : "TOO_MANY_REQUESTS",
+    "domain" : "common",
+    "enumClass" : "com.eagle.common.exception.codes.CommonErrorCode",
+    "messageKey" : "error.common.too_many_requests",
+    "defaultMessage" : "请求过于频繁，请稍后再试"
+  }, {
+    "code" : 500,
+    "name" : "INTERNAL_SERVER_ERROR",
+    "domain" : "server",
+    "enumClass" : "com.eagle.common.exception.codes.CommonErrorCode",
+    "messageKey" : "error.server.internal_error",
+    "defaultMessage" : "服务器内部错误"
+  }, {
+    "code" : 503,
+    "name" : "SERVICE_UNAVAILABLE",
+    "domain" : "server",
+    "enumClass" : "com.eagle.common.exception.codes.CommonErrorCode",
+    "messageKey" : "error.server.service_unavailable",
+    "defaultMessage" : "服务暂时不可用"
+  }, {
+    "code" : 10001,
+    "name" : "USER_NOT_FOUND",
+    "domain" : "user",
+    "enumClass" : "com.eagle.system.userrole.domain.model.enums.UserErrorCode",
+    "messageKey" : "error.user.not_found",
+    "defaultMessage" : "用户不存在"
+  }, {
+    "code" : 10007,
+    "name" : "USERNAME_REQUIRED",
+    "domain" : "user",
+    "enumClass" : "com.eagle.system.userrole.domain.model.enums.UserErrorCode",
+    "messageKey" : "error.user.username_required",
+    "defaultMessage" : "用户名不能为空"
+  }, {
+    "code" : 10013,
+    "name" : "MAX_ROLES_EXCEEDED",
+    "domain" : "user",
+    "enumClass" : "com.eagle.system.userrole.domain.model.enums.UserErrorCode",
+    "messageKey" : "error.user.max_roles_exceeded",
+    "defaultMessage" : "用户最多分配 10 个角色"
+  }, {
+    "code" : 10014,
+    "name" : "ADMIN_USER_PROTECTED",
+    "domain" : "user",
+    "enumClass" : "com.eagle.system.userrole.domain.model.enums.UserErrorCode",
+    "messageKey" : "error.user.admin_protected",
+    "defaultMessage" : "初始化管理员用户不允许执行该操作"
+  }, {
+    "code" : 10015,
+    "name" : "ACCOUNT_ID_REQUIRED",
+    "domain" : "user",
+    "enumClass" : "com.eagle.system.userrole.domain.model.enums.UserErrorCode",
+    "messageKey" : "error.user.account_id_required",
+    "defaultMessage" : "账号 ID 不能为空"
+  }, {
+    "code" : 12001,
+    "name" : "DATA_ALREADY_EXISTS",
+    "domain" : "data",
+    "enumClass" : "com.eagle.common.exception.codes.DataErrorCode",
+    "messageKey" : "error.data.already_exists",
+    "defaultMessage" : "数据已存在"
+  }, {
+    "code" : 12002,
+    "name" : "DATA_NOT_FOUND",
+    "domain" : "data",
+    "enumClass" : "com.eagle.common.exception.codes.DataErrorCode",
+    "messageKey" : "error.data.not_found",
+    "defaultMessage" : "数据不存在"
+  }, {
+    "code" : 12003,
+    "name" : "INVALID_DATA_FORMAT",
+    "domain" : "data",
+    "enumClass" : "com.eagle.common.exception.codes.DataErrorCode",
+    "messageKey" : "error.data.invalid_format",
+    "defaultMessage" : "数据格式错误"
+  }, {
+    "code" : 12004,
+    "name" : "DATA_VALIDATION_FAILED",
+    "domain" : "data",
+    "enumClass" : "com.eagle.common.exception.codes.DataErrorCode",
+    "messageKey" : "error.data.validation_failed",
+    "defaultMessage" : "数据校验失败"
+  }, {
+    "code" : 12005,
+    "name" : "INVALID_PHONE_FORMAT",
+    "domain" : "validation",
+    "enumClass" : "com.eagle.common.exception.codes.DataErrorCode",
+    "messageKey" : "error.validation.phone_format",
+    "defaultMessage" : "手机号格式不正确"
+  }, {
+    "code" : 12006,
+    "name" : "EXPORT_LIMIT_EXCEEDED",
+    "domain" : "data",
+    "enumClass" : "com.eagle.common.exception.codes.DataErrorCode",
+    "messageKey" : "error.data.export_limit",
+    "defaultMessage" : "导出数据超出上限，请缩小筛选范围"
+  }, {
+    "code" : 13001,
+    "name" : "OPERATION_FAILED",
+    "domain" : "operation",
+    "enumClass" : "com.eagle.common.exception.codes.OperationErrorCode",
+    "messageKey" : "error.operation.failed",
+    "defaultMessage" : "操作失败"
+  }, {
+    "code" : 13002,
+    "name" : "DUPLICATE_OPERATION",
+    "domain" : "operation",
+    "enumClass" : "com.eagle.common.exception.codes.OperationErrorCode",
+    "messageKey" : "error.operation.duplicate",
+    "defaultMessage" : "请勿重复操作"
+  }, {
+    "code" : 13003,
+    "name" : "OPERATION_NOT_ALLOWED",
+    "domain" : "operation",
+    "enumClass" : "com.eagle.common.exception.codes.OperationErrorCode",
+    "messageKey" : "error.operation.not_allowed",
+    "defaultMessage" : "当前状态不允许此操作"
+  }, {
+    "code" : 13004,
+    "name" : "DEPENDENT_DATA_EXISTS",
+    "domain" : "operation",
+    "enumClass" : "com.eagle.common.exception.codes.OperationErrorCode",
+    "messageKey" : "error.operation.dependent_data_exists",
+    "defaultMessage" : "存在关联数据，无法删除"
+  }, {
+    "code" : 13005,
+    "name" : "MESSAGE_REQUIRED",
+    "domain" : "chat",
+    "enumClass" : "com.eagle.common.exception.codes.OperationErrorCode",
+    "messageKey" : "error.chat.message_required",
+    "defaultMessage" : "消息内容不能为空"
+  }, {
+    "code" : 13006,
+    "name" : "RECIPIENT_REQUIRED",
+    "domain" : "chat",
+    "enumClass" : "com.eagle.common.exception.codes.OperationErrorCode",
+    "messageKey" : "error.chat.recipient_required",
+    "defaultMessage" : "接收者不能为空"
+  }, {
+    "code" : 14001,
+    "name" : "FILE_NOT_FOUND",
+    "domain" : "file",
+    "enumClass" : "com.eagle.common.exception.codes.FileErrorCode",
+    "messageKey" : "error.file.not_found",
+    "defaultMessage" : "文件不存在"
+  }, {
+    "code" : 14002,
+    "name" : "UNSUPPORTED_FILE_FORMAT",
+    "domain" : "file",
+    "enumClass" : "com.eagle.common.exception.codes.FileErrorCode",
+    "messageKey" : "error.file.unsupported_format",
+    "defaultMessage" : "文件格式不支持"
+  }, {
+    "code" : 14003,
+    "name" : "FILE_SIZE_EXCEEDED",
+    "domain" : "file",
+    "enumClass" : "com.eagle.common.exception.codes.FileErrorCode",
+    "messageKey" : "error.file.size_exceeded",
+    "defaultMessage" : "文件大小超过限制"
+  }, {
+    "code" : 14004,
+    "name" : "FILE_UPLOAD_ERROR",
+    "domain" : "file",
+    "enumClass" : "com.eagle.common.exception.codes.FileErrorCode",
+    "messageKey" : "error.file.upload_error",
+    "defaultMessage" : "文件上传失败"
+  }, {
+    "code" : 14005,
+    "name" : "FILE_DELETE_ERROR",
+    "domain" : "file",
+    "enumClass" : "com.eagle.common.exception.codes.FileErrorCode",
+    "messageKey" : "error.file.delete_error",
+    "defaultMessage" : "文件删除失败"
+  }, {
+    "code" : 15001,
+    "name" : "EXTERNAL_SERVICE_ERROR",
+    "domain" : "external",
+    "enumClass" : "com.eagle.common.exception.codes.ExternalErrorCode",
+    "messageKey" : "error.external.service_error",
+    "defaultMessage" : "外部服务调用失败"
+  }, {
+    "code" : 15002,
+    "name" : "EXTERNAL_SERVICE_TIMEOUT",
+    "domain" : "external",
+    "enumClass" : "com.eagle.common.exception.codes.ExternalErrorCode",
+    "messageKey" : "error.external.service_timeout",
+    "defaultMessage" : "外部服务调用超时"
+  }, {
+    "code" : 15003,
+    "name" : "EXTERNAL_SERVICE_DETAIL",
+    "domain" : "external",
+    "enumClass" : "com.eagle.common.exception.codes.ExternalErrorCode",
+    "messageKey" : "error.external.service_detail",
+    "defaultMessage" : "外部服务调用失败"
+  }, {
+    "code" : 16001,
+    "name" : "PRODUCER_INIT_FAILED",
+    "domain" : "amqp",
+    "enumClass" : "com.eagle.amqp.exception.AmqpErrorCode",
+    "messageKey" : "error.amqp.producer_init_failed",
+    "defaultMessage" : "消息生产者初始化失败"
+  }, {
+    "code" : 16002,
+    "name" : "CONSUMER_INIT_FAILED",
+    "domain" : "amqp",
+    "enumClass" : "com.eagle.amqp.exception.AmqpErrorCode",
+    "messageKey" : "error.amqp.consumer_init_failed",
+    "defaultMessage" : "消息消费者初始化失败"
+  }, {
+    "code" : 16003,
+    "name" : "PUBLISH_FAILED",
+    "domain" : "amqp",
+    "enumClass" : "com.eagle.amqp.exception.AmqpErrorCode",
+    "messageKey" : "error.amqp.publish_failed",
+    "defaultMessage" : "消息发布失败"
+  }, {
+    "code" : 17001,
+    "name" : "TENANT_ID_INVALID",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.common.tenant.TenantContextErrorCode",
+    "messageKey" : "error.tenant.id_invalid",
+    "defaultMessage" : "租户 ID 格式非法"
+  }, {
+    "code" : 17002,
+    "name" : "TENANT_HEADER_MISMATCH",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.common.tenant.TenantContextErrorCode",
+    "messageKey" : "error.tenant.header_mismatch",
+    "defaultMessage" : "租户请求头与当前上下文不匹配"
+  }, {
+    "code" : 17003,
+    "name" : "TENANT_CONTEXT_MISSING",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.common.tenant.TenantContextErrorCode",
+    "messageKey" : "error.tenant.context_missing",
+    "defaultMessage" : "缺少租户上下文"
+  }, {
+    "code" : 20001,
+    "name" : "DEPT_NOT_FOUND",
+    "domain" : "dept",
+    "enumClass" : "com.eagle.system.userrole.domain.model.enums.SystemErrorCode",
+    "messageKey" : "error.dept.not_found",
+    "defaultMessage" : "部门不存在"
+  }, {
+    "code" : 20002,
+    "name" : "ROLE_NOT_FOUND",
+    "domain" : "role",
+    "enumClass" : "com.eagle.system.userrole.domain.model.enums.SystemErrorCode",
+    "messageKey" : "error.role.not_found",
+    "defaultMessage" : "角色不存在"
+  }, {
+    "code" : 20003,
+    "name" : "ROLE_SYSTEM_PROTECTED",
+    "domain" : "role",
+    "enumClass" : "com.eagle.system.userrole.domain.model.enums.SystemErrorCode",
+    "messageKey" : "error.role.system_protected",
+    "defaultMessage" : "系统内置角色受保护"
+  }, {
+    "code" : 20004,
+    "name" : "DICT_NOT_FOUND",
+    "domain" : "dict",
+    "enumClass" : "com.eagle.system.dictionary.domain.model.enums.DictErrorCode",
+    "messageKey" : "error.dict.not_found",
+    "defaultMessage" : "字典不存在"
+  }, {
+    "code" : 20005,
+    "name" : "POST_NOT_FOUND",
+    "domain" : "post",
+    "enumClass" : "com.eagle.system.userrole.domain.model.enums.SystemErrorCode",
+    "messageKey" : "error.post.not_found",
+    "defaultMessage" : "岗位不存在"
+  }, {
+    "code" : 20006,
+    "name" : "LOG_NOT_FOUND",
+    "domain" : "log",
+    "enumClass" : "com.eagle.system.log.domain.model.enums.LogErrorCode",
+    "messageKey" : "error.log.not_found",
+    "defaultMessage" : "日志不存在"
+  }, {
+    "code" : 20007,
+    "name" : "ROLE_CODE_EXISTS",
+    "domain" : "role",
+    "enumClass" : "com.eagle.system.userrole.domain.model.enums.SystemErrorCode",
+    "messageKey" : "error.role.code_already_exists",
+    "defaultMessage" : "当前租户的角色编码已存在"
+  }, {
+    "code" : 20008,
+    "name" : "POST_CODE_EXISTS",
+    "domain" : "post",
+    "enumClass" : "com.eagle.system.userrole.domain.model.enums.SystemErrorCode",
+    "messageKey" : "error.post.code_already_exists",
+    "defaultMessage" : "岗位编码已存在"
+  }, {
+    "code" : 20009,
+    "name" : "DICT_ITEM_NOT_FOUND",
+    "domain" : "dict",
+    "enumClass" : "com.eagle.system.dictionary.domain.model.enums.DictErrorCode",
+    "messageKey" : "error.dict.item_not_found",
+    "defaultMessage" : "字典项不存在"
+  }, {
+    "code" : 20010,
+    "name" : "DICT_TYPE_INVALID",
+    "domain" : "dict",
+    "enumClass" : "com.eagle.system.dictionary.domain.model.enums.DictErrorCode",
+    "messageKey" : "error.dict.type_invalid",
+    "defaultMessage" : "字典类型无效"
+  }, {
+    "code" : 20011,
+    "name" : "DICT_ITEM_HAS_CHILDREN",
+    "domain" : "dict",
+    "enumClass" : "com.eagle.system.dictionary.domain.model.enums.DictErrorCode",
+    "messageKey" : "error.dict.item_has_children",
+    "defaultMessage" : "请先移除子字典项"
+  }, {
+    "code" : 20020,
+    "name" : "ROLE_IN_USE",
+    "domain" : "role",
+    "enumClass" : "com.eagle.system.userrole.domain.model.enums.SystemErrorCode",
+    "messageKey" : "error.role.in_use",
+    "defaultMessage" : "角色仍被成员引用"
+  }, {
+    "code" : 30501,
+    "name" : "MESSAGE_NOT_FOUND",
+    "domain" : "message",
+    "enumClass" : "com.eagle.system.message.domain.model.MessageErrorCode",
+    "messageKey" : "message.not_found",
+    "defaultMessage" : "消息不存在"
+  }, {
+    "code" : 30502,
+    "name" : "MESSAGE_FORBIDDEN",
+    "domain" : "message",
+    "enumClass" : "com.eagle.system.message.domain.model.MessageErrorCode",
+    "messageKey" : "message.forbidden",
+    "defaultMessage" : "无权访问他人的消息"
+  }, {
+    "code" : 30551,
+    "name" : "ANNOUNCEMENT_NOT_FOUND",
+    "domain" : "announcement",
+    "enumClass" : "com.eagle.system.message.announcement.domain.model.AnnouncementErrorCode",
+    "messageKey" : "announcement.not_found",
+    "defaultMessage" : "公告不存在"
+  }, {
+    "code" : 30552,
+    "name" : "ANNOUNCEMENT_INVALID",
+    "domain" : "announcement",
+    "enumClass" : "com.eagle.system.message.announcement.domain.model.AnnouncementErrorCode",
+    "messageKey" : "announcement.invalid",
+    "defaultMessage" : "公告参数非法"
+  }, {
+    "code" : 30553,
+    "name" : "ANNOUNCEMENT_REVOKED",
+    "domain" : "announcement",
+    "enumClass" : "com.eagle.system.message.announcement.domain.model.AnnouncementErrorCode",
+    "messageKey" : "announcement.revoked",
+    "defaultMessage" : "公告已撤回"
+  }, {
+    "code" : 30554,
+    "name" : "ROLE_REQUIRED",
+    "domain" : "announcement",
+    "enumClass" : "com.eagle.system.message.announcement.domain.model.AnnouncementErrorCode",
+    "messageKey" : "announcement.role_required",
+    "defaultMessage" : "定向公告须提供非空的角色标识"
+  }, {
+    "code" : 30555,
+    "name" : "TAG_UNAVAILABLE",
+    "domain" : "announcement",
+    "enumClass" : "com.eagle.system.message.announcement.domain.model.AnnouncementErrorCode",
+    "messageKey" : "announcement.tag_unavailable",
+    "defaultMessage" : "暂不支持标签定向公告"
+  }, {
+    "code" : 40001,
+    "name" : "FILE_NOT_FOUND",
+    "domain" : "file",
+    "enumClass" : "com.eagle.system.file.domain.model.enums.FileErrorCode",
+    "messageKey" : "error.file.not_found",
+    "defaultMessage" : "文件不存在"
+  }, {
+    "code" : 40002,
+    "name" : "FILE_EMPTY",
+    "domain" : "file",
+    "enumClass" : "com.eagle.system.file.domain.model.enums.FileErrorCode",
+    "messageKey" : "error.file.empty",
+    "defaultMessage" : "文件为空"
+  }, {
+    "code" : 40003,
+    "name" : "FILE_TOO_LARGE",
+    "domain" : "file",
+    "enumClass" : "com.eagle.system.file.domain.model.enums.FileErrorCode",
+    "messageKey" : "error.file.size_exceeded",
+    "defaultMessage" : "文件大小超过限制"
+  }, {
+    "code" : 40004,
+    "name" : "UNSUPPORTED_FILE_TYPE",
+    "domain" : "file",
+    "enumClass" : "com.eagle.system.file.domain.model.enums.FileErrorCode",
+    "messageKey" : "error.file.unsupported_format",
+    "defaultMessage" : "不支持的文件类型"
+  }, {
+    "code" : 40005,
+    "name" : "INVALID_FILE_NAME",
+    "domain" : "file",
+    "enumClass" : "com.eagle.system.file.domain.model.enums.FileErrorCode",
+    "messageKey" : "error.file.invalid_name",
+    "defaultMessage" : "非法的文件名"
+  }, {
+    "code" : 40006,
+    "name" : "FILE_UPLOAD_FAILED",
+    "domain" : "file",
+    "enumClass" : "com.eagle.system.file.domain.model.enums.FileErrorCode",
+    "messageKey" : "error.file.upload_failed",
+    "defaultMessage" : "文件上传失败"
+  }, {
+    "code" : 40007,
+    "name" : "FILE_DOWNLOAD_FAILED",
+    "domain" : "file",
+    "enumClass" : "com.eagle.system.file.domain.model.enums.FileErrorCode",
+    "messageKey" : "error.file.download_failed",
+    "defaultMessage" : "文件下载失败"
+  }, {
+    "code" : 40008,
+    "name" : "FILE_ACCESS_DENIED",
+    "domain" : "file",
+    "enumClass" : "com.eagle.system.file.domain.model.enums.FileErrorCode",
+    "messageKey" : "error.file.access_denied",
+    "defaultMessage" : "无权访问该文件"
+  }, {
+    "code" : 40009,
+    "name" : "KEY_CONFLICT",
+    "domain" : "file",
+    "enumClass" : "com.eagle.system.file.domain.model.enums.FileErrorCode",
+    "messageKey" : "error.file.key_conflict",
+    "defaultMessage" : "上传键已绑定其他文件或已删除"
+  }, {
+    "code" : 40010,
+    "name" : "RECOVERY_EXHAUSTED",
+    "domain" : "file",
+    "enumClass" : "com.eagle.system.file.domain.model.enums.FileErrorCode",
+    "messageKey" : "error.file.manual",
+    "defaultMessage" : "文件自动恢复已耗尽，请联系管理员"
+  }, {
+    "code" : 40011,
+    "name" : "STORAGE_QUOTA",
+    "domain" : "file",
+    "enumClass" : "com.eagle.system.file.domain.model.enums.FileErrorCode",
+    "messageKey" : "error.file.quota",
+    "defaultMessage" : "租户存储配额不足"
+  }, {
+    "code" : 40012,
+    "name" : "INVALID_KEY",
+    "domain" : "file",
+    "enumClass" : "com.eagle.system.file.domain.model.enums.FileErrorCode",
+    "messageKey" : "error.file.invalid_key",
+    "defaultMessage" : "上传键格式无效"
+  }, {
+    "code" : 40013,
+    "name" : "BUSY",
+    "domain" : "file",
+    "enumClass" : "com.eagle.system.file.domain.model.enums.FileErrorCode",
+    "messageKey" : "error.file.busy",
+    "defaultMessage" : "文件并发已达上限"
+  }, {
+    "code" : 41001,
+    "name" : "TENANT_NOT_FOUND",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.system.tenant.domain.model.enums.TenantErrorCode",
+    "messageKey" : "error.tenant.not_found",
+    "defaultMessage" : "租户不存在"
+  }, {
+    "code" : 41002,
+    "name" : "TENANT_ALREADY_EXISTS",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.system.tenant.domain.model.enums.TenantErrorCode",
+    "messageKey" : "error.tenant.already_exists",
+    "defaultMessage" : "租户已存在"
+  }, {
+    "code" : 41003,
+    "name" : "TENANT_DOMAIN_EXISTS",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.system.tenant.domain.model.enums.TenantErrorCode",
+    "messageKey" : "error.tenant.domain_exists",
+    "defaultMessage" : "租户域名已存在"
+  }, {
+    "code" : 41004,
+    "name" : "TENANT_SUSPENDED",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.system.tenant.domain.model.enums.TenantErrorCode",
+    "messageKey" : "error.tenant.suspended",
+    "defaultMessage" : "租户已停用"
+  }, {
+    "code" : 41005,
+    "name" : "TENANT_EXPIRED",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.system.tenant.domain.model.enums.TenantErrorCode",
+    "messageKey" : "error.tenant.expired",
+    "defaultMessage" : "租户已过期"
+  }, {
+    "code" : 41006,
+    "name" : "DEFAULT_TENANT_PROTECTED",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.system.tenant.domain.model.enums.TenantErrorCode",
+    "messageKey" : "error.tenant.default_protected",
+    "defaultMessage" : "默认租户受保护，不允许该操作"
+  }, {
+    "code" : 41007,
+    "name" : "TENANT_MEMBER_NOT_FOUND",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.system.tenant.domain.model.enums.TenantErrorCode",
+    "messageKey" : "error.tenant.member_not_found",
+    "defaultMessage" : "租户成员不存在"
+  }, {
+    "code" : 41008,
+    "name" : "TENANT_MEMBER_ALREADY_EXISTS",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.system.tenant.domain.model.enums.TenantErrorCode",
+    "messageKey" : "error.tenant.member_already_exists",
+    "defaultMessage" : "该账号已是租户成员"
+  }, {
+    "code" : 41009,
+    "name" : "TENANT_MEMBER_DISABLED",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.system.tenant.domain.model.enums.TenantErrorCode",
+    "messageKey" : "error.tenant.member_disabled",
+    "defaultMessage" : "租户成员已被禁用"
+  }, {
+    "code" : 41010,
+    "name" : "TENANT_LAST_OWNER_PROTECTED",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.system.tenant.domain.model.enums.TenantErrorCode",
+    "messageKey" : "error.tenant.last_owner_protected",
+    "defaultMessage" : "租户至少保留一名活跃所有者"
+  }, {
+    "code" : 41011,
+    "name" : "TENANT_MEMBER_LIMIT_EXCEEDED",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.system.tenant.domain.model.enums.TenantErrorCode",
+    "messageKey" : "error.tenant.member_limit_exceeded",
+    "defaultMessage" : "超出租户配额或角色数量限制"
+  }, {
+    "code" : 41012,
+    "name" : "TENANT_ACCESS_DENIED",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.system.tenant.domain.model.enums.TenantErrorCode",
+    "messageKey" : "error.tenant.access_denied",
+    "defaultMessage" : "无权访问该租户"
+  }, {
+    "code" : 41013,
+    "name" : "TENANT_ROLE_SCOPE_MISMATCH",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.system.tenant.domain.model.enums.TenantErrorCode",
+    "messageKey" : "error.tenant.role_scope_mismatch",
+    "defaultMessage" : "所分配角色不属于当前租户"
+  }, {
+    "code" : 41014,
+    "name" : "TENANT_CLOSURE_DENIED",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.system.tenant.domain.model.enums.TenantErrorCode",
+    "messageKey" : "error.tenant.closure_denied",
+    "defaultMessage" : "不符合租户注销或恢复条件"
+  }, {
+    "code" : 41015,
+    "name" : "INVITATION_UNAVAILABLE",
+    "domain" : "tenant",
+    "enumClass" : "com.eagle.system.tenant.domain.model.enums.TenantErrorCode",
+    "messageKey" : "error.tenant.invitation_unavailable",
+    "defaultMessage" : "邀请已失效或不可用"
+  }, {
+    "code" : 90001,
+    "name" : "LOCK_ACQUIRE_FAILED",
+    "domain" : "lock",
+    "enumClass" : "com.eagle.common.exception.codes.LockErrorCode",
+    "messageKey" : "error.lock.acquire_failed",
+    "defaultMessage" : "获取分布式锁失败"
+  }, {
+    "code" : 90002,
+    "name" : "LOCK_INTERRUPTED",
+    "domain" : "lock",
+    "enumClass" : "com.eagle.common.exception.codes.LockErrorCode",
+    "messageKey" : "error.lock.interrupted",
+    "defaultMessage" : "获取分布式锁被中断"
+  }, {
+    "code" : 90003,
+    "name" : "LOCK_TOKEN_INIT_FAILED",
+    "domain" : "lock",
+    "enumClass" : "com.eagle.common.exception.codes.LockErrorCode",
+    "messageKey" : "error.lock.token_init_failed",
+    "defaultMessage" : "分布式锁令牌初始化失败"
+  }, {
+    "code" : 90004,
+    "name" : "LOCK_RELEASE_FAILED",
+    "domain" : "lock",
+    "enumClass" : "com.eagle.common.exception.codes.LockErrorCode",
+    "messageKey" : "error.lock.release_failed",
+    "defaultMessage" : "分布式锁释放失败"
+  } ]
+}

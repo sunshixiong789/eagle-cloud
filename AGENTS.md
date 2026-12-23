@@ -49,6 +49,7 @@
   ./gradlew :eagle-services:{svc}:test --tests "*ModulithArchitectureTest"  # Modulith 边界 / @NamedInterface 变更
   ./gradlew checkstyleMain                                                  # 全仓 Checkstyle 门禁
   ./gradlew :eagle-services:eagle-auth-service:updateEventContracts         # 跨服务集成事件变更后同步契约样例
+  ./gradlew updateOpenApiContracts                                          # 对外 Controller / DTO / ErrorCode 变更后离线同步 OpenAPI 与错误码契约快照
   ./gradlew build jacocoTestCoverageVerification                            # 公共契约 / Starter / BOM / Gradle 变更全检
   ./gradlew -p build-logic test && ./gradlew verifyServiceTemplate          # build-logic 或脚手架变更
   ./gradlew verifyProjectTemplate                                           # 整仓模板导出器变更（端到端导出并跑全仓验证）

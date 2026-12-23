@@ -8,3 +8,34 @@ def defaultEagleVersion = '2.0.0-SNAPSHOT'
 
 group = 'com.eagle'
 version = providers.gradleProperty('eagleVersion').getOrElse(defaultEagleVersion)
+
+tasks.register('updateOpenApiContracts') {
+    group = 'verification'
+    description = 'Offline exports auth/system OpenAPI snapshots and merges unified error-codes.json.'
+    dependsOn(
+            ':eagle-services:eagle-auth-service:updateOpenApiContracts',
+            ':eagle-services:eagle-system-service:updateOpenApiContracts'
+    )
+    doLast {
+        def dir = layout.projectDirectory.dir('docs/contracts/openapi').asFile
+        def slurper = new groovy.json.JsonSlurper()
+        def merged = new TreeMap<Integer, Map>()
+        ['auth-error-codes.json', 'system-error-codes.json'].each { name ->
+            def f = new File(dir, name)
+            if (f.exists()) {
+                def parsed = slurper.parse(f)
+                parsed.codes.each { entry ->
+                    int code = entry.code as int
+                    def existing = merged.get(code)
+                    if (existing != null && existing.enumClass != entry.enumClass) {
+                        throw new GradleException("Duplicate ErrorCode ${code}: ${existing.enumClass}.${existing.name} vs ${entry.enumClass}.${entry.name}")
+                    }
+                    merged.put(code, entry)
+                }
+            }
+        }
+        def payload = [version: '1.0', codes: merged.values().toList()]
+        def json = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(payload)) + '\n'
+        new File(dir, 'error-codes.json').setText(json, 'UTF-8')
+    }
+}

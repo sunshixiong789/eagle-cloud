@@ -1,11 +1,14 @@
 package com.eagle.openapi.config;
 
 import com.eagle.common.web.ApiDeprecation;
+import com.eagle.openapi.contract.JSpecifyRecordModelConverter;
 import com.eagle.openapi.properties.OpenApiProperties;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.Paths;
+import io.swagger.v3.oas.models.responses.ApiResponse;
+import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.junit.jupiter.api.DisplayName;
@@ -17,10 +20,17 @@ import org.springdoc.core.customizers.OperationCustomizer;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.method.HandlerMethod;
 
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -34,7 +44,7 @@ class EagleOpenApiAutoConfigurationTest {
             .withConfiguration(AutoConfigurations.of(EagleOpenApiAutoConfiguration.class));
 
     @Test
-    @DisplayName("注册 OpenAPI 与 OperationCustomizer 并绑定基础信息与 authServerUrl")
+    @DisplayName("注册 OpenAPI、OperationCustomizer、OpenApiCustomizer 与 JSpecifyRecordModelConverter")
     void shouldRegisterOpenApiAndOperationCustomizer() {
         contextRunner
                 .withPropertyValues(
@@ -46,8 +56,11 @@ class EagleOpenApiAutoConfigurationTest {
                     assertThat(context)
                             .hasSingleBean(OpenAPI.class)
                             .hasBean("preAuthorizeOperationCustomizer")
+                            .hasBean("apiContractMetadataOperationCustomizer")
                             .hasBean("apiDeprecationOperationCustomizer")
-                            .hasSingleBean(OpenApiCustomizer.class)
+                            .hasBean("internalPathFilteringOpenApiCustomizer")
+                            .hasBean("deterministicOperationIdOpenApiCustomizer")
+                            .hasSingleBean(JSpecifyRecordModelConverter.class)
                             .hasSingleBean(OpenApiProperties.class);
 
                     OpenAPI openApi = context.getBean(OpenAPI.class);
@@ -93,26 +106,37 @@ class EagleOpenApiAutoConfigurationTest {
     void shouldRetainApplicationBeansWhenOpenApiDefaultsAreOverridden() {
         OpenAPI customApi = new OpenAPI();
         OperationCustomizer authorization = (operation, method) -> operation;
+        OperationCustomizer metadata = (operation, method) -> operation;
         OperationCustomizer deprecation = (operation, method) -> operation;
         OpenApiCustomizer paths = openApi -> { };
+        OpenApiCustomizer opIds = openApi -> { };
 
         contextRunner.withBean(OpenAPI.class, () -> customApi)
                 .withBean("preAuthorizeOperationCustomizer", OperationCustomizer.class, () -> authorization)
+                .withBean("apiContractMetadataOperationCustomizer", OperationCustomizer.class, () -> metadata)
                 .withBean("apiDeprecationOperationCustomizer", OperationCustomizer.class, () -> deprecation)
                 .withBean("internalPathFilteringOpenApiCustomizer", OpenApiCustomizer.class, () -> paths)
+                .withBean("deterministicOperationIdOpenApiCustomizer", OpenApiCustomizer.class, () -> opIds)
                 .run(context -> {
-                    assertThat(context).hasSingleBean(OpenAPI.class).hasSingleBean(OpenApiCustomizer.class);
+                    assertThat(context).hasSingleBean(OpenAPI.class);
                     assertThat(context.getBean(OpenAPI.class)).isSameAs(customApi);
                     assertThat(context.getBeansOfType(OperationCustomizer.class)).containsOnlyKeys(
-                            "preAuthorizeOperationCustomizer", "apiDeprecationOperationCustomizer");
+                            "preAuthorizeOperationCustomizer",
+                            "apiContractMetadataOperationCustomizer",
+                            "apiDeprecationOperationCustomizer");
+                    assertThat(context.getBeansOfType(OpenApiCustomizer.class)).containsOnlyKeys(
+                            "internalPathFilteringOpenApiCustomizer",
+                            "deterministicOperationIdOpenApiCustomizer");
                     assertThat(context.getBean("preAuthorizeOperationCustomizer")).isSameAs(authorization);
+                    assertThat(context.getBean("apiContractMetadataOperationCustomizer")).isSameAs(metadata);
                     assertThat(context.getBean("apiDeprecationOperationCustomizer")).isSameAs(deprecation);
-                    assertThat(context.getBean(OpenApiCustomizer.class)).isSameAs(paths);
+                    assertThat(context.getBean("internalPathFilteringOpenApiCustomizer")).isSameAs(paths);
+                    assertThat(context.getBean("deterministicOperationIdOpenApiCustomizer")).isSameAs(opIds);
                 });
     }
 
     @Test
-    @DisplayName("OperationCustomizer 正确解析 permitAll / hasRole / isAuthenticated / 本人校验")
+    @DisplayName("OperationCustomizer 正确解析 permitAll / hasRole / hasAnyRole / isPlatformAdmin / 本人校验并输出 x-eagle-auth")
     void shouldCustomizeOperationsBasedOnPreAuthorize() throws NoSuchMethodException {
         EagleOpenApiAutoConfiguration config = new EagleOpenApiAutoConfiguration(new OpenApiProperties());
         OperationCustomizer customizer = config.preAuthorizeOperationCustomizer();
@@ -122,18 +146,94 @@ class EagleOpenApiAutoConfigurationTest {
                         .description("库存介绍"), handlerMethod("publicEndpoint"));
         assertThat(publicOp.getSecurity()).isEmpty();
         assertThat(publicOp.getDescription()).startsWith("库存介绍<br/>").contains("公开接口");
+        assertThat(publicOp.getExtensions()).containsKey(EagleOpenApiAutoConfiguration.EXT_AUTH);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> publicAuth = (Map<String, Object>) publicOp.getExtensions().get(EagleOpenApiAutoConfiguration.EXT_AUTH);
+        assertThat(publicAuth).containsEntry("public", true).containsEntry("authenticated", false);
 
         Operation roleOp = customizer.customize(new Operation(), handlerMethod("adminEndpoint"));
         assertThat(roleOp.getDescription()).contains("`admin`");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> roleAuth = (Map<String, Object>) roleOp.getExtensions().get(EagleOpenApiAutoConfiguration.EXT_AUTH);
+        assertThat(roleAuth).containsEntry("roles", List.of("admin")).containsEntry("platformAdmin", false);
+
+        Operation anyRoleOp = customizer.customize(new Operation(), handlerMethod("anyRoleEndpoint"));
+        assertThat(anyRoleOp.getDescription()).contains("`super_admin`", "`operator`");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> anyRoleAuth = (Map<String, Object>) anyRoleOp.getExtensions().get(EagleOpenApiAutoConfiguration.EXT_AUTH);
+        assertThat(anyRoleAuth).containsEntry("roles", List.of("super_admin", "operator"));
+
+        Operation platformAdminOp = customizer.customize(new Operation(), handlerMethod("platformAdminEndpoint"));
+        assertThat(platformAdminOp.getDescription()).contains("平台管理员");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> platformAuth = (Map<String, Object>) platformAdminOp.getExtensions().get(EagleOpenApiAutoConfiguration.EXT_AUTH);
+        assertThat(platformAuth).containsEntry("platformAdmin", true);
 
         Operation authOp = customizer.customize(new Operation(), handlerMethod("authenticatedEndpoint"));
         assertThat(authOp.getDescription()).contains("需要登录");
 
         Operation selfOp = customizer.customize(new Operation(), handlerMethod("selfEndpoint"));
         assertThat(selfOp.getDescription()).contains("仅限本人操作");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> selfAuth = (Map<String, Object>) selfOp.getExtensions().get(EagleOpenApiAutoConfiguration.EXT_AUTH);
+        assertThat(selfAuth).containsEntry("selfAllowed", true);
 
         Operation plainOp = customizer.customize(new Operation(), handlerMethod("plainEndpoint"));
         assertThat(plainOp.getDescription()).isNull();
+    }
+
+    @Test
+    @DisplayName("apiContractMetadataOperationCustomizer 自动标注幂等、错误码提示、风险等级与默认鉴权")
+    void shouldAttachStructuredContractExtensions() throws NoSuchMethodException {
+        EagleOpenApiAutoConfiguration config = new EagleOpenApiAutoConfiguration(new OpenApiProperties());
+        OperationCustomizer customizer = config.apiContractMetadataOperationCustomizer();
+
+        Operation uploadOp = new Operation().responses(new ApiResponses()
+                .addApiResponse("400", new ApiResponse().description("FILE_EMPTY(40002) / FILE_TOO_LARGE(40003)"))
+                .addApiResponse("404", new ApiResponse().description("FILE_NOT_FOUND(40001)")));
+        customizer.customize(uploadOp, handlerMethod("idempotentUploadEndpoint", String.class));
+
+        assertThat(uploadOp.getExtensions()).containsKeys(
+                EagleOpenApiAutoConfiguration.EXT_AUTH,
+                EagleOpenApiAutoConfiguration.EXT_IDEMPOTENT,
+                EagleOpenApiAutoConfiguration.EXT_ERRORS,
+                EagleOpenApiAutoConfiguration.EXT_RISK);
+        assertThat(uploadOp.getExtensions().get(EagleOpenApiAutoConfiguration.EXT_RISK)).isEqualTo("write");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> idempotent = (Map<String, Object>) uploadOp.getExtensions().get(EagleOpenApiAutoConfiguration.EXT_IDEMPOTENT);
+        assertThat(idempotent).containsEntry("header", "Idempotency-Key").containsEntry("required", false);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> errors = (List<Map<String, Object>>) uploadOp.getExtensions().get(EagleOpenApiAutoConfiguration.EXT_ERRORS);
+        assertThat(errors).hasSize(3);
+        assertThat(errors.getFirst()).containsEntry("code", 40001).containsEntry("name", "FILE_NOT_FOUND");
+
+        Operation deleteOp = customizer.customize(new Operation(), handlerMethod("deleteEndpoint"));
+        assertThat(deleteOp.getExtensions().get(EagleOpenApiAutoConfiguration.EXT_RISK)).isEqualTo("destructive");
+
+        Operation readOp = customizer.customize(new Operation(), handlerMethod("readPageEndpoint"));
+        assertThat(readOp.getExtensions().get(EagleOpenApiAutoConfiguration.EXT_RISK)).isEqualTo("read");
+        assertThat(readOp.getExtensions()).containsKey(EagleOpenApiAutoConfiguration.EXT_PAGINATION);
+
+        Operation mappedRead = customizer.customize(new Operation(), handlerMethod("requestMappingGetEndpoint"));
+        assertThat(mappedRead.getExtensions().get(EagleOpenApiAutoConfiguration.EXT_RISK)).isEqualTo("read");
+    }
+
+    @Test
+    @DisplayName("deterministicOperationIdOpenApiCustomizer 稳定化重载方法生成的带数字后缀 operationId")
+    void shouldStabilizeOverloadedOperationIdsDeterministically() {
+        EagleOpenApiAutoConfiguration config = new EagleOpenApiAutoConfiguration(new OpenApiProperties());
+        OpenApiCustomizer customizer = config.deterministicOperationIdOpenApiCustomizer();
+
+        OpenAPI openApi = new OpenAPI().paths(new Paths()
+                .addPathItem("/users/query", new PathItem().get(new Operation().operationId("queryUsers_1")))
+                .addPathItem("/users", new PathItem().get(new Operation().operationId("queryUsers")))
+                .addPathItem("/roles/{id}", new PathItem().get(new Operation().operationId("getRoleById"))));
+
+        customizer.customise(openApi);
+
+        assertThat(openApi.getPaths().get("/users").getGet().getOperationId()).isEqualTo("queryUsersUsers");
+        assertThat(openApi.getPaths().get("/users/query").getGet().getOperationId()).isEqualTo("queryUsersUsersQuery");
+        assertThat(openApi.getPaths().get("/roles/{id}").getGet().getOperationId()).isEqualTo("getRoleById");
     }
 
     @ParameterizedTest
@@ -225,8 +325,8 @@ class EagleOpenApiAutoConfigurationTest {
         assertThat(active.getDeprecated()).isNull();
     }
 
-    private HandlerMethod handlerMethod(String name) throws NoSuchMethodException {
-        Method method = SampleController.class.getDeclaredMethod(name);
+    private HandlerMethod handlerMethod(String name, Class<?>... parameterTypes) throws NoSuchMethodException {
+        Method method = SampleController.class.getDeclaredMethod(name, parameterTypes);
         return new HandlerMethod(new SampleController(), method);
     }
 
@@ -236,6 +336,12 @@ class EagleOpenApiAutoConfigurationTest {
 
         @PreAuthorize("hasRole('admin')")
         void adminEndpoint() {}
+
+        @PreAuthorize("hasAnyRole('super_admin', 'operator')")
+        void anyRoleEndpoint() {}
+
+        @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
+        void platformAdminEndpoint() {}
 
         @PreAuthorize("isAuthenticated()")
         void authenticatedEndpoint() {}
@@ -253,6 +359,20 @@ class EagleOpenApiAutoConfigurationTest {
         void selfEndpoint() {}
 
         void plainEndpoint() {}
+
+        @PostMapping("/upload")
+        void idempotentUploadEndpoint(@RequestHeader(name = "Idempotency-Key", required = false) String key) {}
+
+        @DeleteMapping("/{id}")
+        void deleteEndpoint() {}
+
+        @GetMapping("/page")
+        com.eagle.common.dto.StablePage<String> readPageEndpoint() {
+            return null;
+        }
+
+        @RequestMapping(value = "/ping", method = RequestMethod.GET)
+        void requestMappingGetEndpoint() {}
 
         @ApiDeprecation(since = "1.2.0", sunset = "2026-07-01", replacement = "/api/v2/orders", reason = "统一迁移至 v2")
         void legacyEndpoint() {}

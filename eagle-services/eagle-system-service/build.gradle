@@ -58,7 +58,9 @@ dependencies {
     testImplementation 'com.h2database:h2'
 }
 
-// 消费方测试从类路径读取由 Auth 维护的事件与内部 HTTP API 契约样例。
+def openApiContractsDirectory = rootProject.layout.projectDirectory.dir('docs/contracts/openapi')
+
+// 消费方测试从类路径读取由 Auth 维护的事件、内部 HTTP API 与对外 OpenAPI 契约样例。
 tasks.named('processTestResources', ProcessResources) {
     from(rootProject.layout.projectDirectory.dir('docs/contracts')) {
         into 'event-contracts'
@@ -66,6 +68,17 @@ tasks.named('processTestResources', ProcessResources) {
     from(rootProject.layout.projectDirectory.dir('docs/contracts/internal')) {
         into 'internal-contracts'
     }
+    from(openApiContractsDirectory) {
+        into 'openapi-contracts'
+    }
+}
+
+tasks.register('updateOpenApiContracts', JavaExec) {
+    group = 'verification'
+    description = 'Exports offline OpenAPI and ErrorCode contract snapshots for eagle-system-service.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.eagle.system.contract.OpenApiContractExporter'
+    args(openApiContractsDirectory.asFile.absolutePath)
 }
 // 只将样例加入独立边界测试的类路径，生产包及常规 test 不包含生成物。
 def samples = tasks.register('compileModuleSamples', JavaCompile) {
