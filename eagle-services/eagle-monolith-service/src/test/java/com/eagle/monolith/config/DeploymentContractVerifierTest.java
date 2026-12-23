@@ -75,4 +75,28 @@ class DeploymentContractVerifierTest {
         assertThatThrownBy(() -> check(new DeploymentContract("ha", 1, 20, 20, 0)))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    @DisplayName("生产环境缺失签收声明或混用 dev/local 配置时必须拒绝启动")
+    void shouldRejectProdWithoutSpecOrWithDevProfile() {
+        environment.setActiveProfiles("prod");
+        assertThatThrownBy(() -> new DeploymentContractVerifier(
+                new DeploymentContract(null, 1, 20, 20, 0), environment, pool)
+                .run(new DefaultApplicationArguments()))
+                .isInstanceOf(IllegalStateException.class);
+
+        environment.setActiveProfiles("prod", "dev");
+        var lite = new DeploymentContract("lite", 1, 20, 20, 0);
+        declared.put("EAGLE_DEPLOYMENT_SPEC", "lite");
+        assertThatThrownBy(() -> new DeploymentContractVerifier(lite, environment, pool)
+                .run(new DefaultApplicationArguments()))
+                .hasMessageContaining("禁止同时激活开发或本地配置");
+
+        environment.setActiveProfiles("dev");
+        declared.clear();
+        assertThatCode(() -> new DeploymentContractVerifier(
+                new DeploymentContract(null, 1, 20, 20, 0), environment, pool)
+                .run(new DefaultApplicationArguments()))
+                .doesNotThrowAnyException();
+    }
 }

@@ -41,10 +41,12 @@ render_monolith() {
 single="monolith.mode=lite,monolith.storageBinding=files,monolith.maxReplicas=1,replicaCount=1,autoscaling.enabled=false,topology.minReplicas=1,topology.minNodes=1,database.allocated=20"
 cluster="monolith.mode=ha,monolith.storageBinding=store,monolith.maxReplicas=3,replicaCount=3,autoscaling.enabled=false,topology.minReplicas=3,topology.minNodes=3,database.allocated=60"
 lite=$(render_monolith "$single")
-if grep -Eq 'topologySpreadConstraints:|HorizontalPodAutoscaler' <<<"$lite"; then exit 1; fi
+if grep -Eq 'topologySpreadConstraints:|HorizontalPodAutoscaler|PodDisruptionBudget' <<<"$lite"; then exit 1; fi
 grep -q 'claimName: "files"' <<<"$lite"
 grep -q 'mountPath: /data/eagle/storage' <<<"$lite"
 grep -q 'type: Recreate' <<<"$lite"
+grep -q 'terminationGracePeriodSeconds: 75' <<<"$lite"
+grep -q 'startupProbe:' <<<"$lite"
 ha=$(render_monolith "$cluster")
 grep -q 'minDomains: 3' <<<"$ha"
 grep -q 'value: "minio"' <<<"$ha"
@@ -56,6 +58,9 @@ grep -A1 'name: EAGLE_DEPLOYMENT_REPLICAS' <<<"$scaled" | grep -q 'value: "4"'
 for bad in 'replicaCount=1' "$single,replicaCount=2" "$single,monolith.storageBinding=" "$single,autoscaling.enabled=true" \
     "$cluster,database.allocated=0" "$cluster,rollingExtra=1" "$cluster,monolith.storageBinding=" \
     "$cluster,extraEnv[0].name=EAGLE_STORAGE_TYPE,extraEnv[0].value=local" \
+    "$cluster,extraEnv[0].name=_JAVA_OPTIONS,extraEnv[0].value=-Xmx1g" \
+    "$cluster,extraEnv[0].name=spring_datasource_url,extraEnv[0].value=jdbc:postgresql://other" \
+    "$cluster,extraEnvFrom[0].secretRef.name=unapproved" \
     "$elastic,autoscaling.maxReplicas=5" "$elastic,database.allocated=79"; do
   if render_monolith "$bad" >/dev/null 2>&1; then
     echo "invalid monolith values accepted: $bad" >&2

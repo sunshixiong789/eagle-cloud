@@ -69,8 +69,17 @@ class MonolithPolicy:
                     monolith=dict(mode=self.mode, storageBinding=self.binding, maxReplicas=self.maximum))
 
     def check_pod(self, spec, app):
+        require(not app.get("envFrom") and not app.get("command") and not app.get("args"),
+                "单体容器不得通过 envFrom/command/args 绕过签收声明")
         env = app.get("env", [])
-        by_name = {v["name"]: v for v in env}
+        by_name = {}
+        for item in env:
+            key = item["name"]
+            normalized = re.sub("[^A-Z0-9]", "", key.upper())
+            require(key not in by_name and not normalized.startswith(("SPRINGDATASOURCE", "SPRINGAPPLICATIONJSON",
+                    "SPRINGCONFIG", "JAVATOOLOPTIONS", "JDKJAVAOPTIONS", "JAVAOPTS", "JAVAOPTIONS")),
+                    "单体容器存在未签收的覆盖变量")
+            by_name[key] = item
         require(len(env) == len(by_name) and all(by_name.get(k, {}).get("value") == value
                 and "valueFrom" not in by_name[k] for k, value in self.env().items()),
                 "单体副本声明、存储或池配置与签收不符")
@@ -88,6 +97,12 @@ class MonolithPolicy:
                 require(not item.get("value") and ref.get("name") == self.binding and ref.get("key") == key
                         and not ref.get("optional"), "HA 共享存储 Secret 不符")
 
+    def check_hikari(self, text):
+        samples = [s for s in text.splitlines() if re.match(r"^hikaricp_connections_max(?:\{|\s)", s)]
+        require(len(samples) == 1, "单体缺少 Hikari 实测或存在未签收连接池")
+        match = re.fullmatch(r'hikaricp_connections_max(?:\{[^}]*\})?\s+([0-9]+(?:\.0+)?)(?:\s+[0-9]+)?', samples[0])
+        require(match and float(match[1]) == self.pool, "单体 Hikari 实测连接池上限不符")
+
     def check_hpa(self, matches):
         if self.maximum == self.replicas:
             require(not matches, "固定副本不得附加 HPA")
@@ -96,8 +111,18 @@ class MonolithPolicy:
                     and matches[0].get("maxReplicas") == self.maximum, "HPA 副本上下限与签收不符")
 
     def check_docker(self, container):
-        entries = container["Config"].get("Env", [])
-        env = dict(item.split("=", 1) for item in entries)
+        config = container["Config"]
+        require(not config.get("Entrypoint") and not config.get("Cmd"),
+                "单体容器不得通过自定义启动命令绕过签收声明")
+        entries = config.get("Env", [])
+        env = {}
+        for item in entries:
+            key, val = item.split("=", 1)
+            normalized = re.sub("[^A-Z0-9]", "", key.upper())
+            require(key not in env and not normalized.startswith(("SPRINGDATASOURCE", "SPRINGAPPLICATIONJSON",
+                    "SPRINGCONFIG", "JAVATOOLOPTIONS", "JDKJAVAOPTIONS", "JAVAOPTS", "JAVAOPTIONS")),
+                    "单体容器存在未签收的覆盖变量")
+            env[key] = val
         require(len(entries) == len(env) and all(env.get(k) == v for k, v in self.env().items()),
                 "单体容器配置与签收不符")
         if self.mode == "lite":

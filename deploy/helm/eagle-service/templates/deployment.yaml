@@ -11,12 +11,12 @@
 {{- if or (lt (int .Values.rollingExtra) 0) (lt (int $replicas) 1) (and .Values.autoscaling.enabled (lt (int $replicas) (int .Values.autoscaling.minReplicas))) -}}
 {{- fail "invalid replica or rolling budget" -}}
 {{- end -}}
-{{- if and (not $mono) .Values.database.host -}}
-{{- if .Values.extraEnvFrom -}}
+{{- if and (not $mono) $stateful -}}
+{{- if and .Values.database.host .Values.extraEnvFrom -}}
 {{- fail "approved database environment cannot use extraEnvFrom" -}}
 {{- end -}}
 {{- range .Values.extraEnv -}}
-{{- if regexMatch "^(DB_(HOST|PORT|NAME|POOL_MAX)$|SPRING_DATASOURCE|SPRING_APPLICATION_JSON|SPRING_CONFIG|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|JAVA_OPTS)" .name -}}
+{{- if regexMatch "(?i)^(DB_(HOST|PORT|NAME|POOL_MAX)$|SPRING_DATASOURCE|SPRING_APPLICATION_JSON|SPRING_CONFIG|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|JAVA_OPTS|_JAVA_OPTIONS)" .name -}}
 {{- fail "cannot override approved database environment" -}}
 {{- end -}}
 {{- end -}}
@@ -35,8 +35,11 @@
 {{- else if or (ne .Values.monolith.mode "ha") (lt $nodes 2) -}}
 {{- fail "HA monolith requires shared storage and separate nodes" -}}
 {{- end -}}
+{{- if .Values.extraEnvFrom -}}
+{{- fail "approved monolith environment cannot use extraEnvFrom" -}}
+{{- end -}}
 {{- range .Values.extraEnv -}}
-{{- if regexMatch "^(EAGLE_DEPLOYMENT_|EAGLE_STORAGE_|EAGLE_FILE_BUCKET$|DB_POOL_MAX$|SPRING_PROFILES_ACTIVE$|SPRING_DATASOURCE_HIKARI_MAXIMUM)" .name -}}
+{{- if regexMatch "(?i)^(EAGLE_DEPLOYMENT_|EAGLE_STORAGE_|EAGLE_FILE_BUCKET$|DB_POOL_MAX$|SPRING_PROFILES_ACTIVE$|SPRING_DATASOURCE|SPRING_APPLICATION_JSON|SPRING_CONFIG|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|JAVA_OPTS|_JAVA_OPTIONS)" .name -}}
 {{- fail "cannot override approved monolith environment" -}}
 {{- end -}}
 {{- end -}}
@@ -71,6 +74,7 @@ spec:
         eagle.cloud/gray: {{ .Values.grayTag | quote }}
         {{- end }}
     spec:
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       {{- if gt $nodes 1 }}
       topologySpreadConstraints:
         - topologyKey: kubernetes.io/hostname
@@ -165,6 +169,19 @@ spec:
           envFrom:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+          {{- if gt (int .Values.probes.preStopSleepSeconds) 0 }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep {{ .Values.probes.preStopSleepSeconds }}"]
+          {{- end }}
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: {{ .Values.probes.startupPeriodSeconds }}
+            timeoutSeconds: {{ .Values.probes.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.startupFailureThreshold }}
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness

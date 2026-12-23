@@ -13,7 +13,7 @@ groups:
       - alert: EagleOutboxSamplingStale
         expr: |
           count by (installation, service) (
-            up{job=~"eagle-(auth|monolith)"}
+            (up{job=~"eagle-(auth|monolith)(-service)?"} == 1)
               unless on (installation, service, job, instance) eagle:outbox:sample
           ) > 0
         for: 30s

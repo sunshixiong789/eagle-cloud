@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Outbox 维护组件：按保留期分批清理已完成记录，并暴露最老待投递记录延迟及清理计数指标。
@@ -41,6 +42,8 @@ public class OutboxMaintenance implements MeterBinder, SchedulingConfigurer {
     private final AtomicLong lastSuccess = new AtomicLong();
     private final AtomicLong sampleFailures = new AtomicLong();
     private final AtomicLong purgedCount = new AtomicLong();
+    private final AtomicReference<@Nullable Double> prefetchedAge = new AtomicReference<>();
+    private volatile @Nullable Instant lastSampledAt;
 
     OutboxMaintenance(JdbcClient jdbc, TransactionOperations transaction, String recordTable,
                       OutboxRetentionProperties retention, Clock clock) {
@@ -119,7 +122,7 @@ public class OutboxMaintenance implements MeterBinder, SchedulingConfigurer {
                 .baseUnit("seconds")
                 .description("Age of the oldest outstanding Outbox record")
                 .register(registry);
-        Gauge.builder("eagle.outbox.last.success", lastSuccess, AtomicLong::doubleValue)
+        Gauge.builder("eagle.outbox.last.success", this, OutboxMaintenance::lastSuccessSeconds)
                 .baseUnit("seconds").description("Unix timestamp of last successful backlog sample")
                 .register(registry);
         FunctionCounter.builder("eagle.outbox.sample.failures", sampleFailures, AtomicLong::doubleValue)
@@ -130,11 +133,33 @@ public class OutboxMaintenance implements MeterBinder, SchedulingConfigurer {
                 .register(registry);
     }
 
+    private double lastSuccessSeconds() {
+        // Prometheus 按指标名字典序抓取时先读 last.success 再读 oldest.pending；
+        // 若距上次采样已超 1 秒且无未消费缓存，预采一次并与随后的 oldest.pending 共享结果，消除首抓 0 与一周期滞后。
+        Instant now = clock.instant();
+        Instant previous = lastSampledAt;
+        if (prefetchedAge.get() == null
+                && (previous == null || Duration.between(previous, now).compareTo(Duration.ofSeconds(1)) >= 0)) {
+            prefetchedAge.set(sampleOldestPending());
+        }
+        return lastSuccess.get();
+    }
+
     private double oldestPendingSeconds() {
+        Double cached = prefetchedAge.getAndSet(null);
+        if (cached != null) {
+            return cached;
+        }
+        return sampleOldestPending();
+    }
+
+    private double sampleOldestPending() {
+        Instant now = clock.instant();
+        lastSampledAt = now;
         try {
             double age = jdbc.sql(oldestSql).query(Timestamp.class).optional()
                     .map(Timestamp::toInstant).map(this::ageInSeconds).orElse(0.0);
-            lastSuccess.set(clock.instant().getEpochSecond());
+            lastSuccess.accumulateAndGet(now.getEpochSecond(), Math::max);
             return age;
         } catch (DataAccessException ex) {
             sampleFailures.incrementAndGet();

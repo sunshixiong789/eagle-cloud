@@ -21,7 +21,7 @@ groups:
             and on (job, instance, service) (time() - eagle_file_recovery_last_success_seconds < 150))
       - alert: EagleFileRecoverySamplingStale
         expr: |
-          count by (service) ((up{job=~"eagle-(system|monolith)"} == 1)
+          count by (service) ((up{job=~"eagle-(system|monolith)(-service)?"} == 1)
             unless on (job, instance, service) (time() - eagle_file_recovery_last_success_seconds < 150)) > 0
         for: 15s
         labels:

@@ -265,6 +265,30 @@ class OutboxMaintenanceTest {
                 registry.close();
             }
         }
+
+        @Test
+        @DisplayName("按 Prometheus 字典序先读 last.success 再读 oldest.pending 应共享单次采样且首抓不为零")
+        void shouldShareSingleSampleWhenScrapedInAlphabeticalOrder() {
+            JdbcClient jdbc = mock(JdbcClient.class);
+            JdbcClient.StatementSpec spec = mock(JdbcClient.StatementSpec.class);
+            JdbcClient.MappedQuerySpec<Timestamp> query = mock();
+            when(jdbc.sql(anyString())).thenReturn(spec);
+            when(spec.query(Timestamp.class)).thenReturn(query);
+            when(query.optional()).thenReturn(Optional.of(Timestamp.from(NOW.minusSeconds(12))));
+
+            var props = new OutboxRetentionProperties(Duration.ofDays(7), 100, Duration.ofMinutes(1));
+            var maintenance = new OutboxMaintenance(jdbc, IMMEDIATE_TX, "outbox_record", props, FIXED_CLOCK);
+
+            var registry = new SimpleMeterRegistry();
+            try {
+                maintenance.bindTo(registry);
+                assertThat(registry.get("eagle.outbox.last.success").gauge().value()).isEqualTo(NOW.getEpochSecond());
+                assertThat(registry.get("eagle.outbox.oldest.pending").gauge().value()).isEqualTo(12.0);
+                verify(jdbc, times(1)).sql(anyString());
+            } finally {
+                registry.close();
+            }
+        }
     }
 
     @Nested

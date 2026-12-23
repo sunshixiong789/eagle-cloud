@@ -53,11 +53,16 @@ resources:
     cpu: "1000m"
     memory: 1024Mi
 
+terminationGracePeriodSeconds: 75
+
 probes:
   livenessInitialDelaySeconds: 30
   readinessInitialDelaySeconds: 15
   periodSeconds: 10
   timeoutSeconds: 3
+  startupPeriodSeconds: 5
+  startupFailureThreshold: 18
+  preStopSleepSeconds: 5
 
 autoscaling:
   enabled: true

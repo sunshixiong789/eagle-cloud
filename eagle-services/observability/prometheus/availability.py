@@ -1,7 +1,7 @@
 """只探测运维清单中指定的副本与业务入口，抓取方无法传入 URL。"""
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection, HTTPSConnection, HTTPException
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import argparse
 import ipaddress
 import json
@@ -101,7 +101,7 @@ def pod_inventory(pods):
         metadata = pod["metadata"]
         service = names[metadata["labels"]["app.kubernetes.io/name"]]
         ports = [port["containerPort"] for container in pod["spec"]["containers"]
-                 for port in container.get("ports", []) if port["name"] == "management"]
+                 for port in container.get("ports", []) if port.get("name") == "management"]
         if len(ports) != 1 or metadata.get("deletionTimestamp") or pod["status"]["phase"] != "Running":
             raise ValueError("请在部署收敛后核对管理端口和副本")
         address = ipaddress.ip_address(pod["status"]["podIP"])
@@ -129,7 +129,7 @@ def load_inventory(folder):
 def probe(url, path):
     target = endpoint(url)
     client = HTTPSConnection if target.scheme == "https" else HTTPConnection
-    connection = client(target.hostname, port=target.port, timeout=2)
+    connection = client(target.hostname.removesuffix("."), port=target.port, timeout=2)
     try:
         connection.request("GET", path, headers={"Accept": "application/json"})
         response = connection.getresponse()
@@ -165,6 +165,8 @@ def metrics(config):
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 5
+
     def log_message(self, *args):
         pass
 
@@ -194,4 +196,6 @@ if __name__ == "__main__":
     elif options.pods:
         print(json.dumps(pod_inventory(json.load(sys.stdin)), indent=2))
     else:
-        HTTPServer(("0.0.0.0", 9095), Handler).serve_forever()
+        server = ThreadingHTTPServer(("0.0.0.0", 9095), Handler)
+        server.daemon_threads = True
+        server.serve_forever()

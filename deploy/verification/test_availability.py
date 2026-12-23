@@ -67,6 +67,8 @@ class AvailabilityTest(unittest.TestCase):
         pods["items"][1]["metadata"]["uid"] = "one"
         with self.assertRaises(ValueError):
             monitor.reconcile(config, monitor.pod_inventory(pods), specs)
+        pods["items"][0]["spec"]["containers"][0]["ports"].append({"containerPort": 8080})
+        self.assertEqual(len(monitor.pod_inventory(pods)), 2)
         pods["items"][1]["status"]["phase"] = "Pending"
         with self.assertRaises(ValueError):
             monitor.pod_inventory(pods)

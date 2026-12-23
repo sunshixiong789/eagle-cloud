@@ -577,9 +577,12 @@ class PromotionTest(unittest.TestCase):
             policy = policy or self.mono_policy()
             deployment["spec"]["strategy"] = (dict(type="Recreate") if policy.mode == "lite" else
                     dict(type="RollingUpdate", rollingUpdate=dict(maxSurge=0, maxUnavailable=1)))
+            for pod in pods:
+                pod["metadata"]["name"] = "test-" + pod["metadata"]["uid"]
             for item in [deployment["spec"]["template"], rs["spec"]["template"], *pods]:
                 spec = item["spec"]
                 app = spec["containers"][0]
+                app["ports"] = [dict(name="management", containerPort=18080)]
                 app["env"] = [dict(name=k, value=v) for k, v in policy.env().items()]
                 if policy.mode == "lite":
                     app["volumeMounts"] = [dict(name="eagle-files", mountPath="/data/eagle/storage")]
@@ -781,19 +784,49 @@ class PromotionTest(unittest.TestCase):
         policy = self.mono_policy("lite")
         deployment, rs, pods = self.rollout("monolith", ("node-a",), policy)
         claim = dict(metadata=dict(name=policy.binding), spec=dict(volumeName="disk"), status=dict(phase="Bound"))
+        metrics = f"hikaricp_connections_max{{pool=\"HikariPool-1\"}} {policy.pool}.0\n"
 
-        def verify(pvc):
-            items = (deployment, dict(items=rs), dict(items=pods), pvc, dict(items=[]), dict(items=pods), deployment)
-            with patch.object(admission.subprocess, "check_output", side_effect=[json.dumps(x) for x in items]) as read:
+        def verify(pvc, prom=metrics):
+            items = [json.dumps(x) for x in (deployment, dict(items=rs), dict(items=pods), pvc)]
+            items.append(prom)
+            items.extend(json.dumps(x) for x in (dict(items=[]), dict(items=pods), deployment))
+            with patch.object(admission.subprocess, "check_output", side_effect=items) as read:
                 admission.verify_kubernetes(self.manifest, ["monolith"], "local", "offline-only",
                                             policies={"monolith": policy})
                 self.assertIn(policy.binding, read.call_args_list[3].args[0])
 
         verify(claim)
+        with self.assertRaisesRegex(ValueError, "Hikari"):
+            verify(claim, "hikaricp_connections_max 99.0\n")
         for change in (dict(status={}), dict(status=dict(phase="Pending")), dict(spec={}),
                        dict(metadata=dict(name="other")), dict(metadata=dict(name=policy.binding, deletionTimestamp="now"))):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "持久卷"):
                 verify(claim | change)
+
+    def test_monolith_and_pool_reject_override_bypass_vectors(self):
+        policy = self.mono_policy("ha")
+        _, _, pods = self.rollout("monolith", ("node-a", "node-b"), policy)
+        base_spec = pods[0]["spec"]
+        base_app = base_spec["containers"][0]
+        policy.check_pod(base_spec, base_app)
+        for key, value in (("command", ["sh", "-c", "unset EAGLE_DEPLOYMENT_SPEC"]),
+                           ("args", ["--spring.datasource.hikari.maximum-pool-size=100"]),
+                           ("envFrom", [{"secretRef": {"name": "extra"}}])):
+            mutated = copy.deepcopy(base_app)
+            mutated[key] = value
+            with self.assertRaisesRegex(ValueError, "绕过"):
+                policy.check_pod(base_spec, mutated)
+        for bad_env in ("_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "SPRING_DATASOURCE_URL"):
+            mutated = copy.deepcopy(base_app)
+            mutated["env"].append({"name": bad_env, "value": "override"})
+            with self.assertRaisesRegex(ValueError, "覆盖"):
+                policy.check_pod(base_spec, mutated)
+        pool = self.pool_policy()
+        _, _, sys_pods = self.rollout("system", ("node-a", "node-b"), pool)
+        sys_app = copy.deepcopy(sys_pods[0]["spec"]["containers"][0])
+        sys_app["env"].append({"name": "_JAVA_OPTIONS", "value": "-Dspring.datasource.url=jdbc:postgresql://evil"})
+        with self.assertRaisesRegex(ValueError, "覆盖"):
+            pool.check_container(sys_app)
 
     def test_kubernetes_requires_distinct_ready_hosts_and_stable_replicas(self):
         def node(name):

@@ -23,12 +23,16 @@ class DeploymentContractVerifier implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) throws SQLException {
-        // 兼容未接入部署签收的旧实例和开发环境。生产准入检查强制提供完整声明。
         var declared = environment.getSystemEnvironment();
-        if (contract.spec() == null && !declared.containsKey("EAGLE_DEPLOYMENT_SPEC")) {
+        boolean prod = environment.acceptsProfiles(Profiles.of("prod"));
+        // 非生产环境仅在显式提供部署签收声明时校验；生产环境必须具备完整签收声明且禁止混用开发/本地配置。
+        if (!prod && contract.spec() == null && !declared.containsKey("EAGLE_DEPLOYMENT_SPEC")) {
             return;
         }
-        Assert.state(environment.acceptsProfiles(Profiles.of("prod")), "已签收单体必须使用生产配置");
+        Assert.state(prod, "已签收单体必须使用生产配置");
+        Assert.state(!environment.acceptsProfiles(Profiles.of("dev", "local")),
+                "生产单体禁止同时激活开发或本地配置");
+        Assert.state(contract.spec() != null, "生产单体缺少部署签收声明");
         Assert.state(contract.pool() > 0 && contract.surge() >= 0
                 && ((long) contract.replicas() + contract.surge()) * contract.pool() <= contract.allocated(),
                 "单体连接预算不足");

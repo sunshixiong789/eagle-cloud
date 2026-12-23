@@ -44,7 +44,7 @@ class PoolTopology(Topology):
             key = item["name"]
             normalized = re.sub("[^A-Z0-9]", "", key.upper())
             require(key not in env and not normalized.startswith(("SPRINGDATASOURCE", "SPRINGAPPLICATIONJSON",
-                    "SPRINGCONFIG", "JAVATOOLOPTIONS", "JDKJAVAOPTIONS", "JAVAOPTS")), "连接配置存在覆盖")
+                    "SPRINGCONFIG", "JAVATOOLOPTIONS", "JDKJAVAOPTIONS", "JAVAOPTS", "JAVAOPTIONS")), "连接配置存在覆盖")
             env[key] = item.get("value")
         require(self.host and all(env.get(k) == v for k, v in self.env().items()), "数据库归属或连接池不符")
 
@@ -202,7 +202,8 @@ def verify_docker(manifest, containers, names, policy=None):
     for name in names:
         actual = by_name["/eagle-" + name]
         target = manifest["images"][name]
-        require(actual["State"]["Running"] and actual["State"]["Health"]["Status"] == "healthy"
+        require(actual["State"].get("Running") is True
+                and (actual["State"].get("Health") or {}).get("Status") == "healthy"
                 and actual["Image"] == target["id"] and actual["Config"]["Image"] == target["ref"],
                 f"{name} 实际镜像或健康状态不符")
         if name == "monolith":
@@ -350,7 +351,7 @@ def verify_kubernetes(manifest, names, namespace, context=None, *, policies):
             require(claim["metadata"]["name"] == policy.binding and not claim["metadata"].get("deletionTimestamp")
                     and claim.get("status", {}).get("phase") == "Bound" and claim.get("spec", {}).get("volumeName"),
                     "Lite 持久卷未绑定或正在释放")
-        if isinstance(policy, PoolTopology):
+        if isinstance(policy, (PoolTopology, MonolithPolicy)):
             for pod in pods["items"]:
                 container = app_container(pod["spec"]["containers"], app)
                 ports = [p["containerPort"] for p in container.get("ports", []) if p.get("name") == "management"]

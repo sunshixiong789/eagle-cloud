@@ -17,4 +17,17 @@ spec:
       path: /actuator/prometheus
       interval: {{ .Values.serviceMonitor.interval }}
       scrapeTimeout: {{ .Values.serviceMonitor.scrapeTimeout }}
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_service_name]
+          regex: eagle-gateway-service
+          targetLabel: service
+          replacement: gateway-server
+        - sourceLabels: [__meta_kubernetes_service_name]
+          regex: eagle-(auth|system|monolith)-service
+          targetLabel: service
+          replacement: $1
+        - sourceLabels: [__meta_kubernetes_service_name]
+          regex: eagle-(gateway|auth|system|monolith)-service
+          targetLabel: job
+          replacement: eagle-$1
 {{- end }}
