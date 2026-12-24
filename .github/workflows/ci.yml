@@ -54,7 +54,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - uses: gradle/actions/setup-gradle@v6.0.0
+      - uses: gradle/actions/setup-gradle@v6.5.0
       - name: Verify build-logic and service scaffold template
         run: |
           ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" -p build-logic test
@@ -144,7 +144,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - uses: gradle/actions/setup-gradle@v6.0.0
+      - uses: gradle/actions/setup-gradle@v6.5.0
       - name: Build a clean exported project
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" verifyProjectTemplate
       - name: Save independent template gate reports
