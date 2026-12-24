@@ -33,7 +33,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 短信验证码重置密码 */
+        /**
+         * 短信验证码重置密码
+         * @description 🔓 公开接口，无需认证
+         */
         post: operations["resetPassword"];
         delete?: never;
         options?: never;
@@ -50,7 +53,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 用户自主注册 */
+        /**
+         * 用户自主注册
+         * @description 🔓 公开接口，无需认证
+         */
         post: operations["register"];
         delete?: never;
         options?: never;
@@ -309,7 +315,7 @@ export interface paths {
         put?: never;
         /**
          * 发送短信验证码
-         * @description 向指定手机号发送验证码（带 IP 级 / 手机号级双重频控）
+         * @description 向指定手机号发送验证码（带 IP 级 / 手机号级双重频控）<br/>🔓 公开接口，无需认证
          */
         post: operations["sendCode"];
         delete?: never;
@@ -329,7 +335,7 @@ export interface paths {
         put?: never;
         /**
          * 发送找回密码验证码
-         * @description 验证手机号已绑定账号后发送重置密码验证码
+         * @description 验证手机号已绑定账号后发送重置密码验证码<br/>🔓 公开接口，无需认证
          */
         post: operations["sendResetCode"];
         delete?: never;
@@ -717,8 +723,19 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created */
+            /** @description 创建成功 */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description ACCOUNT_ALREADY_EXISTS(11023) / PHONE_ALREADY_BOUND(11031) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -743,8 +760,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description No Content */
+            /** @description 重置成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SMS_CODE_INVALID(11032) / ACCOUNT_FROZEN(11038) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PHONE_NOT_BOUND(11030) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -765,8 +796,30 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created */
+            /** @description 注册成功 */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description INVALID_PHONE_FORMAT(12005) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description ACCOUNT_ALREADY_EXISTS(11023) / PHONE_ALREADY_BOUND(11031) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -790,8 +843,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 删除成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ADMIN_ACCOUNT_PROTECTED(11045) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ACCOUNT_NOT_FOUND(11022) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -815,8 +882,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description No Content */
+            /** @description 冻结成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ADMIN_ACCOUNT_PROTECTED(11045) / ACCOUNT_FREEZE_UNTIL_INVALID(11040) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ACCOUNT_NOT_FOUND(11022) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1174,8 +1255,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 发送成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description INVALID_PHONE_FORMAT(12005) / SMS_RATE_LIMIT(11012) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SMS_SEND_FAILED(11013) */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1195,8 +1290,29 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 发送成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description INVALID_PHONE_FORMAT(12005) / SMS_RATE_LIMIT(11012) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PHONE_NOT_BOUND(11030) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SMS_SEND_FAILED(11013) */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

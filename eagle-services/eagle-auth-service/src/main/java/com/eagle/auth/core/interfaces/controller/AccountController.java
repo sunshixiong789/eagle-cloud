@@ -13,6 +13,8 @@ import com.eagle.auth.core.interfaces.dto.request.RegisterAccountRequest;
 import com.eagle.auth.core.interfaces.dto.request.ResetPasswordRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -48,9 +50,15 @@ public class AccountController {
     private final AccountApplicationService accountApplicationService;
     private final AccountDeletionApplicationService accountDeletionApplicationService;
 
-    @Operation(summary = "用户自主注册")
+    @Operation(summary = "用户自主注册",
+            responses = {
+                    @ApiResponse(responseCode = "201", description = "注册成功"),
+                    @ApiResponse(responseCode = "400", description = "INVALID_PHONE_FORMAT(12005)"),
+                    @ApiResponse(responseCode = "409", description = "ACCOUNT_ALREADY_EXISTS(11023) / PHONE_ALREADY_BOUND(11031)")
+            })
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
+    @SecurityRequirements
     public Map<String, Long> register(@Valid @RequestBody RegisterAccountRequest request) {
         Long accountId = accountApplicationService.register(
                 request.username(), request.password(), request.phone(),
@@ -58,7 +66,11 @@ public class AccountController {
         return Map.of("accountId", accountId);
     }
 
-    @Operation(summary = "管理员创建账号")
+    @Operation(summary = "管理员创建账号",
+            responses = {
+                    @ApiResponse(responseCode = "201", description = "创建成功"),
+                    @ApiResponse(responseCode = "409", description = "ACCOUNT_ALREADY_EXISTS(11023) / PHONE_ALREADY_BOUND(11031)")
+            })
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
@@ -69,9 +81,15 @@ public class AccountController {
         return Map.of("accountId", accountId);
     }
 
-    @Operation(summary = "短信验证码重置密码")
+    @Operation(summary = "短信验证码重置密码",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "重置成功"),
+                    @ApiResponse(responseCode = "400", description = "SMS_CODE_INVALID(11032) / ACCOUNT_FROZEN(11038)"),
+                    @ApiResponse(responseCode = "404", description = "PHONE_NOT_BOUND(11030)")
+            })
     @PostMapping("/password/reset")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @SecurityRequirements
     public void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         accountApplicationService.resetPasswordByPhone(
                 request.phone(), request.code(), request.newPassword());
@@ -107,7 +125,12 @@ public class AccountController {
         accountApplicationService.changePassword(accountId, request.newPassword());
     }
 
-    @Operation(summary = "冻结账号")
+    @Operation(summary = "冻结账号",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "冻结成功"),
+                    @ApiResponse(responseCode = "400", description = "ADMIN_ACCOUNT_PROTECTED(11045) / ACCOUNT_FREEZE_UNTIL_INVALID(11040)"),
+                    @ApiResponse(responseCode = "404", description = "ACCOUNT_NOT_FOUND(11022)")
+            })
     @PatchMapping("/{accountId}/freeze")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
@@ -134,7 +157,12 @@ public class AccountController {
                 operatorName);
     }
 
-    @Operation(summary = "删除账号")
+    @Operation(summary = "删除账号",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "删除成功"),
+                    @ApiResponse(responseCode = "400", description = "ADMIN_ACCOUNT_PROTECTED(11045)"),
+                    @ApiResponse(responseCode = "404", description = "ACCOUNT_NOT_FOUND(11022)")
+            })
     @DeleteMapping("/{accountId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin() or #accountId == authentication.principal.id")

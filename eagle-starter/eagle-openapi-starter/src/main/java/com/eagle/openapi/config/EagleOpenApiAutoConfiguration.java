@@ -4,6 +4,7 @@ import com.eagle.common.constant.SecurityConstants;
 import com.eagle.common.web.ApiDeprecation;
 import com.eagle.openapi.contract.JSpecifyRecordModelConverter;
 import com.eagle.openapi.properties.OpenApiProperties;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
@@ -125,7 +126,12 @@ public class EagleOpenApiAutoConfiguration {
     @ConditionalOnMissingBean(name = "preAuthorizeOperationCustomizer")
     public OperationCustomizer preAuthorizeOperationCustomizer() {
         return (operation, handlerMethod) -> {
-            PreAuthorize preAuthorize = handlerMethod.getMethodAnnotation(PreAuthorize.class);
+            PreAuthorize preAuthorize = AnnotatedElementUtils.findMergedAnnotation(
+                    handlerMethod.getMethod(), PreAuthorize.class);
+            if (preAuthorize == null) {
+                preAuthorize = AnnotatedElementUtils.findMergedAnnotation(
+                        handlerMethod.getBeanType(), PreAuthorize.class);
+            }
             if (preAuthorize == null) {
                 return operation;
             }
@@ -157,7 +163,7 @@ public class EagleOpenApiAutoConfiguration {
     @ConditionalOnMissingBean(name = "apiContractMetadataOperationCustomizer")
     public OperationCustomizer apiContractMetadataOperationCustomizer() {
         return (operation, handlerMethod) -> {
-            ensureDefaultAuthExtension(operation);
+            ensureDefaultAuthExtension(operation, handlerMethod);
             attachIdempotencyExtension(operation, handlerMethod);
             attachPaginationExtension(operation, handlerMethod);
             attachErrorHintsExtension(operation);
@@ -314,11 +320,16 @@ public class EagleOpenApiAutoConfiguration {
         return meta;
     }
 
-    private void ensureDefaultAuthExtension(Operation operation) {
+    private void ensureDefaultAuthExtension(Operation operation, HandlerMethod handlerMethod) {
         if (operation.getExtensions() != null && operation.getExtensions().containsKey(EXT_AUTH)) {
             return;
         }
-        boolean isPublic = operation.getSecurity() != null && operation.getSecurity().isEmpty();
+        boolean isPublic = (operation.getSecurity() != null && operation.getSecurity().isEmpty())
+                || hasEmptySecurityRequirements(handlerMethod);
+        if (isPublic) {
+            operation.setSecurity(List.of());
+            appendDescription(operation, "🔓 公开接口，无需认证");
+        }
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("public", isPublic);
         meta.put("authenticated", !isPublic);
@@ -326,6 +337,17 @@ public class EagleOpenApiAutoConfiguration {
         meta.put("platformAdmin", false);
         meta.put("selfAllowed", false);
         operation.addExtension(EXT_AUTH, meta);
+    }
+
+    private boolean hasEmptySecurityRequirements(HandlerMethod handlerMethod) {
+        SecurityRequirements methodReqs = AnnotatedElementUtils.findMergedAnnotation(
+                handlerMethod.getMethod(), SecurityRequirements.class);
+        if (methodReqs != null) {
+            return methodReqs.value().length == 0;
+        }
+        SecurityRequirements classReqs = AnnotatedElementUtils.findMergedAnnotation(
+                handlerMethod.getBeanType(), SecurityRequirements.class);
+        return classReqs != null && classReqs.value().length == 0;
     }
 
     private void attachIdempotencyExtension(Operation operation, HandlerMethod handlerMethod) {

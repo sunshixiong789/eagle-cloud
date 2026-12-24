@@ -23,6 +23,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@eagle/contracts": "workspace:*",
     "@eagle/core": "workspace:*"
   },
   "devDependencies": {

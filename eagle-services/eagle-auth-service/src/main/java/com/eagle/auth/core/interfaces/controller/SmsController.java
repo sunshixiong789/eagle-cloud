@@ -4,6 +4,8 @@ import com.eagle.common.exception.codes.DataErrorCode;
 import com.eagle.auth.core.application.service.SmsApplicationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,8 +36,14 @@ public class SmsController {
 
     private final SmsApplicationService smsApplicationService;
 
-    @Operation(summary = "发送短信验证码", description = "向指定手机号发送验证码（带 IP 级 / 手机号级双重频控）")
+    @Operation(summary = "发送短信验证码", description = "向指定手机号发送验证码（带 IP 级 / 手机号级双重频控）",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "发送成功"),
+                    @ApiResponse(responseCode = "400", description = "INVALID_PHONE_FORMAT(12005) / SMS_RATE_LIMIT(11012)"),
+                    @ApiResponse(responseCode = "500", description = "SMS_SEND_FAILED(11013)")
+            })
     @PostMapping("/code")
+    @SecurityRequirements
     public ResponseEntity<Void> sendCode(@Parameter(description = "手机号", required = true)
                                          @RequestParam String phone) {
         validatePhone(phone);
@@ -44,8 +52,15 @@ public class SmsController {
         return ResponseEntity.ok().build();
     }
 
-    @Operation(summary = "发送找回密码验证码", description = "验证手机号已绑定账号后发送重置密码验证码")
+    @Operation(summary = "发送找回密码验证码", description = "验证手机号已绑定账号后发送重置密码验证码",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "发送成功"),
+                    @ApiResponse(responseCode = "400", description = "INVALID_PHONE_FORMAT(12005) / SMS_RATE_LIMIT(11012)"),
+                    @ApiResponse(responseCode = "404", description = "PHONE_NOT_BOUND(11030)"),
+                    @ApiResponse(responseCode = "500", description = "SMS_SEND_FAILED(11013)")
+            })
     @PostMapping("/code/reset")
+    @SecurityRequirements
     public ResponseEntity<Void> sendResetCode(@Parameter(description = "手机号", required = true)
                                               @RequestParam String phone) {
         validatePhone(phone);

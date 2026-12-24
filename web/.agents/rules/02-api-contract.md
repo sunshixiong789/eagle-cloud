@@ -8,7 +8,7 @@
 - **离线单一真源与 AI 低 Token 检索**：
   - 后端通过 `./gradlew updateOpenApiContracts` 离线导出 `docs/contracts/openapi/{auth,system}.openapi.json` 与 `error-codes.json`（含 `x-eagle-auth`、`x-eagle-idempotent`、`x-eagle-pagination`、`x-eagle-errors`、`x-eagle-risk` 与 JSpecify `@Nullable` 精准可空性），并由后端 `OpenApiContractSnapshotTest` 守护零漂移。
   - 前端通过 `pnpm gen:api`（本地快照）、`pnpm gen:api --from-backend`（从 `../docs/contracts/openapi` 同步）或 `pnpm gen:api --from-gateway`（联调比对）生成：
-    - `packages/api-sdk/src/generated/{auth,system}.d.ts` 与 `error-codes.ts`
+    - `packages/contracts/src/generated/{auth,system}.d.ts` 与 `error-codes.ts`（唯一 TS 契约产物，由 `@eagle/api-sdk` 统一重导出）
     - 低 Token AI 导航索引 `contracts/API_INDEX.md` 与 `contracts/domains/*.md`
     - 可发布静态契约包 `packages/contracts`（`@eagle/contracts`）
   - **AI 接入新接口时**：先读 `contracts/API_INDEX.md` 定位域文档，再按需查阅 `generated/*.d.ts` 中的对应 Schema；**严禁**手工抄写后端 DTO `interface`，统一从 `AuthSchemas` / `SystemSchemas` 派生类型，并通过 `systemContractClient` / `authContractClient` 发起强类型请求。

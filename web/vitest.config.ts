@@ -17,6 +17,11 @@ export default defineConfig({
       '@eagle/core/realtime': path.resolve(rootDir, 'packages/core/src/realtime/index.ts'),
       '@eagle/core/telemetry': path.resolve(rootDir, 'packages/core/src/telemetry/index.ts'),
       '@eagle/core': path.resolve(rootDir, 'packages/core/src/index.ts'),
+      '@eagle/contracts/error-codes': path.resolve(
+        rootDir,
+        'packages/contracts/src/generated/error-codes.ts',
+      ),
+      '@eagle/contracts': path.resolve(rootDir, 'packages/contracts/src/index.ts'),
       '@eagle/api-sdk': path.resolve(rootDir, 'packages/api-sdk/src/index.ts'),
       '@eagle/ui/chart': path.resolve(rootDir, 'packages/ui/src/chart.ts'),
       '@eagle/ui': path.resolve(rootDir, 'packages/ui/src/index.ts'),

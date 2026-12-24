@@ -1,6 +1,9 @@
 name: Full-stack browser smoke
 on:
   workflow_dispatch:
+  schedule:
+    # 每周一 UTC 03:00 定时全栈浏览器联调巡检
+    - cron: '0 3 * * 1'
 
 permissions:
   contents: read

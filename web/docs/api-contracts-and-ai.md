@@ -128,7 +128,7 @@ const roleFormRules = createContractZodRules<CreateRoleRequest>()({
 本仓库已为 AI 编码工具准备了**低 Token 契约导航层**，避免让 AI 直接读取数千行的原始 `openapi.json`：
 
 1. **先读导航索引**：让 AI 先读 [contracts/API_INDEX.md](../contracts/API_INDEX.md)（仅约 35 行），快速定位目标业务域文档（例如 [contracts/domains/system-users.md](../contracts/domains/system-users.md)）。
-2. **按需查精确字段**：从域文档拿到 Schema 名称后，按需读取 `packages/api-sdk/src/generated/{auth,system}.d.ts` 中对应的 `components["schemas"]["..."]`。
+2. **按需查精确字段**：从域文档拿到 Schema 名称后，按需读取 `packages/contracts/src/generated/{auth,system}.d.ts` 中对应的 `components["schemas"]["..."]`。
 3. **利用编译器做反馈闭环**：当后端改动接口后，依次执行：
 
    ```bash

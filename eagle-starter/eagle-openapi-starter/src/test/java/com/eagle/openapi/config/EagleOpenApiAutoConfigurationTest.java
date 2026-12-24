@@ -3,6 +3,7 @@ package com.eagle.openapi.config;
 import com.eagle.common.web.ApiDeprecation;
 import com.eagle.openapi.contract.JSpecifyRecordModelConverter;
 import com.eagle.openapi.properties.OpenApiProperties;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.PathItem;
@@ -180,6 +181,26 @@ class EagleOpenApiAutoConfigurationTest {
 
         Operation plainOp = customizer.customize(new Operation(), handlerMethod("plainEndpoint"));
         assertThat(plainOp.getDescription()).isNull();
+
+        Operation classLevelOp = customizer.customize(
+                new Operation(),
+                new HandlerMethod(new PlatformAdminController(),
+                        PlatformAdminController.class.getDeclaredMethod("inheritedEndpoint")));
+        assertThat(classLevelOp.getDescription()).contains("平台管理员");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> classLevelAuth =
+                (Map<String, Object>) classLevelOp.getExtensions().get(EagleOpenApiAutoConfiguration.EXT_AUTH);
+        assertThat(classLevelAuth).containsEntry("platformAdmin", true).containsEntry("authenticated", true);
+
+        Operation overriddenOp = customizer.customize(
+                new Operation().security(List.of(new SecurityRequirement().addList("BearerAuth"))),
+                new HandlerMethod(new PlatformAdminController(),
+                        PlatformAdminController.class.getDeclaredMethod("publicOverride")));
+        assertThat(overriddenOp.getSecurity()).isEmpty();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> overriddenAuth =
+                (Map<String, Object>) overriddenOp.getExtensions().get(EagleOpenApiAutoConfiguration.EXT_AUTH);
+        assertThat(overriddenAuth).containsEntry("public", true).containsEntry("platformAdmin", false);
     }
 
     @Test
@@ -216,6 +237,16 @@ class EagleOpenApiAutoConfigurationTest {
 
         Operation mappedRead = customizer.customize(new Operation(), handlerMethod("requestMappingGetEndpoint"));
         assertThat(mappedRead.getExtensions().get(EagleOpenApiAutoConfiguration.EXT_RISK)).isEqualTo("read");
+
+        Operation openPublicOp = customizer.customize(
+                new Operation().security(List.of(new SecurityRequirement().addList("BearerAuth"))),
+                handlerMethod("securityRequirementsPublicEndpoint"));
+        assertThat(openPublicOp.getSecurity()).isEmpty();
+        assertThat(openPublicOp.getDescription()).contains("公开接口");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> openPublicAuth =
+                (Map<String, Object>) openPublicOp.getExtensions().get(EagleOpenApiAutoConfiguration.EXT_AUTH);
+        assertThat(openPublicAuth).containsEntry("public", true).containsEntry("authenticated", false);
     }
 
     @Test
@@ -374,6 +405,10 @@ class EagleOpenApiAutoConfigurationTest {
         @RequestMapping(value = "/ping", method = RequestMethod.GET)
         void requestMappingGetEndpoint() {}
 
+        @SecurityRequirements
+        @PostMapping("/public-register")
+        void securityRequirementsPublicEndpoint() {}
+
         @ApiDeprecation(since = "1.2.0", sunset = "2026-07-01", replacement = "/api/v2/orders", reason = "统一迁移至 v2")
         void legacyEndpoint() {}
 
@@ -387,5 +422,13 @@ class EagleOpenApiAutoConfigurationTest {
 
         @ApiDeprecation(replacement = " /api/v3/ping ", reason = " 统一迁移至 v3 ")
         void override() {}
+    }
+
+    @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
+    static class PlatformAdminController {
+        void inheritedEndpoint() {}
+
+        @PreAuthorize("permitAll()")
+        void publicOverride() {}
     }
 }

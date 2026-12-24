@@ -615,6 +615,9 @@ importers:
 
   packages/api-sdk:
     dependencies:
+      '@eagle/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@eagle/core':
         specifier: workspace:*
         version: link:../core

@@ -794,7 +794,21 @@
                 }
               }
             },
-            "description" : "Created"
+            "description" : "创建成功"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "format" : "int64",
+                    "type" : "integer"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "ACCOUNT_ALREADY_EXISTS(11023) / PHONE_ALREADY_BOUND(11031)"
           }
         },
         "summary" : "管理员创建账号",
@@ -807,11 +821,21 @@
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 11023,
+          "name" : "ACCOUNT_ALREADY_EXISTS",
+          "status" : "409"
+        }, {
+          "code" : 11031,
+          "name" : "PHONE_ALREADY_BOUND",
+          "status" : "409"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
     "/accounts/password/reset" : {
       "post" : {
+        "description" : "🔓 公开接口，无需认证",
         "operationId" : "resetPassword",
         "requestBody" : {
           "content" : {
@@ -825,23 +849,44 @@
         },
         "responses" : {
           "204" : {
-            "description" : "No Content"
+            "description" : "重置成功"
+          },
+          "400" : {
+            "description" : "SMS_CODE_INVALID(11032) / ACCOUNT_FROZEN(11038)"
+          },
+          "404" : {
+            "description" : "PHONE_NOT_BOUND(11030)"
           }
         },
+        "security" : [ ],
         "summary" : "短信验证码重置密码",
         "tags" : [ "账号管理" ],
         "x-eagle-auth" : {
-          "authenticated" : true,
+          "authenticated" : false,
           "platformAdmin" : false,
-          "public" : false,
+          "public" : true,
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 11030,
+          "name" : "PHONE_NOT_BOUND",
+          "status" : "404"
+        }, {
+          "code" : 11032,
+          "name" : "SMS_CODE_INVALID",
+          "status" : "400"
+        }, {
+          "code" : 11038,
+          "name" : "ACCOUNT_FROZEN",
+          "status" : "400"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
     "/accounts/register" : {
       "post" : {
+        "description" : "🔓 公开接口，无需认证",
         "operationId" : "register",
         "requestBody" : {
           "content" : {
@@ -866,18 +911,60 @@
                 }
               }
             },
-            "description" : "Created"
+            "description" : "注册成功"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "format" : "int64",
+                    "type" : "integer"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "INVALID_PHONE_FORMAT(12005)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "format" : "int64",
+                    "type" : "integer"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "ACCOUNT_ALREADY_EXISTS(11023) / PHONE_ALREADY_BOUND(11031)"
           }
         },
+        "security" : [ ],
         "summary" : "用户自主注册",
         "tags" : [ "账号管理" ],
         "x-eagle-auth" : {
-          "authenticated" : true,
+          "authenticated" : false,
           "platformAdmin" : false,
-          "public" : false,
+          "public" : true,
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 11023,
+          "name" : "ACCOUNT_ALREADY_EXISTS",
+          "status" : "409"
+        }, {
+          "code" : 11031,
+          "name" : "PHONE_ALREADY_BOUND",
+          "status" : "409"
+        }, {
+          "code" : 12005,
+          "name" : "INVALID_PHONE_FORMAT",
+          "status" : "400"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
@@ -897,7 +984,13 @@
         } ],
         "responses" : {
           "204" : {
-            "description" : "No Content"
+            "description" : "删除成功"
+          },
+          "400" : {
+            "description" : "ADMIN_ACCOUNT_PROTECTED(11045)"
+          },
+          "404" : {
+            "description" : "ACCOUNT_NOT_FOUND(11022)"
           }
         },
         "summary" : "删除账号",
@@ -910,6 +1003,15 @@
           "roles" : [ ],
           "selfAllowed" : true
         },
+        "x-eagle-errors" : [ {
+          "code" : 11022,
+          "name" : "ACCOUNT_NOT_FOUND",
+          "status" : "404"
+        }, {
+          "code" : 11045,
+          "name" : "ADMIN_ACCOUNT_PROTECTED",
+          "status" : "400"
+        } ],
         "x-eagle-risk" : "destructive"
       }
     },
@@ -939,7 +1041,13 @@
         },
         "responses" : {
           "204" : {
-            "description" : "No Content"
+            "description" : "冻结成功"
+          },
+          "400" : {
+            "description" : "ADMIN_ACCOUNT_PROTECTED(11045) / ACCOUNT_FREEZE_UNTIL_INVALID(11040)"
+          },
+          "404" : {
+            "description" : "ACCOUNT_NOT_FOUND(11022)"
           }
         },
         "summary" : "冻结账号",
@@ -952,6 +1060,19 @@
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 11022,
+          "name" : "ACCOUNT_NOT_FOUND",
+          "status" : "404"
+        }, {
+          "code" : 11040,
+          "name" : "ACCOUNT_FREEZE_UNTIL_INVALID",
+          "status" : "400"
+        }, {
+          "code" : 11045,
+          "name" : "ADMIN_ACCOUNT_PROTECTED",
+          "status" : "400"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
@@ -1554,7 +1675,7 @@
     },
     "/sms/code" : {
       "post" : {
-        "description" : "向指定手机号发送验证码（带 IP 级 / 手机号级双重频控）",
+        "description" : "向指定手机号发送验证码（带 IP 级 / 手机号级双重频控）<br/>🔓 公开接口，无需认证",
         "operationId" : "sendCode",
         "parameters" : [ {
           "description" : "手机号",
@@ -1567,24 +1688,44 @@
         } ],
         "responses" : {
           "200" : {
-            "description" : "OK"
+            "description" : "发送成功"
+          },
+          "400" : {
+            "description" : "INVALID_PHONE_FORMAT(12005) / SMS_RATE_LIMIT(11012)"
+          },
+          "500" : {
+            "description" : "SMS_SEND_FAILED(11013)"
           }
         },
+        "security" : [ ],
         "summary" : "发送短信验证码",
         "tags" : [ "短信服务" ],
         "x-eagle-auth" : {
-          "authenticated" : true,
+          "authenticated" : false,
           "platformAdmin" : false,
-          "public" : false,
+          "public" : true,
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 11012,
+          "name" : "SMS_RATE_LIMIT",
+          "status" : "400"
+        }, {
+          "code" : 11013,
+          "name" : "SMS_SEND_FAILED",
+          "status" : "500"
+        }, {
+          "code" : 12005,
+          "name" : "INVALID_PHONE_FORMAT",
+          "status" : "400"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
     "/sms/code/reset" : {
       "post" : {
-        "description" : "验证手机号已绑定账号后发送重置密码验证码",
+        "description" : "验证手机号已绑定账号后发送重置密码验证码<br/>🔓 公开接口，无需认证",
         "operationId" : "sendResetCode",
         "parameters" : [ {
           "description" : "手机号",
@@ -1597,18 +1738,45 @@
         } ],
         "responses" : {
           "200" : {
-            "description" : "OK"
+            "description" : "发送成功"
+          },
+          "400" : {
+            "description" : "INVALID_PHONE_FORMAT(12005) / SMS_RATE_LIMIT(11012)"
+          },
+          "404" : {
+            "description" : "PHONE_NOT_BOUND(11030)"
+          },
+          "500" : {
+            "description" : "SMS_SEND_FAILED(11013)"
           }
         },
+        "security" : [ ],
         "summary" : "发送找回密码验证码",
         "tags" : [ "短信服务" ],
         "x-eagle-auth" : {
-          "authenticated" : true,
+          "authenticated" : false,
           "platformAdmin" : false,
-          "public" : false,
+          "public" : true,
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 11012,
+          "name" : "SMS_RATE_LIMIT",
+          "status" : "400"
+        }, {
+          "code" : 11013,
+          "name" : "SMS_SEND_FAILED",
+          "status" : "500"
+        }, {
+          "code" : 11030,
+          "name" : "PHONE_NOT_BOUND",
+          "status" : "404"
+        }, {
+          "code" : 12005,
+          "name" : "INVALID_PHONE_FORMAT",
+          "status" : "400"
+        } ],
         "x-eagle-risk" : "write"
       }
     }

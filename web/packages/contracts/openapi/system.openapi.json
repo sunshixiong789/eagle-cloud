@@ -2215,6 +2215,7 @@
   "paths" : {
     "/admin/announcements" : {
       "get" : {
+        "description" : "🔒 需要角色 `admin`",
         "operationId" : "listAdminAnnouncements",
         "parameters" : [ {
           "in" : "query",
@@ -2240,9 +2241,10 @@
         "tags" : [ "公告管理（后台）" ],
         "x-eagle-auth" : {
           "authenticated" : true,
+          "expression" : "hasRole('admin')",
           "platformAdmin" : false,
           "public" : false,
-          "roles" : [ ],
+          "roles" : [ "admin" ],
           "selfAllowed" : false
         },
         "x-eagle-pagination" : {
@@ -2252,6 +2254,7 @@
         "x-eagle-risk" : "read"
       },
       "post" : {
+        "description" : "🔒 需要角色 `admin`",
         "operationId" : "publish",
         "requestBody" : {
           "content" : {
@@ -2283,9 +2286,10 @@
         "tags" : [ "公告管理（后台）" ],
         "x-eagle-auth" : {
           "authenticated" : true,
+          "expression" : "hasRole('admin')",
           "platformAdmin" : false,
           "public" : false,
-          "roles" : [ ],
+          "roles" : [ "admin" ],
           "selfAllowed" : false
         },
         "x-eagle-risk" : "write"
@@ -2293,6 +2297,7 @@
     },
     "/admin/announcements/{id}" : {
       "delete" : {
+        "description" : "🔒 需要角色 `admin`",
         "operationId" : "revokeAdminAnnouncementsById",
         "parameters" : [ {
           "in" : "path",
@@ -2312,9 +2317,10 @@
         "tags" : [ "公告管理（后台）" ],
         "x-eagle-auth" : {
           "authenticated" : true,
+          "expression" : "hasRole('admin')",
           "platformAdmin" : false,
           "public" : false,
-          "roles" : [ ],
+          "roles" : [ "admin" ],
           "selfAllowed" : false
         },
         "x-eagle-risk" : "destructive"
@@ -2462,7 +2468,7 @@
                 }
               }
             },
-            "description" : "上传键冲突、容量不足或恢复耗尽"
+            "description" : "KEY_CONFLICT(40009) / RECOVERY_EXHAUSTED(40010) / STORAGE_QUOTA(40011)"
           },
           "413" : {
             "content" : {
@@ -2514,6 +2520,18 @@
           "code" : 40006,
           "name" : "FILE_UPLOAD_FAILED",
           "status" : "500"
+        }, {
+          "code" : 40009,
+          "name" : "KEY_CONFLICT",
+          "status" : "409"
+        }, {
+          "code" : 40010,
+          "name" : "RECOVERY_EXHAUSTED",
+          "status" : "409"
+        }, {
+          "code" : 40011,
+          "name" : "STORAGE_QUOTA",
+          "status" : "409"
         } ],
         "x-eagle-idempotent" : {
           "header" : "Idempotency-Key",
@@ -2525,6 +2543,7 @@
     },
     "/api/files/export" : {
       "get" : {
+        "description" : "返回稳定分页结构（0-based）的文件元数据清单",
         "operationId" : "inventoryApiFilesExport",
         "parameters" : [ {
           "in" : "query",
@@ -2565,6 +2584,7 @@
             "description" : "OK"
           }
         },
+        "summary" : "分页查询或导出文件清单",
         "tags" : [ "文件管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
@@ -2582,6 +2602,7 @@
     },
     "/api/files/page" : {
       "get" : {
+        "description" : "返回稳定分页结构（0-based）的文件元数据清单",
         "operationId" : "inventoryApiFilesPage",
         "parameters" : [ {
           "in" : "query",
@@ -2622,6 +2643,7 @@
             "description" : "OK"
           }
         },
+        "summary" : "分页查询或导出文件清单",
         "tags" : [ "文件管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
@@ -2795,7 +2817,7 @@
                 }
               }
             },
-            "description" : "自动恢复耗尽，需要人工处理"
+            "description" : "RECOVERY_EXHAUSTED(40010) 自动恢复耗尽，需要人工处理"
           }
         },
         "summary" : "查询文件元数据",
@@ -2811,13 +2833,17 @@
           "code" : 40001,
           "name" : "FILE_NOT_FOUND",
           "status" : "404"
+        }, {
+          "code" : 40010,
+          "name" : "RECOVERY_EXHAUSTED",
+          "status" : "409"
         } ],
         "x-eagle-risk" : "read"
       }
     },
     "/api/tenant/invitations" : {
       "post" : {
-        "description" : "🔒 需要角色 `admin`",
+        "description" : "为当前租户签发指定角色的一次性邀请令牌<br/>🔒 需要角色 `admin`",
         "operationId" : "issue",
         "requestBody" : {
           "content" : {
@@ -2830,7 +2856,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "201" : {
             "content" : {
               "*/*" : {
                 "schema" : {
@@ -2838,10 +2864,31 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "签发成功"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Issued"
+                }
+              }
+            },
+            "description" : "TENANT_CONTEXT_MISSING(17003) / TENANT_ROLE_SCOPE_MISMATCH(41013)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Issued"
+                }
+              }
+            },
+            "description" : "TENANT_NOT_FOUND(41001)"
           }
         },
-        "tags" : [ "tenant-invitation-controller" ],
+        "summary" : "签发租户邀请",
+        "tags" : [ "租户邀请" ],
         "x-eagle-auth" : {
           "authenticated" : true,
           "expression" : "hasRole('admin')",
@@ -2850,11 +2897,25 @@
           "roles" : [ "admin" ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 17003,
+          "name" : "TENANT_CONTEXT_MISSING",
+          "status" : "403"
+        }, {
+          "code" : 41001,
+          "name" : "TENANT_NOT_FOUND",
+          "status" : "404"
+        }, {
+          "code" : 41013,
+          "name" : "TENANT_ROLE_SCOPE_MISMATCH",
+          "status" : "403"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
     "/api/tenant/invitations/accept" : {
       "post" : {
+        "description" : "使用邀请令牌将当前账号加入目标租户并授予预设角色",
         "operationId" : "accept",
         "requestBody" : {
           "content" : {
@@ -2875,10 +2936,41 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "接受成功"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TenantMemberResponse"
+                }
+              }
+            },
+            "description" : "INVITATION_UNAVAILABLE(41015) / TENANT_MEMBER_LIMIT_EXCEEDED(41011)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TenantMemberResponse"
+                }
+              }
+            },
+            "description" : "TENANT_NOT_FOUND(41001)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TenantMemberResponse"
+                }
+              }
+            },
+            "description" : "TENANT_MEMBER_ALREADY_EXISTS(41008)"
           }
         },
-        "tags" : [ "tenant-invitation-controller" ],
+        "summary" : "接受租户邀请",
+        "tags" : [ "租户邀请" ],
         "x-eagle-auth" : {
           "authenticated" : true,
           "platformAdmin" : false,
@@ -2886,14 +2978,32 @@
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 41001,
+          "name" : "TENANT_NOT_FOUND",
+          "status" : "404"
+        }, {
+          "code" : 41008,
+          "name" : "TENANT_MEMBER_ALREADY_EXISTS",
+          "status" : "409"
+        }, {
+          "code" : 41011,
+          "name" : "TENANT_MEMBER_LIMIT_EXCEEDED",
+          "status" : "400"
+        }, {
+          "code" : 41015,
+          "name" : "INVITATION_UNAVAILABLE",
+          "status" : "400"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
     "/api/tenant/invitations/{id}" : {
       "delete" : {
-        "description" : "🔒 需要角色 `admin`",
+        "description" : "撤销当前租户下尚未使用的邀请<br/>🔒 需要角色 `admin`",
         "operationId" : "revokeApiTenantInvitationsById",
         "parameters" : [ {
+          "description" : "邀请 ID",
           "in" : "path",
           "name" : "id",
           "required" : true,
@@ -2904,10 +3014,17 @@
         } ],
         "responses" : {
           "204" : {
-            "description" : "No Content"
+            "description" : "撤销成功"
+          },
+          "400" : {
+            "description" : "INVITATION_UNAVAILABLE(41015)"
+          },
+          "403" : {
+            "description" : "TENANT_CONTEXT_MISSING(17003)"
           }
         },
-        "tags" : [ "tenant-invitation-controller" ],
+        "summary" : "撤销租户邀请",
+        "tags" : [ "租户邀请" ],
         "x-eagle-auth" : {
           "authenticated" : true,
           "expression" : "hasRole('admin')",
@@ -2916,12 +3033,21 @@
           "roles" : [ "admin" ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 17003,
+          "name" : "TENANT_CONTEXT_MISSING",
+          "status" : "403"
+        }, {
+          "code" : 41015,
+          "name" : "INVITATION_UNAVAILABLE",
+          "status" : "400"
+        } ],
         "x-eagle-risk" : "destructive"
       }
     },
     "/api/tenant/members" : {
       "get" : {
-        "description" : "分页查询当前租户上下文下的所有成员及其角色 ID",
+        "description" : "分页查询当前租户上下文下的所有成员及其角色 ID<br/>🔒 需要角色 `admin`",
         "operationId" : "listMembers",
         "parameters" : [ {
           "description" : "Zero-based page index (0..N)",
@@ -2971,9 +3097,10 @@
         "tags" : [ "租户成员管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
+          "expression" : "hasRole('admin')",
           "platformAdmin" : false,
           "public" : false,
-          "roles" : [ ],
+          "roles" : [ "admin" ],
           "selfAllowed" : false
         },
         "x-eagle-pagination" : {
@@ -2983,7 +3110,7 @@
         "x-eagle-risk" : "read"
       },
       "post" : {
-        "description" : "将指定认证账号加入当前租户并绑定角色",
+        "description" : "将指定认证账号加入当前租户并绑定角色<br/>🔒 需要角色 `admin`",
         "operationId" : "addMember",
         "requestBody" : {
           "content" : {
@@ -3011,9 +3138,10 @@
         "tags" : [ "租户成员管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
+          "expression" : "hasRole('admin')",
           "platformAdmin" : false,
           "public" : false,
-          "roles" : [ ],
+          "roles" : [ "admin" ],
           "selfAllowed" : false
         },
         "x-eagle-risk" : "write"
@@ -3021,7 +3149,7 @@
     },
     "/api/tenant/members/{accountId}" : {
       "delete" : {
-        "description" : "将指定账号移出当前租户（禁止移除最后一名活跃 Owner）",
+        "description" : "将指定账号移出当前租户（禁止移除最后一名活跃 Owner）<br/>🔒 需要角色 `admin`",
         "operationId" : "removeMember",
         "parameters" : [ {
           "description" : "认证账号 ID",
@@ -3042,9 +3170,10 @@
         "tags" : [ "租户成员管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
+          "expression" : "hasRole('admin')",
           "platformAdmin" : false,
           "public" : false,
-          "roles" : [ ],
+          "roles" : [ "admin" ],
           "selfAllowed" : false
         },
         "x-eagle-risk" : "destructive"
@@ -3052,7 +3181,7 @@
     },
     "/api/tenant/members/{accountId}/roles" : {
       "put" : {
-        "description" : "替换成员在当前租户内的角色集合并可选调整 Owner 标识",
+        "description" : "替换成员在当前租户内的角色集合并可选调整 Owner 标识<br/>🔒 需要角色 `admin`",
         "operationId" : "updateMemberRoles",
         "parameters" : [ {
           "description" : "认证账号 ID",
@@ -3090,9 +3219,10 @@
         "tags" : [ "租户成员管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
+          "expression" : "hasRole('admin')",
           "platformAdmin" : false,
           "public" : false,
-          "roles" : [ ],
+          "roles" : [ "admin" ],
           "selfAllowed" : false
         },
         "x-eagle-risk" : "write"
@@ -3100,7 +3230,7 @@
     },
     "/api/tenants" : {
       "get" : {
-        "description" : "分页查询平台内所有租户",
+        "description" : "分页查询平台内所有租户<br/>🔒 需要平台管理员权限",
         "operationId" : "listTenants",
         "parameters" : [ {
           "description" : "Zero-based page index (0..N)",
@@ -3150,7 +3280,8 @@
         "tags" : [ "租户管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
-          "platformAdmin" : false,
+          "expression" : "@eagleAuthz.isPlatformAdmin()",
+          "platformAdmin" : true,
           "public" : false,
           "roles" : [ ],
           "selfAllowed" : false
@@ -3162,7 +3293,7 @@
         "x-eagle-risk" : "read"
       },
       "post" : {
-        "description" : "创建新的业务租户，可选指定初始所有者账号",
+        "description" : "创建新的业务租户，可选指定初始所有者账号<br/>🔒 需要平台管理员权限",
         "operationId" : "createTenant",
         "requestBody" : {
           "content" : {
@@ -3183,18 +3314,38 @@
                 }
               }
             },
-            "description" : "Created"
+            "description" : "创建成功"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TenantResponse"
+                }
+              }
+            },
+            "description" : "TENANT_ALREADY_EXISTS(41002) / TENANT_DOMAIN_EXISTS(41003)"
           }
         },
         "summary" : "创建租户",
         "tags" : [ "租户管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
-          "platformAdmin" : false,
+          "expression" : "@eagleAuthz.isPlatformAdmin()",
+          "platformAdmin" : true,
           "public" : false,
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 41002,
+          "name" : "TENANT_ALREADY_EXISTS",
+          "status" : "409"
+        }, {
+          "code" : 41003,
+          "name" : "TENANT_DOMAIN_EXISTS",
+          "status" : "409"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
@@ -3231,6 +3382,7 @@
     },
     "/api/tenants/page" : {
       "get" : {
+        "description" : "返回 StablePage 结构的租户列表（0-based）<br/>🔒 需要平台管理员权限",
         "operationId" : "pageApiTenantsPage",
         "parameters" : [ {
           "in" : "query",
@@ -3271,10 +3423,12 @@
             "description" : "OK"
           }
         },
+        "summary" : "分页查询租户（稳定分页）",
         "tags" : [ "租户管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
-          "platformAdmin" : false,
+          "expression" : "@eagleAuthz.isPlatformAdmin()",
+          "platformAdmin" : true,
           "public" : false,
           "roles" : [ ],
           "selfAllowed" : false
@@ -3288,7 +3442,7 @@
     },
     "/api/tenants/{tenantId}" : {
       "get" : {
-        "description" : "按租户业务编码获取租户详细信息",
+        "description" : "按租户业务编码获取租户详细信息<br/>🔒 需要平台管理员权限",
         "operationId" : "getTenant",
         "parameters" : [ {
           "description" : "租户业务编码",
@@ -3315,7 +3469,8 @@
         "tags" : [ "租户管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
-          "platformAdmin" : false,
+          "expression" : "@eagleAuthz.isPlatformAdmin()",
+          "platformAdmin" : true,
           "public" : false,
           "roles" : [ ],
           "selfAllowed" : false
@@ -3323,7 +3478,7 @@
         "x-eagle-risk" : "read"
       },
       "put" : {
-        "description" : "修改租户名称、域名、联系人、有效期或成员配额",
+        "description" : "修改租户名称、域名、联系人、有效期或成员配额<br/>🔒 需要平台管理员权限",
         "operationId" : "updateTenant",
         "parameters" : [ {
           "description" : "租户业务编码",
@@ -3360,7 +3515,8 @@
         "tags" : [ "租户管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
-          "platformAdmin" : false,
+          "expression" : "@eagleAuthz.isPlatformAdmin()",
+          "platformAdmin" : true,
           "public" : false,
           "roles" : [ ],
           "selfAllowed" : false
@@ -3370,7 +3526,7 @@
     },
     "/api/tenants/{tenantId}/activate" : {
       "post" : {
-        "description" : "恢复启用已停用的租户",
+        "description" : "恢复启用已停用的租户<br/>🔒 需要平台管理员权限",
         "operationId" : "activateTenant",
         "parameters" : [ {
           "description" : "租户业务编码",
@@ -3390,7 +3546,8 @@
         "tags" : [ "租户管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
-          "platformAdmin" : false,
+          "expression" : "@eagleAuthz.isPlatformAdmin()",
+          "platformAdmin" : true,
           "public" : false,
           "roles" : [ ],
           "selfAllowed" : false
@@ -3400,8 +3557,10 @@
     },
     "/api/tenants/{tenantId}/lifecycle" : {
       "get" : {
+        "description" : "返回租户当前生命周期阶段、有效期及可用状态流转<br/>🔒 需要平台管理员权限",
         "operationId" : "lifecycle",
         "parameters" : [ {
+          "description" : "租户业务编码",
           "in" : "path",
           "name" : "tenantId",
           "required" : true,
@@ -3418,24 +3577,43 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "查询成功"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Lifecycle"
+                }
+              }
+            },
+            "description" : "TENANT_NOT_FOUND(41001)"
           }
         },
+        "summary" : "查询租户生命周期状态",
         "tags" : [ "租户管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
-          "platformAdmin" : false,
+          "expression" : "@eagleAuthz.isPlatformAdmin()",
+          "platformAdmin" : true,
           "public" : false,
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 41001,
+          "name" : "TENANT_NOT_FOUND",
+          "status" : "404"
+        } ],
         "x-eagle-risk" : "read"
       }
     },
     "/api/tenants/{tenantId}/lifecycle/{action}" : {
       "post" : {
+        "description" : "对租户执行冻结、注销、恢复等生命周期状态流转<br/>🔒 需要平台管理员权限",
         "operationId" : "transition",
         "parameters" : [ {
+          "description" : "租户业务编码",
           "in" : "path",
           "name" : "tenantId",
           "required" : true,
@@ -3443,6 +3621,7 @@
             "type" : "string"
           }
         }, {
+          "description" : "生命周期动作",
           "in" : "path",
           "name" : "action",
           "required" : true,
@@ -3460,22 +3639,58 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "流转成功"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Lifecycle"
+                }
+              }
+            },
+            "description" : "DEFAULT_TENANT_PROTECTED(41006) / TENANT_CLOSURE_DENIED(41014)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Lifecycle"
+                }
+              }
+            },
+            "description" : "TENANT_NOT_FOUND(41001)"
           }
         },
+        "summary" : "执行租户生命周期流转",
         "tags" : [ "租户管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
-          "platformAdmin" : false,
+          "expression" : "@eagleAuthz.isPlatformAdmin()",
+          "platformAdmin" : true,
           "public" : false,
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 41001,
+          "name" : "TENANT_NOT_FOUND",
+          "status" : "404"
+        }, {
+          "code" : 41006,
+          "name" : "DEFAULT_TENANT_PROTECTED",
+          "status" : "400"
+        }, {
+          "code" : 41014,
+          "name" : "TENANT_CLOSURE_DENIED",
+          "status" : "400"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
     "/api/tenants/{tenantId}/members/export" : {
       "get" : {
+        "description" : "按稳定分页结构导出指定租户下的成员列表（0-based）<br/>🔒 需要平台管理员权限",
         "operationId" : "export",
         "parameters" : [ {
           "in" : "path",
@@ -3520,17 +3735,34 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "导出成功"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StablePageTenantMemberResponse"
+                }
+              }
+            },
+            "description" : "TENANT_NOT_FOUND(41001)"
           }
         },
+        "summary" : "分页导出租户成员",
         "tags" : [ "租户管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
-          "platformAdmin" : false,
+          "expression" : "@eagleAuthz.isPlatformAdmin()",
+          "platformAdmin" : true,
           "public" : false,
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 41001,
+          "name" : "TENANT_NOT_FOUND",
+          "status" : "404"
+        } ],
         "x-eagle-pagination" : {
           "style" : "spring-page",
           "zeroBased" : true
@@ -3540,8 +3772,10 @@
     },
     "/api/tenants/{tenantId}/renew" : {
       "post" : {
+        "description" : "延长指定租户的服务到期时间<br/>🔒 需要平台管理员权限",
         "operationId" : "renew",
         "parameters" : [ {
+          "description" : "租户业务编码",
           "in" : "path",
           "name" : "tenantId",
           "required" : true,
@@ -3568,23 +3802,40 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "续期成功"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Lifecycle"
+                }
+              }
+            },
+            "description" : "TENANT_NOT_FOUND(41001)"
           }
         },
+        "summary" : "续期租户有效期",
         "tags" : [ "租户管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
-          "platformAdmin" : false,
+          "expression" : "@eagleAuthz.isPlatformAdmin()",
+          "platformAdmin" : true,
           "public" : false,
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 41001,
+          "name" : "TENANT_NOT_FOUND",
+          "status" : "404"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
     "/api/tenants/{tenantId}/suspend" : {
       "post" : {
-        "description" : "停用指定业务租户（默认租户 0 受保护）",
+        "description" : "停用指定业务租户（默认租户 0 受保护）<br/>🔒 需要平台管理员权限",
         "operationId" : "suspendTenant",
         "parameters" : [ {
           "description" : "租户业务编码",
@@ -3604,7 +3855,8 @@
         "tags" : [ "租户管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
-          "platformAdmin" : false,
+          "expression" : "@eagleAuthz.isPlatformAdmin()",
+          "platformAdmin" : true,
           "public" : false,
           "roles" : [ ],
           "selfAllowed" : false
@@ -5117,7 +5369,7 @@
                 }
               }
             },
-            "description" : "同租户重复编码，例如已有 admin 时再次提交，返回 errorCode 20007"
+            "description" : "ROLE_CODE_EXISTS(20007) 同租户重复编码"
           }
         },
         "summary" : "创建角色",
@@ -5130,11 +5382,17 @@
           "roles" : [ "admin" ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 20007,
+          "name" : "ROLE_CODE_EXISTS",
+          "status" : "409"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
     "/roles/page" : {
       "get" : {
+        "description" : "返回 StablePage 结构的角色列表（0-based）",
         "operationId" : "pageRolesPage",
         "parameters" : [ {
           "in" : "query",
@@ -5175,6 +5433,7 @@
             "description" : "OK"
           }
         },
+        "summary" : "分页查询角色（稳定分页）",
         "tags" : [ "角色管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
@@ -5278,7 +5537,16 @@
         } ],
         "responses" : {
           "204" : {
-            "description" : "No Content"
+            "description" : "删除成功"
+          },
+          "400" : {
+            "description" : "ROLE_SYSTEM_PROTECTED(20003)"
+          },
+          "404" : {
+            "description" : "ROLE_NOT_FOUND(20002)"
+          },
+          "409" : {
+            "description" : "ROLE_IN_USE(20020)"
           }
         },
         "summary" : "删除角色",
@@ -5291,6 +5559,19 @@
           "roles" : [ "admin" ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 20002,
+          "name" : "ROLE_NOT_FOUND",
+          "status" : "404"
+        }, {
+          "code" : 20003,
+          "name" : "ROLE_SYSTEM_PROTECTED",
+          "status" : "400"
+        }, {
+          "code" : 20020,
+          "name" : "ROLE_IN_USE",
+          "status" : "409"
+        } ],
         "x-eagle-risk" : "destructive"
       },
       "get" : {
@@ -5379,7 +5660,7 @@
     },
     "/roles/{id}/data-scope" : {
       "put" : {
-        "description" : "🔒 需要平台管理员权限",
+        "description" : "配置指定角色的数据范围（DataScope）及归属列表<br/>🔒 需要平台管理员权限",
         "operationId" : "configureScope",
         "parameters" : [ {
           "in" : "path",
@@ -5402,9 +5683,13 @@
         },
         "responses" : {
           "200" : {
-            "description" : "OK"
+            "description" : "配置成功"
+          },
+          "404" : {
+            "description" : "ROLE_NOT_FOUND(20002)"
           }
         },
+        "summary" : "配置角色数据权限范围",
         "tags" : [ "角色管理" ],
         "x-eagle-auth" : {
           "authenticated" : true,
@@ -5414,6 +5699,11 @@
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 20002,
+          "name" : "ROLE_NOT_FOUND",
+          "status" : "404"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
@@ -5957,6 +6247,9 @@
   }, {
     "description" : "平台租户创建、查询、更新及启停管理",
     "name" : "租户管理"
+  }, {
+    "description" : "租户邀请签发、接受与撤销",
+    "name" : "租户邀请"
   }, {
     "description" : "用户消息列表与已读管理",
     "name" : "站内消息"

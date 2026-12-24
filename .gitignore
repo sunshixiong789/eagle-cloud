@@ -44,6 +44,11 @@ bin/
 .DS_Store
 /db/
 
+### Python & Local AI Tooling ###
+__pycache__/
+*.pyc
+/.superpowers/
+
 ### Security ###
 *.p12
 *.jks

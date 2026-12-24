@@ -11,10 +11,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 公告分页列表（含已撤回/已过期，后台审计用） */
+        /**
+         * 公告分页列表（含已撤回/已过期，后台审计用）
+         * @description 🔒 需要角色 `admin`
+         */
         get: operations["listAdminAnnouncements"];
         put?: never;
-        /** 发布公告（持久化 + 失效缓存 + 触发跨实例 WebSocket 广播） */
+        /**
+         * 发布公告（持久化 + 失效缓存 + 触发跨实例 WebSocket 广播）
+         * @description 🔒 需要角色 `admin`
+         */
         post: operations["publish"];
         delete?: never;
         options?: never;
@@ -32,7 +38,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** 撤回公告（逻辑删除 + 失效缓存） */
+        /**
+         * 撤回公告（逻辑删除 + 失效缓存）
+         * @description 🔒 需要角色 `admin`
+         */
         delete: operations["revokeAdminAnnouncementsById"];
         options?: never;
         head?: never;
@@ -117,6 +126,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * 分页查询或导出文件清单
+         * @description 返回稳定分页结构（0-based）的文件元数据清单
+         */
         get: operations["inventoryApiFilesExport"];
         put?: never;
         post?: never;
@@ -133,6 +146,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * 分页查询或导出文件清单
+         * @description 返回稳定分页结构（0-based）的文件元数据清单
+         */
         get: operations["inventoryApiFilesPage"];
         put?: never;
         post?: never;
@@ -192,7 +209,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description 🔒 需要角色 `admin` */
+        /**
+         * 签发租户邀请
+         * @description 为当前租户签发指定角色的一次性邀请令牌<br/>🔒 需要角色 `admin`
+         */
         post: operations["issue"];
         delete?: never;
         options?: never;
@@ -209,6 +229,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * 接受租户邀请
+         * @description 使用邀请令牌将当前账号加入目标租户并授予预设角色
+         */
         post: operations["accept"];
         delete?: never;
         options?: never;
@@ -226,7 +250,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description 🔒 需要角色 `admin` */
+        /**
+         * 撤销租户邀请
+         * @description 撤销当前租户下尚未使用的邀请<br/>🔒 需要角色 `admin`
+         */
         delete: operations["revokeApiTenantInvitationsById"];
         options?: never;
         head?: never;
@@ -242,13 +269,13 @@ export interface paths {
         };
         /**
          * 查询当前租户成员列表
-         * @description 分页查询当前租户上下文下的所有成员及其角色 ID
+         * @description 分页查询当前租户上下文下的所有成员及其角色 ID<br/>🔒 需要角色 `admin`
          */
         get: operations["listMembers"];
         put?: never;
         /**
          * 添加租户成员
-         * @description 将指定认证账号加入当前租户并绑定角色
+         * @description 将指定认证账号加入当前租户并绑定角色<br/>🔒 需要角色 `admin`
          */
         post: operations["addMember"];
         delete?: never;
@@ -269,7 +296,7 @@ export interface paths {
         post?: never;
         /**
          * 移除租户成员
-         * @description 将指定账号移出当前租户（禁止移除最后一名活跃 Owner）
+         * @description 将指定账号移出当前租户（禁止移除最后一名活跃 Owner）<br/>🔒 需要角色 `admin`
          */
         delete: operations["removeMember"];
         options?: never;
@@ -287,7 +314,7 @@ export interface paths {
         get?: never;
         /**
          * 更新租户成员角色
-         * @description 替换成员在当前租户内的角色集合并可选调整 Owner 标识
+         * @description 替换成员在当前租户内的角色集合并可选调整 Owner 标识<br/>🔒 需要角色 `admin`
          */
         put: operations["updateMemberRoles"];
         post?: never;
@@ -306,13 +333,13 @@ export interface paths {
         };
         /**
          * 查询租户列表
-         * @description 分页查询平台内所有租户
+         * @description 分页查询平台内所有租户<br/>🔒 需要平台管理员权限
          */
         get: operations["listTenants"];
         put?: never;
         /**
          * 创建租户
-         * @description 创建新的业务租户，可选指定初始所有者账号
+         * @description 创建新的业务租户，可选指定初始所有者账号<br/>🔒 需要平台管理员权限
          */
         post: operations["createTenant"];
         delete?: never;
@@ -348,6 +375,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * 分页查询租户（稳定分页）
+         * @description 返回 StablePage 结构的租户列表（0-based）<br/>🔒 需要平台管理员权限
+         */
         get: operations["pageApiTenantsPage"];
         put?: never;
         post?: never;
@@ -366,12 +397,12 @@ export interface paths {
         };
         /**
          * 查询租户详情
-         * @description 按租户业务编码获取租户详细信息
+         * @description 按租户业务编码获取租户详细信息<br/>🔒 需要平台管理员权限
          */
         get: operations["getTenant"];
         /**
          * 更新租户信息
-         * @description 修改租户名称、域名、联系人、有效期或成员配额
+         * @description 修改租户名称、域名、联系人、有效期或成员配额<br/>🔒 需要平台管理员权限
          */
         put: operations["updateTenant"];
         post?: never;
@@ -392,7 +423,7 @@ export interface paths {
         put?: never;
         /**
          * 启用租户
-         * @description 恢复启用已停用的租户
+         * @description 恢复启用已停用的租户<br/>🔒 需要平台管理员权限
          */
         post: operations["activateTenant"];
         delete?: never;
@@ -408,6 +439,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * 查询租户生命周期状态
+         * @description 返回租户当前生命周期阶段、有效期及可用状态流转<br/>🔒 需要平台管理员权限
+         */
         get: operations["lifecycle"];
         put?: never;
         post?: never;
@@ -426,6 +461,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * 执行租户生命周期流转
+         * @description 对租户执行冻结、注销、恢复等生命周期状态流转<br/>🔒 需要平台管理员权限
+         */
         post: operations["transition"];
         delete?: never;
         options?: never;
@@ -440,6 +479,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * 分页导出租户成员
+         * @description 按稳定分页结构导出指定租户下的成员列表（0-based）<br/>🔒 需要平台管理员权限
+         */
         get: operations["export"];
         put?: never;
         post?: never;
@@ -458,6 +501,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * 续期租户有效期
+         * @description 延长指定租户的服务到期时间<br/>🔒 需要平台管理员权限
+         */
         post: operations["renew"];
         delete?: never;
         options?: never;
@@ -476,7 +523,7 @@ export interface paths {
         put?: never;
         /**
          * 停用租户
-         * @description 停用指定业务租户（默认租户 0 受保护）
+         * @description 停用指定业务租户（默认租户 0 受保护）<br/>🔒 需要平台管理员权限
          */
         post: operations["suspendTenant"];
         delete?: never;
@@ -1056,6 +1103,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * 分页查询角色（稳定分页）
+         * @description 返回 StablePage 结构的角色列表（0-based）
+         */
         get: operations["pageRolesPage"];
         put?: never;
         post?: never;
@@ -1121,7 +1172,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description 🔒 需要平台管理员权限 */
+        /**
+         * 配置角色数据权限范围
+         * @description 配置指定角色的数据范围（DataScope）及归属列表<br/>🔒 需要平台管理员权限
+         */
         put: operations["configureScope"];
         post?: never;
         delete?: never;
@@ -2493,7 +2547,7 @@ export interface operations {
                     "*/*": components["schemas"]["FileMetadataResponse"];
                 };
             };
-            /** @description 上传键冲突、容量不足或恢复耗尽 */
+            /** @description KEY_CONFLICT(40009) / RECOVERY_EXHAUSTED(40010) / STORAGE_QUOTA(40011) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2682,7 +2736,7 @@ export interface operations {
                     "*/*": components["schemas"]["FileMetadataResponse"];
                 };
             };
-            /** @description 自动恢复耗尽，需要人工处理 */
+            /** @description RECOVERY_EXHAUSTED(40010) 自动恢复耗尽，需要人工处理 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2706,8 +2760,26 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description 签发成功 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Issued"];
+                };
+            };
+            /** @description TENANT_CONTEXT_MISSING(17003) / TENANT_ROLE_SCOPE_MISMATCH(41013) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Issued"];
+                };
+            };
+            /** @description TENANT_NOT_FOUND(41001) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2730,8 +2802,35 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 接受成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TenantMemberResponse"];
+                };
+            };
+            /** @description INVITATION_UNAVAILABLE(41015) / TENANT_MEMBER_LIMIT_EXCEEDED(41011) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TenantMemberResponse"];
+                };
+            };
+            /** @description TENANT_NOT_FOUND(41001) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TenantMemberResponse"];
+                };
+            };
+            /** @description TENANT_MEMBER_ALREADY_EXISTS(41008) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2746,14 +2845,29 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description 邀请 ID */
                 id: number;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 撤销成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description INVITATION_UNAVAILABLE(41015) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description TENANT_CONTEXT_MISSING(17003) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2900,8 +3014,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created */
+            /** @description 创建成功 */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TenantResponse"];
+                };
+            };
+            /** @description TENANT_ALREADY_EXISTS(41002) / TENANT_DOMAIN_EXISTS(41003) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3031,14 +3154,24 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description 租户业务编码 */
                 tenantId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 查询成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Lifecycle"];
+                };
+            };
+            /** @description TENANT_NOT_FOUND(41001) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3053,15 +3186,35 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description 租户业务编码 */
                 tenantId: string;
+                /** @description 生命周期动作 */
                 action: "REQUEST_CLOSURE" | "CANCEL_CLOSURE" | "COMPLETE_CLOSURE";
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 流转成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Lifecycle"];
+                };
+            };
+            /** @description DEFAULT_TENANT_PROTECTED(41006) / TENANT_CLOSURE_DENIED(41014) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Lifecycle"];
+                };
+            };
+            /** @description TENANT_NOT_FOUND(41001) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3086,8 +3239,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 导出成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StablePageTenantMemberResponse"];
+                };
+            };
+            /** @description TENANT_NOT_FOUND(41001) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3102,6 +3264,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description 租户业务编码 */
                 tenantId: string;
             };
             cookie?: never;
@@ -3112,8 +3275,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 续期成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Lifecycle"];
+                };
+            };
+            /** @description TENANT_NOT_FOUND(41001) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3964,7 +4136,7 @@ export interface operations {
                     "*/*": components["schemas"]["RoleResponse"];
                 };
             };
-            /** @description 同租户重复编码，例如已有 admin 时再次提交，返回 errorCode 20007 */
+            /** @description ROLE_CODE_EXISTS(20007) 同租户重复编码 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4089,8 +4261,29 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 删除成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ROLE_SYSTEM_PROTECTED(20003) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ROLE_NOT_FOUND(20002) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ROLE_IN_USE(20020) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4113,8 +4306,15 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 配置成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ROLE_NOT_FOUND(20002) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

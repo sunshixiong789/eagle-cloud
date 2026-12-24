@@ -50,7 +50,7 @@ public class RoleController {
     @Operation(summary = "创建角色", description = "角色编码在租户内唯一")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "创建成功")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
-            description = "同租户重复编码，例如已有 admin 时再次提交，返回 errorCode 20007")
+            description = "ROLE_CODE_EXISTS(20007) 同租户重复编码")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('admin')")
@@ -66,6 +66,10 @@ public class RoleController {
     }
 
     @Operation(summary = "删除角色", description = "删除指定角色")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "204", description = "删除成功")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "ROLE_SYSTEM_PROTECTED(20003)")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "ROLE_NOT_FOUND(20002)")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "ROLE_IN_USE(20020)")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('admin')")
@@ -124,6 +128,7 @@ public class RoleController {
     }
 
 
+    @Operation(summary = "分页查询角色（稳定分页）", description = "返回 StablePage 结构的角色列表（0-based）")
     @GetMapping("/page")
     public StablePage<RoleResponse> page(@RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size, @RequestParam(defaultValue = "id,asc") String sort) {
@@ -133,6 +138,9 @@ public class RoleController {
     public record ScopeRequest(@NotNull DataScope scope,
             @NotNull @Size(max = 100) java.util.Set<@NotNull @Positive Long> owners) {}
 
+    @Operation(summary = "配置角色数据权限范围", description = "配置指定角色的数据范围（DataScope）及归属列表")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "配置成功")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "ROLE_NOT_FOUND(20002)")
     @PutMapping("/{id}/data-scope")
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public void configureScope(@PathVariable Long id, @Valid @RequestBody ScopeRequest request) {

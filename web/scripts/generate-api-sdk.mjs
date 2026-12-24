@@ -17,10 +17,9 @@
  *
  * 产物：
  *   - contracts/openapi/{auth,system}.openapi.json & error-codes.json
- *   - packages/api-sdk/src/generated/{auth,system}.d.ts
- *   - packages/api-sdk/src/generated/error-codes.ts
  *   - contracts/API_INDEX.md 与 contracts/domains/*.md（低 Token AI 契约导航索引）
- *   - 若存在 packages/contracts 目录，自动同步契约包产物
+ *   - packages/contracts/src/generated/{auth,system}.d.ts & error-codes.ts（唯一 TS 契约产物，由 @eagle/api-sdk 统一重导出）
+ *   - packages/contracts/openapi/*.json & API_INDEX.md（可发布静态契约包源产物）
  */
 
 import { execFileSync } from 'node:child_process';
@@ -33,8 +32,8 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const contractsDir = path.join(rootDir, 'contracts');
 const openapiDir = path.join(contractsDir, 'openapi');
 const domainsDir = path.join(contractsDir, 'domains');
-const sdkGeneratedDir = path.join(rootDir, 'packages/api-sdk/src/generated');
 const contractsPkgDir = path.join(rootDir, 'packages/contracts');
+const hasContractsPkg = fs.existsSync(path.join(contractsPkgDir, 'package.json'));
 
 const argv = process.argv.slice(2);
 const checkOnly = argv.includes('--check');
@@ -355,7 +354,7 @@ function buildAiNavigationDocs(specs, errorCatalog) {
       const docContent =
         `# ${serviceName.toUpperCase()} · ${tag}\n\n` +
         `> 自动生成自 \`contracts/openapi/${serviceName}.openapi.json\`，详细 TypeScript 类型见 ` +
-        `\`packages/api-sdk/src/generated/${serviceName}.d.ts\`。\n\n` +
+        `\`packages/contracts/src/generated/${serviceName}.d.ts\`（由 \`@eagle/api-sdk\` 统一重导出）。\n\n` +
         '| OperationId | Method & Gateway Path | Summary | Auth | Flags | Request → Response | Errors |\n' +
         '| --- | --- | --- | --- | --- | --- | --- |\n' +
         `${opRows.join('\n')}\n`;
@@ -382,9 +381,9 @@ function buildAiNavigationDocs(specs, errorCatalog) {
     `- **契约覆盖**：${specs.length} 个服务域，共 **${totalEndpoints}** 个对外 REST 端点，**${errorCount}** 个结构化错误码。\n` +
     '- **推荐 AI 检索流程**：\n' +
     '  1. 先查下表定位业务域文档（`contracts/domains/<slug>.md`），获取精确路径、权限、分页、幂等与 Schema 名称；\n' +
-    '  2. 需要字段级定义时，直接查看 `packages/api-sdk/src/generated/{auth,system}.d.ts` 中对应的 `components["schemas"][...]`；\n' +
-    '  3. 错误码常量统一从 `@eagle/api-sdk` 引入 `EAGLE_ERROR_CODE` / `findEagleErrorMeta`，禁止硬编码魔法数字；\n' +
-    '  4. 严禁手写后端 DTO `interface`；所有 API 封装应从 `generated/*.d.ts` 派生类型或通过 `systemContractClient` / `authContractClient` 调用。\n\n' +
+    '  2. 需要字段级定义时，直接查看 `packages/contracts/src/generated/{auth,system}.d.ts` 中对应的 `components["schemas"][...]`；\n' +
+    '  3. 错误码常量统一从 `@eagle/api-sdk`（或 `@eagle/contracts`）引入 `EAGLE_ERROR_CODE` / `findEagleErrorMeta`，禁止硬编码魔法数字；\n' +
+    '  4. 严禁手写后端 DTO `interface`；所有 API 封装应从 `AuthSchemas` / `SystemSchemas` 派生类型或通过 `systemContractClient` / `authContractClient` 调用。\n\n' +
     '## 业务域索引\n\n' +
     '| Service | Domain Tag | Endpoints | Auth Summary | Detail |\n' +
     '| --- | --- | ---: | --- | --- |\n' +
@@ -436,7 +435,6 @@ function compareOrWrite(filePath, content, driftedFiles) {
 async function main() {
   const driftedFiles = [];
   fs.mkdirSync(openapiDir, { recursive: true });
-  fs.mkdirSync(sdkGeneratedDir, { recursive: true });
 
   // 1. 如有外部来源，先拉取或拷贝契约 JSON
   if (fromBackendArg !== undefined) {
@@ -489,26 +487,25 @@ async function main() {
     ? JSON.parse(fs.readFileSync(errorCodesPath, 'utf8'))
     : { version: '1.0', codes: [] };
 
-  // 3. 使用 openapi-typescript 生成强类型 .d.ts
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eagle-openapi-gen-'));
+  // 3. 若存在 @eagle/contracts 源码包，使用 openapi-typescript 生成唯一一份强类型 .d.ts 与 error-codes.ts
   const generatedDtsContents = new Map();
-  try {
-    for (const { name, snapshotPath } of loadedSpecs) {
-      const tmpOut = path.join(tmpDir, `${name}.d.ts`);
-      runOpenApiTypescript(snapshotPath, tmpOut);
-      const dtsContent = fs.readFileSync(tmpOut, 'utf8');
-      generatedDtsContents.set(name, dtsContent);
-      compareOrWrite(path.join(sdkGeneratedDir, `${name}.d.ts`), dtsContent, driftedFiles);
+  let errorCodesTs = '';
+  if (hasContractsPkg) {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eagle-openapi-gen-'));
+    try {
+      for (const { name, snapshotPath } of loadedSpecs) {
+        const tmpOut = path.join(tmpDir, `${name}.d.ts`);
+        runOpenApiTypescript(snapshotPath, tmpOut);
+        const dtsContent = fs.readFileSync(tmpOut, 'utf8');
+        generatedDtsContents.set(name, dtsContent);
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    errorCodesTs = generateErrorCodesTs(errorCatalog);
   }
 
-  // 4. 生成错误码 TypeScript 常量模块
-  const errorCodesTs = generateErrorCodesTs(errorCatalog);
-  compareOrWrite(path.join(sdkGeneratedDir, 'error-codes.ts'), errorCodesTs, driftedFiles);
-
-  // 5. 生成低 Token AI 契约导航索引（contracts/API_INDEX.md 与 contracts/domains/*.md）
+  // 4. 生成低 Token AI 契约导航索引（contracts/API_INDEX.md 与 contracts/domains/*.md）
   const { masterIndex, domainFiles } = buildAiNavigationDocs(loadedSpecs, errorCatalog);
   compareOrWrite(path.join(contractsDir, 'API_INDEX.md'), masterIndex, driftedFiles);
 
@@ -532,8 +529,8 @@ async function main() {
     }
   }
 
-  // 6. 若存在 @eagle/contracts 静态契约包，自动同步其发布源产物
-  if (fs.existsSync(path.join(contractsPkgDir, 'package.json'))) {
+  // 5. 若存在 @eagle/contracts 静态契约包，同步其唯一生成产物与发布源快照
+  if (hasContractsPkg) {
     for (const { name, file, snapshotPath } of loadedSpecs) {
       compareOrWrite(
         path.join(contractsPkgDir, 'openapi', file),

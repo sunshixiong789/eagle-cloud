@@ -1,3 +1,4 @@
+import { EAGLE_ERROR_CODE } from '@eagle/contracts';
 import {
   EagleApiError,
   generateIdempotencyKey,
@@ -8,7 +9,6 @@ import {
   type SpringPageQuery,
 } from '@eagle/core';
 import type { SystemSchemas } from './contract-types';
-import { EAGLE_ERROR_CODE } from './generated/error-codes';
 
 /**
  * 派生自 OpenAPI 契约：com.eagle.system.file.interfaces.dto.response.FileMetadataResponse

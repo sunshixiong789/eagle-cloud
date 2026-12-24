@@ -117,7 +117,8 @@ public final class ProjectTemplateExporter {
                     || relUnixPath.startsWith("deploy/fullstack/") || relUnixPath.equals("Makefile")
                     || relUnixPath.equals(".githooks/pre-commit") || relUnixPath.equals("docs/fullstack.md")
                     || relUnixPath.startsWith(".agents/skills/eagle-fullstack-feature/")
-                    || relUnixPath.startsWith(".agents/skills/eagle-contract-sync/")) {
+                    || relUnixPath.startsWith(".agents/skills/eagle-contract-sync/")
+                    || relUnixPath.startsWith(".agents/skills/eagle-web-module/")) {
                 continue;
             }
             Path srcFile = repoRoot.resolve(relUnixPath);

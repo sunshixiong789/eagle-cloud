@@ -1,6 +1,6 @@
 # AUTH · 黑名单管理
 
-> 自动生成自 `contracts/openapi/auth.openapi.json`，详细 TypeScript 类型见 `packages/api-sdk/src/generated/auth.d.ts`。
+> 自动生成自 `contracts/openapi/auth.openapi.json`，详细 TypeScript 类型见 `packages/contracts/src/generated/auth.d.ts`（由 `@eagle/api-sdk` 统一重导出）。
 
 | OperationId | Method & Gateway Path | Summary | Auth | Flags | Request → Response | Errors |
 | --- | --- | --- | --- | --- | --- | --- |

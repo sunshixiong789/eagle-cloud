@@ -9,6 +9,7 @@ import com.eagle.system.tenant.interfaces.dto.request.UpdateTenantRequest;
 import com.eagle.system.tenant.interfaces.dto.response.TenantResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -39,21 +40,38 @@ public class TenantAdminController {
 
     private final TenantApplicationService tenantApplicationService;
 
+    @Operation(summary = "查询租户生命周期状态", description = "返回租户当前生命周期阶段、有效期及可用状态流转",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "查询成功"),
+                    @ApiResponse(responseCode = "404", description = "TENANT_NOT_FOUND(41001)")
+            })
     @GetMapping("/{tenantId}/lifecycle")
-    public TenantApplicationService.Lifecycle lifecycle(@PathVariable String tenantId) {
+    public TenantApplicationService.Lifecycle lifecycle(@Parameter(description = "租户业务编码") @PathVariable String tenantId) {
         return tenantApplicationService.lifecycle(tenantId);
     }
 
+    @Operation(summary = "执行租户生命周期流转", description = "对租户执行冻结、注销、恢复等生命周期状态流转",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "流转成功"),
+                    @ApiResponse(responseCode = "400", description = "DEFAULT_TENANT_PROTECTED(41006) / TENANT_CLOSURE_DENIED(41014)"),
+                    @ApiResponse(responseCode = "404", description = "TENANT_NOT_FOUND(41001)")
+            })
     @PostMapping("/{tenantId}/lifecycle/{action}")
-    public TenantApplicationService.Lifecycle transition(@PathVariable String tenantId,
-            @PathVariable TenantApplicationService.Transition action) {
+    public TenantApplicationService.Lifecycle transition(@Parameter(description = "租户业务编码") @PathVariable String tenantId,
+            @Parameter(description = "生命周期动作") @PathVariable TenantApplicationService.Transition action) {
         return tenantApplicationService.transition(tenantId, action);
     }
 
     public record Renewal(@jakarta.validation.constraints.NotNull java.time.LocalDateTime until) {}
 
+    @Operation(summary = "续期租户有效期", description = "延长指定租户的服务到期时间",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "续期成功"),
+                    @ApiResponse(responseCode = "404", description = "TENANT_NOT_FOUND(41001)")
+            })
     @PostMapping("/{tenantId}/renew")
-    public TenantApplicationService.Lifecycle renew(@PathVariable String tenantId, @Valid @RequestBody Renewal request) {
+    public TenantApplicationService.Lifecycle renew(@Parameter(description = "租户业务编码") @PathVariable String tenantId,
+            @Valid @RequestBody Renewal request) {
         return tenantApplicationService.renew(tenantId, request.until());
     }
 
@@ -63,7 +81,11 @@ public class TenantAdminController {
      * @param request 创建租户请求
      * @return 新建租户响应
      */
-    @Operation(summary = "创建租户", description = "创建新的业务租户，可选指定初始所有者账号")
+    @Operation(summary = "创建租户", description = "创建新的业务租户，可选指定初始所有者账号",
+            responses = {
+                    @ApiResponse(responseCode = "201", description = "创建成功"),
+                    @ApiResponse(responseCode = "409", description = "TENANT_ALREADY_EXISTS(41002) / TENANT_DOMAIN_EXISTS(41003)")
+            })
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public TenantResponse createTenant(@Valid @RequestBody CreateTenantRequest request) {
@@ -136,6 +158,7 @@ public class TenantAdminController {
         tenantApplicationService.activateTenant(tenantId);
     }
 
+    @Operation(summary = "分页查询租户（稳定分页）", description = "返回 StablePage 结构的租户列表（0-based）")
     @GetMapping("/page")
     public StablePage<TenantResponse> page(@RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size, @RequestParam(defaultValue = "id,asc") String sort) {
@@ -143,6 +166,11 @@ public class TenantAdminController {
                 StablePage.request(page, size, sort, java.util.Set.of("id", "tenantId"))).map(TenantResponse::of));
     }
 
+    @Operation(summary = "分页导出租户成员", description = "按稳定分页结构导出指定租户下的成员列表（0-based）",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "导出成功"),
+                    @ApiResponse(responseCode = "404", description = "TENANT_NOT_FOUND(41001)")
+            })
     @GetMapping("/{tenantId}/members/export")
     public StablePage<TenantMemberResponse> export(@PathVariable String tenantId, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size, @RequestParam(defaultValue = "id,asc") String sort) {

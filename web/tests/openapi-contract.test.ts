@@ -233,6 +233,48 @@ describe('OpenAPI 3.1 Contract Governance & MSW Schema Validation', () => {
     });
     expect(Array.isArray(uploadOp?.['x-eagle-errors'])).toBe(true);
 
+    // 校验公开端点与类级 @PreAuthorize 元数据准确导出
+    for (const publicPath of [
+      '/accounts/register',
+      '/accounts/password/reset',
+      '/sms/code',
+      '/sms/code/reset',
+    ]) {
+      expect(
+        authSpec.paths[publicPath]?.post?.['x-eagle-auth'],
+        `POST ${publicPath} should be marked public`,
+      ).toMatchObject({ public: true, authenticated: false });
+    }
+    expect(systemSpec.paths['/api/tenants']?.get?.['x-eagle-auth']).toMatchObject({
+      platformAdmin: true,
+      authenticated: true,
+    });
+    expect(systemSpec.paths['/api/tenant/members']?.get?.['x-eagle-auth']).toMatchObject({
+      roles: ['admin'],
+      authenticated: true,
+    });
+    expect(systemSpec.paths['/admin/announcements']?.get?.['x-eagle-auth']).toMatchObject({
+      roles: ['admin'],
+      authenticated: true,
+    });
+
+    // 校验所有对外端点均具备非空 summary，避免暴露裸类名/无摘要契约
+    for (const [name, spec] of [
+      ['auth', authSpec],
+      ['system', systemSpec],
+    ] as const) {
+      for (const [p, item] of Object.entries(spec.paths)) {
+        for (const m of ['get', 'post', 'put', 'patch', 'delete'] as const) {
+          const op = item[m];
+          if (!op) continue;
+          expect(
+            typeof op.summary === 'string' && op.summary.trim().length > 0,
+            `${name} ${m.toUpperCase()} ${p} missing OpenAPI summary`,
+          ).toBe(true);
+        }
+      }
+    }
+
     // 校验 AI 契约索引与错误码常量真源
     expect(fs.existsSync(path.join(rootDir, 'contracts/API_INDEX.md'))).toBe(true);
     expect(findEagleErrorMeta(EAGLE_ERROR_CODE.RECOVERY_EXHAUSTED)?.name).toBe(

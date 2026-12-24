@@ -11,6 +11,8 @@
       "@eagle/core/realtime": ["./packages/core/src/realtime/index.ts"],
       "@eagle/core/telemetry": ["./packages/core/src/telemetry/index.ts"],
       "@eagle/core": ["./packages/core/src/index.ts"],
+      "@eagle/contracts/error-codes": ["./packages/contracts/src/generated/error-codes.ts"],
+      "@eagle/contracts": ["./packages/contracts/src/index.ts"],
       "@eagle/api-sdk": ["./packages/api-sdk/src/index.ts"],
       "@eagle/ui/chart": ["./packages/ui/src/chart.ts"],
       "@eagle/ui": ["./packages/ui/src/index.ts"],
