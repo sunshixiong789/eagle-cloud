@@ -25,7 +25,7 @@ import {
 } from '@eagle/core';
 import {
   CopyableText,
-  createZodFieldRules,
+  createContractZodRules,
   EagleTable,
   FormDrawer,
   formatApiError,
@@ -35,7 +35,7 @@ import {
   StatusBadge,
   useTableQueryState,
 } from '@eagle/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   App,
   Button,
@@ -53,7 +53,7 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { useMemo, useState } from 'react';
 
-const createTenantRules = createZodFieldRules({
+const createTenantRules = createContractZodRules<CreateTenantRequest>()({
   tenantId: z
     .string()
     .min(2, '租户编码至少 2 位')
@@ -63,7 +63,7 @@ const createTenantRules = createZodFieldRules({
   maxMembers: z.number().int().positive('成员配额必须为正整数').optional(),
 });
 
-const addMemberRules = createZodFieldRules({
+const addMemberRules = createContractZodRules<AddTenantMemberRequest>()({
   accountId: z.number().int().positive('请输入合法认证账号 ID'),
 });
 
@@ -102,7 +102,7 @@ export function TenantOverviewPage() {
 
   const myTenantsQuery = useQuery({
     queryKey: ['system', 'tenants', 'mine', currentTenantId],
-    queryFn: () => tenantApi.listMyTenants(),
+    queryFn: ({ signal }) => tenantApi.listMyTenants(signal),
   });
 
   const membersQuery = useQuery({
@@ -115,21 +115,30 @@ export function TenantOverviewPage() {
       memberQueryState.pageSize,
     ],
     enabled: canManageMembers,
-    queryFn: () =>
-      tenantApi.listMembers(toSpringPageQuery(memberQueryState.page, memberQueryState.pageSize)),
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      tenantApi.listMembers(
+        toSpringPageQuery(memberQueryState.page, memberQueryState.pageSize),
+        signal,
+      ),
   });
 
   const allTenantsQuery = useQuery({
     queryKey: ['system', 'tenants', 'admin-list', tenantQueryState.page, tenantQueryState.pageSize],
     enabled: canAdminTenants,
-    queryFn: () =>
-      tenantApi.listTenants(toSpringPageQuery(tenantQueryState.page, tenantQueryState.pageSize)),
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      tenantApi.listTenants(
+        toSpringPageQuery(tenantQueryState.page, tenantQueryState.pageSize),
+        signal,
+      ),
   });
 
   const rolesQuery = useQuery({
     queryKey: ['system', 'roles', 'tenant-member-options', currentTenantId],
     enabled: canManageMembers,
-    queryFn: () => roleApi.queryRoles({ page: 0, size: 100 }),
+    staleTime: 5 * 60_000,
+    queryFn: ({ signal }) => roleApi.queryRoles({ page: 0, size: 100 }, signal),
   });
 
   const roleNameMap = useMemo(() => {

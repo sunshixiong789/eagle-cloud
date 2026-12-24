@@ -5,9 +5,86 @@ export interface TelemetryEvent {
   kind: TelemetryEventKind;
   name: string;
   timestamp: string;
+  release?: string;
+  tenantId?: string | null;
+  routePath?: string;
   traceId?: string;
   url?: string;
   payload?: Record<string, unknown>;
+}
+
+export interface TelemetryRuntimeContext {
+  tenantId?: string | null;
+  routePath?: string;
+}
+
+export interface TelemetryConfigureOptions {
+  release?: string;
+  getContext?: () => TelemetryRuntimeContext;
+}
+
+const SENSITIVE_QUERY_KEYS = new Set([
+  'token',
+  'access_token',
+  'refresh_token',
+  'id_token',
+  'code',
+  'password',
+  'secret',
+  'phone',
+  'authorization',
+]);
+
+const JWT_OR_BEARER_REGEX =
+  /(?:Bearer\s+)?eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g;
+const PHONE_REGEX = /(?<!\d)1[3-9]\d{9}(?!\d)/g;
+
+export function scrubSensitiveString(input: string): string {
+  return input
+    .replace(JWT_OR_BEARER_REGEX, '[REDACTED_TOKEN]')
+    .replace(PHONE_REGEX, '[REDACTED_PHONE]');
+}
+
+export function scrubUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl, 'http://localhost');
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (SENSITIVE_QUERY_KEYS.has(key.toLowerCase())) {
+        parsed.searchParams.set(key, '[REDACTED]');
+      }
+    }
+    const serialized =
+      rawUrl.startsWith('http://') || rawUrl.startsWith('https://')
+        ? parsed.toString()
+        : `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    return scrubSensitiveString(serialized);
+  } catch {
+    return scrubSensitiveString(rawUrl);
+  }
+}
+
+export function scrubTelemetryValue(value: unknown, depth = 0): unknown {
+  if (depth > 4) {
+    return '[TRUNCATED]';
+  }
+  if (typeof value === 'string') {
+    return scrubSensitiveString(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => scrubTelemetryValue(item, depth + 1));
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (SENSITIVE_QUERY_KEYS.has(key.toLowerCase())) {
+        out[key] = '[REDACTED]';
+      } else {
+        out[key] = scrubTelemetryValue(val, depth + 1);
+      }
+    }
+    return out;
+  }
+  return value;
 }
 
 export interface TelemetryReporter {
@@ -111,6 +188,17 @@ export function createConsoleTelemetryReporter(): TelemetryReporter {
 class EagleTelemetryClient {
   private reporters: TelemetryReporter[] = [createConsoleTelemetryReporter()];
   private globalHandlersInstalled = false;
+  private release?: string;
+  private contextProvider?: () => TelemetryRuntimeContext;
+
+  configure(options: TelemetryConfigureOptions): void {
+    if (options.release !== undefined) {
+      this.release = options.release;
+    }
+    if (options.getContext !== undefined) {
+      this.contextProvider = options.getContext;
+    }
+  }
 
   setReporters(reporters: TelemetryReporter[]): void {
     this.reporters = reporters;
@@ -127,10 +215,21 @@ class EagleTelemetryClient {
     event: Omit<TelemetryEvent, 'timestamp' | 'url'> &
       Partial<Pick<TelemetryEvent, 'timestamp' | 'url'>>,
   ): void {
+    const ctx = this.contextProvider?.();
+    const rawUrl = event.url ?? (typeof window !== 'undefined' ? window.location.href : undefined);
     const fullEvent: TelemetryEvent = {
       ...event,
+      release: event.release ?? this.release,
+      tenantId: event.tenantId !== undefined ? event.tenantId : ctx?.tenantId,
+      routePath:
+        event.routePath ??
+        ctx?.routePath ??
+        (typeof window !== 'undefined' ? window.location.pathname : undefined),
       timestamp: event.timestamp ?? new Date().toISOString(),
-      url: event.url ?? (typeof window !== 'undefined' ? window.location.href : undefined),
+      url: rawUrl ? scrubUrl(rawUrl) : undefined,
+      payload: event.payload
+        ? (scrubTelemetryValue(event.payload) as Record<string, unknown>)
+        : undefined,
     };
     for (const reporter of this.reporters) {
       try {
@@ -232,6 +331,36 @@ class EagleTelemetryClient {
       }
       if (clsValue > 0) {
         this.reportWebVital({ name: 'CLS', value: Number(clsValue.toFixed(4)) });
+      }
+    });
+
+    observe('paint', (entries) => {
+      for (const entry of entries) {
+        if (entry.name === 'first-contentful-paint') {
+          this.reportWebVital({ name: 'FCP', value: Math.round(entry.startTime) });
+        }
+      }
+    });
+
+    observe('navigation', (entries) => {
+      const nav = entries[0] as (PerformanceEntry & { responseStart?: number }) | undefined;
+      if (nav && typeof nav.responseStart === 'number' && nav.responseStart > 0) {
+        this.reportWebVital({ name: 'TTFB', value: Math.round(nav.responseStart) });
+      }
+    });
+
+    let maxInp = 0;
+    observe('event', (entries) => {
+      for (const entry of entries) {
+        const evtEntry = entry as PerformanceEntry & { interactionId?: number };
+        if (
+          typeof evtEntry.interactionId === 'number' &&
+          evtEntry.interactionId > 0 &&
+          entry.duration > maxInp
+        ) {
+          maxInp = Math.round(entry.duration);
+          this.reportWebVital({ name: 'INP', value: maxInp });
+        }
       }
     });
   }

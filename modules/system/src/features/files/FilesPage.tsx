@@ -12,7 +12,7 @@ import {
   RowActions,
   useTableQueryState,
 } from '@eagle/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { App as AntdApp, Button, Card, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 
@@ -27,8 +27,9 @@ export function FilesPage() {
 
   const filesQuery = useQuery({
     queryKey: ['system', 'files', tenantId, queryState.page, queryState.pageSize],
-    queryFn: () =>
-      fileApi.queryPage(toSpringPageQuery(queryState.page, queryState.pageSize, 'id,desc')),
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      fileApi.queryPage(toSpringPageQuery(queryState.page, queryState.pageSize, 'id,desc'), signal),
   });
 
   const deleteMutation = useMutation({

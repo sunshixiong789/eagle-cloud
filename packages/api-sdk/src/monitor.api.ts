@@ -1,58 +1,36 @@
-import { httpClient } from '@eagle/core';
+import { systemContractClient } from './contract-client';
+import type { SystemSchemas } from './contract-types';
 
-export interface ServiceInstanceInfo {
-  instanceId: string;
-  host: string;
-  port: number;
-  metadata?: Record<string, string>;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.operations.interfaces.dto.response.ServiceInstanceInfo */
+export type ServiceInstanceInfo = SystemSchemas['ServiceInstanceInfo'];
 
-/** 严格对齐 com.eagle.system.operations.interfaces.dto.response.ServiceStatusResponse */
-export interface ServiceStatusResponse {
-  serviceId: string;
-  displayName: string;
-  status: 'UP' | 'DOWN' | string;
-  healthStatus: string | null;
-  healthyCount: number;
-  instances: ServiceInstanceInfo[];
-  cpuUsage: number | null;
-  memUsed: number | null;
-  memMax: number | null;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.operations.interfaces.dto.response.ServiceStatusResponse */
+export type ServiceStatusResponse = SystemSchemas['ServiceStatusResponse'];
 
-/** 严格对齐 com.eagle.system.operations.interfaces.dto.response.OnlineUserResponse */
-export interface OnlineUserResponse {
-  tokenId: string;
-  userId: number | null;
-  username: string;
-  ip: string;
-  loginTime: string;
-  lastActiveTime: string;
-  browser: string;
-  os: string;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.operations.interfaces.dto.response.OnlineUserResponse */
+export type OnlineUserResponse = SystemSchemas['OnlineUserResponse'];
 
-/** 严格对齐 com.eagle.system.operations.interfaces.dto.response.OnlineUserListResponse */
-export interface OnlineUserListResponse {
-  totalCount: number;
-  users: OnlineUserResponse[];
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.operations.interfaces.dto.response.OnlineUserListResponse */
+export type OnlineUserListResponse = SystemSchemas['OnlineUserListResponse'];
 
 export const monitorApi = {
   /** GET /system/monitor/services（要求 @eagleAuthz.isPlatformAdmin()） */
-  listServices(): Promise<ServiceStatusResponse[]> {
-    return httpClient.get<ServiceStatusResponse[]>('/system/monitor/services');
+  listServices(signal?: AbortSignal): Promise<ServiceStatusResponse[]> {
+    return systemContractClient.get('/monitor/services', { signal });
   },
 
   /** GET /system/monitor/online-users（要求 hasRole('admin')） */
-  listOnlineUsers(page = 0, size = 50): Promise<OnlineUserListResponse> {
-    return httpClient.get<OnlineUserListResponse>('/system/monitor/online-users', {
-      params: { page, size },
+  listOnlineUsers(page = 0, size = 50, signal?: AbortSignal): Promise<OnlineUserListResponse> {
+    return systemContractClient.get('/monitor/online-users', {
+      query: { page, size },
+      signal,
     });
   },
 
   /** DELETE /system/monitor/online-users/{tokenId}（按 JWT JTI 强制下线） */
   async forceLogout(tokenId: string): Promise<void> {
-    await httpClient.delete<void>(`/system/monitor/online-users/${encodeURIComponent(tokenId)}`);
+    await systemContractClient.delete('/monitor/online-users/{tokenId}', {
+      path: { tokenId },
+    });
   },
 };

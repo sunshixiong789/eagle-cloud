@@ -1,4 +1,14 @@
-import type { OnlineUserListResponse } from '@eagle/api-sdk';
+import type {
+  DashboardStatsResponse,
+  DictItemResponse,
+  DictResponse,
+  LoginTrendResponse,
+  LogSummaryResponse,
+  OnlineUserListResponse,
+  ServiceStatusResponse,
+  UserMessageResponse,
+} from '@eagle/api-sdk';
+import type { SpringPage, TenantOption } from '@eagle/core';
 import { HttpResponse, http } from 'msw';
 import {
   buildMockSpringPage,
@@ -41,7 +51,7 @@ export function resetMockHandlersState(): void {
 export const eagleMockHandlers = [
   http.get('*/system/dashboard/stats', ({ request }) => {
     const tid = extractTenantFromAuthHeader(request);
-    return HttpResponse.json(
+    return HttpResponse.json<DashboardStatsResponse>(
       mockDashboardStatsByTenant[tid] ?? mockDashboardStatsByTenant['eagle-hq'],
     );
   }),
@@ -49,30 +59,34 @@ export const eagleMockHandlers = [
   http.get('*/system/dashboard/login-trend', ({ request }) => {
     const url = new URL(request.url);
     const days = Number(url.searchParams.get('days') ?? 7);
-    return HttpResponse.json(mockLoginTrends.slice(-days));
+    return HttpResponse.json<LoginTrendResponse[]>(mockLoginTrends.slice(-days));
   }),
 
   http.get('*/system/dashboard/log-summary', () => {
-    return HttpResponse.json(mockLogSummaries);
+    return HttpResponse.json<LogSummaryResponse[]>(mockLogSummaries);
   }),
 
   http.get('*/system/dicts', ({ request }) => {
     const url = new URL(request.url);
     const page = Number(url.searchParams.get('page') ?? 0);
     const size = Number(url.searchParams.get('size') ?? 10);
-    return HttpResponse.json(buildMockSpringPage(mockDictList, page, size));
+    return HttpResponse.json<SpringPage<DictResponse>>(
+      buildMockSpringPage(mockDictList, page, size),
+    );
   }),
 
   http.get('*/system/dicts/:dictId/items', ({ params }) => {
     const dictId = Number(params.dictId);
-    return HttpResponse.json(mockDictItemsMap[dictId] ?? []);
+    return HttpResponse.json<DictItemResponse[]>(mockDictItemsMap[dictId] ?? []);
   }),
 
   http.get('*/system/messages', ({ request }) => {
     const url = new URL(request.url);
     const page = Number(url.searchParams.get('page') ?? 0);
     const size = Number(url.searchParams.get('size') ?? 20);
-    return HttpResponse.json(buildMockSpringPage(messagesState, page, size));
+    return HttpResponse.json<SpringPage<UserMessageResponse>>(
+      buildMockSpringPage(messagesState, page, size),
+    );
   }),
 
   http.get('*/system/messages/unread-count', () => {
@@ -98,11 +112,11 @@ export const eagleMockHandlers = [
   }),
 
   http.get('*/system/monitor/services', () => {
-    return HttpResponse.json(mockServices);
+    return HttpResponse.json<ServiceStatusResponse[]>(mockServices);
   }),
 
   http.get('*/system/monitor/online-users', () => {
-    return HttpResponse.json(onlineUsersState);
+    return HttpResponse.json<OnlineUserListResponse>(onlineUsersState);
   }),
 
   http.delete('*/system/monitor/online-users/:tokenId', ({ params }) => {
@@ -114,9 +128,33 @@ export const eagleMockHandlers = [
 
   http.get('*/system/api/tenants/mine', ({ request }) => {
     const currentTenant = extractTenantFromAuthHeader(request);
-    return HttpResponse.json(
+    return HttpResponse.json<TenantOption[]>(
       mockTenantsList.map((t) => ({ ...t, current: t.tenantId === currentTenant })),
     );
+  }),
+
+  http.post('*/sms/code', ({ request }) => {
+    const url = new URL(request.url);
+    const phone = url.searchParams.get('phone') ?? '';
+    if (!/^1\d{10}$/.test(phone)) {
+      return HttpResponse.json(
+        { status: 400, errorCode: 10002, message: '请输入有效的 11 位手机号' },
+        { status: 400 },
+      );
+    }
+    return new HttpResponse(null, { status: 200 });
+  }),
+
+  http.post('*/sms/code/reset', ({ request }) => {
+    const url = new URL(request.url);
+    const phone = url.searchParams.get('phone') ?? '';
+    if (!/^1\d{10}$/.test(phone)) {
+      return HttpResponse.json(
+        { status: 400, errorCode: 10002, message: '请输入有效的 11 位手机号' },
+        { status: 400 },
+      );
+    }
+    return new HttpResponse(null, { status: 200 });
   }),
 
   // 系统管理二期领域处理器（用户、角色、租户与成员、审计日志、文件存储、公告、认证账号）

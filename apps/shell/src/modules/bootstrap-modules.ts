@@ -25,16 +25,30 @@ export function getShellEnv(): EagleRuntimeConfig {
     },
   ];
 
-  return resolveRuntimeConfig({
+  const resolved = resolveRuntimeConfig({
     gatewayUrl: import.meta.env.PUBLIC_GATEWAY_URL ?? '',
     oauthClientId: import.meta.env.PUBLIC_OAUTH_CLIENT_ID ?? 'eagleWeb',
-    enableMock: (import.meta.env.PUBLIC_ENABLE_MOCK ?? 'true') === 'true',
+    oauthRedirectUri: import.meta.env.PUBLIC_OAUTH_REDIRECT_URI ?? '',
+    oauthPostLogoutRedirectUri: import.meta.env.PUBLIC_OAUTH_POST_LOGOUT_REDIRECT_URI ?? '',
+    tenantEnabled: (import.meta.env.PUBLIC_TENANT_ENABLED ?? 'true') === 'true',
+    enableMock: import.meta.env.DEV
+      ? (import.meta.env.PUBLIC_ENABLE_MOCK ?? 'true') === 'true'
+      : false,
     enableRemoteMf: (import.meta.env.PUBLIC_ENABLE_REMOTE_MF ?? 'false') === 'true',
-    enableAi: (import.meta.env.PUBLIC_ENABLE_AI ?? 'true') === 'true',
+    enableAi: import.meta.env.DEV
+      ? (import.meta.env.PUBLIC_ENABLE_AI ?? 'true') === 'true'
+      : (import.meta.env.PUBLIC_ENABLE_AI ?? 'false') === 'true',
     aiEndpoint: import.meta.env.PUBLIC_AI_ENDPOINT ?? '/system/api/ai/chat',
     telemetryEndpoint: import.meta.env.PUBLIC_TELEMETRY_ENDPOINT ?? '',
+    allowedRemoteOrigins: (import.meta.env.PUBLIC_ALLOWED_REMOTE_ORIGINS ?? '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
     remotes: defaultRemotes,
   });
+
+  // 生产构建强制禁用前端 Mock 模式，防止误配置或静态 CDN 部署直接落入演示态
+  return import.meta.env.DEV ? resolved : { ...resolved, enableMock: false };
 }
 
 let initialized = false;
@@ -54,12 +68,20 @@ export async function initializeShellRuntime(): Promise<void> {
 
   const env = getShellEnv();
 
+  eagleTelemetry.configure({
+    release: import.meta.env.PUBLIC_APP_RELEASE || 'dev',
+    getContext: () => ({
+      tenantId: useAuthStore.getState().user?.tenantId ?? null,
+      routePath: typeof window !== 'undefined' ? window.location.pathname : undefined,
+    }),
+  });
   eagleTelemetry.installBrowserObservers();
   if (env.telemetryEndpoint) {
     eagleTelemetry.addReporter(createBeaconTelemetryReporter(env.telemetryEndpoint));
   }
 
   installAuthCrossTabSync();
+  useAuthStore.getState().setTenantEnabled(env.tenantEnabled);
 
   configureOAuthClient({
     // 开发态 Token 请求走 Rsbuild 同源代理；浏览器顶层 /oauth2/authorize 跳转直达后端避免与前端 /login 冲突
@@ -68,6 +90,10 @@ export async function initializeShellRuntime(): Promise<void> {
       ? env.gatewayUrl || 'http://localhost:8080'
       : env.gatewayUrl,
     clientId: env.oauthClientId,
+    ...(env.oauthRedirectUri ? { redirectUri: env.oauthRedirectUri } : {}),
+    ...(env.oauthPostLogoutRedirectUri
+      ? { postLogoutRedirectUri: env.oauthPostLogoutRedirectUri }
+      : {}),
   });
 
   configureHttpClient({
@@ -77,10 +103,14 @@ export async function initializeShellRuntime(): Promise<void> {
     },
   });
 
-  useAuthStore.getState().hydrate(env.enableMock);
+  await useAuthStore.getState().hydrate(env.enableMock);
 
-  // 开启前端 Mock 演示态时，通过 MSW 在网络层拦截请求，生产 SDK 零侵入
-  if ((env.enableMock || useAuthStore.getState().mockMode) && typeof window !== 'undefined') {
+  // 仅开发模式允许装载 MSW，由 bundler 在生产构建期自动剔除 @eagle/mocks 依赖
+  if (
+    import.meta.env.DEV &&
+    (env.enableMock || useAuthStore.getState().mockMode) &&
+    typeof window !== 'undefined'
+  ) {
     const { startBrowserMockWorker } = await import('@eagle/mocks/browser');
     await startBrowserMockWorker();
   }
@@ -127,8 +157,14 @@ export async function initializeShellRuntime(): Promise<void> {
     moduleRegistry.register(devGalleryModule, ctx);
   }
 
-  // 2. 按运行期配置动态挂载 MF 2.0 远程微应用（apps/* 物理隔离，不再静态打入基座主包）
+  // 2. 非阻塞后台动态挂载 MF 2.0 远程微应用（内置 5s 超时防挂起 + 生产来源白名单校验，加载或降级后自动响应式更新）
   if (env.enableRemoteMf && env.remotes.length > 0) {
-    await Promise.all(env.remotes.map((remote) => moduleRegistry.registerRemote(remote, ctx)));
+    for (const remote of env.remotes) {
+      void moduleRegistry.registerRemote(remote, ctx, {
+        timeoutMs: 5_000,
+        allowedOrigins: env.allowedRemoteOrigins,
+        enforceOriginPolicy: !import.meta.env.DEV || env.allowedRemoteOrigins.length > 0,
+      });
+    }
   }
 }

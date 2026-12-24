@@ -1,12 +1,14 @@
-import type {
-  AnnouncementAdminView,
-  FileMetadataResponse,
-  LoginLogItemResponse,
-  LogResponse,
-  RoleResponse,
-  TenantMemberResponse,
-  TenantResponse,
-  UserResponse,
+import {
+  type AnnouncementAdminView,
+  type CreateRoleRequest,
+  EAGLE_ERROR_CODE,
+  type FileMetadataResponse,
+  type LoginLogItemResponse,
+  type LogResponse,
+  type RoleResponse,
+  type TenantMemberResponse,
+  type TenantResponse,
+  type UserResponse,
 } from '@eagle/api-sdk';
 import { HttpResponse, http } from 'msw';
 import { buildMockSpringPage } from './data';
@@ -309,7 +311,7 @@ const INITIAL_ANNOUNCEMENTS: AnnouncementAdminView[] = [
     title: 'Eagle Cloud Web 二期企业级系统管理域正式上线',
     content: '已完整对齐用户角色、租户治理、审计日志、文件存储与公告广播 9 大后端模块。',
     targetType: 'ALL',
-    targetFilter: null,
+    targetFilter: { roles: [], tags: [] },
     publishTime: '2026-12-22T19:00:00',
     expireTime: '2027-01-31T23:59:59',
     revoked: false,
@@ -321,7 +323,7 @@ const INITIAL_ANNOUNCEMENTS: AnnouncementAdminView[] = [
     title: '周末例行数据库只读演练窗口通知',
     content: '周日凌晨 02:00 - 02:30 将执行备份恢复演练，期间文件上传将自动进入 202 暂存队列。',
     targetType: 'ROLE',
-    targetFilter: { roles: ['admin', 'super_admin'] },
+    targetFilter: { roles: ['admin', 'super_admin'], tags: [] },
     publishTime: '2026-12-20T12:00:00',
     expireTime: null,
     revoked: false,
@@ -391,9 +393,9 @@ export const systemDomainMockHandlers = [
     usersState = usersState.map((u) => (u.id === id ? { ...u, ...body } : u));
     const found = usersState.find((u) => u.id === id);
     return found
-      ? HttpResponse.json(found)
+      ? HttpResponse.json<UserResponse>(found)
       : HttpResponse.json(
-          { status: 404, errorCode: 10001, message: '用户不存在' },
+          { status: 404, errorCode: EAGLE_ERROR_CODE.USER_NOT_FOUND, message: '用户不存在' },
           { status: 404 },
         );
   }),
@@ -438,15 +440,14 @@ export const systemDomainMockHandlers = [
   }),
 
   http.post('*/system/roles', async ({ request }) => {
-    const body = (await request.json()) as {
-      roleName: string;
-      roleCode: string;
-      roleDesc?: string;
-      sortOrder: number;
-    };
+    const body = (await request.json()) as CreateRoleRequest;
     if (rolesState.some((r) => r.roleCode === body.roleCode)) {
       return HttpResponse.json(
-        { status: 409, errorCode: 20007, message: `角色编码 ${body.roleCode} 已存在` },
+        {
+          status: 409,
+          errorCode: EAGLE_ERROR_CODE.ROLE_CODE_EXISTS,
+          message: `角色编码 ${body.roleCode} 已存在`,
+        },
         { status: 409 },
       );
     }
@@ -457,12 +458,12 @@ export const systemDomainMockHandlers = [
       roleDesc: body.roleDesc ?? null,
       roleType: 'CUSTOM',
       dataScope: 'SELF',
-      sortOrder: body.sortOrder,
+      sortOrder: body.sortOrder ?? 0,
       status: 'ENABLE',
       createTime: new Date().toISOString(),
     };
     rolesState = [created, ...rolesState];
-    return HttpResponse.json(created, { status: 201 });
+    return HttpResponse.json<RoleResponse>(created, { status: 201 });
   }),
 
   http.put('*/system/roles/:id', async ({ params, request }) => {
@@ -480,7 +481,11 @@ export const systemDomainMockHandlers = [
     const inUse = membersState.some((m) => m.roleIds.includes(id));
     if (inUse) {
       return HttpResponse.json(
-        { status: 409, errorCode: 20020, message: '该角色正被租户成员引用，无法直接删除' },
+        {
+          status: 409,
+          errorCode: EAGLE_ERROR_CODE.ROLE_IN_USE,
+          message: '该角色正被租户成员引用，无法直接删除',
+        },
         { status: 409 },
       );
     }
@@ -654,11 +659,22 @@ export const systemDomainMockHandlers = [
   }),
 
   // ======================== 文件清单与上传下载 (/system/api/files) ========================
+  // 严格对齐后端 OpenAPI：GET /api/files/page 返回 StablePageFileMetadataResponse ({ items, page, size, total, totalPages })
   http.get('*/system/api/files/page', ({ request }) => {
     const url = new URL(request.url);
     const page = Number(url.searchParams.get('page') ?? 0);
     const size = Number(url.searchParams.get('size') ?? 10);
-    return HttpResponse.json(buildMockSpringPage(filesState, page, size));
+    const start = page * size;
+    const items = filesState.slice(start, start + size);
+    const total = filesState.length;
+    const totalPages = Math.max(1, Math.ceil(total / Math.max(size, 1)));
+    return HttpResponse.json({
+      items,
+      page,
+      size,
+      total,
+      totalPages,
+    });
   }),
 
   http.post('*/system/api/files', async ({ request }) => {
@@ -739,7 +755,7 @@ export const systemDomainMockHandlers = [
         title: body.title,
         content: body.content,
         targetType: body.targetType,
-        targetFilter: body.targetFilter ?? null,
+        targetFilter: body.targetFilter ?? { roles: [], tags: [] },
         publishTime: now,
         expireTime: null,
         revoked: false,

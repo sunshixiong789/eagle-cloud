@@ -1,7 +1,22 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { createEagleGatewayProxy, createEagleMfShared } from '@eagle/config/rsbuild-preset';
 import { pluginModuleFederation } from '@module-federation/rsbuild-plugin';
-import { defineConfig } from '@rsbuild/core';
+import { defineConfig, type RsbuildPlugin } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
+
+function stripMockWorkerOnBuild(): RsbuildPlugin {
+  return {
+    name: 'eagle-strip-mock-worker-on-build',
+    setup(api) {
+      api.onAfterBuild(({ environments }) => {
+        for (const env of Object.values(environments)) {
+          fs.rmSync(path.join(env.distPath, 'mockServiceWorker.js'), { force: true });
+        }
+      });
+    },
+  };
+}
 
 export default defineConfig({
   plugins: [
@@ -14,6 +29,7 @@ export default defineConfig({
       shared: createEagleMfShared(false),
       dts: true,
     }),
+    stripMockWorkerOnBuild(),
   ],
   source: {
     entry: {
@@ -30,5 +46,8 @@ export default defineConfig({
   },
   output: {
     assetPrefix: 'auto',
+    sourceMap: {
+      js: process.env.EAGLE_GENERATE_SOURCEMAP === 'true' ? 'hidden-source-map' : false,
+    },
   },
 });

@@ -1,0 +1,14 @@
+# SYSTEM · 用户管理
+
+> 自动生成自 `contracts/openapi/system.openapi.json`，详细 TypeScript 类型见 `packages/api-sdk/src/generated/system.d.ts`。
+
+| OperationId | Method & Gateway Path | Summary | Auth | Flags | Request → Response | Errors |
+| --- | --- | --- | --- | --- | --- | --- |
+| `queryUsersUsers` | `GET /system/users` | 查询用户列表 | role:admin | risk:read, paged(0-based) | query(page, size, sort) → PageUserResponse | — |
+| `getCurrentUser` | `GET /system/users/me` | 查询当前用户详情 | authenticated | risk:read | — → UserResponse | — |
+| `updateCurrentUser` | `PUT /system/users/me` | 更新当前用户档案 | authenticated | risk:write | UpdateProfileRequest → UserResponse | — |
+| `queryUsersUsersQuery` | `GET /system/users/query` | 条件查询用户 | role:admin | risk:read, paged(0-based) | query(request, page, size, sort) → PageUserResponse | — |
+| `getUserById` | `GET /system/users/{id}` | 查询用户详情 | role:admin | risk:read | — → UserResponse | — |
+| `updateUser` | `PUT /system/users/{id}` | 更新用户档案 | platformAdmin | risk:write | UpdateUserRequest → UserResponse | — |
+| `getUserRoles` | `GET /system/users/{id}/roles` | 获取用户已分配角色 | role:admin | risk:read | — → AssignedRoleResponse[] | — |
+| `assignRoles` | `PATCH /system/users/{id}/roles` | 分配角色 | role:admin | risk:write | AssignRolesRequest → 204 void | — |

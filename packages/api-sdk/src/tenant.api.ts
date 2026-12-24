@@ -1,72 +1,35 @@
 import { httpClient, type SpringPage, type SpringPageQuery, type TenantOption } from '@eagle/core';
+import type { SystemSchemas } from './contract-types';
 
-/** 严格对齐 com.eagle.system.tenant.interfaces.dto.response.TenantResponse */
-export interface TenantResponse {
-  id: number | null;
-  tenantId: string;
-  name: string;
-  status: 'ACTIVE' | 'SUSPENDED' | 'CLOSED' | string;
-  domain: string | null;
-  contactName: string | null;
-  contactPhone: string | null;
-  expireTime: string | null;
-  maxMembers: number | null;
-  createTime: string | null;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.tenant.interfaces.dto.response.TenantResponse */
+export type TenantResponse = SystemSchemas['TenantResponse'];
 
-/** 严格对齐 com.eagle.system.tenant.interfaces.dto.response.TenantMemberResponse */
-export interface TenantMemberResponse {
-  id: number | null;
-  tenantId: string;
-  accountId: number;
-  status: 'ACTIVE' | 'REMOVED' | string;
-  owner: boolean;
-  joinedAt: string;
-  lastActiveAt: string | null;
-  roleIds: number[];
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.tenant.interfaces.dto.response.TenantMemberResponse */
+export type TenantMemberResponse = SystemSchemas['TenantMemberResponse'];
 
-export interface CreateTenantRequest {
-  tenantId: string;
-  name: string;
-  domain?: string;
-  contactName?: string;
-  contactPhone?: string;
-  expireTime?: string;
-  maxMembers?: number;
-  ownerAccountId?: number;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.tenant.interfaces.dto.request.CreateTenantRequest */
+export type CreateTenantRequest = SystemSchemas['CreateTenantRequest'];
 
-export interface UpdateTenantRequest {
-  name: string;
-  domain?: string;
-  contactName?: string;
-  contactPhone?: string;
-  expireTime?: string;
-  maxMembers?: number;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.tenant.interfaces.dto.request.UpdateTenantRequest */
+export type UpdateTenantRequest = SystemSchemas['UpdateTenantRequest'];
 
-export interface AddTenantMemberRequest {
-  accountId: number;
-  roleIds: number[];
-  owner: boolean;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.tenant.interfaces.dto.request.AddTenantMemberRequest */
+export type AddTenantMemberRequest = SystemSchemas['AddTenantMemberRequest'];
 
-export interface UpdateTenantMemberRolesRequest {
-  roleIds: number[];
-  owner?: boolean | null;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.tenant.interfaces.dto.request.UpdateTenantMemberRolesRequest */
+export type UpdateTenantMemberRolesRequest = SystemSchemas['UpdateTenantMemberRolesRequest'];
 
 export const tenantApi = {
   /** GET /system/api/tenants/mine */
-  listMyTenants(): Promise<TenantOption[]> {
-    return httpClient.get<TenantOption[]>('/system/api/tenants/mine');
+  listMyTenants(signal?: AbortSignal): Promise<TenantOption[]> {
+    return httpClient.get<TenantOption[]>('/system/api/tenants/mine', { signal });
   },
 
   /** GET /system/api/tenants（仅平台管理员） */
-  listTenants(query: SpringPageQuery): Promise<SpringPage<TenantResponse>> {
+  listTenants(query: SpringPageQuery, signal?: AbortSignal): Promise<SpringPage<TenantResponse>> {
     return httpClient.get<SpringPage<TenantResponse>>('/system/api/tenants', {
       params: { page: query.page, size: query.size, sort: query.sort },
+      signal,
     });
   },
 
@@ -94,9 +57,13 @@ export const tenantApi = {
   },
 
   /** GET /system/api/tenant/members（当前租户成员分页） */
-  listMembers(query: SpringPageQuery): Promise<SpringPage<TenantMemberResponse>> {
+  listMembers(
+    query: SpringPageQuery,
+    signal?: AbortSignal,
+  ): Promise<SpringPage<TenantMemberResponse>> {
     return httpClient.get<SpringPage<TenantMemberResponse>>('/system/api/tenant/members', {
       params: { page: query.page, size: query.size, sort: query.sort },
+      signal,
     });
   },
 

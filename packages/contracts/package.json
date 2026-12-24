@@ -1,0 +1,43 @@
+{
+  "name": "@eagle/contracts",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "sideEffects": false,
+  "description": "Eagle Cloud 静态离线 OpenAPI 3.1 契约包（含 auth/system TypeScript 类型、结构化错误码常量与 AI 契约索引）",
+  "files": [
+    "dist",
+    "openapi",
+    "API_INDEX.md"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./error-codes": "./src/generated/error-codes.ts",
+    "./openapi/auth.json": "./openapi/auth.openapi.json",
+    "./openapi/system.json": "./openapi/system.openapi.json",
+    "./openapi/error-codes.json": "./openapi/error-codes.json"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./error-codes": {
+        "types": "./dist/error-codes.d.ts",
+        "import": "./dist/error-codes.js"
+      },
+      "./openapi/auth.json": "./openapi/auth.openapi.json",
+      "./openapi/system.json": "./openapi/system.openapi.json",
+      "./openapi/error-codes.json": "./openapi/error-codes.json"
+    }
+  },
+  "scripts": {
+    "build:pkg": "rslib build",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@eagle/config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

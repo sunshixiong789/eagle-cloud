@@ -21,6 +21,7 @@ import {
   UserOutlined,
 } from '@ant-design/icons';
 import { EagleCopilotDrawer, useRegisterAiContext, useRegisterAiTool } from '@eagle/ai';
+import { userApi } from '@eagle/api-sdk';
 import {
   getRuntimeConfig,
   hasAnyRole,
@@ -34,8 +35,9 @@ import {
   useThemeStore,
   z,
 } from '@eagle/core';
-import { Alert, Avatar, Button, Dropdown, Layout, Menu, type MenuProps, Space, Tag } from 'antd';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Alert, Avatar, Button, Dropdown, Layout, Menu, type MenuProps, Tag } from 'antd';
+import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { MessageDrawer } from './MessageDrawer';
 import { TabBar } from './TabBar';
@@ -74,15 +76,40 @@ function renderMenuIcon(icon?: ModuleMenuItem['icon']): ReactNode {
   }
 }
 
+const subscribeModuleRegistry = (listener: () => void) => moduleRegistry.subscribe(listener);
+const getModuleRegistryVersion = () => moduleRegistry.getVersion();
+
 export function MainLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
   const user = useAuthStore((s) => s.user);
+  const authenticated = useAuthStore((s) => s.authenticated);
   const mockMode = useAuthStore((s) => s.mockMode);
   const tenantEnabled = useAuthStore((s) => s.tenantEnabled);
+  const hydrateUserProfile = useAuthStore((s) => s.hydrateUserProfile);
   const logout = useAuthStore((s) => s.logout);
+
+  const meQuery = useQuery({
+    queryKey: ['shell', 'users', 'me', user?.tenantId ?? 'default'],
+    queryFn: ({ signal }) => userApi.getMe(signal),
+    enabled: authenticated && !mockMode,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+  useEffect(() => {
+    const profile = meQuery.data;
+    if (!profile) {
+      return;
+    }
+    hydrateUserProfile({
+      displayName: profile.name || profile.nickname || profile.username,
+      email: profile.email ?? undefined,
+      avatar: profile.avatar ?? undefined,
+    });
+  }, [meQuery.data, hydrateUserProfile]);
 
   const locale = useLocaleStore((s) => s.locale);
   const setLocale = useLocaleStore((s) => s.setLocale);
@@ -97,8 +124,15 @@ export function MainLayout() {
   const openTab = useTabsStore((s) => s.openTab);
   const tabs = useTabsStore((s) => s.tabs);
 
-  const routes = useMemo(() => moduleRegistry.getAllRoutes(), []);
-  const failures = useMemo(() => moduleRegistry.getFailures(), []);
+  const registryVersion = useSyncExternalStore(subscribeModuleRegistry, getModuleRegistryVersion);
+  const routes = useMemo(() => {
+    void registryVersion;
+    return moduleRegistry.getAllRoutes();
+  }, [registryVersion]);
+  const failures = useMemo(() => {
+    void registryVersion;
+    return moduleRegistry.getFailures();
+  }, [registryVersion]);
   const enableAi = getRuntimeConfig().enableAi;
 
   const shellAiContext = useMemo(
@@ -153,8 +187,9 @@ export function MainLayout() {
           children: item.children ? filterMenus(item.children) : undefined,
         }));
 
+    void registryVersion;
     return filterMenus(moduleRegistry.getAllMenus());
-  }, [user?.roles, tenantEnabled, t]);
+  }, [user?.roles, tenantEnabled, t, registryVersion]);
 
   useEffect(() => {
     const matched = routes.find((r) => r.path === location.pathname);
@@ -215,8 +250,11 @@ export function MainLayout() {
       danger: true,
       label: t('app.logout'),
       onClick: async () => {
-        await logout(false);
-        void navigate('/login', { replace: true });
+        const shouldRedirectBackend = !mockMode;
+        await logout(shouldRedirectBackend);
+        if (!shouldRedirectBackend) {
+          void navigate('/login', { replace: true });
+        }
       },
     },
   ];
@@ -234,6 +272,8 @@ export function MainLayout() {
         collapsible
         collapsed={collapsed}
         onCollapse={setCollapsed}
+        breakpoint="lg"
+        onBreakpoint={(broken) => setCollapsed(broken)}
         trigger={null}
         width={232}
         className="border-r border-eagle-border !bg-eagle-panel"
@@ -259,22 +299,26 @@ export function MainLayout() {
         />
       </Sider>
 
-      <Layout className="bg-eagle-surface">
-        <Header className="flex !h-14 items-center justify-between border-b border-eagle-border !bg-eagle-panel !px-4">
-          <Space size={12}>
+      <Layout className="min-w-0 bg-eagle-surface">
+        <Header className="flex !h-14 items-center justify-between gap-2 overflow-x-clip border-b border-eagle-border !bg-eagle-panel !px-3 sm:!px-4">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Button
               type="text"
               aria-label="切换侧边栏"
               icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
               onClick={() => setCollapsed((c) => !c)}
+              className="shrink-0"
             />
-            <Tag color={mockMode ? 'orange' : 'green'}>
+            <Tag
+              color={mockMode ? 'orange' : 'green'}
+              className="m-0 hidden shrink-0 whitespace-nowrap sm:inline-flex"
+            >
               {mockMode ? t('app.mockBadge') : t('app.liveBadge')}
             </Tag>
             <TenantSwitcher />
-          </Space>
+          </div>
 
-          <Space size={8}>
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             {enableAi ? <EagleCopilotDrawer /> : null}
             <MessageDrawer />
             <Button
@@ -282,22 +326,31 @@ export function MainLayout() {
               size="small"
               icon={<GlobalOutlined />}
               onClick={() => setLocale(locale === 'zh-CN' ? 'en-US' : 'zh-CN')}
+              className="shrink-0 whitespace-nowrap"
             >
               {locale === 'zh-CN' ? 'EN' : '中文'}
             </Button>
             <Dropdown menu={{ items: themeMenu, selectedKeys: [themePref, `density:${density}`] }}>
-              <Button type="text" aria-label="切换主题" icon={themeIcon(themePref)} />
+              <Button
+                type="text"
+                aria-label="切换主题"
+                icon={themeIcon(themePref)}
+                className="shrink-0"
+              />
             </Dropdown>
             <Dropdown menu={{ items: userMenu }}>
               <button
                 type="button"
-                className="flex cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-1 hover:bg-black/5 dark:hover:bg-white/5"
+                data-testid="header-user-trigger"
+                className="flex max-w-44 min-w-0 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg border-0 bg-transparent px-2 py-1 hover:bg-black/5 dark:hover:bg-white/5"
               >
-                <Avatar size="small" icon={<UserOutlined />} className="!bg-eagle-brand" />
-                <span className="text-sm font-medium">{user?.displayName ?? 'Guest'}</span>
+                <Avatar size="small" icon={<UserOutlined />} className="shrink-0 !bg-eagle-brand" />
+                <span className="hidden truncate text-sm font-medium md:inline">
+                  {user?.displayName ?? 'Guest'}
+                </span>
               </button>
             </Dropdown>
-          </Space>
+          </div>
         </Header>
 
         <TabBar />

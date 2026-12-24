@@ -1,15 +1,15 @@
 import { ApartmentOutlined } from '@ant-design/icons';
 import { tenantApi } from '@eagle/api-sdk';
-import { eagleEventBus, useAuthStore, useLocaleStore } from '@eagle/core';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuthStore, useLocaleStore } from '@eagle/core';
+import { useQuery } from '@tanstack/react-query';
 import { App, Select } from 'antd';
 import { useEffect, useState } from 'react';
 
 export function TenantSwitcher() {
   const { message } = App.useApp();
   const t = useLocaleStore((s) => s.t);
-  const queryClient = useQueryClient();
   const authenticated = useAuthStore((s) => s.authenticated);
+  const tenantEnabled = useAuthStore((s) => s.tenantEnabled);
   const currentTenantId = useAuthStore((s) => s.user?.tenantId ?? undefined);
   const setTenants = useAuthStore((s) => s.setTenants);
   const switchTenant = useAuthStore((s) => s.switchTenant);
@@ -17,8 +17,8 @@ export function TenantSwitcher() {
 
   const tenantsQuery = useQuery({
     queryKey: ['shell', 'my-tenants', currentTenantId],
-    queryFn: () => tenantApi.listMyTenants(),
-    enabled: authenticated,
+    queryFn: ({ signal }) => tenantApi.listMyTenants(signal),
+    enabled: authenticated && tenantEnabled,
   });
 
   useEffect(() => {
@@ -27,6 +27,10 @@ export function TenantSwitcher() {
     }
   }, [tenantsQuery.data, setTenants]);
 
+  if (!tenantEnabled) {
+    return null;
+  }
+
   const handleChange = async (tenantId: string) => {
     if (tenantId === currentTenantId) {
       return;
@@ -34,8 +38,6 @@ export function TenantSwitcher() {
     setLoading(true);
     try {
       await switchTenant(tenantId);
-      eagleEventBus.emit('tenant:switched', { tenantId });
-      await queryClient.invalidateQueries();
       message.success(t('app.tenant.switchSuccess'));
     } catch (error) {
       message.error(error instanceof Error ? error.message : '租户切换失败');
@@ -51,7 +53,7 @@ export function TenantSwitcher() {
       value={currentTenantId}
       onChange={(val) => void handleChange(val)}
       suffix={<ApartmentOutlined />}
-      className="min-w-44"
+      className="w-36 shrink-0 sm:w-44"
       placeholder="选择租户"
       options={(tenantsQuery.data ?? []).map((item) => ({
         value: item.tenantId,

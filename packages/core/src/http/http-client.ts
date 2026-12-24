@@ -18,6 +18,8 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
   skipAuthRefresh?: boolean;
   /** 幂等键：传 true 自动生成合规 ASCII 键，传字符串使用指定键（对齐后端幂等与文件上传契约） */
   idempotencyKey?: string | true;
+  /** 单次请求超时（毫秒），默认 30000ms（对齐后端网关 read-timeout），传 0 禁用超时 */
+  timeoutMs?: number;
   /** 期望的响应解析类型，默认按 Content-Type 自动判定 JSON / Text */
   responseType?: 'auto' | 'json' | 'text' | 'blob';
 }
@@ -31,12 +33,17 @@ export interface HttpResponseWithMeta<T> {
 
 export interface HttpClientConfig {
   baseUrl: string;
+  /** 全局默认请求超时（毫秒），默认 30000ms */
+  defaultTimeoutMs?: number;
   onUnauthorized?: () => void;
   onApiDeprecated?: (info: { path: string; deprecation?: string; sunset?: string }) => void;
 }
 
+const DEFAULT_HTTP_TIMEOUT_MS = 30_000;
+
 let clientConfig: HttpClientConfig = {
   baseUrl: '',
+  defaultTimeoutMs: DEFAULT_HTTP_TIMEOUT_MS,
 };
 
 export function configureHttpClient(partial: Partial<HttpClientConfig>): void {
@@ -210,16 +217,60 @@ async function executeRequestWithMeta<T>(
     skipAuth: _skipAuth,
     skipAuthRefresh: _skipAuthRefresh,
     idempotencyKey: _idempotencyKey,
+    timeoutMs,
     responseType,
+    signal: callerSignal,
     ...fetchInit
   } = options;
 
-  const response = await fetch(url, {
-    ...fetchInit,
-    headers,
-    body: serializedBody,
-    credentials: 'include',
-  });
+  const effectiveTimeoutMs = timeoutMs ?? clientConfig.defaultTimeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS;
+  const controller = effectiveTimeoutMs > 0 ? new AbortController() : null;
+  let timedOut = false;
+  let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const forwardCallerAbort = () => {
+    controller?.abort(callerSignal?.reason);
+  };
+
+  if (controller) {
+    if (callerSignal?.aborted) {
+      controller.abort(callerSignal.reason);
+    } else if (callerSignal) {
+      callerSignal.addEventListener('abort', forwardCallerAbort, { once: true });
+    }
+    timeoutTimer = setTimeout(() => {
+      timedOut = true;
+      controller.abort(new Error(`Request timed out after ${effectiveTimeoutMs}ms`));
+    }, effectiveTimeoutMs);
+    (timeoutTimer as unknown as { unref?: () => void })?.unref?.();
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...fetchInit,
+      headers,
+      body: serializedBody,
+      credentials: 'include',
+      signal: controller ? controller.signal : callerSignal,
+    });
+  } catch (err) {
+    if (timedOut) {
+      throw new EagleApiError(`请求超时（>${effectiveTimeoutMs}ms），请检查网络或稍后重试`, {
+        status: 408,
+        path,
+        traceId: traceCtx.traceId,
+      });
+    }
+    throw err;
+  } finally {
+    if (timeoutTimer !== null) {
+      clearTimeout(timeoutTimer);
+    }
+    if (callerSignal && controller) {
+      callerSignal.removeEventListener('abort', forwardCallerAbort);
+    }
+  }
 
   // 监测后端 @ApiDeprecation 输出的 Deprecation / Sunset 头
   const deprecation = response.headers.get('Deprecation');

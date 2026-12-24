@@ -1,40 +1,28 @@
-import { httpClient } from '@eagle/core';
+import { systemContractClient } from './contract-client';
+import type { SystemSchemas } from './contract-types';
 
-/** 严格对齐 com.eagle.system.operations.interfaces.dto.response.DashboardStatsResponse */
-export interface DashboardStatsResponse {
-  userCount: number;
-  userCountLast7Days: number;
-  roleCount: number;
-  roleEnabledCount: number;
-  todayLoginCount: number;
-  todayLoginVsYesterday: number;
-  todayLogCount: number;
-  todayExceptionCount: number;
-  onlineUserCount: number;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.operations.interfaces.dto.response.DashboardStatsResponse */
+export type DashboardStatsResponse = SystemSchemas['DashboardStatsResponse'];
 
-export interface LoginTrendResponse {
-  date: string;
-  count: number;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.operations.interfaces.dto.response.LoginTrendResponse */
+export type LoginTrendResponse = SystemSchemas['LoginTrendResponse'];
 
-export interface LogSummaryResponse {
-  logType: string;
-  count: number;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.operations.interfaces.dto.response.LogSummaryResponse */
+export type LogSummaryResponse = SystemSchemas['LogSummaryResponse'];
 
 export const dashboardApi = {
-  getStats(): Promise<DashboardStatsResponse> {
-    return httpClient.get<DashboardStatsResponse>('/system/dashboard/stats');
+  getStats(signal?: AbortSignal): Promise<DashboardStatsResponse> {
+    return systemContractClient.get('/dashboard/stats', { signal });
   },
 
-  getLoginTrend(days = 7): Promise<LoginTrendResponse[]> {
-    return httpClient.get<LoginTrendResponse[]>('/system/dashboard/login-trend', {
-      params: { days },
+  getLoginTrend(days = 7, signal?: AbortSignal): Promise<LoginTrendResponse[]> {
+    return systemContractClient.get('/dashboard/login-trend', {
+      query: { days },
+      signal,
     });
   },
 
-  getLogSummary(): Promise<LogSummaryResponse[]> {
-    return httpClient.get<LogSummaryResponse[]>('/system/dashboard/log-summary');
+  getLogSummary(signal?: AbortSignal): Promise<LogSummaryResponse[]> {
+    return systemContractClient.get('/dashboard/log-summary', { signal });
   },
 };

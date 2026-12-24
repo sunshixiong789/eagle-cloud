@@ -4,8 +4,10 @@ import { broadcastAuthSync, subscribeAuthSync } from './auth-sync';
 import {
   decodeJwtClaims,
   exchangeAuthorizationCode,
+  flushPendingTokenRevocation,
   loginBySmsCode,
   performOAuthLogout,
+  refreshAccessToken,
   startPkceAuthorizeRedirect,
   switchTenantToken,
 } from './oauth-client';
@@ -42,11 +44,15 @@ export interface AuthState {
   user: EagleUserProfile | null;
   tenants: TenantOption[];
 
-  hydrate: (defaultMockMode?: boolean) => void;
+  hydrate: (defaultMockMode?: boolean) => Promise<void>;
   loginWithPkce: () => Promise<void>;
   handlePkceCallback: (code: string, state: string | null) => Promise<void>;
   loginWithSms: (phone: string, code: string) => Promise<void>;
   loginAsDevMock: (role?: 'super_admin' | 'admin' | 'operator') => void;
+  setTenantEnabled: (enabled: boolean) => void;
+  hydrateUserProfile: (
+    partial: Partial<Pick<EagleUserProfile, 'displayName' | 'email' | 'avatar' | 'permissions'>>,
+  ) => void;
   setTenants: (tenants: TenantOption[]) => void;
   switchTenant: (tenantId: string) => Promise<void>;
   setSuperAdminOverrideTenant: (tenantId: string | null) => void;
@@ -124,6 +130,47 @@ function buildMockProfile(
   };
 }
 
+const PROACTIVE_REFRESH_LEAD_MS = 60_000;
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
+let proactiveRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function stopTokenAutoRefresh(): void {
+  if (proactiveRefreshTimer !== null) {
+    clearTimeout(proactiveRefreshTimer);
+    proactiveRefreshTimer = null;
+  }
+}
+
+function scheduleTokenAutoRefresh(expiresAt: number): void {
+  stopTokenAutoRefresh();
+  const snap = tokenStorage.get();
+  if (!snap?.refreshToken || snap.accessToken.startsWith('mock.')) {
+    return;
+  }
+
+  const delay = Math.min(
+    MAX_TIMER_DELAY_MS,
+    Math.max(1_000, expiresAt - Date.now() - PROACTIVE_REFRESH_LEAD_MS),
+  );
+
+  proactiveRefreshTimer = setTimeout(() => {
+    proactiveRefreshTimer = null;
+    const state = useAuthStore.getState();
+    if (!state.authenticated || state.mockMode) {
+      return;
+    }
+    void refreshAccessToken().then((refreshed) => {
+      if (refreshed && !refreshed.accessToken.startsWith('mock.')) {
+        useAuthStore.setState({ user: buildProfileFromToken(refreshed.accessToken) });
+        scheduleTokenAutoRefresh(refreshed.expiresAt);
+      }
+    });
+  }, delay);
+
+  // Node / Vitest 环境下不阻塞进程退出
+  (proactiveRefreshTimer as unknown as { unref?: () => void })?.unref?.();
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   initialized: false,
   authenticated: false,
@@ -133,11 +180,24 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   tenants: [],
 
-  hydrate(defaultMockMode = false) {
+  async hydrate(defaultMockMode = false) {
+    // 若上一跳经 OIDC /connect/logout 回跳，先完成挂起的 refresh_token 吊销
+    await flushPendingTokenRevocation();
+
     const snap = tokenStorage.get();
     if (snap && !tokenStorage.isExpired()) {
       const isMockToken = snap.accessToken.startsWith('mock.');
       if (isMockToken) {
+        if (!defaultMockMode) {
+          tokenStorage.clear();
+          set({
+            initialized: true,
+            authenticated: false,
+            mockMode: false,
+            user: null,
+          });
+          return;
+        }
         const [, rolePart = 'super_admin', tenantPart = 'eagle-hq'] = snap.accessToken.split('.');
         const role = rolePart === 'admin' || rolePart === 'operator' ? rolePart : 'super_admin';
         set({
@@ -156,9 +216,30 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         mockMode: false,
         user: buildProfileFromToken(snap.accessToken),
       });
+      scheduleTokenAutoRefresh(snap.expiresAt);
       return;
     }
 
+    // AccessToken 已过期但持有 RefreshToken 时，启动期先尝试无感续期而非直接登出
+    if (snap?.refreshToken && !snap.accessToken.startsWith('mock.')) {
+      const refreshed = await refreshAccessToken();
+      if (refreshed) {
+        set({
+          initialized: true,
+          authenticated: true,
+          mockMode: false,
+          user: buildProfileFromToken(refreshed.accessToken),
+        });
+        scheduleTokenAutoRefresh(refreshed.expiresAt);
+        return;
+      }
+    }
+
+    if (snap?.accessToken.startsWith('mock.')) {
+      tokenStorage.clear();
+    }
+
+    stopTokenAutoRefresh();
     set({
       initialized: true,
       authenticated: false,
@@ -180,7 +261,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       mockMode: false,
       user: buildProfileFromToken(snapshot.accessToken),
     });
-    broadcastAuthSync('auth:login');
+    scheduleTokenAutoRefresh(snapshot.expiresAt);
+    broadcastAuthSync('auth:login', { snapshot });
   },
 
   async loginWithSms(phone: string, code: string) {
@@ -191,7 +273,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       mockMode: false,
       user: buildProfileFromToken(snapshot.accessToken),
     });
-    broadcastAuthSync('auth:login');
+    scheduleTokenAutoRefresh(snapshot.expiresAt);
+    broadcastAuthSync('auth:login', { snapshot });
   },
 
   loginAsDevMock(role = 'super_admin') {
@@ -212,6 +295,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     broadcastAuthSync('auth:login');
   },
 
+  setTenantEnabled(enabled) {
+    set({ tenantEnabled: enabled });
+  },
+
+  hydrateUserProfile(partial) {
+    set((state) => {
+      if (!state.user) {
+        return state;
+      }
+      return {
+        user: {
+          ...state.user,
+          displayName: partial.displayName ?? state.user.displayName,
+          email: partial.email ?? state.user.email,
+          avatar: partial.avatar ?? state.user.avatar,
+          permissions: partial.permissions ?? state.user.permissions,
+        },
+      };
+    });
+  },
+
   setTenants(tenants) {
     set({ tenants });
   },
@@ -220,18 +324,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const state = get();
     if (state.mockMode && state.user) {
       const role = state.user.username as 'super_admin' | 'admin' | 'operator';
-      tokenStorage.set({
+      const mockSnapshot = {
         accessToken: `mock.${role}.${tenantId}`,
         refreshToken: 'mock.refresh',
         expiresAt: Date.now() + 24 * 3600 * 1000,
-      });
+      };
+      tokenStorage.set(mockSnapshot);
       set({
         user: { ...state.user, tenantId },
         superAdminOverrideTenantId: null,
         tenants: state.tenants.map((t) => ({ ...t, current: t.tenantId === tenantId })),
       });
       eagleEventBus.emit('tenant:switched', { tenantId });
-      broadcastAuthSync('auth:tenant-switched', { tenantId });
+      broadcastAuthSync('auth:tenant-switched', { tenantId, snapshot: mockSnapshot });
       return;
     }
 
@@ -243,8 +348,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       superAdminOverrideTenantId: null,
       tenants: state.tenants.map((t) => ({ ...t, current: t.tenantId === tenantId })),
     });
+    scheduleTokenAutoRefresh(nextSnapshot.expiresAt);
     eagleEventBus.emit('tenant:switched', { tenantId });
-    broadcastAuthSync('auth:tenant-switched', { tenantId });
+    broadcastAuthSync('auth:tenant-switched', { tenantId, snapshot: nextSnapshot });
   },
 
   setSuperAdminOverrideTenant(tenantId) {
@@ -252,6 +358,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   async logout(redirectBackend = false) {
+    stopTokenAutoRefresh();
     const isMock = get().mockMode;
     await performOAuthLogout(!isMock && redirectBackend, !isMock);
     set({
@@ -275,8 +382,9 @@ export function installAuthCrossTabSync(): () => void {
   if (authSyncUnsubscribe) {
     return authSyncUnsubscribe;
   }
-  authSyncUnsubscribe = subscribeAuthSync((msg) => {
+  const unsubscribe = subscribeAuthSync((msg) => {
     if (msg.type === 'auth:logout') {
+      stopTokenAutoRefresh();
       tokenStorage.clear();
       useAuthStore.setState({
         authenticated: false,
@@ -287,15 +395,66 @@ export function installAuthCrossTabSync(): () => void {
       eagleEventBus.emit('auth:logged-out', { reason: 'cross-tab-logout' });
     } else if (msg.type === 'auth:tenant-switched' && msg.tenantId) {
       const current = useAuthStore.getState();
-      if (current.user && current.user.tenantId !== msg.tenantId) {
+      if (!current.authenticated) {
+        return;
+      }
+
+      if (!msg.snapshot?.accessToken) {
+        // 严禁在未同步新租户 JWT 的情况下仅修改前端展示租户（防多租户上下文撕裂）
+        stopTokenAutoRefresh();
+        tokenStorage.clear();
         useAuthStore.setState({
-          user: { ...current.user, tenantId: msg.tenantId },
+          authenticated: false,
+          user: null,
+          tenants: [],
           superAdminOverrideTenantId: null,
-          tenants: current.tenants.map((t) => ({ ...t, current: t.tenantId === msg.tenantId })),
         });
-        eagleEventBus.emit('tenant:switched', { tenantId: msg.tenantId });
+        eagleEventBus.emit('auth:logged-out', { reason: 'cross-tab-tenant-desync' });
+        return;
+      }
+
+      const isMockSnapshot = msg.snapshot.accessToken.startsWith('mock.');
+      if (isMockSnapshot && !current.mockMode) {
+        return;
+      }
+
+      tokenStorage.set(msg.snapshot);
+      const nextUser = isMockSnapshot
+        ? current.user
+          ? { ...current.user, tenantId: msg.tenantId }
+          : buildMockProfile('super_admin', msg.tenantId)
+        : buildProfileFromToken(msg.snapshot.accessToken);
+      const resolvedTenantId = nextUser.tenantId ?? msg.tenantId;
+
+      useAuthStore.setState({
+        user: nextUser,
+        superAdminOverrideTenantId: null,
+        tenants: current.tenants.map((t) => ({ ...t, current: t.tenantId === resolvedTenantId })),
+      });
+      if (!isMockSnapshot) {
+        scheduleTokenAutoRefresh(msg.snapshot.expiresAt);
+      }
+      eagleEventBus.emit('tenant:switched', { tenantId: resolvedTenantId });
+    } else if (msg.type === 'auth:token-refreshed' && msg.snapshot?.accessToken) {
+      const current = useAuthStore.getState();
+      if (!current.authenticated) {
+        return;
+      }
+      const isMockSnapshot = msg.snapshot.accessToken.startsWith('mock.');
+      if (isMockSnapshot && !current.mockMode) {
+        return;
+      }
+      tokenStorage.set(msg.snapshot);
+      if (!isMockSnapshot) {
+        useAuthStore.setState({ user: buildProfileFromToken(msg.snapshot.accessToken) });
+        scheduleTokenAutoRefresh(msg.snapshot.expiresAt);
       }
     }
   });
+
+  authSyncUnsubscribe = () => {
+    unsubscribe();
+    authSyncUnsubscribe = null;
+  };
   return authSyncUnsubscribe;
 }

@@ -2,22 +2,18 @@ import {
   EagleApiError,
   generateIdempotencyKey,
   httpClient,
+  normalizeSpringPage,
+  type PageLike,
   type SpringPage,
   type SpringPageQuery,
 } from '@eagle/core';
+import type { SystemSchemas } from './contract-types';
+import { EAGLE_ERROR_CODE } from './generated/error-codes';
 
 /**
- * 严格对齐后端 com.eagle.system.file.interfaces.dto.response.FileMetadataResponse
+ * 派生自 OpenAPI 契约：com.eagle.system.file.interfaces.dto.response.FileMetadataResponse
  */
-export interface FileMetadataResponse {
-  id: number;
-  originalName: string;
-  size: number;
-  contentType: string;
-  uploadedBy: string;
-  url: string;
-  uploadedAt: string;
-}
+export type FileMetadataResponse = SystemSchemas['FileMetadataResponse'];
 
 export interface FileUploadOutcome {
   status: 'published' | 'pending';
@@ -109,7 +105,7 @@ export const fileApi = {
    * GET /system/api/files/{id}/info
    * - 200 OK：已发布
    * - 202 Accepted：仍在恢复发布中
-   * - 409 (40010)：恢复耗尽，必须停止轮询
+   * - 409 (RECOVERY_EXHAUSTED=40010)：恢复耗尽，必须停止轮询
    */
   async getInfo(
     id: number,
@@ -171,7 +167,10 @@ export const fileApi = {
           return current;
         }
       } catch (err) {
-        if (err instanceof EagleApiError && (err.status === 409 || err.errorCode === 40010)) {
+        if (
+          err instanceof EagleApiError &&
+          (err.status === 409 || err.errorCode === EAGLE_ERROR_CODE.RECOVERY_EXHAUSTED)
+        ) {
           throw err;
         }
         throw err;
@@ -213,14 +212,19 @@ export const fileApi = {
     await httpClient.delete<void>(`/system/api/files/${id}`);
   },
 
-  /** GET /system/api/files/page：分页查询文件清单 */
-  queryPage(query: SpringPageQuery): Promise<SpringPage<FileMetadataResponse>> {
-    return httpClient.get<SpringPage<FileMetadataResponse>>('/system/api/files/page', {
+  /** GET /system/api/files/page：分页查询文件清单（后端返回 StablePageFileMetadataResponse，统一规整为 SpringPage） */
+  async queryPage(
+    query: SpringPageQuery,
+    signal?: AbortSignal,
+  ): Promise<SpringPage<FileMetadataResponse>> {
+    const raw = await httpClient.get<PageLike<FileMetadataResponse>>('/system/api/files/page', {
       params: {
         page: query.page,
         size: query.size,
         sort: query.sort ?? 'id,desc',
       },
+      signal,
     });
+    return normalizeSpringPage(raw);
   },
 };

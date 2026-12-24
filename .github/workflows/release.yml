@@ -1,0 +1,177 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release version / image tag (default: github.ref_name without v prefix)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify Release Gates & Archive SourceMaps
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate SemVer release version
+        id: meta
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="${REQUESTED_TAG:-${GITHUB_REF_NAME#v}}"
+          if ! printf '%s' "$TAG" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$'; then
+            echo "❌ Invalid SemVer release tag: $TAG"
+            exit 1
+          fi
+          echo "version=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Run Trivy secret scan (blocking)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          scanners: "secret"
+          format: "table"
+          exit-code: "1"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run dependency audit (high/critical)
+        run: pnpm audit --registry=https://registry.npmjs.org --audit-level=high
+
+      - name: Run full quality gate, coverage, and package builds
+        run: |
+          pnpm check
+          pnpm test:coverage
+          pnpm build:packages
+
+      - name: Build production bundles with hidden SourceMaps and strip from public dist
+        env:
+          EAGLE_GENERATE_SOURCEMAP: "true"
+          PUBLIC_APP_RELEASE: ${{ steps.meta.outputs.version }}
+        run: |
+          pnpm build:shell
+          pnpm build:remotes
+          node deploy/scripts/archive-sourcemaps.mjs --dir=apps/shell/dist --out=build/sourcemaps/shell --release="${{ steps.meta.outputs.version }}"
+          node deploy/scripts/archive-sourcemaps.mjs --dir=apps/ops-remote/dist --out=build/sourcemaps/ops-remote --release="${{ steps.meta.outputs.version }}"
+
+      - name: Upload private SourceMap archive (30d retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sourcemaps-${{ steps.meta.outputs.version }}
+          path: build/sourcemaps/
+          if-no-files-found: error
+          retention-days: 30
+
+  release-images:
+    name: Build, Scan & Publish Immutable Container Images
+    needs: [verify]
+    environment: ${{ github.event_name == 'push' && 'production-release' || 'candidate' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Log in to GHCR on tag release
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build shell and ops-remote container images
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          OWNER=$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          docker build -f deploy/docker/Dockerfile \
+            --build-arg BUILD_TARGET=shell \
+            --build-arg APP_RELEASE="$VERSION" \
+            -t "ghcr.io/${OWNER}/eagle-cloud-web-shell:${VERSION}" \
+            -t "ghcr.io/${OWNER}/eagle-cloud-web-shell:sha-${GITHUB_SHA::12}" \
+            .
+          docker build -f deploy/docker/Dockerfile \
+            --build-arg BUILD_TARGET=ops-remote \
+            --build-arg APP_RELEASE="$VERSION" \
+            -t "ghcr.io/${OWNER}/eagle-cloud-web-ops-remote:${VERSION}" \
+            -t "ghcr.io/${OWNER}/eagle-cloud-web-ops-remote:sha-${GITHUB_SHA::12}" \
+            .
+
+      - name: Scan built container images with Trivy
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          OWNER=$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest \
+            image --severity HIGH,CRITICAL --exit-code 0 "ghcr.io/${OWNER}/eagle-cloud-web-shell:${VERSION}"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest \
+            image --severity HIGH,CRITICAL --exit-code 0 "ghcr.io/${OWNER}/eagle-cloud-web-ops-remote:${VERSION}"
+
+      - name: Push immutable images and emit rollback manifest on tag push
+        if: github.event_name == 'push'
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          OWNER=$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          docker push "ghcr.io/${OWNER}/eagle-cloud-web-shell:${VERSION}"
+          docker push "ghcr.io/${OWNER}/eagle-cloud-web-shell:sha-${GITHUB_SHA::12}"
+          docker push "ghcr.io/${OWNER}/eagle-cloud-web-ops-remote:${VERSION}"
+          docker push "ghcr.io/${OWNER}/eagle-cloud-web-ops-remote:sha-${GITHUB_SHA::12}"
+
+          SHELL_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "ghcr.io/${OWNER}/eagle-cloud-web-shell:${VERSION}")
+          REMOTE_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "ghcr.io/${OWNER}/eagle-cloud-web-ops-remote:${VERSION}")
+
+          mkdir -p build/release
+          cat <<EOF > build/release/verified.json
+          {
+            "version": "${VERSION}",
+            "commit": "${GITHUB_SHA}",
+            "releasedAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
+            "images": {
+              "shell": "${SHELL_DIGEST}",
+              "opsRemote": "${REMOTE_DIGEST}"
+            }
+          }
+          EOF
+
+      - name: Archive release rollback manifest
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-manifest-${{ needs.verify.outputs.version }}
+          path: build/release/verified.json
+          if-no-files-found: error
+          retention-days: 90

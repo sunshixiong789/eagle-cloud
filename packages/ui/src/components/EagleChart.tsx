@@ -1,4 +1,4 @@
-import { Chart, type G2Spec } from '@antv/g2';
+import type { Chart, G2Spec } from '@antv/g2';
 import { useThemeStore } from '@eagle/core';
 import { Empty, Skeleton } from 'antd';
 import { useEffect, useRef } from 'react';
@@ -17,6 +17,7 @@ export interface EagleChartProps {
 /**
  * 基于框架无关底层 `@antv/g2` v5 封装的企业级图表组件：
  * - 避开 `@ant-design/charts` / `@ant-design/plots` 在 React 19 下的包装层兼容风险
+ * - 通过动态 import 按需加载 `@antv/g2`，零首屏体积负担
  * - 与 Ant Design v6 视觉体系同源，自动订阅 `useThemeStore` 切换 `classic` / `classicDark`
  * - 内置 `ResizeObserver` 响应侧边栏折叠与窗口缩放
  */
@@ -38,33 +39,44 @@ export function EagleChart({
       return;
     }
 
-    const chart = new Chart({
-      container,
-      autoFit: true,
-      height,
-    });
-    chartRef.current = chart;
+    let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
 
-    const themeName = resolvedTheme === 'dark' ? 'classicDark' : 'classic';
-    const baseSpec = spec as Record<string, unknown>;
-    chart.options({
-      ...baseSpec,
-      theme: baseSpec.theme ?? themeName,
-    } as G2Spec);
+    void (async () => {
+      const { Chart: G2Chart } = await import('@antv/g2');
+      if (cancelled || !containerRef.current) {
+        return;
+      }
 
-    void chart.render();
+      const chart = new G2Chart({
+        container,
+        autoFit: true,
+        height,
+      });
+      chartRef.current = chart;
 
-    const resizeObserver =
-      typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => {
-            chart.forceFit();
-          })
-        : null;
-    resizeObserver?.observe(container);
+      const themeName = resolvedTheme === 'dark' ? 'classicDark' : 'classic';
+      const baseSpec = spec as Record<string, unknown>;
+      chart.options({
+        ...baseSpec,
+        theme: baseSpec.theme ?? themeName,
+      } as G2Spec);
+
+      void chart.render();
+
+      resizeObserver =
+        typeof ResizeObserver !== 'undefined'
+          ? new ResizeObserver(() => {
+              chart.forceFit();
+            })
+          : null;
+      resizeObserver?.observe(container);
+    })();
 
     return () => {
+      cancelled = true;
       resizeObserver?.disconnect();
-      chart.destroy();
+      chartRef.current?.destroy();
       chartRef.current = null;
     };
   }, [spec, height, resolvedTheme, loading, empty]);

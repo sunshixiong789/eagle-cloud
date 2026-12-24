@@ -1,6 +1,5 @@
 export * from './components/AuthGuard';
 export * from './components/CopyableText';
-export * from './components/EagleChart';
 export * from './components/EagleTable';
 export * from './components/EagleUpload';
 export * from './components/FilterBar';

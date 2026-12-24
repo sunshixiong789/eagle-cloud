@@ -22,6 +22,19 @@ export function createZodRule(schema: ZodSchemaLike): RuleObject {
       if (result.success) {
         return;
       }
+      // AntD 未填写字段默认传入 undefined；对必填字符串 Schema 优先复用空串触发的中文业务提示，
+      // 避免把 Zod 原始英文类型错误（"Invalid input: expected string, received undefined"）直接暴露给用户。
+      if (value === undefined) {
+        const emptyResult = schema.safeParse('');
+        if (!emptyResult.success) {
+          const emptyMsg = emptyResult.error.issues[0]?.message;
+          if (emptyMsg && !emptyMsg.startsWith('Invalid input')) {
+            throw new Error(emptyMsg);
+          }
+        }
+        const rawMsg = result.error.issues[0]?.message;
+        throw new Error(rawMsg && !rawMsg.startsWith('Invalid input') ? rawMsg : '此项为必填项');
+      }
       const firstMessage = result.error.issues[0]?.message ?? '输入格式不正确';
       throw new Error(firstMessage);
     },
@@ -43,4 +56,32 @@ export function createZodFieldRules<TShape extends Record<string, ZodSchemaLike>
     }
   }
   return rules;
+}
+
+type ContractFieldShape<TContract> = {
+  [K in keyof TContract]?: ZodSchemaLike<TContract[K]>;
+};
+
+/**
+ * 面向 OpenAPI 请求 DTO 的 Zod 契约锁：
+ * 字段键名与校验输出类型必须在编译期严格匹配后端契约 `TContract`，
+ * 一旦后端重命名字段或修改类型，`pnpm typecheck` 会立刻在表单处报错。
+ *
+ * 示例：
+ * ```ts
+ * const rules = createContractZodRules<CreateRoleRequest>()({
+ *   roleName: z.string().min(2),
+ *   roleCode: z.string().min(2),
+ *   sortOrder: z.number().int().min(0),
+ * });
+ * ```
+ */
+export function createContractZodRules<TContract extends object>() {
+  return <TShape extends ContractFieldShape<TContract>>(
+    shape: TShape,
+  ): { [K in keyof TShape]: RuleObject[] } => {
+    return createZodFieldRules(shape as Record<string, ZodSchemaLike>) as {
+      [K in keyof TShape]: RuleObject[];
+    };
+  };
 }

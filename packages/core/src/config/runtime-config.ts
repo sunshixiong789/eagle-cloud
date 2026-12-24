@@ -10,16 +10,24 @@ export interface EagleRuntimeConfig {
   gatewayUrl: string;
   /** OAuth2 公开客户端 ID（默认 eagleWeb） */
   oauthClientId: string;
+  /** 可选 OAuth2 授权回调 URI（留空时默认 `${window.location.origin}/auth/callback`） */
+  oauthRedirectUri: string;
+  /** 可选 OIDC 登出后回跳 URI（留空时默认 `${window.location.origin}/login`） */
+  oauthPostLogoutRedirectUri: string;
+  /** 多租户模式开关（对齐后端 eagle.tenant.enabled，默认 true） */
+  tenantEnabled: boolean;
   /** 是否启用前端 Mock（开发演示态开启，生产强制 false） */
   enableMock: boolean;
   /** 是否开启 Module Federation 2.0 远程微模块动态装载 */
   enableRemoteMf: boolean;
-  /** 是否启用 @eagle/ai Copilot 入口 */
+  /** 是否启用 @eagle/ai Copilot 入口（生产默认 false，接入真实后端 AI 网关后开启） */
   enableAi: boolean;
   /** 后端 AI 流式对话端点路径（默认 /system/api/ai/chat） */
   aiEndpoint: string;
   /** 可选前端可观测性上报端点（为空时仅走默认 Reporter） */
   telemetryEndpoint: string;
+  /** 允许加载 MF 2.0 远程模块的来源白名单（如 ["https://ops.eagle.io"]；生产非同源远程必须显式声明） */
+  allowedRemoteOrigins: string[];
   /** 动态 MF 2.0 远程微模块清单 */
   remotes: RemoteModuleDescriptor[];
 }
@@ -35,11 +43,15 @@ declare global {
 const DEFAULT_RUNTIME_CONFIG: EagleRuntimeConfig = {
   gatewayUrl: '',
   oauthClientId: 'eagleWeb',
+  oauthRedirectUri: '',
+  oauthPostLogoutRedirectUri: '',
+  tenantEnabled: true,
   enableMock: false,
   enableRemoteMf: false,
-  enableAi: true,
+  enableAi: false,
   aiEndpoint: '/system/api/ai/chat',
   telemetryEndpoint: '',
+  allowedRemoteOrigins: [],
   remotes: [],
 };
 
@@ -57,6 +69,21 @@ function parseBoolean(value: unknown, fallback: boolean): boolean {
     if (normalized === 'false' || normalized === '0') {
       return false;
     }
+  }
+  return fallback;
+}
+
+function parseOriginList(value: unknown, fallback: string[]): string[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => (typeof item === 'string' ? item.trim() : ''))
+      .filter((item) => item.length > 0);
+  }
+  if (typeof value === 'string') {
+    return value
+      .split(',')
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0);
   }
   return fallback;
 }
@@ -84,6 +111,18 @@ export function resolveRuntimeConfig(
       winCfg.oauthClientId ??
       buildTimeFallback.oauthClientId ??
       DEFAULT_RUNTIME_CONFIG.oauthClientId,
+    oauthRedirectUri:
+      winCfg.oauthRedirectUri ??
+      buildTimeFallback.oauthRedirectUri ??
+      DEFAULT_RUNTIME_CONFIG.oauthRedirectUri,
+    oauthPostLogoutRedirectUri:
+      winCfg.oauthPostLogoutRedirectUri ??
+      buildTimeFallback.oauthPostLogoutRedirectUri ??
+      DEFAULT_RUNTIME_CONFIG.oauthPostLogoutRedirectUri,
+    tenantEnabled: parseBoolean(
+      winCfg.tenantEnabled ?? buildTimeFallback.tenantEnabled,
+      DEFAULT_RUNTIME_CONFIG.tenantEnabled,
+    ),
     enableMock: parseBoolean(
       winCfg.enableMock ?? buildTimeFallback.enableMock,
       DEFAULT_RUNTIME_CONFIG.enableMock,
@@ -102,6 +141,10 @@ export function resolveRuntimeConfig(
       winCfg.telemetryEndpoint ??
       buildTimeFallback.telemetryEndpoint ??
       DEFAULT_RUNTIME_CONFIG.telemetryEndpoint,
+    allowedRemoteOrigins: parseOriginList(
+      winCfg.allowedRemoteOrigins ?? buildTimeFallback.allowedRemoteOrigins,
+      DEFAULT_RUNTIME_CONFIG.allowedRemoteOrigins,
+    ),
     remotes:
       Array.isArray(winCfg.remotes) && winCfg.remotes.length > 0
         ? winCfg.remotes

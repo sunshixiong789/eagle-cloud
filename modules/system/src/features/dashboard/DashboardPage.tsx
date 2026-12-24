@@ -19,17 +19,17 @@ export function DashboardPage() {
 
   const statsQuery = useQuery({
     queryKey: ['system', 'dashboard', 'stats', tenantId, mockMode],
-    queryFn: () => dashboardApi.getStats(),
+    queryFn: ({ signal }) => dashboardApi.getStats(signal),
   });
 
   const trendQuery = useQuery({
     queryKey: ['system', 'dashboard', 'trend', tenantId, mockMode],
-    queryFn: () => dashboardApi.getLoginTrend(7),
+    queryFn: ({ signal }) => dashboardApi.getLoginTrend(7, signal),
   });
 
   const logSummaryQuery = useQuery({
     queryKey: ['system', 'dashboard', 'log-summary', tenantId, mockMode],
-    queryFn: () => dashboardApi.getLogSummary(),
+    queryFn: ({ signal }) => dashboardApi.getLogSummary(signal),
   });
 
   const stats = statsQuery.data;

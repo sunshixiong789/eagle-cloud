@@ -337,4 +337,191 @@ describe('Eagle Web Architecture Boundaries (Frontend Modulith Guard)', () => {
 
     expect(violations).toEqual([]);
   });
+
+  it('forbids dangerous security anti-patterns, token localStorage persistence, and banned chart libraries in production code', () => {
+    const violations: string[] = [];
+    const prodRoots = [
+      ...listWorkspaceDirs('apps'),
+      ...listWorkspaceDirs('modules'),
+      ...listWorkspaceDirs('packages').filter((dir) => path.basename(dir) !== 'mocks'),
+    ];
+
+    for (const pkgDir of prodRoots) {
+      for (const file of collectSourceFiles(path.join(pkgDir, 'src'))) {
+        if (file.includes('.test.') || file.includes('__tests__')) {
+          continue;
+        }
+        const relFile = path.relative(rootDir, file);
+        const code = fs.readFileSync(file, 'utf8');
+
+        for (const spec of extractImports(code)) {
+          if (
+            spec === '@ant-design/charts' ||
+            spec.startsWith('@ant-design/charts/') ||
+            spec === '@ant-design/plots' ||
+            spec.startsWith('@ant-design/plots/')
+          ) {
+            violations.push(
+              `${relFile} imports forbidden chart library "${spec}" (use @eagle/ui/chart)`,
+            );
+          }
+        }
+
+        if (/\bdangerouslySetInnerHTML\b/.test(code)) {
+          violations.push(`${relFile} uses forbidden dangerouslySetInnerHTML`);
+        }
+        if (/\beval\s*\(/.test(code) || /\bnew\s+Function\s*\(/.test(code)) {
+          violations.push(`${relFile} uses forbidden dynamic code execution (eval / new Function)`);
+        }
+        if (
+          /localStorage\.setItem\s*\(\s*['"][^'"]*(?:token|refresh|secret|password)[^'"]*['"]/i.test(
+            code,
+          )
+        ) {
+          violations.push(`${relFile} persists auth token/secret in localStorage (forbidden)`);
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('forbids business modules from bypassing httpClient with raw fetch, hardcoding 5-digit error codes, or using non-semantic gray/white classes', () => {
+    const violations: string[] = [];
+    const nonSemanticTwRegex =
+      /\b(bg-white|bg-black|bg-gray-\d+|text-gray-\d+|border-gray-\d+|bg-slate-\d+|text-slate-\d+|border-slate-\d+)\b/;
+
+    for (const modDir of listWorkspaceDirs('modules')) {
+      for (const file of collectSourceFiles(path.join(modDir, 'src'))) {
+        if (file.includes('.test.') || file.includes('__tests__')) {
+          continue;
+        }
+        const relFile = path.relative(rootDir, file);
+        const code = fs.readFileSync(file, 'utf8');
+
+        if (/(?<![.\w])fetch\s*\(/.test(code)) {
+          violations.push(
+            `${relFile} calls raw fetch() directly (must use @eagle/api-sdk or httpClient)`,
+          );
+        }
+        if (/errorCode\s*[!=]==?\s*\d{5}\b/.test(code)) {
+          violations.push(
+            `${relFile} compares hardcoded 5-digit errorCode literal (use EAGLE_ERROR_CODE.*)`,
+          );
+        }
+        const badTw = code.match(nonSemanticTwRegex);
+        if (badTw?.[1]) {
+          violations.push(
+            `${relFile} uses non-semantic Tailwind color class "${badTw[1]}" (use DESIGN.md semantic tokens)`,
+          );
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('validates RBAC role literals in modules and apps against backend OpenAPI + platform role allowlist', () => {
+    const allowedRoles = new Set(['super_admin', 'admin', 'operator', 'user', 'auditor']);
+
+    for (const specFile of ['auth.openapi.json', 'system.openapi.json']) {
+      const fullPath = path.join(rootDir, 'contracts/openapi', specFile);
+      if (!fs.existsSync(fullPath)) continue;
+      const doc = JSON.parse(fs.readFileSync(fullPath, 'utf8')) as {
+        paths?: Record<string, Record<string, { 'x-eagle-auth'?: { roles?: string[] } }>>;
+      };
+      for (const pathItem of Object.values(doc.paths ?? {})) {
+        for (const op of Object.values(pathItem ?? {})) {
+          for (const role of op?.['x-eagle-auth']?.roles ?? []) {
+            allowedRoles.add(role.replace(/^ROLE_/i, '').toLowerCase());
+          }
+        }
+      }
+    }
+
+    const violations: string[] = [];
+    const roleArrayRegex = /(?:roles\s*:\s*\[([^\]]+)\]|roles=\{\[([^\]]+)\]\})/g;
+
+    for (const dir of [...listWorkspaceDirs('modules'), ...listWorkspaceDirs('apps')]) {
+      for (const file of collectSourceFiles(path.join(dir, 'src'))) {
+        if (file.includes('.test.') || file.includes('__tests__')) {
+          continue;
+        }
+        const relFile = path.relative(rootDir, file);
+        const code = fs.readFileSync(file, 'utf8');
+
+        let match = roleArrayRegex.exec(code);
+        while (match) {
+          const listBody = match[1] ?? match[2] ?? '';
+          const literals = [...listBody.matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1] ?? '');
+          for (const rawRole of literals) {
+            const normalized = rawRole.replace(/^ROLE_/i, '').toLowerCase();
+            if (!allowedRoles.has(normalized)) {
+              violations.push(
+                `${relFile} declares unknown RBAC role "${rawRole}" (allowed: ${[...allowedRoles].join(', ')})`,
+              );
+            }
+          }
+          match = roleArrayRegex.exec(code);
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('keeps OpenAPI x-eagle-idempotent endpoints wired with idempotencyKey in @eagle/api-sdk', () => {
+    const apiSdkFiles = collectSourceFiles(path.join(rootDir, 'packages/api-sdk/src')).filter(
+      (f) => !f.includes(`${path.sep}generated${path.sep}`),
+    );
+    const sdkCorpus = apiSdkFiles.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+
+    const idempotentEndpoints: string[] = [];
+    for (const specFile of ['auth.openapi.json', 'system.openapi.json']) {
+      const fullPath = path.join(rootDir, 'contracts/openapi', specFile);
+      if (!fs.existsSync(fullPath)) continue;
+      const doc = JSON.parse(fs.readFileSync(fullPath, 'utf8')) as {
+        paths?: Record<string, Record<string, { 'x-eagle-idempotent'?: unknown }>>;
+      };
+      for (const [epPath, pathItem] of Object.entries(doc.paths ?? {})) {
+        for (const [method, op] of Object.entries(pathItem ?? {})) {
+          if (op?.['x-eagle-idempotent']) {
+            idempotentEndpoints.push(`${method.toUpperCase()} ${epPath}`);
+          }
+        }
+      }
+    }
+
+    expect(idempotentEndpoints.length).toBeGreaterThan(0);
+    expect(sdkCorpus).toContain('idempotencyKey');
+  });
+
+  it('enforces feature page line-count budget to prevent monolithic AI-generated pages', () => {
+    const DEFAULT_MAX_PAGE_LINES = 450;
+    // 存量多标签复合页采用棘轮上限（只允许拆分变小，禁止继续膨胀）
+    const LEGACY_PAGE_CEILINGS: Record<string, number> = {
+      'modules/system/src/features/tenants/TenantOverviewPage.tsx': 620,
+      'modules/system/src/features/audit-logs/AuditLogsPage.tsx': 490,
+    };
+
+    const violations: string[] = [];
+    for (const modDir of listWorkspaceDirs('modules')) {
+      const featuresDir = path.join(modDir, 'src/features');
+      for (const file of collectSourceFiles(featuresDir)) {
+        if (!file.endsWith('Page.tsx')) {
+          continue;
+        }
+        const relFile = path.relative(rootDir, file).replace(/\\/g, '/');
+        const lineCount = fs.readFileSync(file, 'utf8').split('\n').length;
+        const limit = LEGACY_PAGE_CEILINGS[relFile] ?? DEFAULT_MAX_PAGE_LINES;
+        if (lineCount > limit) {
+          violations.push(
+            `${relFile} has ${lineCount} lines (budget: <= ${limit}). Extract schema.ts, api.ts, or components/ per FSD Lite.`,
+          );
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
 });

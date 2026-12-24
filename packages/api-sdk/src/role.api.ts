@@ -1,19 +1,11 @@
 import { httpClient, type SpringPage, type SpringPageQuery } from '@eagle/core';
+import type { SystemSchemas } from './contract-types';
 
-export type DataScopeType = 'ALL' | 'CUSTOM' | 'DEPT' | 'DEPT_AND_CHILD' | 'SELF';
+/** 派生自 OpenAPI 契约：ScopeRequest.scope */
+export type DataScopeType = NonNullable<SystemSchemas['ScopeRequest']['scope']>;
 
-/** 严格对齐 com.eagle.system.userrole.interfaces.dto.response.RoleResponse */
-export interface RoleResponse {
-  id: number;
-  roleName: string;
-  roleCode: string;
-  roleDesc: string | null;
-  roleType: string | null;
-  dataScope: DataScopeType | string | null;
-  sortOrder: number;
-  status: 'ENABLE' | 'DISABLE' | string | null;
-  createTime: string;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.userrole.interfaces.dto.response.RoleResponse */
+export type RoleResponse = SystemSchemas['RoleResponse'];
 
 export interface RoleQueryParams extends SpringPageQuery {
   roleName?: string;
@@ -21,22 +13,15 @@ export interface RoleQueryParams extends SpringPageQuery {
   status?: string;
 }
 
-export interface CreateRoleRequest {
-  roleName: string;
-  roleCode: string;
-  roleDesc?: string;
-  sortOrder: number;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.userrole.interfaces.dto.request.CreateRoleRequest */
+export type CreateRoleRequest = SystemSchemas['CreateRoleRequest'];
 
-export interface UpdateRoleRequest {
-  roleName: string;
-  roleDesc?: string;
-  sortOrder: number;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.userrole.interfaces.dto.request.UpdateRoleRequest */
+export type UpdateRoleRequest = SystemSchemas['UpdateRoleRequest'];
 
 export const roleApi = {
   /** GET /system/roles/query */
-  queryRoles(query: RoleQueryParams): Promise<SpringPage<RoleResponse>> {
+  queryRoles(query: RoleQueryParams, signal?: AbortSignal): Promise<SpringPage<RoleResponse>> {
     return httpClient.get<SpringPage<RoleResponse>>('/system/roles/query', {
       params: {
         page: query.page,
@@ -46,6 +31,7 @@ export const roleApi = {
         roleCode: query.roleCode || undefined,
         status: query.status || undefined,
       },
+      signal,
     });
   },
 
@@ -59,7 +45,7 @@ export const roleApi = {
     return httpClient.put<RoleResponse>(`/system/roles/${id}`, payload);
   },
 
-  /** DELETE /system/roles/{id}（被成员引用时后端返回 409 20020） */
+  /** DELETE /system/roles/{id}（被成员引用时后端返回 409 ROLE_IN_USE=20020） */
   async deleteRole(id: number): Promise<void> {
     await httpClient.delete<void>(`/system/roles/${id}`);
   },

@@ -8,7 +8,7 @@ import {
 } from '@eagle/api-sdk';
 import { toSpringPageQuery, useAuthStore, z } from '@eagle/core';
 import {
-  createZodFieldRules,
+  createContractZodRules,
   EagleTable,
   FormDrawer,
   formatApiError,
@@ -18,12 +18,12 @@ import {
   StatusBadge,
   useTableQueryState,
 } from '@eagle/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { App as AntdApp, Button, Form, Input, Select, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 
-const publishRules = createZodFieldRules({
+const publishRules = createContractZodRules<PublishAnnouncementRequest>()({
   title: z.string().min(2, '公告标题至少 2 个字符').max(200),
   content: z.string().min(4, '公告正文至少 4 个字符'),
 });
@@ -55,9 +55,11 @@ export function AnnouncementsPage() {
 
   const listQuery = useQuery({
     queryKey: ['system', 'announcements', 'admin', tenantId, queryState.page, queryState.pageSize],
-    queryFn: () =>
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
       announcementApi.listAdmin(
         toSpringPageQuery(queryState.page, queryState.pageSize, 'createTime,desc'),
+        signal,
       ),
   });
 
@@ -72,7 +74,7 @@ export function AnnouncementsPage() {
         title: values.title,
         content: values.content,
         targetType: values.targetType,
-        targetFilter: values.targetType === 'ROLE' && roles?.length ? { roles } : null,
+        targetFilter: values.targetType === 'ROLE' && roles?.length ? { roles, tags: [] } : null,
       });
     },
     onSuccess: () => {

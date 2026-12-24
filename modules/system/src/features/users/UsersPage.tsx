@@ -17,7 +17,7 @@ import { toSpringPageQuery, useAuthStore, z } from '@eagle/core';
 import {
   AuthGuard,
   CopyableText,
-  createZodFieldRules,
+  createContractZodRules,
   EagleTable,
   FilterBar,
   FormDrawer,
@@ -28,12 +28,12 @@ import {
   StatusBadge,
   useTableQueryState,
 } from '@eagle/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { App as AntdApp, Button, Form, Input, Modal, Select, Space, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
 
-const createAccountRules = createZodFieldRules({
+const createAccountRules = createContractZodRules<CreateAccountRequest>()({
   username: z.string().min(3, '用户名至少 3 个字符').max(64, '用户名不超过 64 个字符'),
   password: z.string().min(6, '初始密码至少 6 个字符').max(128, '密码不超过 128 个字符'),
   name: z.string().min(1, '请输入真实姓名').max(64),
@@ -73,16 +73,22 @@ export function UsersPage() {
 
   const usersQuery = useQuery({
     queryKey: ['system', 'users', tenantId, queryState.page, queryState.pageSize, appliedKeyword],
-    queryFn: () =>
-      userApi.queryUsers({
-        ...toSpringPageQuery(queryState.page, queryState.pageSize, 'createTime,desc'),
-        username: appliedKeyword || undefined,
-      }),
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      userApi.queryUsers(
+        {
+          ...toSpringPageQuery(queryState.page, queryState.pageSize, 'createTime,desc'),
+          username: appliedKeyword || undefined,
+        },
+        signal,
+      ),
   });
 
   const rolesQuery = useQuery({
     queryKey: ['system', 'roles', 'all-options', tenantId],
-    queryFn: () => roleApi.queryRoles({ page: 0, size: 100 }),
+    enabled: Boolean(assignTarget),
+    staleTime: 5 * 60_000,
+    queryFn: ({ signal }) => roleApi.queryRoles({ page: 0, size: 100 }, signal),
   });
 
   const createMutation = useMutation({
@@ -114,7 +120,7 @@ export function UsersPage() {
   const freezeMutation = useMutation({
     mutationFn: ({ accountId, freeze }: { accountId: number; freeze: boolean }) =>
       freeze
-        ? accountApi.freezeAccount(accountId, { reason: 'ADMIN_MANUAL_FREEZE' })
+        ? accountApi.freezeAccount(accountId, { reason: 'ADMIN', remark: '管理员后台手动冻结' })
         : accountApi.unfreezeAccount(accountId),
     onSuccess: (_, vars) => {
       void message.success(vars.freeze ? '账号已冻结' : '账号已解冻');

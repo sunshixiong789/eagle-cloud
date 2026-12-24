@@ -13,35 +13,37 @@ server {
     gzip_min_length 1024;
     gzip_types text/plain text/css application/json application/javascript text/xml application/xml image/svg+xml;
 
-    # 安全响应头（Modern Web Guidance 基线）
-    add_header X-Content-Type-Options "nosniff" always;
-    add_header X-Frame-Options "DENY" always;
-    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    add_header Permissions-Policy "camera=(), geolocation=(), microphone=()" always;
-    add_header Cross-Origin-Opener-Policy "same-origin-allow-popups" always;
-    add_header Cross-Origin-Resource-Policy "same-origin" always;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' ${EAGLE_CSP_SCRIPT_SRC}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ws: wss: ${EAGLE_CSP_CONNECT_SRC}; object-src 'none'; base-uri 'none'; frame-ancestors 'none';" always;
+    # 安全响应头（Modern Web Guidance 基线，由独立片段引入以保证所有 location 一致继承）
+    include /etc/nginx/conf.d/security-headers.inc;
 
     location = /healthz {
         access_log off;
+        include /etc/nginx/conf.d/security-headers.inc;
         add_header Content-Type text/plain;
         return 200 "ok\n";
     }
 
-    # SPA 入口、运行期配置与 MF 2.0 Manifest 严禁浏览器/CDN 强缓存
-    location ~* ^/(index\.html|env-config\.js|mf-manifest\.json|mf-stats\.json|remotes\.json)$ {
+    # 容器运行期生成的 /env-config.js（隔离在 /tmp/eagle-runtime，兼容 K8s readOnlyRootFilesystem）
+    location = /env-config.js {
+        include /etc/nginx/conf.d/security-headers.inc;
+        default_type application/javascript;
         add_header Cache-Control "no-store, no-cache, must-revalidate" always;
         add_header Pragma "no-cache" always;
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header X-Frame-Options "DENY" always;
-        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        alias /tmp/eagle-runtime/env-config.js;
+    }
+
+    # SPA 入口、主题初始化脚本与 MF 2.0 Manifest 严禁浏览器/CDN 强缓存
+    location ~* ^/(index\.html|theme-init\.js|mf-manifest\.json|mf-stats\.json|remotes\.json)$ {
+        include /etc/nginx/conf.d/security-headers.inc;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        add_header Pragma "no-cache" always;
         try_files $uri =404;
     }
 
     # 带内容哈希的静态资源启用 1 年不可变长缓存
     location /static/ {
+        include /etc/nginx/conf.d/security-headers.inc;
         add_header Cache-Control "public, max-age=31536000, immutable" always;
-        add_header X-Content-Type-Options "nosniff" always;
         try_files $uri =404;
     }
 
@@ -76,7 +78,8 @@ server {
         proxy_read_timeout 300s;
     }
 
-    location ~ ^/(oauth2|\.well-known|userinfo|logout|accounts|sms|v3/api-docs)(/|$) {
+    # 协议固定路径：OAuth2 / OIDC（含 /connect/logout）/ 账号与短信公开接口（生产不暴露 /v3/api-docs）
+    location ~ ^/(oauth2|\.well-known|userinfo|logout|connect|accounts|sms)(/|$) {
         proxy_pass ${EAGLE_GATEWAY_UPSTREAM};
         proxy_http_version 1.1;
         proxy_set_header Host $host;

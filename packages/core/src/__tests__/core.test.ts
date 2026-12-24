@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '../auth/auth-store';
-import { exchangeAuthorizationCode } from '../auth/oauth-client';
+import {
+  buildOidcLogoutUrl,
+  configureOAuthClient,
+  exchangeAuthorizationCode,
+} from '../auth/oauth-client';
 import { createPkceChallenge, generateRandomString, preparePkceTransaction } from '../auth/pkce';
 import { tokenStorage } from '../auth/token-storage';
 import { resetRuntimeConfigForTest, resolveRuntimeConfig } from '../config/runtime-config';
@@ -45,6 +49,21 @@ describe('@eagle/core foundation contracts', () => {
       current: 2,
       pageSize: 20,
       total: 42,
+    });
+
+    // 兼容后端 StablePage<T> ({ items, page, size, total, totalPages })
+    const adaptedStable = fromSpringPage({
+      items: [{ id: 9 }],
+      page: 0,
+      size: 10,
+      total: 1,
+      totalPages: 1,
+    });
+    expect(adaptedStable.items).toEqual([{ id: 9 }]);
+    expect(adaptedStable.pagination).toEqual({
+      current: 1,
+      pageSize: 10,
+      total: 1,
     });
   });
 
@@ -228,5 +247,53 @@ describe('@eagle/core foundation contracts', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(first.accessToken).toBe('header.eyJzdWIiOiJhZG1pbiJ9.sig');
     expect(second.accessToken).toBe(first.accessToken);
+  });
+
+  it('defaults enableAi to false and resolves OAuth/tenant runtime options safely', () => {
+    const defaults = resolveRuntimeConfig();
+    expect(defaults.enableAi).toBe(false);
+    expect(defaults.tenantEnabled).toBe(true);
+    expect(defaults.oauthRedirectUri).toBe('');
+    expect(defaults.oauthPostLogoutRedirectUri).toBe('');
+
+    resetRuntimeConfigForTest();
+    const custom = resolveRuntimeConfig({
+      tenantEnabled: false,
+      oauthRedirectUri: 'https://console.eagle.io/auth/callback',
+      oauthPostLogoutRedirectUri: 'https://console.eagle.io/login',
+    });
+    expect(custom.tenantEnabled).toBe(false);
+    expect(custom.oauthRedirectUri).toBe('https://console.eagle.io/auth/callback');
+    expect(custom.oauthPostLogoutRedirectUri).toBe('https://console.eagle.io/login');
+  });
+
+  it('builds standard OIDC /connect/logout URL when idToken is present and falls back to /logout otherwise', () => {
+    configureOAuthClient({
+      authorizeBaseUrl: 'https://auth.eagle.io/',
+      postLogoutRedirectUri: 'https://console.eagle.io/login',
+    });
+
+    const oidcUrl = buildOidcLogoutUrl('id-token-xyz');
+    expect(oidcUrl).toBe(
+      'https://auth.eagle.io/connect/logout?id_token_hint=id-token-xyz&post_logout_redirect_uri=https%3A%2F%2Fconsole.eagle.io%2Flogin',
+    );
+    expect(buildOidcLogoutUrl()).toBe('https://auth.eagle.io/logout');
+  });
+
+  it('aborts hung HTTP requests with EagleApiError(408) when timeoutMs elapses', async () => {
+    const mockFetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'));
+        });
+      });
+    });
+    vi.stubGlobal('fetch', mockFetch);
+
+    await expect(httpClient.get('/system/slow', { timeoutMs: 25 })).rejects.toMatchObject({
+      name: 'EagleApiError',
+      status: 408,
+      path: '/system/slow',
+    });
   });
 });

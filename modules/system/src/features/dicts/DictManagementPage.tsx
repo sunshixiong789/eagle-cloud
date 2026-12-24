@@ -12,7 +12,7 @@ import {
   StatusBadge,
   useTableQueryState,
 } from '@eagle/ui';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { App, Button, Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
@@ -26,12 +26,15 @@ export function DictManagementPage() {
 
   const dictQuery = useQuery({
     queryKey: ['system', 'dicts', queryState.page, queryState.pageSize],
-    queryFn: () => dictApi.queryDicts(toSpringPageQuery(queryState.page, queryState.pageSize)),
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      dictApi.queryDicts(toSpringPageQuery(queryState.page, queryState.pageSize), signal),
   });
 
   const itemsQuery = useQuery({
     queryKey: ['system', 'dict-items', selectedDict?.id],
-    queryFn: () => (selectedDict ? dictApi.queryDictItems(selectedDict.id) : Promise.resolve([])),
+    queryFn: ({ signal }) =>
+      selectedDict ? dictApi.queryDictItems(selectedDict.id, signal) : Promise.resolve([]),
     enabled: Boolean(selectedDict),
   });
 

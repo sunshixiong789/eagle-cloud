@@ -1,9 +1,16 @@
 import type { AppModule } from '@eagle/core';
 import { lazy } from 'react';
-import { DashboardPage } from './features/dashboard/DashboardPage';
-import { DictManagementPage } from './features/dicts/DictManagementPage';
-import { TenantOverviewPage } from './features/tenants/TenantOverviewPage';
 import { systemLocales } from './locales';
+
+const DashboardPage = lazy(() =>
+  import('./features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+);
+const DictManagementPage = lazy(() =>
+  import('./features/dicts/DictManagementPage').then((m) => ({ default: m.DictManagementPage })),
+);
+const TenantOverviewPage = lazy(() =>
+  import('./features/tenants/TenantOverviewPage').then((m) => ({ default: m.TenantOverviewPage })),
+);
 
 const UsersPage = lazy(() =>
   import('./features/users/UsersPage').then((m) => ({ default: m.UsersPage })),

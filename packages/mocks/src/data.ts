@@ -333,7 +333,7 @@ export const initialMockMessages: UserMessageResponse[] = [
   },
   {
     id: 9003,
-    category: 'BUSINESS',
+    category: 'TRADE',
     title: '华东交付中心租户配额审批完成',
     content: '目标租户会话上限已调整至 100，立即生效。',
     isRead: true,

@@ -11,9 +11,8 @@ import { ServiceMonitorPage } from './pages/ServiceMonitorPage';
 const queryClient = new QueryClient();
 
 async function mountStandalonePreview(): Promise<void> {
-  useAuthStore.getState().loginAsDevMock('super_admin');
-
-  if ((import.meta.env.PUBLIC_ENABLE_MOCK ?? 'true') === 'true') {
+  if (import.meta.env.DEV && (import.meta.env.PUBLIC_ENABLE_MOCK ?? 'true') === 'true') {
+    useAuthStore.getState().loginAsDevMock('super_admin');
     const { startBrowserMockWorker } = await import('@eagle/mocks/browser');
     await startBrowserMockWorker();
   }

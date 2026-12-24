@@ -1,31 +1,11 @@
 import { httpClient, type SpringPage, type SpringPageQuery } from '@eagle/core';
+import type { SystemSchemas } from './contract-types';
 
-/** 严格对齐 com.eagle.system.userrole.interfaces.dto.response.AssignedRoleResponse */
-export interface AssignedRoleResponse {
-  id: number;
-  roleName: string;
-  roleCode: string;
-  status: 'ENABLE' | 'DISABLE' | string | null;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.userrole.interfaces.dto.response.AssignedRoleResponse */
+export type AssignedRoleResponse = SystemSchemas['AssignedRoleResponse'];
 
-/** 严格对齐 com.eagle.system.userrole.interfaces.dto.response.UserResponse */
-export interface UserResponse {
-  id: number;
-  accountId: number;
-  username: string;
-  phone: string | null;
-  email: string | null;
-  name: string | null;
-  nickname: string | null;
-  avatar: string | null;
-  createdAt: string;
-  lastLoginAt: string | null;
-  online: boolean;
-  loginStatus: 'ONLINE' | 'OFFLINE' | string | null;
-  blacklisted: boolean;
-  blacklistId: number | null;
-  roles: AssignedRoleResponse[] | null;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.userrole.interfaces.dto.response.UserResponse */
+export type UserResponse = SystemSchemas['UserResponse'];
 
 export interface UserQueryParams extends SpringPageQuery {
   username?: string;
@@ -34,24 +14,16 @@ export interface UserQueryParams extends SpringPageQuery {
   name?: string;
 }
 
-export interface UpdateProfileRequest {
-  name?: string;
-  nickname?: string;
-  avatar?: string;
-  email?: string;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.userrole.interfaces.dto.request.UpdateProfileRequest */
+export type UpdateProfileRequest = SystemSchemas['UpdateProfileRequest'];
 
-export interface UpdateUserRequest {
-  name?: string;
-  nickname?: string;
-  avatar?: string;
-  email?: string;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.userrole.interfaces.dto.request.UpdateUserRequest */
+export type UpdateUserRequest = SystemSchemas['UpdateUserRequest'];
 
 export const userApi = {
   /** GET /system/users/me */
-  getMe(): Promise<UserResponse> {
-    return httpClient.get<UserResponse>('/system/users/me');
+  getMe(signal?: AbortSignal): Promise<UserResponse> {
+    return httpClient.get<UserResponse>('/system/users/me', { signal });
   },
 
   /** PUT /system/users/me */
@@ -60,7 +32,7 @@ export const userApi = {
   },
 
   /** GET /system/users/query */
-  queryUsers(query: UserQueryParams): Promise<SpringPage<UserResponse>> {
+  queryUsers(query: UserQueryParams, signal?: AbortSignal): Promise<SpringPage<UserResponse>> {
     return httpClient.get<SpringPage<UserResponse>>('/system/users/query', {
       params: {
         page: query.page,
@@ -71,6 +43,7 @@ export const userApi = {
         email: query.email || undefined,
         name: query.name || undefined,
       },
+      signal,
     });
   },
 
@@ -80,8 +53,8 @@ export const userApi = {
   },
 
   /** GET /system/users/{id}/roles */
-  getUserRoles(id: number): Promise<AssignedRoleResponse[]> {
-    return httpClient.get<AssignedRoleResponse[]>(`/system/users/${id}/roles`);
+  getUserRoles(id: number, signal?: AbortSignal): Promise<AssignedRoleResponse[]> {
+    return httpClient.get<AssignedRoleResponse[]>(`/system/users/${id}/roles`, { signal });
   },
 
   /** PATCH /system/users/{id}/roles */

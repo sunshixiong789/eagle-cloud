@@ -58,6 +58,19 @@ export interface SpringPage<T> {
   empty: boolean;
 }
 
+/**
+ * Eagle 后端稳定分页 DTO 响应结构（StablePage<T>，如 /api/files/page、/roles/page、/api/tenants/page）
+ */
+export interface StablePage<T> {
+  items: T[];
+  page: number;
+  size: number;
+  total: number;
+  totalPages: number;
+}
+
+export type PageLike<T> = SpringPage<T> | StablePage<T>;
+
 export interface SpringPageQuery {
   /** 0-based 页码 */
   page: number;

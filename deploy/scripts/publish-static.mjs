@@ -31,6 +31,7 @@ function parseArgs(argv) {
 
 const NO_CACHE_FILES = new Set([
   'index.html',
+  'theme-init.js',
   'env-config.js',
   'mf-manifest.json',
   'mf-stats.json',

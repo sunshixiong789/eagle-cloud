@@ -15,7 +15,7 @@ import { toSpringPageQuery, useAuthStore, z } from '@eagle/core';
 import {
   AuthGuard,
   CopyableText,
-  createZodFieldRules,
+  createContractZodRules,
   EagleTable,
   FilterBar,
   FormDrawer,
@@ -26,7 +26,7 @@ import {
   StatusBadge,
   useTableQueryState,
 } from '@eagle/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   App as AntdApp,
   Button,
@@ -41,7 +41,7 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useState } from 'react';
 
-const roleFormRules = createZodFieldRules({
+const roleFormRules = createContractZodRules<CreateRoleRequest>()({
   roleName: z.string().min(2, '角色名称至少 2 个字符').max(64),
   roleCode: z
     .string()
@@ -81,11 +81,15 @@ export function RolesPage() {
 
   const rolesQuery = useQuery({
     queryKey: ['system', 'roles', tenantId, queryState.page, queryState.pageSize, appliedKeyword],
-    queryFn: () =>
-      roleApi.queryRoles({
-        ...toSpringPageQuery(queryState.page, queryState.pageSize, 'sortOrder,asc'),
-        roleName: appliedKeyword || undefined,
-      }),
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      roleApi.queryRoles(
+        {
+          ...toSpringPageQuery(queryState.page, queryState.pageSize, 'sortOrder,asc'),
+          roleName: appliedKeyword || undefined,
+        },
+        signal,
+      ),
   });
 
   const saveMutation = useMutation({

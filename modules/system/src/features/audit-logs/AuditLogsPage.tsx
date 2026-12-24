@@ -22,7 +22,7 @@ import {
   useTableQueryState,
 } from '@eagle/ui';
 import { EagleChart } from '@eagle/ui/chart';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Button, Card, Descriptions, Input, Select, Space, Tabs, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useEffect, useMemo, useState } from 'react';
@@ -72,13 +72,17 @@ export function AuditLogsPage() {
       appliedLogStatus,
       appliedUsername,
     ],
-    queryFn: () =>
-      logApi.queryLogs({
-        ...toSpringPageQuery(opState.page, opState.pageSize, 'createTime,desc'),
-        logType: appliedLogType,
-        status: appliedLogStatus,
-        username: appliedUsername,
-      }),
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      logApi.queryLogs(
+        {
+          ...toSpringPageQuery(opState.page, opState.pageSize, 'createTime,desc'),
+          logType: appliedLogType,
+          status: appliedLogStatus,
+          username: appliedUsername,
+        },
+        signal,
+      ),
   });
 
   const loginLogsQuery = useQuery({
@@ -90,11 +94,15 @@ export function AuditLogsPage() {
       loginState.pageSize,
       appliedLoginStatus,
     ],
-    queryFn: () =>
-      logApi.queryLoginLogs({
-        ...toSpringPageQuery(loginState.page, loginState.pageSize, 'createTime,desc'),
-        status: appliedLoginStatus,
-      }),
+    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) =>
+      logApi.queryLoginLogs(
+        {
+          ...toSpringPageQuery(loginState.page, loginState.pageSize, 'createTime,desc'),
+          status: appliedLoginStatus,
+        },
+        signal,
+      ),
   });
 
   const loginChartSpec = useMemo(() => {

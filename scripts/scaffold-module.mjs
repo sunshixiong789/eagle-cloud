@@ -49,6 +49,7 @@ function writeFile(targetPath, content) {
 }
 
 const args = parseArgs(process.argv.slice(2));
+const outputRoot = args.root ? path.resolve(args.root) : rootDir;
 const name = args.name?.trim();
 const title = args.title?.trim() || name;
 const mode = args.mode === 'remote' ? 'remote' : 'local';
@@ -60,7 +61,7 @@ if (!name || !/^[a-z][a-z0-9-]*$/.test(name)) {
 }
 
 const targetGroup = mode === 'remote' ? 'apps' : 'modules';
-const moduleDir = path.join(rootDir, targetGroup, name);
+const moduleDir = path.join(outputRoot, targetGroup, name);
 if (fs.existsSync(moduleDir)) {
   console.error(`错误：目录已存在 -> ${moduleDir}`);
   process.exit(1);
@@ -290,10 +291,25 @@ interface ImportMeta {
   );
   writeFile(
     path.join(moduleDir, 'rsbuild.config.ts'),
-    `import { createEagleGatewayProxy, createEagleMfShared } from '@eagle/config/rsbuild-preset';
+    `import fs from 'node:fs';
+import path from 'node:path';
+import { createEagleGatewayProxy, createEagleMfShared } from '@eagle/config/rsbuild-preset';
 import { pluginModuleFederation } from '@module-federation/rsbuild-plugin';
-import { defineConfig } from '@rsbuild/core';
+import { defineConfig, type RsbuildPlugin } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
+
+function stripMockWorkerOnBuild(): RsbuildPlugin {
+  return {
+    name: 'eagle-strip-mock-worker-on-build',
+    setup(api) {
+      api.onAfterBuild(({ environments }) => {
+        for (const env of Object.values(environments)) {
+          fs.rmSync(path.join(env.distPath, 'mockServiceWorker.js'), { force: true });
+        }
+      });
+    },
+  };
+}
 
 export default defineConfig({
   plugins: [
@@ -306,6 +322,7 @@ export default defineConfig({
       shared: createEagleMfShared(false),
       dts: true,
     }),
+    stripMockWorkerOnBuild(),
   ],
   source: {
     entry: {
@@ -339,9 +356,8 @@ import { ${pascalName}HomePage } from './features/home/${pascalName}HomePage';
 const queryClient = new QueryClient();
 
 async function mountStandalonePreview(): Promise<void> {
-  useAuthStore.getState().loginAsDevMock('super_admin');
-
-  if ((import.meta.env.PUBLIC_ENABLE_MOCK ?? 'true') === 'true') {
+  if (import.meta.env.DEV && (import.meta.env.PUBLIC_ENABLE_MOCK ?? 'true') === 'true') {
+    useAuthStore.getState().loginAsDevMock('super_admin');
     const { startBrowserMockWorker } = await import('@eagle/mocks/browser');
     await startBrowserMockWorker();
   }

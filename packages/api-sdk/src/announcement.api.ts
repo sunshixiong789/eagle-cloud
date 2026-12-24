@@ -1,42 +1,24 @@
 import { httpClient, type SpringPage, type SpringPageQuery } from '@eagle/core';
+import type { SystemSchemas } from './contract-types';
 
-export type AnnouncementCategory = 'SYSTEM' | 'MAINTENANCE' | 'ACTIVITY' | 'POLICY' | 'OTHER';
-export type AnnouncementTargetType = 'ALL' | 'ROLE' | 'TAG';
+/** 派生自 OpenAPI 契约：com.eagle.system.message.announcement.interfaces.dto.AnnouncementAdminView */
+export type AnnouncementAdminView = SystemSchemas['AnnouncementAdminView'];
+export type AnnouncementCategory = AnnouncementAdminView['category'];
+export type AnnouncementTargetType = AnnouncementAdminView['targetType'];
+export type AnnouncementTargetFilter = SystemSchemas['TargetFilter'];
 
-export interface AnnouncementTargetFilter {
-  roles?: string[];
-  tags?: string[];
-}
-
-/** 严格对齐 com.eagle.system.message.announcement.interfaces.dto.AnnouncementAdminView */
-export interface AnnouncementAdminView {
-  id: number;
-  category: AnnouncementCategory;
-  title: string;
-  content: string;
-  targetType: AnnouncementTargetType;
-  targetFilter: AnnouncementTargetFilter | null;
-  publishTime: string;
-  expireTime: string | null;
-  revoked: boolean;
-  createTime: string;
-}
-
-export interface PublishAnnouncementRequest {
-  category: AnnouncementCategory;
-  title: string;
-  content: string;
-  targetType: AnnouncementTargetType;
-  targetFilter?: AnnouncementTargetFilter | null;
-  publishTime?: string | null;
-  expireTime?: string | null;
-}
+/** 派生自 OpenAPI 契约：com.eagle.system.message.announcement.interfaces.dto.PublishAnnouncementRequest */
+export type PublishAnnouncementRequest = SystemSchemas['PublishAnnouncementRequest'];
 
 export const announcementApi = {
   /** GET /system/admin/announcements */
-  listAdmin(query: SpringPageQuery): Promise<SpringPage<AnnouncementAdminView>> {
+  listAdmin(
+    query: SpringPageQuery,
+    signal?: AbortSignal,
+  ): Promise<SpringPage<AnnouncementAdminView>> {
     return httpClient.get<SpringPage<AnnouncementAdminView>>('/system/admin/announcements', {
       params: { page: query.page, size: query.size, sort: query.sort ?? 'createTime,desc' },
+      signal,
     });
   },
 

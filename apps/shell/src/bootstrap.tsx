@@ -8,15 +8,19 @@ import {
 import { EagleThemeProvider, PageErrorBoundary, RemoteErrorBoundary } from '@eagle/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Spin } from 'antd';
-import { StrictMode, Suspense } from 'react';
+import { lazy, StrictMode, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
-import { MainLayout } from './layout/MainLayout';
 import { initializeShellRuntime } from './modules/bootstrap-modules';
+import { installQueryCacheIsolation } from './modules/query-cache-isolation';
 import { AuthCallbackPage } from './pages/AuthCallbackPage';
 import { ForbiddenPage, NotFoundPage } from './pages/ForbiddenPage';
 import { LoginPage } from './pages/LoginPage';
 import './styles/global.css';
+
+const MainLayout = lazy(() =>
+  import('./layout/MainLayout').then((m) => ({ default: m.MainLayout })),
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -61,10 +65,25 @@ function RequireAuth() {
   if (!authenticated) {
     return <Navigate to="/login" replace />;
   }
-  return <MainLayout />;
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center">
+          <Spin size="large" />
+        </div>
+      }
+    >
+      <MainLayout />
+    </Suspense>
+  );
 }
 
+const subscribeModuleRegistry = (listener: () => void) => moduleRegistry.subscribe(listener);
+const getModuleRegistryVersion = () => moduleRegistry.getVersion();
+
 function AppRouter() {
+  // 响应式感知远程 MF 2.0 模块异步挂载与降级
+  useSyncExternalStore(subscribeModuleRegistry, getModuleRegistryVersion);
   const routes = moduleRegistry.getAllRoutes();
 
   return (
@@ -84,8 +103,34 @@ function AppRouter() {
   );
 }
 
-async function mount() {
-  await initializeShellRuntime();
+function ShellBootGate() {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void initializeShellRuntime().finally(() => {
+      if (active) {
+        setReady(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (!ready) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Spin size="large" />
+      </div>
+    );
+  }
+
+  return <AppRouter />;
+}
+
+function mount() {
+  installQueryCacheIsolation(queryClient);
   const rootEl = document.getElementById('root');
   if (!rootEl) {
     return;
@@ -95,7 +140,7 @@ async function mount() {
       <PageErrorBoundary level="app" scopeName="Eagle Shell">
         <QueryClientProvider client={queryClient}>
           <EagleThemeProvider>
-            <AppRouter />
+            <ShellBootGate />
           </EagleThemeProvider>
         </QueryClientProvider>
       </PageErrorBoundary>
@@ -103,4 +148,4 @@ async function mount() {
   );
 }
 
-void mount();
+mount();

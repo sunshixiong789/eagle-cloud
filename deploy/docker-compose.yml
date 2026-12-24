@@ -13,11 +13,15 @@ services:
       EAGLE_GATEWAY_UPSTREAM: "${EAGLE_GATEWAY_UPSTREAM:-http://host.docker.internal:8080}"
       EAGLE_MAX_UPLOAD_MB: "${EAGLE_MAX_UPLOAD_MB:-10m}"
       EAGLE_OAUTH_CLIENT_ID: "${EAGLE_OAUTH_CLIENT_ID:-eagleWeb}"
+      EAGLE_OAUTH_REDIRECT_URI: "${EAGLE_OAUTH_REDIRECT_URI:-}"
+      EAGLE_OAUTH_POST_LOGOUT_REDIRECT_URI: "${EAGLE_OAUTH_POST_LOGOUT_REDIRECT_URI:-}"
+      EAGLE_TENANT_ENABLED: "${EAGLE_TENANT_ENABLED:-true}"
       EAGLE_ENABLE_MOCK: "${EAGLE_ENABLE_MOCK:-false}"
       EAGLE_ENABLE_REMOTE_MF: "${EAGLE_ENABLE_REMOTE_MF:-false}"
-      EAGLE_ENABLE_AI: "${EAGLE_ENABLE_AI:-true}"
+      EAGLE_ENABLE_AI: "${EAGLE_ENABLE_AI:-false}"
       EAGLE_AI_ENDPOINT: "${EAGLE_AI_ENDPOINT:-/system/api/ai/chat}"
       EAGLE_TELEMETRY_ENDPOINT: "${EAGLE_TELEMETRY_ENDPOINT:-}"
+      EAGLE_ALLOWED_REMOTE_ORIGINS: "${EAGLE_ALLOWED_REMOTE_ORIGINS:-}"
       EAGLE_REMOTES_JSON: '${EAGLE_REMOTES_JSON:-[{"mfName":"ops_remote","entry":"http://localhost:3001/mf-manifest.json","exposedModule":"./module","displayName":"运维观测中心 (ops_remote)"}]}'
     extra_hosts:
       - "host.docker.internal:host-gateway"

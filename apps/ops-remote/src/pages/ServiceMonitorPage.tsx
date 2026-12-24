@@ -34,7 +34,7 @@ export function ServiceMonitorPage() {
       >
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {(query.data ?? []).map((svc: ServiceStatusResponse) => {
-            const cpuPct = svc.cpuUsage !== null ? Math.round(svc.cpuUsage * 100) : 0;
+            const cpuPct = svc.cpuUsage != null ? Math.round(svc.cpuUsage * 100) : 0;
             const memPct =
               svc.memUsed && svc.memMax ? Math.round((svc.memUsed / svc.memMax) * 100) : 0;
             const isUp = svc.status === 'UP';

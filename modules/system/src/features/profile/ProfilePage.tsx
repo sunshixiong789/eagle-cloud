@@ -3,6 +3,7 @@ import { accountApi, type UpdateProfileRequest, userApi } from '@eagle/api-sdk';
 import { useAuthStore, z } from '@eagle/core';
 import {
   CopyableText,
+  createContractZodRules,
   createZodFieldRules,
   formatApiError,
   PageContainer,
@@ -13,7 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { App as AntdApp, Button, Card, Descriptions, Form, Input, Space, Tag } from 'antd';
 import { useEffect } from 'react';
 
-const profileRules = createZodFieldRules({
+const profileRules = createContractZodRules<UpdateProfileRequest>()({
   name: z.string().min(1, '请输入姓名').max(64),
   nickname: z.string().max(64).optional(),
   email: z
@@ -37,7 +38,7 @@ export function ProfilePage() {
 
   const meQuery = useQuery({
     queryKey: ['system', 'users', 'me', authUser?.id],
-    queryFn: () => userApi.getMe(),
+    queryFn: ({ signal }) => userApi.getMe(signal),
   });
 
   useEffect(() => {

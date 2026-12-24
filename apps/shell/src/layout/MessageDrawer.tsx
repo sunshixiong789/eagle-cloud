@@ -3,8 +3,8 @@ import { messageApi } from '@eagle/api-sdk';
 import {
   EagleStompClient,
   eagleEventBus,
+  getValidAccessToken,
   type RealtimeStatus,
-  tokenStorage,
   useAuthStore,
   useLocaleStore,
 } from '@eagle/core';
@@ -23,13 +23,13 @@ export function MessageDrawer() {
 
   const unreadQuery = useQuery({
     queryKey: ['shell', 'messages', 'unread', tenantId, mockMode],
-    queryFn: () => messageApi.unreadCount(),
+    queryFn: ({ signal }) => messageApi.unreadCount(signal),
     enabled: authenticated,
   });
 
   const listQuery = useQuery({
     queryKey: ['shell', 'messages', 'list', tenantId, mockMode],
-    queryFn: () => messageApi.list({ page: 0, size: 20 }),
+    queryFn: ({ signal }) => messageApi.list({ page: 0, size: 20 }, signal),
     enabled: authenticated && open,
   });
 
@@ -55,7 +55,7 @@ export function MessageDrawer() {
 
     const stomp = new EagleStompClient({
       endpoint: '/system/ws-stomp',
-      getAccessToken: () => tokenStorage.get()?.accessToken ?? null,
+      getAccessToken: () => getValidAccessToken(),
       tenantId,
       onStatusChange: setWsStatus,
       onMessage: (evt) => {

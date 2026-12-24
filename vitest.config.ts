@@ -29,11 +29,49 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    environmentOptions: {
+      happyDOM: {
+        url: 'http://localhost:3000',
+      },
+    },
+    setupFiles: ['tests/setup/dom-setup.ts'],
     include: [
-      'tests/**/*.test.ts',
-      'packages/*/src/**/*.test.ts',
-      'modules/*/src/**/*.test.ts',
-      'apps/*/src/**/*.test.ts',
+      'tests/**/*.test.{ts,tsx}',
+      'packages/*/src/**/*.test.{ts,tsx}',
+      'modules/*/src/**/*.test.{ts,tsx}',
+      'apps/*/src/**/*.test.{ts,tsx}',
     ],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json-summary', 'lcov'],
+      include: [
+        'packages/core/src/**/*.{ts,tsx}',
+        'packages/api-sdk/src/**/*.{ts,tsx}',
+        'packages/ui/src/**/*.{ts,tsx}',
+        'packages/ai/src/**/*.{ts,tsx}',
+        'modules/*/src/**/*.{ts,tsx}',
+      ],
+      exclude: [
+        '**/*.d.ts',
+        '**/*.test.{ts,tsx}',
+        '**/__tests__/**',
+        '**/generated/**',
+        '**/index.ts',
+        '**/types.ts',
+        '**/locales.ts',
+      ],
+      thresholds: {
+        // 基座核心严格覆盖率门禁（对标后端 domain >= 60% 分支底线并持续棘轮上调）
+        'packages/core/src/**/*.ts': {
+          lines: 65,
+          functions: 65,
+          branches: 55,
+        },
+        'packages/api-sdk/src/**/*.ts': {
+          lines: 65,
+          functions: 60,
+        },
+      },
+    },
   },
 });

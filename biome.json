@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -9,9 +9,14 @@
     "includes": [
       "**",
       "!**/dist",
+      "!**/coverage",
       "!**/@mf-types",
       "!**/node_modules",
+      "!contracts",
       "!packages/api-sdk/src/generated",
+      "!packages/contracts/openapi",
+      "!packages/contracts/src/generated",
+      "!packages/contracts/API_INDEX.md",
       "!**/public/mockServiceWorker.js",
       "!**/public/env-config.js"
     ]
@@ -26,13 +31,13 @@
     "enabled": true,
     "rules": {
       "style": {
-        "noNonNullAssertion": "warn"
+        "noNonNullAssertion": "error"
       },
       "suspicious": {
-        "noExplicitAny": "warn"
+        "noExplicitAny": "error"
       },
       "correctness": {
-        "useExhaustiveDependencies": "warn"
+        "useExhaustiveDependencies": "error"
       }
     }
   },

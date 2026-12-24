@@ -4,7 +4,9 @@ import {
   MobileOutlined,
   SafetyOutlined,
 } from '@ant-design/icons';
+import { smsApi } from '@eagle/api-sdk';
 import { getRuntimeConfig, useAuthStore } from '@eagle/core';
+import { formatApiError } from '@eagle/ui';
 import {
   Alert,
   App,
@@ -19,7 +21,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 export function LoginPage() {
@@ -33,6 +35,36 @@ export function LoginPage() {
   const [mockRole, setMockRole] = useState<'super_admin' | 'admin' | 'operator'>('super_admin');
   const [submitting, setSubmitting] = useState(false);
   const [pkceChecking, setPkceChecking] = useState(false);
+  const [sendingSms, setSendingSms] = useState(false);
+  const [smsCooldown, setSmsCooldown] = useState(0);
+  const [smsForm] = Form.useForm<{ phone: string; code: string }>();
+
+  useEffect(() => {
+    if (smsCooldown <= 0) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setSmsCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [smsCooldown]);
+
+  const handleSendSmsCode = async () => {
+    try {
+      const { phone } = await smsForm.validateFields(['phone']);
+      setSendingSms(true);
+      await smsApi.sendCode(phone.trim());
+      setSmsCooldown(60);
+      void message.success('验证码已发送，请注意查收短信');
+    } catch (err) {
+      if (err && typeof err === 'object' && 'errorFields' in err) {
+        return;
+      }
+      void message.error(formatApiError(err).description);
+    } finally {
+      setSendingSms(false);
+    }
+  };
 
   const handlePkceLogin = async () => {
     setPkceChecking(true);
@@ -123,20 +155,40 @@ export function LoginPage() {
               key: 'sms',
               label: '短信验证码登录',
               children: (
-                <Form layout="vertical" onFinish={(v) => void handleSmsLogin(v)} className="pt-2">
+                <Form
+                  form={smsForm}
+                  layout="vertical"
+                  onFinish={(v) => void handleSmsLogin(v)}
+                  className="pt-2"
+                >
                   <Form.Item
                     name="phone"
                     label="手机号"
-                    rules={[{ required: true, message: '请输入手机号' }]}
+                    rules={[
+                      { required: true, message: '请输入手机号' },
+                      { pattern: /^1\d{10}$/, message: '请输入有效的 11 位手机号' },
+                    ]}
                   >
-                    <Input prefix={<MobileOutlined />} placeholder="13800001234" />
+                    <Input prefix={<MobileOutlined />} placeholder="13800001234" maxLength={11} />
                   </Form.Item>
                   <Form.Item
                     name="code"
                     label="验证码"
-                    rules={[{ required: true, message: '请输入 6 位验证码' }]}
+                    rules={[
+                      { required: true, message: '请输入 6 位验证码' },
+                      { pattern: /^\d{4,6}$/, message: '请输入 4-6 位数字验证码' },
+                    ]}
                   >
-                    <Input prefix={<LockOutlined />} placeholder="6 位短信验证码" />
+                    <Space.Compact className="w-full">
+                      <Input prefix={<LockOutlined />} placeholder="6 位短信验证码" maxLength={6} />
+                      <Button
+                        loading={sendingSms}
+                        disabled={smsCooldown > 0}
+                        onClick={() => void handleSendSmsCode()}
+                      >
+                        {smsCooldown > 0 ? `${smsCooldown}s 后重发` : '发送验证码'}
+                      </Button>
+                    </Space.Compact>
                   </Form.Item>
                   <Button type="primary" htmlType="submit" block loading={submitting}>
                     使用 grant_type=sms_code 登录
@@ -147,36 +199,40 @@ export function LoginPage() {
           ]}
         />
 
-        <Divider plain>
-          <Tag color="orange" icon={<ExperimentOutlined />}>
-            前端本地 Dev Mock 快捷入口
-          </Tag>
-        </Divider>
+        {import.meta.env.DEV && enableMock ? (
+          <>
+            <Divider plain>
+              <Tag color="orange" icon={<ExperimentOutlined />}>
+                前端本地 Dev Mock 快捷入口
+              </Tag>
+            </Divider>
 
-        <Space orientation="vertical" className="w-full" size={12}>
-          <Segmented
-            block
-            value={mockRole}
-            onChange={(val) => setMockRole(val as 'super_admin' | 'admin' | 'operator')}
-            options={[
-              { label: '平台超管', value: 'super_admin' },
-              { label: '租户管理', value: 'admin' },
-              { label: '普通运营', value: 'operator' },
-            ]}
-          />
-          <Button
-            type={enableMock ? 'primary' : 'default'}
-            size="large"
-            block
-            onClick={() => {
-              loginAsDevMock(mockRole);
-              void message.success(`已以 ${mockRole} 身份进入 Dev Mock 模式`);
-              void navigate('/system/dashboard', { replace: true });
-            }}
-          >
-            无需启动后端 · 一键体验中台底座
-          </Button>
-        </Space>
+            <Space orientation="vertical" className="w-full" size={12}>
+              <Segmented
+                block
+                value={mockRole}
+                onChange={(val) => setMockRole(val as 'super_admin' | 'admin' | 'operator')}
+                options={[
+                  { label: '平台超管', value: 'super_admin' },
+                  { label: '租户管理', value: 'admin' },
+                  { label: '普通运营', value: 'operator' },
+                ]}
+              />
+              <Button
+                type="primary"
+                size="large"
+                block
+                onClick={() => {
+                  loginAsDevMock(mockRole);
+                  void message.success(`已以 ${mockRole} 身份进入 Dev Mock 模式`);
+                  void navigate('/system/dashboard', { replace: true });
+                }}
+              >
+                无需启动后端 · 一键体验中台底座
+              </Button>
+            </Space>
+          </>
+        ) : null}
       </Card>
     </div>
   );

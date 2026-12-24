@@ -72,9 +72,14 @@ function rewriteEagleDeps(pkgJsonPath, eagleVersion) {
     for (const [depName, depVer] of Object.entries(map)) {
       if (
         depVer === 'workspace:*' &&
-        ['@eagle/core', '@eagle/ui', '@eagle/ai', '@eagle/api-sdk', '@eagle/config'].includes(
-          depName,
-        )
+        [
+          '@eagle/core',
+          '@eagle/ui',
+          '@eagle/ai',
+          '@eagle/api-sdk',
+          '@eagle/contracts',
+          '@eagle/config',
+        ].includes(depName)
       ) {
         map[depName] = eagleVersion;
       }
@@ -115,15 +120,19 @@ if (fs.existsSync(targetDir)) {
 fs.mkdirSync(targetDir, { recursive: true });
 
 const baseFiles = [
+  '.dockerignore',
   '.env.example',
   '.gitignore',
   '.npmrc',
   'AGENTS.md',
+  'DESIGN.md',
   'README.md',
   'biome.json',
   'package.json',
+  'playwright.config.ts',
   'pnpm-workspace.yaml',
   'tsconfig.base.json',
+  'tsconfig.json',
   'turbo.json',
   'vitest.config.ts',
 ];
@@ -135,8 +144,12 @@ for (const rel of baseFiles) {
 const baseDirs = [
   '.agents',
   '.github',
+  '.githooks',
   'apps/shell',
+  'contracts',
   'deploy',
+  'docs',
+  'e2e',
   'modules/system',
   'scripts',
   'tests',
