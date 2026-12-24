@@ -46,7 +46,8 @@ springdoc:
 |-----------------------------------------------|-----------------------|
 | `@Tag(name, description)`                     | Controller 类级 — 资源域分组 |
 | `@Operation(summary, description, responses)` | 方法级 — 接口说明            |
-| `@ApiResponses` / `@ApiResponse`              | 响应码说明                 |
+| `@ApiResponses` / `@ApiResponse`              | 响应码与业务错误码提示（描述中写 `ERROR_NAME(12345)` 自动提取至 `x-eagle-errors`） |
+| `@SecurityRequirements`                       | 空注解标注公开匿名端点（自动输出 `security: []` 与 `x-eagle-auth.public = true`，替代禁用的 `@PreAuthorize("permitAll()")`） |
 | `@Schema(description, example, requiredMode)` | DTO 字段说明              |
 | `@Parameter(description)`                     | 单参数说明                 |
 
@@ -63,8 +64,8 @@ public class OrderController {
     @Operation(summary = "创建订单",
             responses = {
                     @ApiResponse(responseCode = "201", description = "创建成功"),
-                    @ApiResponse(responseCode = "400", description = "参数错误"),
-                    @ApiResponse(responseCode = "409", description = "重复订单号")
+                    @ApiResponse(responseCode = "400", description = "INVALID_PARAMETER(400)"),
+                    @ApiResponse(responseCode = "409", description = "ORDER_ALREADY_EXISTS(50001)")
             })
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -166,6 +167,8 @@ public class OpenApiGroupConfig {
 - ❌ 直接把 JPA 实体当响应 → ✅ 必须用 Response DTO
 - ❌ `@Schema(requiredMode = REQUIRED)` 但 `@NotNull` 缺失 → ✅ 两者必须配套
 - ❌ Controller 无 `@Tag` → ✅ 类级必须有
+- ❌ 公开端点写 `@PreAuthorize("permitAll()")` → ✅ 放行配在 `permit-paths` / `SecurityFilterChain`，文档标注空 `@SecurityRequirements`
+- ❌ 类级 `@PreAuthorize` 无需在方法上重复写 → ✅ `preAuthorizeOperationCustomizer` 自动继承类级 `@PreAuthorize` 并支持方法级覆盖
 - ❌ 配置写 `eagle.openapi.servers/groups` → ✅ 没有这些字段
 
 ## 关联参考

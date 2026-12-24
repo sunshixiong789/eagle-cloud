@@ -116,6 +116,7 @@ public final class ProjectTemplateExporter {
             if (relUnixPath.startsWith("web/") || relUnixPath.startsWith(".github/workflows/web-")
                     || relUnixPath.startsWith("deploy/fullstack/") || relUnixPath.equals("Makefile")
                     || relUnixPath.equals(".githooks/pre-commit") || relUnixPath.equals("docs/fullstack.md")
+                    || relUnixPath.equals(".ignore")
                     || relUnixPath.startsWith(".agents/skills/eagle-fullstack-feature/")
                     || relUnixPath.startsWith(".agents/skills/eagle-contract-sync/")
                     || relUnixPath.startsWith(".agents/skills/eagle-web-module/")) {

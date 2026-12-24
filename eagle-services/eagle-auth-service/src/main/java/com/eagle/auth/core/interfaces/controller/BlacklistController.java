@@ -9,6 +9,7 @@ import com.eagle.auth.core.interfaces.dto.request.AddBlacklistRequest;
 import com.eagle.auth.core.interfaces.dto.response.BlacklistResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -56,7 +57,12 @@ public class BlacklistController {
                 .map(BlacklistResponse::of);
     }
 
-    @Operation(summary = "新增黑名单条目")
+    @Operation(summary = "新增黑名单条目",
+            responses = {
+                    @ApiResponse(responseCode = "201", description = "创建成功"),
+                    @ApiResponse(responseCode = "400", description = "ACCOUNT_FREEZE_UNTIL_INVALID(11040) / ADMIN_ACCOUNT_PROTECTED(11045)"),
+                    @ApiResponse(responseCode = "409", description = "BLACKLIST_DUPLICATE(11043)")
+            })
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
@@ -71,7 +77,11 @@ public class BlacklistController {
                         operatorName)));
     }
 
-    @Operation(summary = "删除黑名单条目")
+    @Operation(summary = "删除黑名单条目",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "删除成功"),
+                    @ApiResponse(responseCode = "404", description = "BLACKLIST_NOT_FOUND(11044)")
+            })
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")

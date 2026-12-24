@@ -10,6 +10,7 @@ import com.eagle.system.dictionary.interfaces.dto.response.DictItemResponse;
 import com.eagle.system.dictionary.interfaces.dto.response.DictResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -51,7 +52,11 @@ public class DictController {
 
     // ==================== 字典操作 ====================
 
-    @Operation(summary = "创建字典", description = "创建新的字典")
+    @Operation(summary = "创建字典", description = "创建新的字典",
+            responses = {
+                    @ApiResponse(responseCode = "201", description = "创建成功"),
+                    @ApiResponse(responseCode = "400", description = "DICT_TYPE_INVALID(20010)")
+            })
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
@@ -59,7 +64,11 @@ public class DictController {
         return DictResponse.of(dictApplicationService.createDict(request.toCommand()));
     }
 
-    @Operation(summary = "更新字典", description = "更新指定字典信息")
+    @Operation(summary = "更新字典", description = "更新指定字典信息",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "更新成功"),
+                    @ApiResponse(responseCode = "404", description = "DICT_NOT_FOUND(20004)")
+            })
     @PutMapping("/{id}")
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public DictResponse updateDict(@Parameter(description = "字典ID") @PathVariable Long id,
@@ -67,7 +76,11 @@ public class DictController {
         return DictResponse.of(dictApplicationService.updateDict(id, request.toCommand()));
     }
 
-    @Operation(summary = "删除字典", description = "删除指定字典")
+    @Operation(summary = "删除字典", description = "删除指定字典",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "删除成功"),
+                    @ApiResponse(responseCode = "404", description = "DICT_NOT_FOUND(20004)")
+            })
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
@@ -75,7 +88,11 @@ public class DictController {
         dictApplicationService.deleteDict(id);
     }
 
-    @Operation(summary = "查询字典详情", description = "根据 ID 获取字典详细信息")
+    @Operation(summary = "查询字典详情", description = "根据 ID 获取字典详细信息",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "查询成功"),
+                    @ApiResponse(responseCode = "404", description = "DICT_NOT_FOUND(20004)")
+            })
     @GetMapping("/{id}")
     public DictResponse getDictById(@Parameter(description = "字典ID") @PathVariable Long id) {
         return DictResponse.of(dictApplicationService.getDictById(id));
@@ -89,7 +106,11 @@ public class DictController {
         return dictApplicationService.queryDict(pageable).map(DictResponse::of);
     }
 
-    @Operation(summary = "根据类型查询字典", description = "根据字典类型获取字典信息")
+    @Operation(summary = "根据类型查询字典", description = "根据字典类型获取字典信息",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "查询成功"),
+                    @ApiResponse(responseCode = "404", description = "DICT_NOT_FOUND(20004)")
+            })
     @GetMapping("/type/{dictType}")
     public DictResponse getDictByType(@Parameter(description = "字典类型") @PathVariable String dictType) {
         return DictResponse.of(dictApplicationService.getDictByType(dictType));
@@ -115,7 +136,11 @@ public class DictController {
                 .toList();
     }
 
-    @Operation(summary = "启用字典", description = "启用指定的字典")
+    @Operation(summary = "启用字典", description = "启用指定的字典",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "启用成功"),
+                    @ApiResponse(responseCode = "404", description = "DICT_NOT_FOUND(20004)")
+            })
     @PatchMapping("/{id}/activate")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
@@ -123,7 +148,11 @@ public class DictController {
         dictApplicationService.activateDict(id);
     }
 
-    @Operation(summary = "禁用字典", description = "禁用指定的字典")
+    @Operation(summary = "禁用字典", description = "禁用指定的字典",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "禁用成功"),
+                    @ApiResponse(responseCode = "404", description = "DICT_NOT_FOUND(20004)")
+            })
     @PatchMapping("/{id}/deactivate")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
@@ -133,7 +162,11 @@ public class DictController {
 
     // ==================== 字典项操作（嵌套资源）====================
 
-    @Operation(summary = "创建字典项", description = "父项必须属于本字典；parentId 为 null 或 0 表示顶级")
+    @Operation(summary = "创建字典项", description = "父项必须属于本字典；parentId 为 null 或 0 表示顶级",
+            responses = {
+                    @ApiResponse(responseCode = "201", description = "创建成功"),
+                    @ApiResponse(responseCode = "404", description = "DICT_NOT_FOUND(20004) / DICT_ITEM_NOT_FOUND(20009)")
+            })
     @PostMapping("/{dictId}/items")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
@@ -142,7 +175,11 @@ public class DictController {
         return DictItemResponse.of(dictApplicationService.createDictItem(dictId, request.toCommand()));
     }
 
-    @Operation(summary = "更新字典项", description = "更新指定字典项信息")
+    @Operation(summary = "更新字典项", description = "更新指定字典项信息",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "更新成功"),
+                    @ApiResponse(responseCode = "404", description = "DICT_NOT_FOUND(20004) / DICT_ITEM_NOT_FOUND(20009)")
+            })
     @PutMapping("/{dictId}/items/{itemId}")
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public DictItemResponse updateDictItem(@Parameter(description = "字典ID") @PathVariable Long dictId,
@@ -151,7 +188,12 @@ public class DictController {
         return DictItemResponse.of(dictApplicationService.updateDictItem(dictId, itemId, request.toCommand()));
     }
 
-    @Operation(summary = "删除字典项", description = "删除叶子项；仍有子项时返回 409")
+    @Operation(summary = "删除字典项", description = "删除叶子项；仍有子项时返回 409",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "删除成功"),
+                    @ApiResponse(responseCode = "404", description = "DICT_NOT_FOUND(20004) / DICT_ITEM_NOT_FOUND(20009)"),
+                    @ApiResponse(responseCode = "409", description = "DICT_ITEM_HAS_CHILDREN(20011)")
+            })
     @DeleteMapping("/{dictId}/items/{itemId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
@@ -160,7 +202,11 @@ public class DictController {
         dictApplicationService.deleteDictItem(dictId, itemId);
     }
 
-    @Operation(summary = "查询字典项详情", description = "根据 ID 获取字典项详细信息")
+    @Operation(summary = "查询字典项详情", description = "根据 ID 获取字典项详细信息",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "查询成功"),
+                    @ApiResponse(responseCode = "404", description = "DICT_NOT_FOUND(20004) / DICT_ITEM_NOT_FOUND(20009)")
+            })
     @GetMapping("/{dictId}/items/{itemId}")
     public DictItemResponse getDictItemById(@Parameter(description = "字典ID") @PathVariable Long dictId,
                                             @Parameter(description = "字典项ID") @PathVariable Long itemId) {
@@ -175,7 +221,11 @@ public class DictController {
                 .toList();
     }
 
-    @Operation(summary = "启用字典项", description = "启用指定的字典项")
+    @Operation(summary = "启用字典项", description = "启用指定的字典项",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "启用成功"),
+                    @ApiResponse(responseCode = "404", description = "DICT_NOT_FOUND(20004) / DICT_ITEM_NOT_FOUND(20009)")
+            })
     @PatchMapping("/{dictId}/items/{itemId}/activate")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
@@ -184,7 +234,11 @@ public class DictController {
         dictApplicationService.activateDictItem(dictId, itemId);
     }
 
-    @Operation(summary = "禁用字典项", description = "禁用指定的字典项")
+    @Operation(summary = "禁用字典项", description = "禁用指定的字典项",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "禁用成功"),
+                    @ApiResponse(responseCode = "404", description = "DICT_NOT_FOUND(20004) / DICT_ITEM_NOT_FOUND(20009)")
+            })
     @PatchMapping("/{dictId}/items/{itemId}/deactivate")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")

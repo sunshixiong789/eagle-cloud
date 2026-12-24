@@ -1102,7 +1102,10 @@
         },
         "responses" : {
           "204" : {
-            "description" : "No Content"
+            "description" : "修改成功"
+          },
+          "404" : {
+            "description" : "ACCOUNT_NOT_FOUND(11022)"
           }
         },
         "summary" : "修改密码",
@@ -1115,6 +1118,11 @@
           "roles" : [ ],
           "selfAllowed" : true
         },
+        "x-eagle-errors" : [ {
+          "code" : 11022,
+          "name" : "ACCOUNT_NOT_FOUND",
+          "status" : "404"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
@@ -1154,7 +1162,46 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "绑定成功"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "type" : "boolean"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "SMS_CODE_INVALID(11032) / ACCOUNT_FROZEN(11038) / ACCOUNT_PHONE_ALREADY_SET(11033)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "type" : "boolean"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "ACCOUNT_NOT_FOUND(11022)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "type" : "boolean"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "PHONE_ALREADY_BOUND(11031)"
           }
         },
         "summary" : "绑定手机号",
@@ -1167,6 +1214,27 @@
           "roles" : [ ],
           "selfAllowed" : true
         },
+        "x-eagle-errors" : [ {
+          "code" : 11022,
+          "name" : "ACCOUNT_NOT_FOUND",
+          "status" : "404"
+        }, {
+          "code" : 11031,
+          "name" : "PHONE_ALREADY_BOUND",
+          "status" : "409"
+        }, {
+          "code" : 11032,
+          "name" : "SMS_CODE_INVALID",
+          "status" : "400"
+        }, {
+          "code" : 11033,
+          "name" : "ACCOUNT_PHONE_ALREADY_SET",
+          "status" : "400"
+        }, {
+          "code" : 11038,
+          "name" : "ACCOUNT_FROZEN",
+          "status" : "400"
+        } ],
         "x-eagle-risk" : "write"
       },
       "put" : {
@@ -1194,7 +1262,16 @@
         },
         "responses" : {
           "204" : {
-            "description" : "No Content"
+            "description" : "修改成功"
+          },
+          "400" : {
+            "description" : "SMS_CODE_INVALID(11032) / PHONE_NOT_CHANGED(11050)"
+          },
+          "404" : {
+            "description" : "ACCOUNT_NOT_FOUND(11022)"
+          },
+          "409" : {
+            "description" : "PHONE_ALREADY_BOUND(11031)"
           }
         },
         "summary" : "修改手机号",
@@ -1207,6 +1284,23 @@
           "roles" : [ ],
           "selfAllowed" : true
         },
+        "x-eagle-errors" : [ {
+          "code" : 11022,
+          "name" : "ACCOUNT_NOT_FOUND",
+          "status" : "404"
+        }, {
+          "code" : 11031,
+          "name" : "PHONE_ALREADY_BOUND",
+          "status" : "409"
+        }, {
+          "code" : 11032,
+          "name" : "SMS_CODE_INVALID",
+          "status" : "400"
+        }, {
+          "code" : 11050,
+          "name" : "PHONE_NOT_CHANGED",
+          "status" : "400"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
@@ -1226,7 +1320,13 @@
         } ],
         "responses" : {
           "204" : {
-            "description" : "No Content"
+            "description" : "解冻成功"
+          },
+          "400" : {
+            "description" : "ACCOUNT_NOT_FROZEN(11039)"
+          },
+          "404" : {
+            "description" : "ACCOUNT_NOT_FOUND(11022)"
           }
         },
         "summary" : "解冻账号",
@@ -1239,6 +1339,15 @@
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 11022,
+          "name" : "ACCOUNT_NOT_FOUND",
+          "status" : "404"
+        }, {
+          "code" : 11039,
+          "name" : "ACCOUNT_NOT_FROZEN",
+          "status" : "400"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
@@ -1343,7 +1452,27 @@
                 }
               }
             },
-            "description" : "Created"
+            "description" : "创建成功"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BlacklistResponse"
+                }
+              }
+            },
+            "description" : "ACCOUNT_FREEZE_UNTIL_INVALID(11040) / ADMIN_ACCOUNT_PROTECTED(11045)"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BlacklistResponse"
+                }
+              }
+            },
+            "description" : "BLACKLIST_DUPLICATE(11043)"
           }
         },
         "summary" : "新增黑名单条目",
@@ -1356,6 +1485,19 @@
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 11040,
+          "name" : "ACCOUNT_FREEZE_UNTIL_INVALID",
+          "status" : "400"
+        }, {
+          "code" : 11043,
+          "name" : "BLACKLIST_DUPLICATE",
+          "status" : "409"
+        }, {
+          "code" : 11045,
+          "name" : "ADMIN_ACCOUNT_PROTECTED",
+          "status" : "400"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
@@ -1375,7 +1517,10 @@
         } ],
         "responses" : {
           "204" : {
-            "description" : "No Content"
+            "description" : "删除成功"
+          },
+          "404" : {
+            "description" : "BLACKLIST_NOT_FOUND(11044)"
           }
         },
         "summary" : "删除黑名单条目",
@@ -1388,6 +1533,11 @@
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 11044,
+          "name" : "BLACKLIST_NOT_FOUND",
+          "status" : "404"
+        } ],
         "x-eagle-risk" : "destructive"
       }
     },
@@ -1477,7 +1627,17 @@
                 }
               }
             },
-            "description" : "Created"
+            "description" : "创建成功"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OAuthClientResponse"
+                }
+              }
+            },
+            "description" : "CLIENT_ID_EXISTS(11017)"
           }
         },
         "summary" : "创建OAuth客户端",
@@ -1490,6 +1650,11 @@
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 11017,
+          "name" : "CLIENT_ID_EXISTS",
+          "status" : "409"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
@@ -1509,7 +1674,10 @@
         } ],
         "responses" : {
           "204" : {
-            "description" : "No Content"
+            "description" : "删除成功"
+          },
+          "404" : {
+            "description" : "CLIENT_NOT_FOUND(11016)"
           }
         },
         "summary" : "删除OAuth客户端",
@@ -1522,6 +1690,11 @@
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 11016,
+          "name" : "CLIENT_NOT_FOUND",
+          "status" : "404"
+        } ],
         "x-eagle-risk" : "destructive"
       },
       "get" : {
@@ -1546,7 +1719,17 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "查询成功"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OAuthClientResponse"
+                }
+              }
+            },
+            "description" : "CLIENT_NOT_FOUND(11016)"
           }
         },
         "summary" : "查询OAuth客户端详情",
@@ -1559,6 +1742,11 @@
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 11016,
+          "name" : "CLIENT_NOT_FOUND",
+          "status" : "404"
+        } ],
         "x-eagle-risk" : "read"
       },
       "put" : {
@@ -1593,7 +1781,17 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "更新成功"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OAuthClientResponse"
+                }
+              }
+            },
+            "description" : "CLIENT_NOT_FOUND(11016)"
           }
         },
         "summary" : "更新OAuth客户端",
@@ -1606,6 +1804,11 @@
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 11016,
+          "name" : "CLIENT_NOT_FOUND",
+          "status" : "404"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
@@ -1625,7 +1828,10 @@
         } ],
         "responses" : {
           "204" : {
-            "description" : "No Content"
+            "description" : "禁用成功"
+          },
+          "404" : {
+            "description" : "CLIENT_NOT_FOUND(11016)"
           }
         },
         "summary" : "禁用OAuth客户端",
@@ -1638,6 +1844,11 @@
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 11016,
+          "name" : "CLIENT_NOT_FOUND",
+          "status" : "404"
+        } ],
         "x-eagle-risk" : "write"
       }
     },
@@ -1657,7 +1868,10 @@
         } ],
         "responses" : {
           "204" : {
-            "description" : "No Content"
+            "description" : "启用成功"
+          },
+          "404" : {
+            "description" : "CLIENT_NOT_FOUND(11016)"
           }
         },
         "summary" : "启用OAuth客户端",
@@ -1670,6 +1884,11 @@
           "roles" : [ ],
           "selfAllowed" : false
         },
+        "x-eagle-errors" : [ {
+          "code" : 11016,
+          "name" : "CLIENT_NOT_FOUND",
+          "status" : "404"
+        } ],
         "x-eagle-risk" : "write"
       }
     },

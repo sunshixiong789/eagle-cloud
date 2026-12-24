@@ -10,6 +10,7 @@ import com.eagle.system.userrole.interfaces.dto.response.AssignedRoleResponse;
 import com.eagle.system.userrole.interfaces.dto.response.UserResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -55,7 +56,11 @@ public class UserController {
      * 查询当前登录用户详情
      * <p>当前用户由 token 中的 accountId 解析，前端无需传 ID。filter chain 已强制登录。
      */
-    @Operation(summary = "查询当前用户详情", description = "返回当前登录用户的档案信息")
+    @Operation(summary = "查询当前用户详情", description = "返回当前登录用户的档案信息",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "查询成功"),
+                    @ApiResponse(responseCode = "404", description = "USER_NOT_FOUND(10001)")
+            })
     @GetMapping("/me")
     public UserResponse getCurrentUser(@AuthenticationPrincipal @Nullable EagleUser principal) {
         return UserResponse.of(userApplicationService.getCurrentUserByAccountId(requireAccountId(principal)));
@@ -64,7 +69,11 @@ public class UserController {
     /**
      * 更新当前登录用户档案
      */
-    @Operation(summary = "更新当前用户档案", description = "更新当前登录用户的基本信息")
+    @Operation(summary = "更新当前用户档案", description = "更新当前登录用户的基本信息",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "更新成功"),
+                    @ApiResponse(responseCode = "404", description = "USER_NOT_FOUND(10001)")
+            })
     @PutMapping("/me")
     public UserResponse updateCurrentUser(@AuthenticationPrincipal @Nullable EagleUser principal,
                                           @Valid @RequestBody UpdateProfileRequest request) {
@@ -83,7 +92,11 @@ public class UserController {
     /**
      * 更新用户档案信息
      */
-    @Operation(summary = "更新用户档案", description = "更新用户基本信息")
+    @Operation(summary = "更新用户档案", description = "更新用户基本信息",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "更新成功"),
+                    @ApiResponse(responseCode = "404", description = "USER_NOT_FOUND(10001)")
+            })
     @PutMapping("/{id}")
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public UserResponse updateUser(@Parameter(description = "用户ID") @PathVariable Long id,
@@ -94,7 +107,11 @@ public class UserController {
     /**
      * 根据 ID 查询用户详情
      */
-    @Operation(summary = "查询用户详情", description = "根据 ID 获取用户详细信息")
+    @Operation(summary = "查询用户详情", description = "根据 ID 获取用户详细信息",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "查询成功"),
+                    @ApiResponse(responseCode = "404", description = "USER_NOT_FOUND(10001)")
+            })
     @GetMapping("/{id}")
     @PreAuthorize("hasRole('admin')")
     public UserResponse getUserById(@Parameter(description = "用户ID") @PathVariable Long id) {
@@ -136,7 +153,13 @@ public class UserController {
      * @param id      用户 ID
      * @param request 分配角色请求
      */
-    @Operation(summary = "分配角色", description = "为用户分配角色")
+    @Operation(summary = "分配角色", description = "为用户分配角色",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "分配成功"),
+                    @ApiResponse(responseCode = "400", description = "MAX_ROLES_EXCEEDED(10013) / ADMIN_USER_PROTECTED(10014)"),
+                    @ApiResponse(responseCode = "403", description = "TENANT_CONTEXT_MISSING(17003) / TENANT_ROLE_SCOPE_MISMATCH(41013)"),
+                    @ApiResponse(responseCode = "404", description = "USER_NOT_FOUND(10001)")
+            })
     @PatchMapping("/{id}/roles")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('admin')")
@@ -151,7 +174,11 @@ public class UserController {
      * @param id 用户 ID
      * @return 已分配角色列表
      */
-    @Operation(summary = "获取用户已分配角色")
+    @Operation(summary = "获取用户已分配角色",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "查询成功"),
+                    @ApiResponse(responseCode = "404", description = "USER_NOT_FOUND(10001)")
+            })
     @GetMapping("/{id}/roles")
     @PreAuthorize("hasRole('admin')")
     public List<AssignedRoleResponse> getUserRoles(@Parameter(description = "用户ID") @PathVariable Long id) {

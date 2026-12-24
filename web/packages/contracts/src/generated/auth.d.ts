@@ -921,8 +921,15 @@ export interface operations {
             };
         };
         responses: {
-            /** @description No Content */
+            /** @description 修改成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ACCOUNT_NOT_FOUND(11022) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -946,8 +953,29 @@ export interface operations {
             };
         };
         responses: {
-            /** @description No Content */
+            /** @description 修改成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SMS_CODE_INVALID(11032) / PHONE_NOT_CHANGED(11050) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ACCOUNT_NOT_FOUND(11022) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PHONE_ALREADY_BOUND(11031) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -971,8 +999,41 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 绑定成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description SMS_CODE_INVALID(11032) / ACCOUNT_FROZEN(11038) / ACCOUNT_PHONE_ALREADY_SET(11033) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description ACCOUNT_NOT_FOUND(11022) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description PHONE_ALREADY_BOUND(11031) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -996,8 +1057,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 解冻成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ACCOUNT_NOT_FROZEN(11039) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ACCOUNT_NOT_FOUND(11022) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1047,8 +1122,26 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created */
+            /** @description 创建成功 */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BlacklistResponse"];
+                };
+            };
+            /** @description ACCOUNT_FREEZE_UNTIL_INVALID(11040) / ADMIN_ACCOUNT_PROTECTED(11045) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BlacklistResponse"];
+                };
+            };
+            /** @description BLACKLIST_DUPLICATE(11043) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1070,8 +1163,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 删除成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BLACKLIST_NOT_FOUND(11044) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1119,8 +1219,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created */
+            /** @description 创建成功 */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OAuthClientResponse"];
+                };
+            };
+            /** @description CLIENT_ID_EXISTS(11017) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1142,8 +1251,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 查询成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OAuthClientResponse"];
+                };
+            };
+            /** @description CLIENT_NOT_FOUND(11016) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1169,8 +1287,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 更新成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OAuthClientResponse"];
+                };
+            };
+            /** @description CLIENT_NOT_FOUND(11016) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1192,8 +1319,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 删除成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description CLIENT_NOT_FOUND(11016) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1213,8 +1347,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 禁用成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description CLIENT_NOT_FOUND(11016) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1234,8 +1375,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 启用成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description CLIENT_NOT_FOUND(11016) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -34,6 +34,7 @@ class ProjectTemplateExporterTest {
         write(repo, "Makefile", "dev:");
         write(repo, ".github/workflows/web-ci.yml", "name: Web");
         write(repo, ".github/workflows/ci.yml", "name: CI");
+        write(repo, ".ignore", "web/pnpm-lock.yaml\n");
         write(repo, ".agents/skills/eagle-web-module/SKILL.md", "# web");
         write(repo, "CLAUDE.md", "before<!-- fullstack:start -->\nweb\n<!-- fullstack:end -->after");
         write(repo, "AGENTS.md", "before<!-- fullstack:start -->Web\n<!-- fullstack:end -->after");
@@ -42,6 +43,7 @@ class ProjectTemplateExporterTest {
 
         assertFalse(Files.exists(out.resolve("web")));
         assertFalse(Files.exists(out.resolve("Makefile")));
+        assertFalse(Files.exists(out.resolve(".ignore")));
         assertFalse(Files.exists(out.resolve(".github/workflows/web-ci.yml")));
         assertFalse(Files.exists(out.resolve(".agents/skills/eagle-web-module/SKILL.md")));
         assertTrue(Files.exists(out.resolve(".github/workflows/ci.yml")));

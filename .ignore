@@ -1,0 +1,8 @@
+# AI / ripgrep / fd 检索降噪规则（不影响 Git 跟踪与构建）
+# 历史验收原始证据（查阅审计归档时请显式按路径读取）
+docs/architecture/verification/
+
+# 前端冗余 OpenAPI 快照与锁文件（查接口请优先读 web/contracts/API_INDEX.md 与 domains/*.md）
+web/contracts/openapi/
+web/packages/contracts/openapi/
+web/pnpm-lock.yaml

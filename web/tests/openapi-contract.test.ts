@@ -258,7 +258,8 @@ describe('OpenAPI 3.1 Contract Governance & MSW Schema Validation', () => {
       authenticated: true,
     });
 
-    // 校验所有对外端点均具备非空 summary，避免暴露裸类名/无摘要契约
+    // 校验所有对外端点均具备非空 summary，避免暴露裸类名/无摘要契约，并守护 x-eagle-errors 覆盖棘轮
+    let errorHintedEndpoints = 0;
     for (const [name, spec] of [
       ['auth', authSpec],
       ['system', systemSpec],
@@ -271,9 +272,13 @@ describe('OpenAPI 3.1 Contract Governance & MSW Schema Validation', () => {
             typeof op.summary === 'string' && op.summary.trim().length > 0,
             `${name} ${m.toUpperCase()} ${p} missing OpenAPI summary`,
           ).toBe(true);
+          if (Array.isArray(op['x-eagle-errors']) && op['x-eagle-errors'].length > 0) {
+            errorHintedEndpoints++;
+          }
         }
       }
     }
+    expect(errorHintedEndpoints).toBeGreaterThanOrEqual(60);
 
     // 校验 AI 契约索引与错误码常量真源
     expect(fs.existsSync(path.join(rootDir, 'contracts/API_INDEX.md'))).toBe(true);

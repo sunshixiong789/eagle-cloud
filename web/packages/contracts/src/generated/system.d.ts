@@ -2412,8 +2412,19 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 发布成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description ROLE_REQUIRED(30554) / TAG_UNAVAILABLE(30555) */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2436,8 +2447,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 撤回成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ANNOUNCEMENT_NOT_FOUND(30551) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2891,8 +2909,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 查询成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageTenantMemberResponse"];
+                };
+            };
+            /** @description TENANT_CONTEXT_MISSING(17003) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2915,8 +2942,44 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created */
+            /** @description 添加成功 */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TenantMemberResponse"];
+                };
+            };
+            /** @description TENANT_MEMBER_LIMIT_EXCEEDED(41011) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TenantMemberResponse"];
+                };
+            };
+            /** @description TENANT_CONTEXT_MISSING(17003) / TENANT_ROLE_SCOPE_MISMATCH(41013) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TenantMemberResponse"];
+                };
+            };
+            /** @description TENANT_NOT_FOUND(41001) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TenantMemberResponse"];
+                };
+            };
+            /** @description TENANT_MEMBER_ALREADY_EXISTS(41008) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2938,8 +3001,29 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 移除成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description TENANT_LAST_OWNER_PROTECTED(41010) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description TENANT_CONTEXT_MISSING(17003) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description TENANT_MEMBER_NOT_FOUND(41007) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2963,8 +3047,35 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 更新成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TenantMemberResponse"];
+                };
+            };
+            /** @description TENANT_LAST_OWNER_PROTECTED(41010) / TENANT_MEMBER_LIMIT_EXCEEDED(41011) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TenantMemberResponse"];
+                };
+            };
+            /** @description TENANT_CONTEXT_MISSING(17003) / TENANT_ROLE_SCOPE_MISMATCH(41013) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TenantMemberResponse"];
+                };
+            };
+            /** @description TENANT_MEMBER_NOT_FOUND(41007) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3090,8 +3201,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 查询成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TenantResponse"];
+                };
+            };
+            /** @description TENANT_NOT_FOUND(41001) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3117,8 +3237,26 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 更新成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TenantResponse"];
+                };
+            };
+            /** @description TENANT_NOT_FOUND(41001) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TenantResponse"];
+                };
+            };
+            /** @description TENANT_DOMAIN_EXISTS(41003) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3140,8 +3278,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 启用成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description TENANT_NOT_FOUND(41001) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3307,8 +3452,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 停用成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description DEFAULT_TENANT_PROTECTED(41006) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description TENANT_NOT_FOUND(41001) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3468,8 +3627,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created */
+            /** @description 创建成功 */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DictResponse"];
+                };
+            };
+            /** @description DICT_TYPE_INVALID(20010) */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3491,8 +3659,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 查询成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DictResponse"];
+                };
+            };
+            /** @description DICT_NOT_FOUND(20004) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3564,8 +3741,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created */
+            /** @description 创建成功 */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DictItemResponse"];
+                };
+            };
+            /** @description DICT_NOT_FOUND(20004) / DICT_ITEM_NOT_FOUND(20009) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3589,8 +3775,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 查询成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DictItemResponse"];
+                };
+            };
+            /** @description DICT_NOT_FOUND(20004) / DICT_ITEM_NOT_FOUND(20009) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3618,8 +3813,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 更新成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DictItemResponse"];
+                };
+            };
+            /** @description DICT_NOT_FOUND(20004) / DICT_ITEM_NOT_FOUND(20009) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3643,8 +3847,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 删除成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description DICT_NOT_FOUND(20004) / DICT_ITEM_NOT_FOUND(20009) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description DICT_ITEM_HAS_CHILDREN(20011) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3666,8 +3884,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 启用成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description DICT_NOT_FOUND(20004) / DICT_ITEM_NOT_FOUND(20009) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3689,8 +3914,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 禁用成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description DICT_NOT_FOUND(20004) / DICT_ITEM_NOT_FOUND(20009) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3710,8 +3942,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 查询成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DictResponse"];
+                };
+            };
+            /** @description DICT_NOT_FOUND(20004) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3737,8 +3978,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 更新成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DictResponse"];
+                };
+            };
+            /** @description DICT_NOT_FOUND(20004) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3760,8 +4010,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 删除成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description DICT_NOT_FOUND(20004) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3781,8 +4038,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 启用成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description DICT_NOT_FOUND(20004) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3802,8 +4066,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 禁用成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description DICT_NOT_FOUND(20004) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3987,8 +4258,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 标记成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MESSAGE_NOT_FOUND(30501) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4211,8 +4489,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 查询成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoleResponse"];
+                };
+            };
+            /** @description ROLE_NOT_FOUND(20002) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4238,8 +4525,26 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 更新成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoleResponse"];
+                };
+            };
+            /** @description ROLE_SYSTEM_PROTECTED(20003) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoleResponse"];
+                };
+            };
+            /** @description ROLE_NOT_FOUND(20002) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4334,8 +4639,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 禁用成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ROLE_SYSTEM_PROTECTED(20003) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ROLE_NOT_FOUND(20002) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4355,8 +4674,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No Content */
+            /** @description 启用成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ROLE_NOT_FOUND(20002) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4430,8 +4756,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 查询成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description USER_NOT_FOUND(10001) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4454,8 +4789,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 更新成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description USER_NOT_FOUND(10001) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4505,8 +4849,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 查询成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description USER_NOT_FOUND(10001) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4532,8 +4885,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 更新成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description USER_NOT_FOUND(10001) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4555,8 +4917,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description 查询成功 */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AssignedRoleResponse"][];
+                };
+            };
+            /** @description USER_NOT_FOUND(10001) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4582,8 +4953,29 @@ export interface operations {
             };
         };
         responses: {
-            /** @description No Content */
+            /** @description 分配成功 */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MAX_ROLES_EXCEEDED(10013) / ADMIN_USER_PROTECTED(10014) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description TENANT_CONTEXT_MISSING(17003) / TENANT_ROLE_SCOPE_MISMATCH(41013) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description USER_NOT_FOUND(10001) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

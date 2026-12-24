@@ -59,6 +59,9 @@ public class RoleController {
     }
 
     @Operation(summary = "更新角色", description = "更新指定角色信息")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "更新成功")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "ROLE_SYSTEM_PROTECTED(20003)")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "ROLE_NOT_FOUND(20002)")
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('admin')")
     public RoleResponse updateRole(@Parameter(description = "角色ID") @PathVariable Long id, @Valid @RequestBody UpdateRoleRequest request) {
@@ -78,6 +81,8 @@ public class RoleController {
     }
 
     @Operation(summary = "查询角色详情", description = "根据 ID 获取角色详细信息")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "查询成功")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "ROLE_NOT_FOUND(20002)")
     @GetMapping("/{id}")
     public RoleResponse getRoleById(@Parameter(description = "角色ID") @PathVariable Long id) {
         return RoleResponse.of(roleApplicationService.getRoleById(id));
@@ -112,6 +117,8 @@ public class RoleController {
     }
 
     @Operation(summary = "启用角色", description = "启用指定的角色")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "204", description = "启用成功")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "ROLE_NOT_FOUND(20002)")
     @PatchMapping("/{id}/enable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('admin')")
@@ -120,6 +127,9 @@ public class RoleController {
     }
 
     @Operation(summary = "禁用角色", description = "禁用指定的角色")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "204", description = "禁用成功")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "ROLE_SYSTEM_PROTECTED(20003)")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "ROLE_NOT_FOUND(20002)")
     @PatchMapping("/{id}/disable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('admin')")

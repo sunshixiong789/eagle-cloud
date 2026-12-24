@@ -9,6 +9,7 @@ import com.eagle.system.tenant.interfaces.dto.request.UpdateTenantMemberRolesReq
 import com.eagle.system.tenant.interfaces.dto.response.TenantMemberResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -46,7 +47,11 @@ public class TenantMemberController {
      * @param pageable 分页参数
      * @return 成员分页响应
      */
-    @Operation(summary = "查询当前租户成员列表", description = "分页查询当前租户上下文下的所有成员及其角色 ID")
+    @Operation(summary = "查询当前租户成员列表", description = "分页查询当前租户上下文下的所有成员及其角色 ID",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "查询成功"),
+                    @ApiResponse(responseCode = "403", description = "TENANT_CONTEXT_MISSING(17003)")
+            })
     @GetMapping
     public Page<TenantMemberResponse> listMembers(
             @ParameterObject
@@ -62,7 +67,14 @@ public class TenantMemberController {
      * @param request 添加成员请求
      * @return 新增成员响应
      */
-    @Operation(summary = "添加租户成员", description = "将指定认证账号加入当前租户并绑定角色")
+    @Operation(summary = "添加租户成员", description = "将指定认证账号加入当前租户并绑定角色",
+            responses = {
+                    @ApiResponse(responseCode = "201", description = "添加成功"),
+                    @ApiResponse(responseCode = "400", description = "TENANT_MEMBER_LIMIT_EXCEEDED(41011)"),
+                    @ApiResponse(responseCode = "403", description = "TENANT_CONTEXT_MISSING(17003) / TENANT_ROLE_SCOPE_MISMATCH(41013)"),
+                    @ApiResponse(responseCode = "404", description = "TENANT_NOT_FOUND(41001)"),
+                    @ApiResponse(responseCode = "409", description = "TENANT_MEMBER_ALREADY_EXISTS(41008)")
+            })
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public TenantMemberResponse addMember(@Valid @RequestBody AddTenantMemberRequest request) {
@@ -77,7 +89,13 @@ public class TenantMemberController {
      * @param request   更新角色请求
      * @return 更新后的成员响应
      */
-    @Operation(summary = "更新租户成员角色", description = "替换成员在当前租户内的角色集合并可选调整 Owner 标识")
+    @Operation(summary = "更新租户成员角色", description = "替换成员在当前租户内的角色集合并可选调整 Owner 标识",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "更新成功"),
+                    @ApiResponse(responseCode = "400", description = "TENANT_LAST_OWNER_PROTECTED(41010) / TENANT_MEMBER_LIMIT_EXCEEDED(41011)"),
+                    @ApiResponse(responseCode = "403", description = "TENANT_CONTEXT_MISSING(17003) / TENANT_ROLE_SCOPE_MISMATCH(41013)"),
+                    @ApiResponse(responseCode = "404", description = "TENANT_MEMBER_NOT_FOUND(41007)")
+            })
     @PutMapping("/{accountId}/roles")
     public TenantMemberResponse updateMemberRoles(
             @Parameter(description = "认证账号 ID") @PathVariable Long accountId,
@@ -92,7 +110,13 @@ public class TenantMemberController {
      *
      * @param accountId 认证账号 ID
      */
-    @Operation(summary = "移除租户成员", description = "将指定账号移出当前租户（禁止移除最后一名活跃 Owner）")
+    @Operation(summary = "移除租户成员", description = "将指定账号移出当前租户（禁止移除最后一名活跃 Owner）",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "移除成功"),
+                    @ApiResponse(responseCode = "400", description = "TENANT_LAST_OWNER_PROTECTED(41010)"),
+                    @ApiResponse(responseCode = "403", description = "TENANT_CONTEXT_MISSING(17003)"),
+                    @ApiResponse(responseCode = "404", description = "TENANT_MEMBER_NOT_FOUND(41007)")
+            })
     @DeleteMapping("/{accountId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void removeMember(@Parameter(description = "认证账号 ID") @PathVariable Long accountId) {

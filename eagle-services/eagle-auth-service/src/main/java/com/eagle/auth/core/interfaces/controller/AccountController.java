@@ -96,7 +96,13 @@ public class AccountController {
     }
 
     @Operation(summary = "绑定手机号",
-            description = "验证手机号后绑定到当前账号，手机号已被其他账号使用时返回冲突")
+            description = "验证手机号后绑定到当前账号，手机号已被其他账号使用时返回冲突",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "绑定成功"),
+                    @ApiResponse(responseCode = "400", description = "SMS_CODE_INVALID(11032) / ACCOUNT_FROZEN(11038) / ACCOUNT_PHONE_ALREADY_SET(11033)"),
+                    @ApiResponse(responseCode = "404", description = "ACCOUNT_NOT_FOUND(11022)"),
+                    @ApiResponse(responseCode = "409", description = "PHONE_ALREADY_BOUND(11031)")
+            })
     @PostMapping("/{accountId}/phone")
     @PreAuthorize("#accountId == authentication.principal.id")
     public Map<String, Boolean> bindPhone(
@@ -107,7 +113,13 @@ public class AccountController {
         return Map.of("merged", false);
     }
 
-    @Operation(summary = "修改手机号")
+    @Operation(summary = "修改手机号",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "修改成功"),
+                    @ApiResponse(responseCode = "400", description = "SMS_CODE_INVALID(11032) / PHONE_NOT_CHANGED(11050)"),
+                    @ApiResponse(responseCode = "404", description = "ACCOUNT_NOT_FOUND(11022)"),
+                    @ApiResponse(responseCode = "409", description = "PHONE_ALREADY_BOUND(11031)")
+            })
     @PutMapping("/{accountId}/phone")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("#accountId == authentication.principal.id")
@@ -116,7 +128,11 @@ public class AccountController {
         accountApplicationService.changePhone(accountId, request.phone(), request.code());
     }
 
-    @Operation(summary = "修改密码")
+    @Operation(summary = "修改密码",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "修改成功"),
+                    @ApiResponse(responseCode = "404", description = "ACCOUNT_NOT_FOUND(11022)")
+            })
     @PutMapping("/{accountId}/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("#accountId == authentication.principal.id")
@@ -145,7 +161,12 @@ public class AccountController {
                         operatorName));
     }
 
-    @Operation(summary = "解冻账号")
+    @Operation(summary = "解冻账号",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "解冻成功"),
+                    @ApiResponse(responseCode = "400", description = "ACCOUNT_NOT_FROZEN(11039)"),
+                    @ApiResponse(responseCode = "404", description = "ACCOUNT_NOT_FOUND(11022)")
+            })
     @PatchMapping("/{accountId}/unfreeze")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")

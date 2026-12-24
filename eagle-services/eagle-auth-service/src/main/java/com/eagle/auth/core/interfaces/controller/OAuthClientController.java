@@ -6,6 +6,7 @@ import com.eagle.auth.core.interfaces.dto.request.UpdateOAuthClientRequest;
 import com.eagle.auth.core.interfaces.dto.response.OAuthClientResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -39,7 +40,11 @@ public class OAuthClientController {
 
     private final OAuthClientApplicationService oAuthClientApplicationService;
 
-    @Operation(summary = "创建OAuth客户端", description = "创建新的 OAuth2 客户端")
+    @Operation(summary = "创建OAuth客户端", description = "创建新的 OAuth2 客户端",
+            responses = {
+                    @ApiResponse(responseCode = "201", description = "创建成功"),
+                    @ApiResponse(responseCode = "409", description = "CLIENT_ID_EXISTS(11017)")
+            })
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
@@ -47,7 +52,11 @@ public class OAuthClientController {
         return OAuthClientResponse.of(oAuthClientApplicationService.createClient(request.toCommand()));
     }
 
-    @Operation(summary = "更新OAuth客户端", description = "更新指定 OAuth2 客户端配置")
+    @Operation(summary = "更新OAuth客户端", description = "更新指定 OAuth2 客户端配置",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "更新成功"),
+                    @ApiResponse(responseCode = "404", description = "CLIENT_NOT_FOUND(11016)")
+            })
     @PutMapping("/{id}")
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public OAuthClientResponse updateClient(@Parameter(description = "客户端ID") @PathVariable Long id,
@@ -55,7 +64,11 @@ public class OAuthClientController {
         return OAuthClientResponse.of(oAuthClientApplicationService.updateClient(id, request.toCommand()));
     }
 
-    @Operation(summary = "删除OAuth客户端", description = "删除指定 OAuth2 客户端")
+    @Operation(summary = "删除OAuth客户端", description = "删除指定 OAuth2 客户端",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "删除成功"),
+                    @ApiResponse(responseCode = "404", description = "CLIENT_NOT_FOUND(11016)")
+            })
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
@@ -63,7 +76,11 @@ public class OAuthClientController {
         oAuthClientApplicationService.deleteClient(id);
     }
 
-    @Operation(summary = "查询OAuth客户端详情", description = "根据 ID 获取 OAuth2 客户端详细信息")
+    @Operation(summary = "查询OAuth客户端详情", description = "根据 ID 获取 OAuth2 客户端详细信息",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "查询成功"),
+                    @ApiResponse(responseCode = "404", description = "CLIENT_NOT_FOUND(11016)")
+            })
     @GetMapping("/{id}")
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
     public OAuthClientResponse getClientById(@Parameter(description = "客户端ID") @PathVariable Long id) {
@@ -79,7 +96,11 @@ public class OAuthClientController {
         return oAuthClientApplicationService.queryClients(pageable).map(OAuthClientResponse::of);
     }
 
-    @Operation(summary = "启用OAuth客户端", description = "启用指定的 OAuth2 客户端")
+    @Operation(summary = "启用OAuth客户端", description = "启用指定的 OAuth2 客户端",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "启用成功"),
+                    @ApiResponse(responseCode = "404", description = "CLIENT_NOT_FOUND(11016)")
+            })
     @PatchMapping("/{id}/enable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")
@@ -87,7 +108,11 @@ public class OAuthClientController {
         oAuthClientApplicationService.enableClient(id);
     }
 
-    @Operation(summary = "禁用OAuth客户端", description = "禁用指定的 OAuth2 客户端")
+    @Operation(summary = "禁用OAuth客户端", description = "禁用指定的 OAuth2 客户端",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "禁用成功"),
+                    @ApiResponse(responseCode = "404", description = "CLIENT_NOT_FOUND(11016)")
+            })
     @PatchMapping("/{id}/disable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("@eagleAuthz.isPlatformAdmin()")

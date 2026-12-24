@@ -5,5 +5,5 @@
 | OperationId | Method & Gateway Path | Summary | Auth | Flags | Request → Response | Errors |
 | --- | --- | --- | --- | --- | --- | --- |
 | `query` | `GET /auth/admin/blacklist` | 查询黑名单（分页） | platformAdmin | risk:read, paged(0-based) | query(type, value, page, size, sort) → PageBlacklistResponse | — |
-| `add` | `POST /auth/admin/blacklist` | 新增黑名单条目 | platformAdmin | risk:write | AddBlacklistRequest → BlacklistResponse | — |
-| `remove` | `DELETE /auth/admin/blacklist/{id}` | 删除黑名单条目 | platformAdmin | risk:destructive | — → 204 void | — |
+| `add` | `POST /auth/admin/blacklist` | 新增黑名单条目 | platformAdmin | risk:write | AddBlacklistRequest → BlacklistResponse | `ACCOUNT_FREEZE_UNTIL_INVALID(11040)`, `BLACKLIST_DUPLICATE(11043)`, `ADMIN_ACCOUNT_PROTECTED(11045)` |
+| `remove` | `DELETE /auth/admin/blacklist/{id}` | 删除黑名单条目 | platformAdmin | risk:destructive | — → 204 void | `BLACKLIST_NOT_FOUND(11044)` |

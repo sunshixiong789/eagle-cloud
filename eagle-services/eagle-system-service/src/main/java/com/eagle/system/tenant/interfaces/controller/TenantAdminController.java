@@ -113,7 +113,11 @@ public class TenantAdminController {
      * @param tenantId 租户业务编码
      * @return 租户响应
      */
-    @Operation(summary = "查询租户详情", description = "按租户业务编码获取租户详细信息")
+    @Operation(summary = "查询租户详情", description = "按租户业务编码获取租户详细信息",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "查询成功"),
+                    @ApiResponse(responseCode = "404", description = "TENANT_NOT_FOUND(41001)")
+            })
     @GetMapping("/{tenantId}")
     public TenantResponse getTenant(@Parameter(description = "租户业务编码") @PathVariable String tenantId) {
         return TenantResponse.of(tenantApplicationService.getTenant(tenantId));
@@ -126,7 +130,12 @@ public class TenantAdminController {
      * @param request  更新请求
      * @return 更新后的租户响应
      */
-    @Operation(summary = "更新租户信息", description = "修改租户名称、域名、联系人、有效期或成员配额")
+    @Operation(summary = "更新租户信息", description = "修改租户名称、域名、联系人、有效期或成员配额",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "更新成功"),
+                    @ApiResponse(responseCode = "404", description = "TENANT_NOT_FOUND(41001)"),
+                    @ApiResponse(responseCode = "409", description = "TENANT_DOMAIN_EXISTS(41003)")
+            })
     @PutMapping("/{tenantId}")
     public TenantResponse updateTenant(
             @Parameter(description = "租户业务编码") @PathVariable String tenantId,
@@ -139,7 +148,12 @@ public class TenantAdminController {
      *
      * @param tenantId 租户业务编码
      */
-    @Operation(summary = "停用租户", description = "停用指定业务租户（默认租户 0 受保护）")
+    @Operation(summary = "停用租户", description = "停用指定业务租户（默认租户 0 受保护）",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "停用成功"),
+                    @ApiResponse(responseCode = "400", description = "DEFAULT_TENANT_PROTECTED(41006)"),
+                    @ApiResponse(responseCode = "404", description = "TENANT_NOT_FOUND(41001)")
+            })
     @PostMapping("/{tenantId}/suspend")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void suspendTenant(@Parameter(description = "租户业务编码") @PathVariable String tenantId) {
@@ -151,7 +165,11 @@ public class TenantAdminController {
      *
      * @param tenantId 租户业务编码
      */
-    @Operation(summary = "启用租户", description = "恢复启用已停用的租户")
+    @Operation(summary = "启用租户", description = "恢复启用已停用的租户",
+            responses = {
+                    @ApiResponse(responseCode = "204", description = "启用成功"),
+                    @ApiResponse(responseCode = "404", description = "TENANT_NOT_FOUND(41001)")
+            })
     @PostMapping("/{tenantId}/activate")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void activateTenant(@Parameter(description = "租户业务编码") @PathVariable String tenantId) {

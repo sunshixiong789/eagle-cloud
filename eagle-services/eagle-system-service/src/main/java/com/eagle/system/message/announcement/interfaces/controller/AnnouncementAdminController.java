@@ -4,6 +4,7 @@ import com.eagle.system.message.announcement.application.service.AnnouncementAdm
 import com.eagle.system.message.announcement.interfaces.dto.AnnouncementAdminView;
 import com.eagle.system.message.announcement.interfaces.dto.PublishAnnouncementRequest;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,13 +35,21 @@ public class AnnouncementAdminController {
 
     private final AnnouncementAdminApplicationService adminService;
 
-    @Operation(summary = "发布公告（持久化 + 失效缓存 + 触发跨实例 WebSocket 广播）")
+    @Operation(summary = "发布公告（持久化 + 失效缓存 + 触发跨实例 WebSocket 广播）",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "发布成功"),
+                    @ApiResponse(responseCode = "400", description = "ROLE_REQUIRED(30554) / TAG_UNAVAILABLE(30555)")
+            })
     @PostMapping
     public Map<String, Long> publish(@Valid @RequestBody PublishAnnouncementRequest request) {
         return Map.of("id", adminService.publish(request.toCommand()).getId());
     }
 
-    @Operation(summary = "撤回公告（逻辑删除 + 失效缓存）")
+    @Operation(summary = "撤回公告（逻辑删除 + 失效缓存）",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "撤回成功"),
+                    @ApiResponse(responseCode = "404", description = "ANNOUNCEMENT_NOT_FOUND(30551)")
+            })
     @DeleteMapping("/{id}")
     public void revoke(@PathVariable Long id) {
         adminService.revoke(id);

@@ -4,6 +4,7 @@ import com.eagle.resource.server.util.SecurityUtils;
 import com.eagle.system.message.application.service.MessageQueryApplicationService;
 import com.eagle.system.message.interfaces.dto.UserMessageResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -48,7 +49,11 @@ public class UserMessageController {
         return Map.of("count", messageQueryApplicationService.countUnread(userId));
     }
 
-    @Operation(summary = "标记单条已读")
+    @Operation(summary = "标记单条已读",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "标记成功"),
+                    @ApiResponse(responseCode = "404", description = "MESSAGE_NOT_FOUND(30501)")
+            })
     @PatchMapping("/{id}/read")
     public void markRead(@PathVariable Long id) {
         Long userId = requireUserId();
