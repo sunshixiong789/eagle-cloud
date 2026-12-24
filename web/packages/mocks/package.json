@@ -1,0 +1,24 @@
+{
+  "name": "@eagle/mocks",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./browser": "./src/browser.ts",
+    "./server": "./src/server.ts",
+    "./handlers": "./src/handlers.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@eagle/api-sdk": "workspace:*",
+    "@eagle/core": "workspace:*",
+    "msw": "catalog:"
+  },
+  "devDependencies": {
+    "@eagle/config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "name": "eagle-cloud-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Eagle Cloud 前端微服务开发框架底座（Monorepo + Rsbuild + Module Federation 2.0 + Ant Design v6 + Tailwind CSS v4）",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @eagle/shell dev",
+    "dev:mf": "PUBLIC_ENABLE_REMOTE_MF=true turbo run dev --parallel --filter=@eagle/shell --filter=@eagle/ops-remote",
+    "build": "turbo run build",
+    "build:packages": "turbo run build:pkg",
+    "build:shell": "pnpm --filter @eagle/shell build",
+    "build:remotes": "pnpm --filter @eagle/ops-remote build",
+    "typecheck": "tsc --noEmit -p tsconfig.json && turbo run typecheck",
+    "lint": "biome check --error-on-warnings .",
+    "lint:antd": "antd lint ./apps && antd lint ./modules && antd lint ./packages",
+    "lint:fix": "biome check --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:arch": "vitest run tests/architecture-boundary.test.ts",
+    "test:e2e": "playwright test e2e/smoke.spec.ts e2e/resilience-and-auth.spec.ts",
+    "test:e2e:live": "EAGLE_LIVE_BACKEND=true playwright test e2e/live-backend.spec.ts",
+    "test:e2e:all": "playwright test",
+    "test:visual": "playwright test e2e/visual-regression.spec.ts",
+    "test:visual:update": "playwright test e2e/visual-regression.spec.ts --update-snapshots",
+    "check:backend": "node scripts/verify-backend.mjs",
+    "check": "pnpm gen:api --check && pnpm lint && pnpm run lint:antd && pnpm typecheck && pnpm test && pnpm build",
+    "scaffold:module": "node scripts/scaffold-module.mjs",
+    "export:template": "node scripts/export-project-template.mjs",
+    "publish:static:dry": "node deploy/scripts/publish-static.mjs --dir=apps/shell/dist --dry-run",
+    "gen:api": "node scripts/generate-api-sdk.mjs",
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
+    "changeset": "changeset",
+    "release:packages": "pnpm build:packages && changeset publish"
+  },
+  "devDependencies": {
+    "@ant-design/cli": "catalog:",
+    "@biomejs/biome": "catalog:",
+    "@changesets/cli": "catalog:",
+    "@eagle/mocks": "workspace:*",
+    "@playwright/test": "catalog:",
+    "@rsbuild/plugin-react": "catalog:",
+    "@rslib/core": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "happy-dom": "catalog:",
+    "msw": "catalog:",
+    "openapi-typescript": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-router": "catalog:",
+    "turbo": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "msw": {
+    "workerDirectory": [
+      "apps/shell/public",
+      "apps/ops-remote/public"
+    ]
+  }
+}

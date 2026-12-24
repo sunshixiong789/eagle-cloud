@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+
+# Eagle Cloud Web Pre-Commit Guard
+# 1. 阻断意外提交本地敏感文件与明文私钥/密钥
+staged_files=$(git diff --cached --name-only --diff-filter=ACMR)
+if [ -z "$staged_files" ]; then
+  exit 0
+fi
+
+for f in $staged_files; do
+  case "$f" in
+    .env|.env.local|.env.*.local|*.pem|*.key|*.p12)
+      echo "❌ [pre-commit] 禁止提交敏感文件：$f"
+      exit 1
+      ;;
+  esac
+done
+
+if git diff --cached --no-color | grep -Eq 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{20,}'; then
+  echo "❌ [pre-commit] 检测到疑似私钥或 API 密钥明文，已拦截提交。"
+  exit 1
+fi
+
+# 2. 对暂存文件执行 Biome 零告警检查
+pnpm exec biome check --error-on-warnings --staged
+
+# 3. 契约漂移与架构反模式快速门禁
+pnpm gen:api --check
+pnpm test:arch

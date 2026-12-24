@@ -1,0 +1,10 @@
+# 安全响应头（Modern Web Guidance 基线）
+# 由 entrypoint.sh 经 envsubst 渲染至 /etc/nginx/conf.d/security-headers.inc，
+# 并在 server 及所有包含 add_header 的 location 中统一 include，防止 Nginx 覆盖继承导致 CSP 丢失。
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-Frame-Options "DENY" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Permissions-Policy "camera=(), geolocation=(), microphone=()" always;
+add_header Cross-Origin-Opener-Policy "same-origin-allow-popups" always;
+add_header Cross-Origin-Resource-Policy "same-origin" always;
+add_header Content-Security-Policy "default-src 'self'; script-src 'self' ${EAGLE_CSP_SCRIPT_SRC}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ws: wss: ${EAGLE_CSP_CONNECT_SRC}; object-src 'none'; base-uri 'none'; frame-ancestors 'none';" always;

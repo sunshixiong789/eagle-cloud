@@ -1,0 +1,26 @@
+export const systemLocales = {
+  'zh-CN': {
+    'system.menu.group': '系统工作台',
+    'system.menu.dashboard': '运行总览',
+    'system.menu.users': '用户管理',
+    'system.menu.roles': '角色权限',
+    'system.menu.tenants': '多租户治理',
+    'system.menu.dicts': '数据字典',
+    'system.menu.logs': '审计日志',
+    'system.menu.files': '文件中心',
+    'system.menu.announcements': '公告管理',
+    'system.menu.profile': '个人中心',
+  },
+  'en-US': {
+    'system.menu.group': 'System Hub',
+    'system.menu.dashboard': 'Overview',
+    'system.menu.users': 'Users',
+    'system.menu.roles': 'Roles & Access',
+    'system.menu.tenants': 'Tenants & Members',
+    'system.menu.dicts': 'Dictionaries',
+    'system.menu.logs': 'Audit Logs',
+    'system.menu.files': 'File Storage',
+    'system.menu.announcements': 'Announcements',
+    'system.menu.profile': 'Profile & Security',
+  },
+};

@@ -1,0 +1,69 @@
+{
+  "name": "@eagle/core",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./auth": "./src/auth/index.ts",
+    "./http": "./src/http/index.ts",
+    "./module": "./src/module/index.ts",
+    "./realtime": "./src/realtime/index.ts",
+    "./telemetry": "./src/telemetry/index.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./auth": {
+        "types": "./dist/auth/index.d.ts",
+        "import": "./dist/auth.js"
+      },
+      "./http": {
+        "types": "./dist/http/index.d.ts",
+        "import": "./dist/http.js"
+      },
+      "./module": {
+        "types": "./dist/module/index.d.ts",
+        "import": "./dist/module.js"
+      },
+      "./realtime": {
+        "types": "./dist/realtime/index.d.ts",
+        "import": "./dist/realtime.js"
+      },
+      "./telemetry": {
+        "types": "./dist/telemetry/index.d.ts",
+        "import": "./dist/telemetry.js"
+      }
+    }
+  },
+  "scripts": {
+    "build:pkg": "rslib build",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@module-federation/enhanced": "catalog:",
+    "@stomp/stompjs": "catalog:",
+    "i18next": "catalog:",
+    "react-i18next": "catalog:",
+    "zod": "catalog:",
+    "zustand": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-router": "^8.0.0"
+  },
+  "devDependencies": {
+    "@eagle/config": "workspace:*",
+    "@types/react": "catalog:",
+    "react": "catalog:",
+    "react-router": "catalog:",
+    "typescript": "catalog:"
+  }
+}

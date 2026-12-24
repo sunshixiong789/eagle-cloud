@@ -1,0 +1,159 @@
+name: Eagle Cloud Web CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  schedule:
+    # 每周一 UTC 02:00 定时安全巡检（对齐后端 eagle-cloud CI）
+    - cron: "0 2 * * 1"
+
+concurrency:
+  group: eagle-web-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gate:
+    if: ${{ github.event_name != 'schedule' }}
+    name: Lint, Contract, Typecheck, Test & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Full Quality Gate (contract + lint + antd + typecheck + test + build)
+        run: pnpm check
+
+      - name: Verify Core & SDK Coverage Thresholds
+        run: pnpm test:coverage
+
+      - name: Verify package library builds (rslib)
+        run: pnpm build:packages
+
+      - name: Verify static publish cache plan (dry-run)
+        run: node deploy/scripts/publish-static.mjs --dir=apps/shell/dist --dry-run
+
+      - name: Verify project template export & full check inside exported repo
+        run: |
+          node scripts/export-project-template.mjs --name=ci-verify-web --title="CI Verify" --target=/tmp/ci-verify-web --overwrite
+          cd /tmp/ci-verify-web
+          pnpm install --no-frozen-lockfile
+          pnpm gen:api --check && pnpm lint && pnpm typecheck && pnpm test:arch
+
+  security-scan:
+    name: Secret & Dependency Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run Trivy secret scan (blocking)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          scanners: "secret"
+          format: "table"
+          exit-code: "1"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Run pnpm dependency audit (high/critical)
+        run: pnpm audit --registry=https://registry.npmjs.org --audit-level=high
+
+      - name: Run Trivy vulnerability & misconfig scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: "fs"
+          scan-ref: "."
+          scanners: "vuln,misconfig"
+          severity: "HIGH,CRITICAL"
+          format: "sarif"
+          output: "trivy-results.sarif"
+          exit-code: "0"
+
+      - name: Upload Trivy scan results to GitHub Security
+        if: ${{ always() && hashFiles('trivy-results.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: "trivy-results.sarif"
+          category: "trivy-fs"
+
+  e2e-smoke:
+    if: ${{ github.event_name != 'schedule' }}
+    name: Playwright E2E Smoke
+    runs-on: ubuntu-latest
+    needs: quality-gate
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright E2E Smoke Tests
+        run: pnpm test:e2e
+
+      - name: Run Linux Visual Regression (when Linux baselines exist)
+        run: |
+          if [ -d e2e/__snapshots__/linux ]; then
+            pnpm test:visual
+          else
+            echo "Skipping visual regression on Linux CI: e2e/__snapshots__/linux baselines not generated yet."
+          fi
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "paths": {
+      "@eagle/config/rsbuild-preset": ["./packages/config/src/rsbuild-preset.ts"],
+      "@eagle/core/auth": ["./packages/core/src/auth/index.ts"],
+      "@eagle/core/http": ["./packages/core/src/http/index.ts"],
+      "@eagle/core/module": ["./packages/core/src/module/index.ts"],
+      "@eagle/core/realtime": ["./packages/core/src/realtime/index.ts"],
+      "@eagle/core/telemetry": ["./packages/core/src/telemetry/index.ts"],
+      "@eagle/core": ["./packages/core/src/index.ts"],
+      "@eagle/api-sdk": ["./packages/api-sdk/src/index.ts"],
+      "@eagle/ui/chart": ["./packages/ui/src/chart.ts"],
+      "@eagle/ui": ["./packages/ui/src/index.ts"],
+      "@eagle/ai": ["./packages/ai/src/index.ts"],
+      "@eagle/mocks/browser": ["./packages/mocks/src/browser.ts"],
+      "@eagle/mocks/server": ["./packages/mocks/src/server.ts"],
+      "@eagle/mocks/handlers": ["./packages/mocks/src/handlers.ts"],
+      "@eagle/mocks": ["./packages/mocks/src/index.ts"]
+    }
+  },
+  "include": [
+    "playwright.config.ts",
+    "vitest.config.ts",
+    "apps/shell/src/env.d.ts",
+    "e2e/**/*.ts",
+    "tests/**/*.ts",
+    "tests/**/*.tsx"
+  ]
+}

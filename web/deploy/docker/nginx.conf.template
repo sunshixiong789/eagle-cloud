@@ -1,0 +1,98 @@
+server {
+    listen 8080;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # 对齐后端 oss-minio.md：入口代理上限至少为业务文件上限(默认8M) + 2M 表单开销
+    client_max_body_size ${EAGLE_MAX_UPLOAD_MB};
+
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml image/svg+xml;
+
+    # 安全响应头（Modern Web Guidance 基线，由独立片段引入以保证所有 location 一致继承）
+    include /etc/nginx/conf.d/security-headers.inc;
+
+    location = /healthz {
+        access_log off;
+        include /etc/nginx/conf.d/security-headers.inc;
+        add_header Content-Type text/plain;
+        return 200 "ok\n";
+    }
+
+    # 容器运行期生成的 /env-config.js（隔离在 /tmp/eagle-runtime，兼容 K8s readOnlyRootFilesystem）
+    location = /env-config.js {
+        include /etc/nginx/conf.d/security-headers.inc;
+        default_type application/javascript;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        add_header Pragma "no-cache" always;
+        alias /tmp/eagle-runtime/env-config.js;
+    }
+
+    # SPA 入口、主题初始化脚本与 MF 2.0 Manifest 严禁浏览器/CDN 强缓存
+    location ~* ^/(index\.html|theme-init\.js|mf-manifest\.json|mf-stats\.json|remotes\.json)$ {
+        include /etc/nginx/conf.d/security-headers.inc;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        add_header Pragma "no-cache" always;
+        try_files $uri =404;
+    }
+
+    # 带内容哈希的静态资源启用 1 年不可变长缓存
+    location /static/ {
+        include /etc/nginx/conf.d/security-headers.inc;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # STOMP WebSocket 实时消息通道（对齐 eagle-services/docs/websocket.md）
+    location /system/ws-stomp {
+        proxy_pass ${EAGLE_GATEWAY_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # 后端网关反代（对齐 packages/config/src/rsbuild-preset.ts；流式 AI SSE 自动关闭缓冲）
+    # 浏览器刷新 SPA 页面（Accept 含 text/html）走 /index.html，仅 API 请求转发至网关
+    location ~ ^/(system|auth)(/|$) {
+        if ($http_accept ~* "text/html") {
+            rewrite ^ /index.html last;
+        }
+        proxy_pass ${EAGLE_GATEWAY_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+    }
+
+    # 协议固定路径：OAuth2 / OIDC（含 /connect/logout）/ 账号与短信公开接口（生产不暴露 /v3/api-docs）
+    location ~ ^/(oauth2|\.well-known|userinfo|logout|connect|accounts|sms)(/|$) {
+        proxy_pass ${EAGLE_GATEWAY_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+    }
+
+    # SPA History 模式兜底
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

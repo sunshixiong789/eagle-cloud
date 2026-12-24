@@ -1,0 +1,32 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "tui",
+  "globalEnv": [
+    "PUBLIC_GATEWAY_URL",
+    "PUBLIC_OAUTH_CLIENT_ID",
+    "PUBLIC_ENABLE_MOCK",
+    "PUBLIC_ENABLE_REMOTE_MF",
+    "PUBLIC_OPS_REMOTE_ENTRY",
+    "PUBLIC_ENABLE_AI",
+    "PUBLIC_AI_ENDPOINT",
+    "PUBLIC_TELEMETRY_ENDPOINT"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", "@mf-types/**"]
+    },
+    "build:pkg": {
+      "dependsOn": ["^build:pkg"],
+      "outputs": ["dist/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    }
+  }
+}

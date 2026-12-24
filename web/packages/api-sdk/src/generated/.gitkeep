@@ -1,0 +1,1 @@
+# 执行 `pnpm gen:api` 后，OpenAPI 自动生成的 TypeScript 契约将输出至此目录（auth.d.ts / system.d.ts）
