@@ -14,24 +14,25 @@ Consul 注册名 **`system`**。compose 默认监听 `:8082`；基线 yml 未注
 - **站内消息 / 公告**：消费通用 topic 落库，在线用户走 WebSocket 推送
 - **跨服务**：消费 auth 的账号集成事件；通过 RestClient 调 auth 内部 API；反向暴露授权查询给 auth 拼 JWT claims
 
-## 模块划分（Spring Modulith）
+## 模块划分（Spring Modulith 9 模块）
 
-包根 `com.eagle.system`，启动类 `EagleSystemApplication`。
+包根 `com.eagle.system`，启动类 `EagleSystemApplication`。详细端口与协作约定见 [服务模块地图](../docs/service-modules.md)。
 
 | 模块 | 包路径 | 职责 | allowedDependencies |
 |---|---|---|---|
-| **base** | `com.eagle.system.base` | 服务安全、共享 Auth 客户端、死信存储 | `userrole::port`、`log::dead-letter`、`operations::port` |
-| **userrole** | `com.eagle.system.userrole` | 用户资料、角色管理与授权查询 | `log::query`、`operations::port` |
-| **operations** | `com.eagle.system.operations` | 看板、服务状态、在线用户管理 | `log::query` |
-| **log** | `com.eagle.system.log` | 系统日志、登录日志、审计记录 | `{}`（完全隔离） |
-| **dictionary** | `com.eagle.system.dictionary` | 字典与字典项管理 | `{}`（完全隔离） |
-| **file** | `com.eagle.system.file` | 文件元数据与对象存储 | 未声明 |
-| **message** | `com.eagle.system.message` | 站内信 + 公告 | `{}`（完全隔离） |
-| **realtime** | `com.eagle.system.realtime` | STOMP 长连接、聊天、跨实例消息投递 | `message::realtime-push` |
+| **userrole** | `com.eagle.system.userrole` | 用户档案、角色定义、授权快照、认证账号查询 ACL | `base::dead-letter`、`log::query`、`tenant::query`、`tenant::command`、`tenant::port` |
+| **tenant** | `com.eagle.system.tenant` | 多租户主数据、成员资格、角色权威归属（`TenantMember`）与租户邀请 | `{}`（完全隔离，对外暴露 `query`/`command`/`event`/`port`） |
+| **log** | `com.eagle.system.log` | 系统操作日志、登录日志、统计趋势与审计记录 | `base::dead-letter` |
+| **operations** | `com.eagle.system.operations` | 运营看板、服务状态探测 ACL、在线会话监控与强退 ACL | `log::query`、`userrole::query` |
+| **message** | `com.eagle.system.message` | 通用站内消息中心（消费 `user_message_send`）与公告管理 | `tenant::query` |
+| **realtime** | `com.eagle.system.realtime` | STOMP 长连接、聊天入口与 Redis 集群广播 | `message::event`、`message::announcement-event` |
+| **file** | `com.eagle.system.file` | 文件元数据管理、本地 / MinIO 对象存储上传下载与软删除 | `userrole::query`、`tenant::query` |
+| **dictionary** | `com.eagle.system.dictionary` | 数据字典与字典项管理 | `{}`（完全隔离） |
+| **base** | `com.eagle.system.base` | 服务级安全配置与共享死信持久化存储（`dead-letter`） | `{}`（完全隔离） |
 
-模块边界由 `package-info.java` 的 `@ApplicationModule` 声明，CI 通过 `ModulithArchitectureTest` + `LayeredArchitectureTest` 静态校验。
+模块边界由各模块 `package-info.java` 的 `@ApplicationModule` 声明，CI 通过 `ModulithArchitectureTest` + `LayeredArchitectureTest` 无豁免静态校验。
 
-`message` 通过出站 Port 请求投递，由 `realtime` 提供适配。其他服务往 `user_message_send` 发布集成事件即可发送站内信。
+`message` 通过 `@NamedInterface("event")` / `"announcement-event"` 发布领域事件，`realtime` 订阅并执行 WebSocket 推送。其他服务往 `user_message_send` 发布集成事件即可发送站内信。
 
 ### 站内信业务键
 

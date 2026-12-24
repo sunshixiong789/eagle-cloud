@@ -1,35 +1,70 @@
 # Eagle Starter 集中索引
 
-> 本文档是所有现役 Starter 的目录（共 15 个，以 `settings.gradle` 为准）。每个 starter 的详细用法见各自 `USAGE.md` 或 `README.md`。
+> 返回 [文档中心](README.md) · 结合实战阅读：[03 · 产品开发实战](guide/03-product-development.md) · [新建项目与模块指南](新建项目与模块指南.md)
 >
-> 业务项目接入：
-> 1. 引 `eagle-bom`（管理版本，当前 `2.0.0-SNAPSHOT`）
-> 2. 按下表按场景挑选 starter
-> 3. 查阅对应 `USAGE.md` / `README.md`
+> 本文档索引全部 **15 个现役 Starter**（以 `settings.gradle` 为准，当前版本 `2.0.0-SNAPSHOT`）。所有业务功能 Starter 均遵循「引入即生效，不设 `eagle.xxx.enabled` 总开关」原则（仅跨底座多租户开关 `eagle.tenant.enabled` 例外）。
 
-## 按场景速查
+---
 
-| 场景 | Starter | 关键能力 |
-|---|---|---|
-| **核心基础（必引）** | [eagle-common-starter](../eagle-starter/eagle-common-starter/USAGE.md) | 异常、领域事件、`DistributedLock` 接口、i18n、灰度/压测标记、告警 SPI、`@ApiDeprecation` |
-| **数据访问（JPA）** | [eagle-data-jpa-starter](../eagle-starter/eagle-data-jpa-starter/USAGE.md) | JPA 基类（`BaseAggregateRoot` / `BaseEntity`）、审计字段、批处理、PostgreSQL |
-| **缓存 / 锁 / 限流** | [eagle-redis-starter](../eagle-starter/eagle-redis-starter/USAGE.md) | Redisson 共享缓存、分布式锁、布隆过滤器 |
-| **消息队列** | [eagle-amqp-starter](../eagle-starter/eagle-amqp-starter/USAGE.md) | RabbitMQ 领域事件、重试、DLQ |
-| **事务发件箱** | [eagle-outbox-starter](../eagle-starter/eagle-outbox-starter/USAGE.md) | Namastack JDBC Outbox、记录保留清理与投递指标 |
-| **分布式 ID** | [eagle-id-generator-starter](../eagle-starter/eagle-id-generator-starter/USAGE.md) | Snowflake / UUID v7 / TSID / 业务单号 |
-| **接口幂等** | [eagle-idempotency-starter](../eagle-starter/eagle-idempotency-starter/USAGE.md) | `@Idempotent`：TOKEN / BUSINESS_KEY / RESULT_CACHE |
-| **OAuth2 资源服务器** | [eagle-resource-server-starter](../eagle-starter/eagle-resource-server-starter/USAGE.md) | JWT 鉴权、`SecurityUtils`、`EagleUser`、`InternalServiceSecurity` |
-| **服务间 RPC（同步）** | [eagle-restclient-starter](../eagle-starter/eagle-restclient-starter/USAGE.md) | RestClient + `@HttpExchange`、Token/灰度头透传、错误转换 |
-| **链路追踪** | [eagle-tracing-starter](../eagle-starter/eagle-tracing-starter/USAGE.md) | OpenTelemetry / W3C TraceContext / OTLP、Prometheus 指标、MDC |
-| **OpenAPI 文档** | [eagle-openapi-starter](../eagle-starter/eagle-openapi-starter/USAGE.md) | SpringDoc 3、JWT Security Scheme、`/internal/**` 过滤、`@ApiDeprecation` |
-| **定时任务** | [eagle-scheduler-starter](../eagle-starter/eagle-scheduler-starter/USAGE.md) | XXL-JOB 3.5 |
-| **限流熔断** | [eagle-resilience-starter](../eagle-starter/eagle-resilience-starter/USAGE.md) | `@RateLimit`、Resilience4J 熔断 / 重试 / 超时 |
-| **字段加密** | [eagle-encrypt-starter](../eagle-starter/eagle-encrypt-starter/USAGE.md) | AES-256 JPA `@Convert` |
-| **操作审计** | [eagle-audit-log-starter](../eagle-starter/eagle-audit-log-starter/USAGE.md) | `@AuditLog`、异步落表 |
+## 一、15 个现役 Starter 能力矩阵
 
-## 推荐组合
+| 场景分类 | Starter（点击查看 `USAGE.md`） | 核心注解 / 入口类 | 关键配置前缀 | 依赖前提 |
+|---|---|---|---|---|
+| **核心基础（必引）** | [eagle-common-starter](../eagle-starter/eagle-common-starter/USAGE.md) | `ErrorCode`、`AppException`、`BaseEvent`、`LogMask`、`@ApiDeprecation`、`DistributedLock` | `eagle.async` / `eagle.tenant` / `eagle.gray` | 无（全部 Starter 公共基座） |
+| **数据访问（JPA）** | [eagle-data-jpa-starter](../eagle-starter/eagle-data-jpa-starter/USAGE.md) | `BaseAggregateRoot`、`TenantBaseAggregateRoot`、`BaseEntity`、单库多模块 Flyway | `spring.jpa` / `spring.flyway` | PostgreSQL（驱动内置） |
+| **缓存 / 锁 / 限流** | [eagle-redis-starter](../eagle-starter/eagle-redis-starter/USAGE.md) | `CacheProtectionUtil`、`RedisDistributedLock`、`RedisRateLimiter`、布隆过滤器 | `eagle.redis` | Redis（Redisson 共享业务快照） |
+| **OAuth2 资源服务器** | [eagle-resource-server-starter](../eagle-starter/eagle-resource-server-starter/USAGE.md) | `SecurityUtils`、`EagleUser`、`EagleJwtAuthenticationConverter`、`InternalServiceSecurity` | `eagle.resource-server` | JWT / JWKS 端点 |
+| **同步服务调用** | [eagle-restclient-starter](../eagle-starter/eagle-restclient-starter/USAGE.md) | `@HttpExchange`、`EagleOAuth2RestServiceClientFactory`、Header 透传与进程内短路 | `eagle.http-client` | Servlet WebMVC |
+| **OpenAPI 文档** | [eagle-openapi-starter](../eagle-starter/eagle-openapi-starter/USAGE.md) | `@Tag` / `@Operation` / `@SecurityRequirements`、`x-eagle-*` AI 契约元数据、`/internal/**` 过滤 | `eagle.openapi` | SpringDoc 3.2 |
+| **链路追踪与指标** | [eagle-tracing-starter](../eagle-starter/eagle-tracing-starter/USAGE.md) | OpenTelemetry W3C TraceContext、OTLP、Prometheus、MDC `traceId` | `eagle.tracing` | 可选 OTLP 收集器 |
+| **消息队列（AMQP）** | [eagle-amqp-starter](../eagle-starter/eagle-amqp-starter/USAGE.md) | `DomainEventPublisher`、`AbstractAmqpListener`、重试与 DLQ（单体模式自动切内存分发） | `eagle.amqp` | 微服务需 RabbitMQ |
+| **事务发件箱** | [eagle-outbox-starter](../eagle-starter/eagle-outbox-starter/USAGE.md) | `@Externalized`、`@OutboxHandler`、`outbox_record` 清理与指标 | `namastack.outbox` / `eagle.outbox` | `eagle-data-jpa-starter` |
+| **分布式 ID** | [eagle-id-generator-starter](../eagle-starter/eagle-id-generator-starter/USAGE.md) | `IdGenerator`（Snowflake / UUID v7 / TSID / NanoId / 业务单号） | `eagle.id-generator` | `eagle-common-starter` |
+| **接口幂等** | [eagle-idempotency-starter](../eagle-starter/eagle-idempotency-starter/USAGE.md) | `@Idempotent`（`TOKEN` / `BUSINESS_KEY` / `RESULT_CACHE`） | `eagle.idempotency` | `eagle-redis-starter` |
+| **限流与容错韧性** | [eagle-resilience-starter](../eagle-starter/eagle-resilience-starter/USAGE.md) | `@RateLimit`、Resilience4j 熔断 / 重试 / 超时 | `eagle.resilience` / `resilience4j` | `eagle-common-starter` |
+| **定时任务** | [eagle-scheduler-starter](../eagle-starter/eagle-scheduler-starter/USAGE.md) | `@XxlJob`、`XxlJobHelper`（单体模式自动由 `LocalXxlJobScheduler` 接管） | `eagle.xxl-job` | 微服务需 XXL-JOB Admin |
+| **字段级加密** | [eagle-encrypt-starter](../eagle-starter/eagle-encrypt-starter/USAGE.md) | `EncryptedStringConverter`（AES-256 JPA `@Convert`） | `eagle.encrypt` | `eagle-data-jpa-starter` |
+| **操作审计** | [eagle-audit-log-starter](../eagle-starter/eagle-audit-log-starter/USAGE.md) | `@AuditLog`、`@EnableEagleAuditLogController`、`eagle_audit_log` | `eagle.audit-log` | `eagle-data-jpa-starter` |
 
-### 标准业务服务（CRUD + 鉴权 + 文档 + 监控）
+---
+
+## 二、Starter 依赖拓扑
+
+```mermaid
+flowchart BT
+  common["eagle-common-starter<br/>（全部 Starter 公共基础）"]
+  jpa["eagle-data-jpa-starter"]
+  redis["eagle-redis-starter<br/>（DistributedLock 实现）"]
+  amqp["eagle-amqp-starter"]
+  outbox["eagle-outbox-starter"]
+  idem["eagle-idempotency-starter"]
+  encrypt["eagle-encrypt-starter"]
+  audit["eagle-audit-log-starter"]
+  tracing["eagle-tracing-starter"]
+  rest["eagle-restclient-starter"]
+  rs["eagle-resource-server-starter"]
+  others["openapi / id-generator / resilience / scheduler"]
+
+  jpa --> common
+  redis --> common
+  amqp --> common
+  rest --> common
+  rs --> common
+  tracing --> common
+  others --> common
+  outbox --> jpa
+  encrypt --> jpa
+  audit --> jpa
+  idem --> redis
+  tracing -.->|"透传上下文"| rest
+  tracing -.->|"透传上下文"| amqp
+```
+
+---
+
+## 三、推荐场景选型套餐
+
+### 1. 标准业务微服务（CRUD + 鉴权 + 缓存 + 文档 + 监控）
 
 ```gradle
 implementation platform('com.eagle:eagle-bom')
@@ -40,83 +75,53 @@ implementation 'com.eagle:eagle-redis-starter'
 implementation 'com.eagle:eagle-resource-server-starter'
 implementation 'com.eagle:eagle-openapi-starter'
 implementation 'com.eagle:eagle-tracing-starter'
-implementation 'com.eagle:eagle-restclient-starter'      // servlet
+implementation 'com.eagle:eagle-restclient-starter'
 ```
 
-Auth 和 System 使用 PostgreSQL，驱动由 JPA Starter 提供。
-
-### 高并发交易服务（订单 / 支付）
+### 2. 高并发交易 / 订单服务（在标准套餐基础上追加）
 
 ```gradle
 implementation 'com.eagle:eagle-amqp-starter'
+implementation 'com.eagle:eagle-outbox-starter'
 implementation 'com.eagle:eagle-idempotency-starter'
 implementation 'com.eagle:eagle-id-generator-starter'
 implementation 'com.eagle:eagle-resilience-starter'
 ```
 
-跨服务一致性通过本地事务内 `registerEvent()`、AFTER_COMMIT 发集成事件与消费方按 `eventId` 幂等保障。
+跨服务一致性通过本地事务内 `registerEvent()` → Namastack Outbox → RabbitMQ，配合消费方按 `eventId` 幂等保障。
 
-### 实时推送与文件管理
+### 3. 合规敏感数据与运营治理（按需追加）
 
-接入方式见 [System 服务说明](../eagle-services/eagle-system-service/README.md)。
-
-## Starter 间依赖关系
-
-```
-                       eagle-common-starter（所有 starter 依赖）
-                              ▲
-              ┌───────────────┼────────────────────┐
-              │               │                    │
-        eagle-redis      eagle-amqp           其他业务 starter
-        (DistributedLock 实现)  (集成事件)
+```gradle
+implementation 'com.eagle:eagle-encrypt-starter'    // 手机号/证件号等字段 AES-256 加密
+implementation 'com.eagle:eagle-audit-log-starter'  // @AuditLog 异步审计留痕
+implementation 'com.eagle:eagle-scheduler-starter'  // 分布式定时任务
 ```
 
-- `eagle-common-starter` 是基础，其他 starter 都依赖它
-- `eagle-redis-starter` 提供 `DistributedLock` 的 Redisson 实现
-- `eagle-tracing-starter` 与 RestClient 和 AMQP 集成，自动透传链路上下文
-- `eagle-idempotency-starter` 依赖 Redis 存 Token
+> 文件存储与实时推送为 `eagle-system-service` 内置业务模块能力，接入见 [System 服务说明](../eagle-services/eagle-system-service/README.md)。
 
-## 开发规范联动
+---
 
-规则真源在 `.agents/rules/`。AI 编程按「功能 → starter → 规则」深入。
+## 四、开发规范联动与新项目接入
 
-| 规则 | 关联 starter |
+规则真源在 `.agents/rules/`，底座 Skill 参考手册在 `.agents/skills/eagle-cloud/references/`：
+
+| 规则文档 | 关联 Starter |
 |---|---|
 | `00-core.md` / `01-java25.md` | 全部 |
-| `02-architecture.md` | `eagle-common-starter` / `eagle-amqp-starter`（集成事件契约） |
-| `03-api-error.md` | `eagle-common-starter`（ErrorCode）/ `eagle-openapi-starter` |
-| `04-data.md` | `eagle-data-jpa-starter` |
-| `05-security.md` | `eagle-resource-server-starter` |
-| `06-boot4.md` | `eagle-restclient-starter`（含自动配置写法） |
+| `02-architecture.md` | `eagle-common-starter` / `eagle-amqp-starter` / `eagle-outbox-starter` |
+| `03-api-error.md` | `eagle-common-starter`（`ErrorCode`）/ `eagle-openapi-starter` |
+| `04-data.md` | `eagle-data-jpa-starter` / `eagle-encrypt-starter` |
+| `05-security.md` | `eagle-resource-server-starter` / `eagle-audit-log-starter` |
+| `06-boot4.md` | `eagle-restclient-starter`（含 Starter 自动配置规范） |
 
-缓存、消息、调度、对象存储、韧性的规范见对应 Skill reference（`.agents/skills/eagle-cloud/references/`）。
-
-## 接入新项目
-
-优先使用脚手架命令生成独立仓库或同仓新服务的标准底座（自动对齐 BOM、NullAway、Checkstyle、Modulith、ArchUnit、`prod` 隔离管理端口与 ECS 结构化日志）：
+优先使用脚手架创建新服务（完整参数与验证流程见 [新建项目与模块指南](新建项目与模块指南.md) 与 [Gradle 发布与使用指南](Gradle发布与使用指南.md)）：
 
 ```bash
-# 独立业务仓库（如 ease-mind，先发布 ./gradlew publishPluginsToMavenLocal publishToMavenLocal 或发到 Nexus）
-./gradlew scaffoldService -Pmode=standalone -PtargetDir=../ease-mind/ease-order-service \
-  -Pgroup=com.easemind -PbasePackage=com.easemind.order -Pname=order -Pport=8083 -PmgmtPort=18083 -Pfeatures=jpa,redis,amqp
+# 独立业务仓库（先发布 ./gradlew publishPluginsToMavenLocal publishToMavenLocal 或发至 Nexus）
+./gradlew scaffoldService -Pmode=standalone -PtargetDir=../acme/acme-order-service \
+  -Pgroup=com.acme -PbasePackage=com.acme.order -Pname=order -Pport=8083 -PmgmtPort=18083 -Pfeatures=jpa,redis,amqp
 
 # 同仓新增服务（生成到 eagle-services/eagle-order-service）
 ./gradlew scaffoldService -Pname=order -Pport=8083 -PmgmtPort=18083 -PerrorCodeBase=50000 -Pfeatures=jpa,redis,amqp
-```
-
-若手工接入现有项目：
-
-```
-1) 引 BOM
-   implementation platform('com.eagle:eagle-bom:2.0.0-SNAPSHOT')
-
-2) 按场景挑 starter（见「推荐组合」）
-
-3) 配 application.yml
-   JWT 用 jwk-set-uri 指向 auth-service
-   公开路径写 eagle.resource-server.permit-paths
-
-4) 抄 USAGE.md 最小示例验证
-
-5) 阅读 `.agents/rules/` 关联规则，对齐 DDD 分层与工程门禁
 ```
