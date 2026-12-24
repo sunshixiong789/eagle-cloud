@@ -21,7 +21,7 @@
 
 | 分类 | 技术 / 组件 | 精确版本 | 备注 |
 |---|---|---|---|
-| 语言与构建 | Java / Gradle Wrapper | Java 25（未开 `--enable-preview`）/ Gradle `9.9.2` | Groovy DSL，子模块不写第三方版本号 |
+| 语言与构建 | Java / Gradle Wrapper | Java 25（未开 `--enable-preview`）/ Gradle `9.9.4` | Groovy DSL，子模块不写第三方版本号 |
 | 核心框架 | Spring Boot / Spring Cloud / Spring Modulith | `4.2.0` / `2026.0.0` / `2.2.0` | 纯 Servlet + 虚拟线程 |
 | 序列化与 ORM | Jackson 3 / Hibernate | `tools.jackson.*` / Hibernate 7.4.x | 注解仍在 `com.fasterxml.jackson.annotation.*` |
 | 数据库与迁移 | PostgreSQL / Flyway | JDBC `42.7.15`（PG 16） | 默认 `ddl-auto: validate`，禁 `update` |
