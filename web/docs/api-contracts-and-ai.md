@@ -61,7 +61,7 @@ flowchart LR
 ### 1. 三种同步模式
 
 ```bash
-# 1. 本地开发：从相邻 ../eagle-cloud 仓库同步最新离线快照并生成全部产物
+# 1. 本地开发：从 ../docs/contracts/openapi同步最新离线快照并生成全部产物
 pnpm gen:api --from-backend
 
 # 2. 离线/CI 模式：直接基于前端仓已提交的 contracts/openapi/*.json 重新生成
@@ -133,9 +133,9 @@ const roleFormRules = createContractZodRules<CreateRoleRequest>()({
 
    ```bash
    # 后端同步契约快照
-   cd ../eagle-cloud && ./gradlew updateOpenApiContracts
+   cd .. && ./gradlew updateOpenApiContracts
    # 前端拉取快照并让 TypeScript + MSW OpenAPI 校验直接标出所有受影响文件
-   cd ../eagle-cloud-web && pnpm gen:api --from-backend && pnpm check
+   cd web && pnpm gen:api --from-backend && pnpm check
    ```
 
    AI 只需沿着 `pnpm typecheck` 与 `tests/openapi-contract.test.ts` 给出的精确报错位置修复，即可实现零幻觉、零遗漏的端到端重构。

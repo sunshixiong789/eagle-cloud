@@ -1,3 +1,4 @@
+/.turbo/
 .gradle
 build/
 !**/src/main/**/build/

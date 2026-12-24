@@ -2,6 +2,16 @@
 
 本文件是 Codex、Antigravity 等 AI 编程工具共用的项目规则入口。默认使用**简体中文**沟通（代码、命令、路径与技术专有名词保留英文）。只按当前任务读取相关规则和 Skill reference，**不要一次性加载全部内容**。
 
+<!-- fullstack:start -->
+## 全栈任务入口
+
+- 一个任务围绕一个可验收的业务行为。先定位受影响的服务、接口和页面；仅涉及一端时只修改该端。不要为了目录对称而新增服务或跨层依赖。
+- 本文件的工作方式与 Git 规则全仓适用。下文 Java、Gradle、DDD 与后端门禁仅约束后端。前端遵循 `web/AGENTS.md`、对应子目录规则与 `web/DESIGN.md`。从根目录工作时主动打开目标子目录的 AGENTS.md。两边的 `.agents/` 路径均相对于各自工程根目录。
+- 跨端功能按 `.agents/skills/eagle-fullstack-feature/SKILL.md` 实施；接口和错误码变更按 `.agents/skills/eagle-contract-sync/SKILL.md` 同步。后端模块用 `.agents/skills/eagle-cloud/`，前端模块用 `web/.agents/skills/eagle-web-module/`。
+- 后端 DTO / Controller / ErrorCode 是定义来源，`docs/contracts/openapi/` 是权威快照。先查 `web/contracts/API_INDEX.md`，用 `make api` 更新所有派生产物，禁止手改生成文件。保持前后端可独立构建、发布、导出模板。
+- 跨端交付执行 `make check`，主流程修改补 `make test-e2e` 和真实网关 `make test-live`。分开说明模拟数据、真实接口、登录链路和跳过项。禁止用 Mock 成功代替真实联调。命令和环境见 `docs/fullstack.md`。
+<!-- fullstack:end -->
+
 ## 项目基线与仓库地图
 
 - **架构**：DDD、六边形架构、Spring Modulith 模块化单体，保留未来微服务拆分能力。

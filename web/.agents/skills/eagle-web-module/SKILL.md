@@ -6,6 +6,8 @@ description: 在 eagle-cloud-web 中新增或维护业务微模块（本地或 M
 
 # Eagle Cloud Web 业务微模块开发指南
 
+所有命令与路径均相对于前端工程根目录（全栈仓库中的 `web/`）。涉及接口变更时先按上级契约同步规则更新快照。
+
 ## 1. 使用脚手架创建模块
 
 ```bash
@@ -37,7 +39,7 @@ src/
 
 1. **先查低 Token 契约索引**：阅读 `contracts/API_INDEX.md` 与对应 `contracts/domains/<slug>.md`，确认网关路径、权限（`x-eagle-auth`）、分页（`x-eagle-pagination`）、幂等（`x-eagle-idempotent`）与错误码（`x-eagle-errors`），再按需查阅 `packages/api-sdk/src/generated/{auth,system}.d.ts`。
 2. **零手写 DTO**：平台公共域接口定义在 `packages/api-sdk/src/<domain>.api.ts`；垂直业务域私有接口内聚在 `modules/<domain>/src/features/<slice>/api.ts`。DTO 一律从 `AuthSchemas` / `SystemSchemas` 派生，优先复用 `systemContractClient` / `authContractClient` 与 `EAGLE_ERROR_CODE`，遵循零 `ApiResult` 包装、零内联 Mock 分支。
-3. **契约同步与漂移检查**：后端变更契约并执行 `./gradlew updateOpenApiContracts` 后，前端执行 `pnpm gen:api --from-backend` 同步离线快照、`.d.ts`、`error-codes.ts`、`contracts/API_INDEX.md` 及 `@eagle/contracts`；CI / 提交前通过 `pnpm gen:api --check` 验证零漂移。
+3. **契约同步与漂移检查**：从全栈仓库根目录执行 `./gradlew updateOpenApiContracts` 后，前端执行 `pnpm gen:api --from-backend` 同步离线快照、`.d.ts`、`error-codes.ts`、`contracts/API_INDEX.md` 及 `@eagle/contracts`；CI / 提交前通过 `pnpm gen:api --from-backend --check` 核对两端产物（独立模板使用 `pnpm gen:api --check`）。
 4. **契约化 MSW Mock**：在 `packages/mocks/src/handlers.ts`（或领域 handler 文件）添加带显式 DTO 返回类型的 MSW 处理器，并在 `tests/openapi-contract.test.ts` 中覆盖 OpenAPI 3.1 Schema 校验。
 
 ## 4. 页面开发与 UI 一致性检查清单
@@ -51,5 +53,5 @@ src/
 ## 5. 验收门禁
 
 ```bash
-pnpm gen:api --check && pnpm lint:fix && pnpm run lint:antd && pnpm check
+pnpm check && pnpm test:coverage
 ```

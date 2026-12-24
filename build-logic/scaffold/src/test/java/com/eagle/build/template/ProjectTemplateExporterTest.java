@@ -25,6 +25,28 @@ class ProjectTemplateExporterTest {
             "aurora", "io.acme.aurora", "aurora-pay-cloud", "Aurora Pay Cloud", "aurora.io", "aurora.io");
 
     @Test
+    @DisplayName("独立后端模板保留 Java 同名包和后端规范，隔离前端与跨端入口")
+    void shouldKeepOnlyBackendWhenExportingMonorepo(@TempDir Path tempDir) throws IOException {
+        Path repo = tempDir.resolve("source");
+        Path out = tempDir.resolve("output");
+        write(repo, "web/package.json", "{}");
+        write(repo, "src/main/java/web/Controller.java", "class Controller {}");
+        write(repo, "Makefile", "dev:");
+        write(repo, ".github/workflows/web-ci.yml", "name: Web");
+        write(repo, ".github/workflows/ci.yml", "name: CI");
+        write(repo, "AGENTS.md", "before<!-- fullstack:start -->Web\n<!-- fullstack:end -->after");
+
+        new ProjectTemplateExporter(repo).export(new ProjectTemplateSpec(SRC, DST, out, false, false));
+
+        assertFalse(Files.exists(out.resolve("web")));
+        assertFalse(Files.exists(out.resolve("Makefile")));
+        assertFalse(Files.exists(out.resolve(".github/workflows/web-ci.yml")));
+        assertTrue(Files.exists(out.resolve(".github/workflows/ci.yml")));
+        assertTrue(Files.exists(out.resolve("src/main/java/web/Controller.java")));
+        assertEquals("beforeafter", Files.readString(out.resolve("AGENTS.md")));
+    }
+
+    @Test
     @DisplayName("完整重写多级包名、插件文件、Checkstyle、正则、SQL、Banner 并保留二进制与可执行权限")
     void exportsRepositoryWithMultiSegmentPackageAndZeroResiduals(@TempDir Path tempDir) throws IOException {
         Path repo = tempDir.resolve("src-repo");

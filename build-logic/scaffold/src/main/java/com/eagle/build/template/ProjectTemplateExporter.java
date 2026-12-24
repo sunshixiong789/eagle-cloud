@@ -112,6 +112,14 @@ public final class ProjectTemplateExporter {
         int bannerCount = 0;
 
         for (String relUnixPath : relativePaths) {
+            // 独立 Java 模板不携带前端工程或依赖两端的命令、工作流及 AI 规则。
+            if (relUnixPath.startsWith("web/") || relUnixPath.startsWith(".github/workflows/web-")
+                    || relUnixPath.startsWith("deploy/fullstack/") || relUnixPath.equals("Makefile")
+                    || relUnixPath.equals(".githooks/pre-commit") || relUnixPath.equals("docs/fullstack.md")
+                    || relUnixPath.startsWith(".agents/skills/eagle-fullstack-feature/")
+                    || relUnixPath.startsWith(".agents/skills/eagle-contract-sync/")) {
+                continue;
+            }
             Path srcFile = repoRoot.resolve(relUnixPath);
             if (!Files.isRegularFile(srcFile)) {
                 continue;
@@ -134,6 +142,9 @@ public final class ProjectTemplateExporter {
                 bannerCount++;
             } else {
                 String content = Files.readString(srcFile, StandardCharsets.UTF_8);
+                if (relUnixPath.endsWith(".md")) {
+                    content = content.replaceAll("(?s)<!-- fullstack:start -->.*?<!-- fullstack:end -->", "");
+                }
                 String rewrittenContent = rewriteContent(content, src, dst);
                 Files.writeString(dstFile, rewrittenContent, StandardCharsets.UTF_8);
             }
@@ -294,7 +305,7 @@ public final class ProjectTemplateExporter {
                     return FileVisitResult.CONTINUE;
                 }
                 String name = dir.getFileName().toString();
-                if (FALLBACK_ALWAYS_SKIP_DIRS.contains(name)) {
+                if (dir.equals(repoRoot.resolve("web")) || FALLBACK_ALWAYS_SKIP_DIRS.contains(name)) {
                     return FileVisitResult.SKIP_SUBTREE;
                 }
                 if (FALLBACK_BUILD_OUTPUT_DIRS.contains(name)) {

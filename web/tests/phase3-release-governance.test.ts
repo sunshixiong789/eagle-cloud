@@ -13,6 +13,8 @@ import {
 } from '@eagle/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { workflowPath } from './workflow-path';
+
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const tempDirs: string[] = [];
@@ -166,8 +168,32 @@ describe('Phase 3: MF Remote Origin Allowlist, Telemetry PII Scrubbing & Release
     expect(manifest.files[0]?.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it('exports self-contained workflows without parent repository dependencies', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eagle-web-export-'));
+    tempDirs.push(tempDir);
+    const output = path.join(tempDir, 'standalone');
+    execFileSync(process.execPath, [
+      path.join(rootDir, 'scripts/export-project-template.mjs'),
+      '--name=sample-web',
+      `--target=${output}`,
+    ]);
+    const ci = fs.readFileSync(path.join(output, '.github/workflows/ci.yml'), 'utf8');
+    const release = fs.readFileSync(path.join(output, '.github/workflows/release.yml'), 'utf8');
+    expect(ci).toContain('branches: [main, develop]');
+    expect(release).toContain('"v*.*.*"');
+    expect(release).toContain('GITHUB_REF_NAME#v');
+    for (const workflow of [ci, release]) {
+      expect(workflow).toContain('working-directory: .');
+      expect(workflow).toContain('cache-dependency-path: pnpm-lock.yaml');
+      expect(workflow).not.toContain('--from-backend');
+      expect(workflow).not.toContain('web/');
+    }
+    expect(fs.existsSync(path.join(output, 'contracts/openapi/auth.openapi.json'))).toBe(true);
+    expect(fs.existsSync(path.join(output, 'gradlew'))).toBe(false);
+  });
+
   it('defines release.yml with SemVer validation, SourceMap archival, Trivy scans, and rollback manifest', () => {
-    const releaseYmlPath = path.join(rootDir, '.github/workflows/release.yml');
+    const releaseYmlPath = workflowPath('release');
     expect(fs.existsSync(releaseYmlPath)).toBe(true);
 
     const releaseYml = fs.readFileSync(releaseYmlPath, 'utf8');
@@ -177,8 +203,18 @@ describe('Phase 3: MF Remote Origin Allowlist, Telemetry PII Scrubbing & Release
     expect(releaseYml).toContain('production-release');
     expect(releaseYml).toContain('verified.json');
 
-    const ciYml = fs.readFileSync(path.join(rootDir, '.github/workflows/ci.yml'), 'utf8');
+    const ciYml = fs.readFileSync(workflowPath('ci'), 'utf8');
     expect(ciYml).toContain('pnpm install --no-frozen-lockfile');
     expect(ciYml).toContain('pnpm test:coverage');
+    if (path.basename(releaseYmlPath) === 'web-release.yml') {
+      expect(releaseYml).toContain('"web-v*.*.*"');
+      expect(releaseYml).toContain('GITHUB_REF_NAME#web-v');
+      for (const workflow of [releaseYml, ciYml]) {
+        expect(workflow).toContain('working-directory: web');
+        expect(workflow).toContain('package_json_file: web/package.json');
+        expect(workflow).toContain('cache-dependency-path: web/pnpm-lock.yaml');
+        expect(workflow).toContain('pnpm gen:api --from-backend --check');
+      }
+    }
   });
 });

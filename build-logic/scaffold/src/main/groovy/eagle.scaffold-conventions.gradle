@@ -128,7 +128,7 @@ tasks.register('verifyServiceTemplate', VerifyServiceTemplateTask) {
 
 tasks.register('exportProjectTemplate', ExportProjectTemplateTask) {
     group = 'eagle'
-    description = 'Exports the entire repository as a standalone project with a custom brand, package group, and domain.'
+    description = 'Exports the backend as a standalone project with a custom brand, package group, and domain.'
     repoRootDir.set(layout.projectDirectory)
 }
 

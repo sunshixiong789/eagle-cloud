@@ -111,9 +111,9 @@ if (passedCount === checks.length) {
   );
 } else {
   console.log('ℹ️  检测到部分后端端点暂未启动。如需联调真实后端，请按以下步骤操作：');
-  const siblingBackend = path.resolve(rootDir, '../eagle-cloud');
-  if (fs.existsSync(siblingBackend)) {
-    console.log(`  1. 在后端仓库启动单体或网关服务（已检测到本地目录：${siblingBackend}）`);
+  const backendRoot = path.resolve(rootDir, '..');
+  if (fs.existsSync(path.join(backendRoot, 'gradlew'))) {
+    console.log(`  1. 在后端仓库启动单体或网关服务（已检测到本地目录：${backendRoot}）`);
   } else {
     console.log('  1. 启动 eagle-monolith-service 或 eagle-gateway-service（默认监听 :8080）');
   }

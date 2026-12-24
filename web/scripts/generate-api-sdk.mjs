@@ -7,9 +7,9 @@
  *      pnpm gen:api
  *      pnpm gen:api --check
  *
- *   2. 从相邻后端仓同步离线契约快照（默认 ../eagle-cloud/docs/contracts/openapi）：
+ *   2. 从仓库根目录同步离线契约快照（默认 ../docs/contracts/openapi）：
  *      pnpm gen:api --from-backend
- *      pnpm gen:api --from-backend=../eagle-cloud/docs/contracts/openapi
+ *      pnpm gen:api --from-backend=../docs/contracts/openapi
  *
  *   3. 从运行中的 eagle-gateway-service 实时拉取或比对：
  *      PUBLIC_GATEWAY_URL=http://localhost:8080 pnpm gen:api --from-gateway
@@ -378,7 +378,7 @@ function buildAiNavigationDocs(specs, errorCatalog) {
   const masterIndex =
     '# Eagle Cloud API 契约导航索引（AI 编程低 Token 入口）\n\n' +
     '> 由 `scripts/generate-api-sdk.mjs` 自动生成，请勿手工编辑。\n' +
-    '> 同步命令：`pnpm gen:api`（本地快照）或 `pnpm gen:api --from-backend`（从相邻 `../eagle-cloud` 同步）。\n\n' +
+    '> 同步命令：`pnpm gen:api`（本地快照）或 `pnpm gen:api --from-backend`（从 `../docs/contracts/openapi` 同步）。\n\n' +
     `- **契约覆盖**：${specs.length} 个服务域，共 **${totalEndpoints}** 个对外 REST 端点，**${errorCount}** 个结构化错误码。\n` +
     '- **推荐 AI 检索流程**：\n' +
     '  1. 先查下表定位业务域文档（`contracts/domains/<slug>.md`），获取精确路径、权限、分页、幂等与 Schema 名称；\n' +
@@ -440,10 +440,7 @@ async function main() {
 
   // 1. 如有外部来源，先拉取或拷贝契约 JSON
   if (fromBackendArg !== undefined) {
-    const backendDir = path.resolve(
-      rootDir,
-      fromBackendArg || '../eagle-cloud/docs/contracts/openapi',
-    );
+    const backendDir = path.resolve(rootDir, fromBackendArg || '../docs/contracts/openapi');
     if (!fs.existsSync(backendDir)) {
       console.error(`❌ 未找到后端契约目录：${backendDir}`);
       console.error('   请先在后端仓库执行：./gradlew updateOpenApiContracts');

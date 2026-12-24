@@ -7,7 +7,7 @@
   - 上传统一使用 `fileApi.uploadAndAwaitPublish` 或 `<EagleUpload>`，正确处理 `201` 同步发布与 `202` 暂存态按 `Retry-After` 轮询；遇到 `409`（`EAGLE_ERROR_CODE.RECOVERY_EXHAUSTED` / `40010`）必须立即停止轮询。
 - **离线单一真源与 AI 低 Token 检索**：
   - 后端通过 `./gradlew updateOpenApiContracts` 离线导出 `docs/contracts/openapi/{auth,system}.openapi.json` 与 `error-codes.json`（含 `x-eagle-auth`、`x-eagle-idempotent`、`x-eagle-pagination`、`x-eagle-errors`、`x-eagle-risk` 与 JSpecify `@Nullable` 精准可空性），并由后端 `OpenApiContractSnapshotTest` 守护零漂移。
-  - 前端通过 `pnpm gen:api`（本地快照）、`pnpm gen:api --from-backend`（从相邻 `../eagle-cloud` 同步）或 `pnpm gen:api --from-gateway`（联调比对）生成：
+  - 前端通过 `pnpm gen:api`（本地快照）、`pnpm gen:api --from-backend`（从 `../docs/contracts/openapi` 同步）或 `pnpm gen:api --from-gateway`（联调比对）生成：
     - `packages/api-sdk/src/generated/{auth,system}.d.ts` 与 `error-codes.ts`
     - 低 Token AI 导航索引 `contracts/API_INDEX.md` 与 `contracts/domains/*.md`
     - 可发布静态契约包 `packages/contracts`（`@eagle/contracts`）

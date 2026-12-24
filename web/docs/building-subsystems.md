@@ -163,7 +163,7 @@ export const orderApi = {
 pnpm export:template \
   --name=nova-web \
   --title="Nova 业务中台" \
-  --target=../nova-web \
+  --target=../../nova-web \
   --consume=registry \
   --eagle-version=^0.1.0
 ```
@@ -176,14 +176,14 @@ pnpm export:template \
 pnpm export:template \
   --name=nova-web \
   --title="Nova 业务中台" \
-  --target=../nova-web \
+  --target=../../nova-web \
   --consume=workspace
 ```
 
 ### 3. 导出后的新仓库初始化步骤
 
 ```bash
-cd ../nova-web
+cd ../../nova-web
 pnpm install
 cp .env.example .env
 

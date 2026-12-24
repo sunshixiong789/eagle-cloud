@@ -1,6 +1,6 @@
 # Eagle Cloud Web · 前端微服务与 AI 原生开发底座
 
-面向 [`eagle-cloud`](../eagle-cloud) 后端（Java 25 / Spring Boot 4 / Spring Modulith / Spring Authorization Server / Gateway WebMVC）构建的企业级中台前端底座，采用 **「先 Monorepo 模块化单体，后按需平滑拆分为 Module Federation 2.0 远程微前端」** 的演进式架构，并内置 **离线 OpenAPI 3.1 契约治理**、**AI 原生底座（`@eagle/ai`）** 与 **极简静态部署方案**。
+面向 [`eagle-cloud`](../README.md) 后端（Java 25 / Spring Boot 4 / Spring Modulith / Spring Authorization Server / Gateway WebMVC）构建的企业级中台前端底座，采用 **「先 Monorepo 模块化单体，后按需平滑拆分为 Module Federation 2.0 远程微前端」** 的演进式架构，并内置 **离线 OpenAPI 3.1 契约治理**、**AI 原生底座（`@eagle/ai`）** 与 **极简静态部署方案**。
 
 ---
 
@@ -24,7 +24,7 @@
 依赖方向严格单向：`apps/* -> modules/* -> packages/{ui, ai, api-sdk, contracts} -> packages/core`（由 `tests/architecture-boundary.test.ts` 自动门禁守护）：
 
 ```text
-eagle-cloud-web/
+web/
 ├── apps/                        # 可独立构建与部署的应用（应用间禁止互引）
 │   ├── shell/                   # 中台主基座（认证、布局、路由装配、MF 2.0 远程宿主）
 │   └── ops-remote/              # 示例 MF 2.0 远程微应用（可独立运行/独立部署/热挂载）
@@ -60,6 +60,8 @@ eagle-cloud-web/
 
 ## 5 分钟快速启动
 
+以下命令都在前端工程目录执行。在全栈仓库中先进入 `web/`；独立导出的项目在其根目录执行。
+
 ```bash
 # 1. 安装依赖（Node >= 22.22, pnpm 12+）
 pnpm install
@@ -84,13 +86,13 @@ pnpm dev:mf
 # --- 契约与后端联调 ---
 pnpm check:backend      # 一键诊断后端网关、OAuth2 OIDC 与 OpenAPI 连通性
 pnpm gen:api            # 基于本地离线快照生成 TS 类型、错误码常量、API_INDEX.md 与 @eagle/contracts
-pnpm gen:api --from-backend  # 从相邻 ../eagle-cloud/docs/contracts/openapi 同步最新离线契约
+pnpm gen:api --from-backend  # 从 ../docs/contracts/openapi 同步最新离线契约
 pnpm gen:api --check    # CI 契约零漂移校验
 
 # --- 模块脚手架与子系统派生 ---
 pnpm scaffold:module --name=order --title="订单中心"                           # 阶段一：本地 Monorepo 模块
 pnpm scaffold:module --name=billing --title="计费中心" --mode=remote --port=3002 # 阶段二：MF 2.0 远程微应用
-pnpm export:template --name=nova-web --title="Nova 中台" --target=../nova-web --consume=registry # 派生独立子系统仓库
+pnpm export:template --name=nova-web --title="Nova 中台" --target=../../nova-web --consume=registry # 派生独立子系统仓库
 
 # --- 质量门禁、测试与发包 ---
 pnpm check              # 全量门禁：Biome 检查 + TypeScript 类型检查 + Vitest(含架构边界与 OpenAPI MSW 校验) + 全量构建

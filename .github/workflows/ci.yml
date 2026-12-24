@@ -5,7 +5,10 @@ on:
     branches: [master]
     paths-ignore:
       - '.idea/**'
+      - 'web/**'
   pull_request:
+    paths-ignore:
+      - 'web/**'
   schedule:
     # 每周一 UTC 02:00 定时安全巡检
     - cron: '0 2 * * 1'
@@ -60,6 +63,10 @@ jobs:
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" build jacocoTestCoverageVerification stageBootJar
       - name: Verify shared release checks
         run: python3 -B deploy/release/quality.py checks
+      - name: Verify offline API and error-code snapshots
+        run: |
+          ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" updateOpenApiContracts
+          git diff --exit-code -- docs/contracts/openapi
       - name: Save ADR coverage comparison
         uses: actions/upload-artifact@v7.0.2
         with:

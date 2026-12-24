@@ -12,6 +12,10 @@ description: >-
 
 这是面向**所有基于 Eagle Cloud 底座构建的业务微服务**的自包含（Self-Contained）单一 Skill 入口。先判断当前任务涉及哪些能力，只读取最少数量的 `references/*.md`；不要一次性加载全部文档。
 
+<!-- fullstack:start -->
+在带有 `web/` 的全栈仓库修改公共接口时，衔接同级 `eagle-contract-sync/SKILL.md`。涉及页面交付再读 `eagle-fullstack-feature/SKILL.md`。
+<!-- fullstack:end -->
+
 ## 使用流程
 
 1. 若当前工作区根目录（或目标子目录）存在 `AGENTS.md`，先阅读它以了解该服务的本地约定；底座级通用规范直接阅读 `references/conventions.md`。

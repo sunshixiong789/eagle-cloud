@@ -1,0 +1,48 @@
+name: Full-stack browser smoke
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DEV_ENV: /dev/null
+      STACK: eagle-ci-${{ github.run_id }}
+      RABBITMQ_USERNAME: integration
+      EAGLE_LIVE_USERNAME: admin
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5.2.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6.0.0
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Prepare test-only credentials
+        run: |
+          password="Aa9$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          echo "EAGLE_ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "EAGLE_LIVE_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: Install browser and check cross-stack contracts
+        run: |
+          make install-web api-check
+          pnpm --dir web exec playwright install --with-deps chromium
+      - name: Start isolated services and run browser tests
+        run: make dev-backend test-live
+      - name: Stop test stack
+        if: always()
+        run: make stop

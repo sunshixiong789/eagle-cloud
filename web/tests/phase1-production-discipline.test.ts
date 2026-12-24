@@ -10,6 +10,8 @@ import { resetMockHandlersState } from '@eagle/mocks/handlers';
 import { mockServer } from '@eagle/mocks/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
+import { workflowPath } from './workflow-path';
+
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 beforeAll(() => {
@@ -141,7 +143,7 @@ describe('Phase 1: Production Discipline, Security Baselines & Quality Gates', (
     expect(pkg.scripts?.check).toContain('pnpm gen:api --check');
     expect(pkg.scripts?.check).toContain('pnpm run lint:antd');
 
-    const ci = fs.readFileSync(path.join(rootDir, '.github/workflows/ci.yml'), 'utf8');
+    const ci = fs.readFileSync(workflowPath('ci'), 'utf8');
     expect(ci).toContain('permissions:\n  contents: read');
     expect(ci).toContain('persist-credentials: false');
     expect(ci).toContain('aquasecurity/trivy-action');

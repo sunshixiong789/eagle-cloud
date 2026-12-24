@@ -1,6 +1,11 @@
 # Eagle Cloud Web 前端项目规则
 
-本文件是团队成员与 AI 编程工具共用的前端工程规则入口（镜像后端 `eagle-cloud/AGENTS.md`）。默认使用**简体中文**沟通。
+本文件是团队成员与 AI 编程工具共用的前端工程规则入口。默认使用**简体中文**沟通。
+
+本规范作用于前端工程。下文路径和 pnpm 命令均以前端目录为基准。在全栈仓库中从 `web/` 执行，先读上级 `AGENTS.md` 的跨端约定，再读目标目录的规则。独立模板可以只使用已提交快照。
+
+- 接口变更从仓库根目录执行 `make api` 和 `make api-check`。先查 `contracts/API_INDEX.md`，按需读域文档与生成类型，禁止手改快照或生成文件。
+- 新增页面按 `.agents/rules/06-feature-dod-checklist.md` 验收。MSW 测试和真实网关联调分开报告，禁止把跳过的测试计为通过。
 
 ## 架构基线与仓库地图
 
@@ -18,7 +23,7 @@
   - `packages/config`：共享 TypeScript 配置、网关开发代理与 MF 2.0 单例共享依赖预设。
   - `packages/mocks`：私有 MSW 网络层 Mock 处理器（`private: true` 不发布 npm），供 `apps/shell`、`apps/*-remote` 独立预览与 `tests/` 契约测试三端复用。
   - `deploy/`：极简静态产物部署资产（非 root Nginx 多阶段 Docker 镜像、Docker Compose、启动期 `env-config.js` 注入与 CDN/OSS 静态发布脚本）。
-  - `.agents/`：按需读取的前端规则库（`.agents/rules/00~05`）与模块开发 Skill（`.agents/skills/eagle-web-module`）。
+  - `.agents/`：按需读取的前端规则库（`.agents/rules/00~06`）与模块开发 Skill（`.agents/skills/eagle-web-module`）。
 
 ## 前端硬约束（由 `tests/architecture-boundary.test.ts` 门禁守护）
 
@@ -38,7 +43,7 @@
    - 仅在复杂前端计算/状态机场景下按需抽离纯 TS `domain.ts`（严禁引入 `react` / `antd` / `@eagle/ui`）并配 Vitest 单测。
 6. **新增业务模块与派生项目优先使用脚手架**：
    - 新增模块：`pnpm scaffold:module --name=<kebab-name> --title="<中文名>" [--mode=remote --port=3002]`
-   - 派生业务仓库：`pnpm export:template --name=<project-name> --title="<中文名>" --target=../<dir> [--consume=registry|workspace]`
+   - 派生业务仓库：`pnpm export:template --name=<project-name> --title="<中文名>" --target=../../<dir> [--consume=registry|workspace]`
 
 ## 按需读取规则（`.agents/rules/`）
 
@@ -64,7 +69,7 @@ pnpm run lint:antd      # @ant-design/cli 扫描全仓 AntD v6 废弃 API 与最
 pnpm typecheck          # 全仓 TypeScript 严格检查
 pnpm test               # 运行单测、MSW 契约测试与跨模块架构边界门禁测试
 pnpm test:arch          # 仅运行跨模块架构边界门禁测试
-pnpm test:e2e           # 运行 Playwright 端到端冒烟与视觉回归测试（默认独立端口 :3100）
+pnpm test:e2e           # 运行 Playwright 端到端冒烟与认证韧性测试（默认独立端口 :3100）
 pnpm test:visual        # 仅运行浅/深色/紧凑密度/窄屏视觉回归快照对比
 pnpm test:visual:update # 更新 Playwright 视觉回归基线快照
 pnpm check:backend      # 真实后端网关、OAuth2 OIDC 与 OpenAPI 联调一键诊断

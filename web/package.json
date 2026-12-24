@@ -34,7 +34,6 @@
     "export:template": "node scripts/export-project-template.mjs",
     "publish:static:dry": "node deploy/scripts/publish-static.mjs --dir=apps/shell/dist --dry-run",
     "gen:api": "node scripts/generate-api-sdk.mjs",
-    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
     "changeset": "changeset",
     "release:packages": "pnpm build:packages && changeset publish"
   },

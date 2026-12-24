@@ -1,5 +1,11 @@
 # Eagle Cloud
 
+<!-- fullstack:start -->
+本仓库包含根目录的 Java 后端与 [web 前端](web/README.md)。两端独立构建和部署，共享接口快照与一次业务变更的 Git 历史。
+
+首次运行 `make install-web`，随后可用 `make dev-web` 预览页面、`make api-check` 核对两端契约。真实网关启动、测试、发布和模板导出请看 [全栈开发指南](docs/fullstack.md)。
+<!-- fullstack:end -->
+
 基于 **DDD（领域驱动设计）+ 六边形架构 + Spring Modulith** 构建的 Spring Boot 模块化单体平台，为后续拆成微服务预留边界。
 
 当前仓库版本 **`2.0.0-SNAPSHOT`**。平台拆成三个可执行服务：

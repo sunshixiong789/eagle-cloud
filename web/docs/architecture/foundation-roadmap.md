@@ -1,6 +1,6 @@
 # Eagle Cloud Web 前端底座架构评估与演进蓝图
 
-> 面向 [`eagle-cloud`](../easy-mind/eagle-cloud)（Spring Boot 4 / Spring Modulith / Spring Authorization Server / Gateway WebMVC）的前端开发底座评审、缺口诊断与两期落地路线图。
+> 面向 [`eagle-cloud`](../../../README.md)（Spring Boot 4 / Spring Modulith / Spring Authorization Server / Gateway WebMVC）的前端开发底座评审、缺口诊断与两期落地路线图。
 > 本文档固化 `/grill-me` 架构对齐的全部关键决策，作为后续分期编码与质量验收的唯一真源。
 
 ---
@@ -69,11 +69,11 @@ apps/*  ──▶  modules/*  ──▶  packages/{ui, ai, api-sdk}  ──▶  
 目标目录演进结构：
 
 ```text
-eagle-cloud-web/
+web/
 ├── .agents/                         # [一期] 镜像后端的研发态 AI 规范体系
 │   ├── rules/                       # 分场景前端架构、样式、安全、契约、AI 组件红线
 │   └── skills/                      # 新建模块、接入 OpenAPI、接入 AI Tool 的标准 Skill
-├── .github/workflows/               # [一期] CI 门禁、Playwright 冒烟、私服发包流水线
+├── ../.github/workflows/               # [一期] CI 门禁、Playwright 冒烟、私服发包流水线
 ├── deploy/                          # [一期] 极简静态部署资产
 │   ├── docker/
 │   │   ├── Dockerfile               # 多阶段构建 + nginxinc/nginx-unprivileged 非 root 镜像
@@ -165,7 +165,7 @@ eagle-cloud-web/
 - **混合复用链路**：
   - 为 `packages/{core,ui,ai,api-sdk,config}` 补齐 `rslib` 产物构建配置与 `exports` 条件导出（本仓开发走源码/typecheck，发包时输出标准 ESM + `.d.ts`）与 Changesets 版本管理配置；
   - 新增 `scripts/export-project-template.mjs`（镜像后端 `exportProjectTemplate`），一键导出面向下游业务团队的干净项目仓库骨架，并支持在 CI 中跑端到端模板校验。
-- **自动化门禁（`.github/workflows/ci.yml` + `e2e/`）**：
+- **自动化门禁（`../.github/workflows/web-ci.yml` + `e2e/`）**：
   - PR 门禁：`pnpm lint` → `pnpm typecheck` → `pnpm test`（含架构边界与单测）→ `pnpm build` → Playwright E2E 核心冒烟（登录、切租户、字典 CRUD、文件上传 201/202、MF 2.0 远程挂载与降级、AI Copilot 抽屉流式与确认卡）；
   - 增强 `scripts/generate-api-sdk.mjs --check`，用于联调环境检测 OpenAPI 契约漂移；
   - 升级 `tests/architecture-boundary.test.ts`：补充 `@eagle/ai` 分层边界校验与 MF 2.0 共享依赖一致性校验。

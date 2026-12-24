@@ -1,7 +1,7 @@
 # Eagle Cloud API 契约导航索引（AI 编程低 Token 入口）
 
 > 由 `scripts/generate-api-sdk.mjs` 自动生成，请勿手工编辑。
-> 同步命令：`pnpm gen:api`（本地快照）或 `pnpm gen:api --from-backend`（从相邻 `../eagle-cloud` 同步）。
+> 同步命令：`pnpm gen:api`（本地快照）或 `pnpm gen:api --from-backend`（从 `../docs/contracts/openapi` 同步）。
 
 - **契约覆盖**：2 个服务域，共 **104** 个对外 REST 端点，**147** 个结构化错误码。
 - **推荐 AI 检索流程**：

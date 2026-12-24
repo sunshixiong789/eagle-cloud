@@ -1,0 +1,62 @@
+# 仅用于本机联调。复用开发栈的服务配置，隔离资源，只发布回环网关端口。
+networks:
+  eagle-network:
+    name: ${COMPOSE_PROJECT_NAME}-network
+
+x-private: &private
+  container_name: !reset null
+  ports: !reset []
+  restart: "no"
+
+x-boot: &boot
+  <<: *private
+  build: !reset null
+  image: eclipse-temurin:25-jre-alpine
+  pull_policy: missing
+  working_dir: /app
+  entrypoint: ["sh", "-ec", 'unset CONSUL_INSTANCE_IP; exec java $$JAVA_OPTS -jar application.jar']
+  healthcheck:
+    interval: 5s
+    retries: 30
+    start_period: 90s
+
+services:
+  postgres:
+    <<: *private
+  redis:
+    <<: *private
+  rabbitmq:
+    <<: *private
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2"
+    restart: "on-failure:3"
+  consul:
+    <<: *private
+  auth:
+    <<: *boot
+    volumes:
+      - ./eagle-auth-service/build/docker/application.jar:/app/application.jar:ro
+    environment:
+      JAVA_TOOL_OPTIONS: "-XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1"
+      EAGLE_OAUTH_ISSUER: http://localhost:${GATEWAY_SERVER_PORT:-8080}
+      EAGLE_OAUTH_REDIRECT_URIS: http://localhost:${WEB_PORT:-3000}/auth/callback
+      EAGLE_OAUTH_POST_LOGOUT_REDIRECT_URIS: http://localhost:${WEB_PORT:-3000}/login
+  system:
+    <<: *boot
+    mem_limit: 1536m
+    volumes:
+      - ./eagle-system-service/build/docker/application.jar:/app/application.jar:ro
+    environment:
+      JAVA_TOOL_OPTIONS: "-XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1"
+      EAGLE_OAUTH_ISSUER: http://localhost:${GATEWAY_SERVER_PORT:-8080}
+      EAGLE_STORAGE_URL_PREFIX: http://localhost:${GATEWAY_SERVER_PORT:-8080}/system/api/files
+  gateway:
+    <<: *boot
+    ports: !override
+      - "127.0.0.1:${GATEWAY_SERVER_PORT:-8080}:8080"
+    volumes:
+      - ./eagle-gateway-service/build/docker/application.jar:/app/application.jar:ro
+    environment:
+      JAVA_TOOL_OPTIONS: "-XX:ActiveProcessorCount=2 -XX:TieredStopAtLevel=1"
+      CORS_ALLOWED_ORIGINS: http://localhost:${WEB_PORT:-3000}

@@ -8,23 +8,25 @@ if [ -z "$staged_files" ]; then
   exit 0
 fi
 
-for f in $staged_files; do
-  case "$f" in
-    .env|.env.local|.env.*.local|*.pem|*.key|*.p12)
-      echo "❌ [pre-commit] 禁止提交敏感文件：$f"
-      exit 1
-      ;;
-  esac
-done
+if printf '%s\n' "$staged_files" | grep -Ev '\.example$' | grep -Eq '(^|/)(\.env(\..*)?|gradle\.properties)$|\.(pem|key|p8|p12|jks)$'; then
+  echo '禁止提交本地环境、凭据或密钥文件' >&2
+  exit 1
+fi
 
-if git diff --cached --no-color | grep -Eq 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{20,}'; then
+if git diff --cached --no-color -U0 | grep '^+' | grep -Eq 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{20,}'; then
   echo "❌ [pre-commit] 检测到疑似私钥或 API 密钥明文，已拦截提交。"
   exit 1
 fi
 
-# 2. 对暂存文件执行 Biome 零告警检查
-pnpm exec biome check --error-on-warnings --staged
-
-# 3. 契约漂移与架构反模式快速门禁
-pnpm gen:api --check
+# 统一入口也服务于独立前端模板。仅涉及后端实现时无需安装 Node。
+if [ -f web/pnpm-workspace.yaml ]; then
+  if git diff --cached --quiet -- web docs/contracts/openapi .github/workflows/web-ci.yml .github/workflows/web-release.yml; then
+    exit 0
+  fi
+  cd web
+  pnpm gen:api --from-backend --check
+else
+  pnpm gen:api --check
+fi
+pnpm lint
 pnpm test:arch

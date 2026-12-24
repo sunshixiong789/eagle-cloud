@@ -2,9 +2,21 @@ name: Eagle Cloud Web CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [master, develop]
+    paths:
+      - 'web/**'
+      - 'docs/contracts/openapi/**'
+      - '.github/workflows/web-*.yml'
+      - 'Makefile'
+      - '.githooks/**'
   pull_request:
-    branches: [main, develop]
+    branches: [master, develop]
+    paths:
+      - 'web/**'
+      - 'docs/contracts/openapi/**'
+      - '.github/workflows/web-*.yml'
+      - 'Makefile'
+      - '.githooks/**'
   schedule:
     # 每周一 UTC 02:00 定时安全巡检（对齐后端 eagle-cloud CI）
     - cron: "0 2 * * 1"
@@ -12,6 +24,10 @@ on:
 concurrency:
   group: eagle-web-${{ github.ref }}
   cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: web
 
 permissions:
   contents: read
@@ -30,18 +46,23 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Full Quality Gate (contract + lint + antd + typecheck + test + build)
-        run: pnpm check
+        run: |
+          pnpm gen:api --from-backend --check
+          pnpm check
 
       - name: Verify Core & SDK Coverage Thresholds
         run: pnpm test:coverage
@@ -76,19 +97,22 @@ jobs:
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: "fs"
-          scan-ref: "."
+          scan-ref: "web"
           scanners: "secret"
           format: "table"
           exit-code: "1"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
 
       - name: Run pnpm dependency audit (high/critical)
         run: pnpm audit --registry=https://registry.npmjs.org --audit-level=high
@@ -97,7 +121,7 @@ jobs:
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: "fs"
-          scan-ref: "."
+          scan-ref: "web"
           scanners: "vuln,misconfig"
           severity: "HIGH,CRITICAL"
           format: "sarif"
@@ -110,7 +134,7 @@ jobs:
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: "trivy-results.sarif"
-          category: "trivy-fs"
+          category: "web-trivy-fs"
 
   e2e-smoke:
     if: ${{ github.event_name != 'schedule' }}
@@ -126,12 +150,15 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -155,5 +182,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
-          path: playwright-report/
+          path: web/playwright-report/
           retention-days: 7

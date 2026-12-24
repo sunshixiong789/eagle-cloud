@@ -5,7 +5,7 @@
   "fixed": [],
   "linked": [["@eagle/core", "@eagle/ui", "@eagle/ai", "@eagle/api-sdk", "@eagle/config"]],
   "access": "restricted",
-  "baseBranch": "main",
+  "baseBranch": "master",
   "updateInternalDependencies": "patch",
   "ignore": ["@eagle/shell", "@eagle/module-*"]
 }

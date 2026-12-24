@@ -1,15 +1,19 @@
-name: Release
+name: Eagle Cloud Web Release
 
 on:
   push:
     tags:
-      - "v*.*.*"
+      - "web-v*.*.*"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release version / image tag (default: github.ref_name without v prefix)"
+        description: "Release version / image tag (default: github.ref_name without web-v prefix)"
         required: false
         default: ""
+
+defaults:
+  run:
+    working-directory: web
 
 permissions:
   contents: read
@@ -37,7 +41,7 @@ jobs:
         env:
           REQUESTED_TAG: ${{ inputs.tag }}
         run: |
-          TAG="${REQUESTED_TAG:-${GITHUB_REF_NAME#v}}"
+          TAG="${REQUESTED_TAG:-${GITHUB_REF_NAME#web-v}}"
           if ! printf '%s' "$TAG" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$'; then
             echo "❌ Invalid SemVer release tag: $TAG"
             exit 1
@@ -48,19 +52,22 @@ jobs:
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: "fs"
-          scan-ref: "."
+          scan-ref: "web"
           scanners: "secret"
           format: "table"
           exit-code: "1"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -70,6 +77,7 @@ jobs:
 
       - name: Run full quality gate, coverage, and package builds
         run: |
+          pnpm gen:api --from-backend --check
           pnpm check
           pnpm test:coverage
           pnpm build:packages
@@ -88,7 +96,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sourcemaps-${{ steps.meta.outputs.version }}
-          path: build/sourcemaps/
+          path: web/build/sourcemaps/
           if-no-files-found: error
           retention-days: 30
 
@@ -172,6 +180,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-manifest-${{ needs.verify.outputs.version }}
-          path: build/release/verified.json
+          path: web/build/release/verified.json
           if-no-files-found: error
           retention-days: 90

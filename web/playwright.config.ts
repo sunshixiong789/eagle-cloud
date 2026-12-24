@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 
-const E2E_PORT = process.env.E2E_PORT || '3100';
+const live = process.env.EAGLE_LIVE_BACKEND === 'true';
+const E2E_PORT = process.env.E2E_PORT || (live ? '3000' : '3100');
 const BASE_URL = process.env.E2E_BASE_URL || `http://localhost:${E2E_PORT}`;
 
 const hasSystemChrome =
@@ -48,9 +49,9 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: `PORT=${E2E_PORT} PUBLIC_ENABLE_MOCK=true EAGLE_DISABLE_LAZY_COMPILE=true pnpm --filter @eagle/shell dev`,
+        command: `PORT=${E2E_PORT} PUBLIC_ENABLE_MOCK=${!live} EAGLE_DISABLE_LAZY_COMPILE=true pnpm --filter @eagle/shell dev`,
         url: BASE_URL,
-        reuseExistingServer: !process.env.CI,
+        reuseExistingServer: !live && !process.env.CI,
         timeout: 90_000,
       },
 });
