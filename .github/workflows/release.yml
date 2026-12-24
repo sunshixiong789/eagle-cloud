@@ -32,7 +32,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - uses: gradle/actions/setup-gradle@v6.0.0
+      - uses: gradle/actions/setup-gradle@v6.5.0
       - name: Extract release version
         id: meta
         env:
@@ -97,7 +97,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - uses: gradle/actions/setup-gradle@v6.0.0
+      - uses: gradle/actions/setup-gradle@v6.5.0
       - name: Publish build-logic plugins & Eagle BOM/Starters to Nexus
         env:
           NEXUS_RELEASE_URL: ${{ secrets.NEXUS_RELEASE_URL }}
@@ -129,7 +129,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - uses: gradle/actions/setup-gradle@v6.0.0
+      - uses: gradle/actions/setup-gradle@v6.5.0
       - uses: azure/setup-helm@v5.1.0
         with:
           version: v3.18.6
