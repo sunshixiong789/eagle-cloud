@@ -92,9 +92,7 @@ make dev        # 隔离后端栈(:8080) + 真实网关前端(:3000)；停止后
 | 脚手架：新增业务微服务 / 模块 | `./gradlew scaffoldService -Pname=order -Pport=8083 -PmgmtPort=18083 -Pfeatures=jpa,redis` / `./gradlew scaffoldModule -PmoduleName=orders -PmoduleLevel=L2` |
 | 整仓换标导出独立后端项目 | `./gradlew exportProjectTemplate --brand=nova --target=../nova-cloud --init-git` |
 | 端到端容器冒烟测试（需 Docker） | `./gradlew :eagle-services:eagle-smoke-test:monolithSmokeTest :eagle-services:eagle-smoke-test:monolithHaSmokeTest :eagle-services:eagle-smoke-test:smokeTest` |
-<!-- fullstack:start -->
-| 全栈契约同步 / 漂移核对 / 全检 | `make api` / `make api-check` / `make check`（浏览器 E2E：`make test-e2e`、`make test-live`） |
-<!-- fullstack:end -->
+| 全栈契约同步 / 漂移核对 / 全检 | `make api` / `make api-check` / `make check`（浏览器 E2E：`make test-e2e`、`make test-live`） <!-- fullstack-line --> |
 
 ---
 
@@ -109,9 +107,7 @@ make dev        # 隔离后端栈(:8080) + 真实网关前端(:3000)；停止后
 | **服务与模块文档** | [服务模块地图](eagle-services/docs/service-modules.md) · [Auth](eagle-services/eagle-auth-service/README.md) · [System](eagle-services/eagle-system-service/README.md) · [Gateway](eagle-services/eagle-gateway-service/README.md) · [Monolith](eagle-services/eagle-monolith-service/README.md) · [文件存储](eagle-services/docs/oss-minio.md) · [WebSocket](eagle-services/docs/websocket.md) |
 | **运维、部署与压测** | [多机 Compose 部署](eagle-services/docs/production-compose.md) · [Consul KV 配置](eagle-services/docs/consul-config.md) · [Helm 部署](deploy/helm/README.md) · [发布签收](deploy/release/README.md) · [生产运维手册](deploy/operations/README.md) · [k6 压测基线](perf/k6/README.md) |
 | **契约、ADR 与 AI 规范** | [内部接口契约](docs/contracts/internal/README.md) · [架构决策 ADR](docs/adr/README.md) · [架构评审与演进归档](docs/architecture/README.md) · [AI 协作规则入口 (AGENTS.md)](AGENTS.md) |
-<!-- fullstack:start -->
-| **全栈与前端文档** | [全栈开发指南](docs/fullstack.md) · [前端总览](web/README.md) · [前端视觉契约 (DESIGN.md)](web/DESIGN.md) · [AI 低 Token API 索引](web/contracts/API_INDEX.md) · [前后端契约与 AI 最佳实践](web/docs/api-contracts-and-ai.md) |
-<!-- fullstack:end -->
+| **全栈与前端文档** | [全栈开发指南](docs/fullstack.md) · [前端总览](web/README.md) · [前端视觉契约 (DESIGN.md)](web/DESIGN.md) · [AI 低 Token API 索引](web/contracts/API_INDEX.md) · [前后端契约与 AI 最佳实践](web/docs/api-contracts-and-ai.md) <!-- fullstack-line --> |
 
 ## License
 

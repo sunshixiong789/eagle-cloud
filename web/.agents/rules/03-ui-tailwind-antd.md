@@ -1,6 +1,6 @@
 # 03 · UI、样式、图表与表单规范
 
-- **视觉契约真源**：编写或修改任何页面 UI 前必须先阅读根目录 [DESIGN.md](../../DESIGN.md)，并使用 `@ant-design/cli`（`antd info / token / semantic`）核验 Ant Design v6 API，修改后执行 `pnpm run lint:antd` 确保零废弃用法。
+- **视觉契约真源**：编写或修改任何页面 UI 前必须先阅读前端工程根目录 [DESIGN.md](../../DESIGN.md)<!-- monorepo-only:start -->（全栈仓库即 `web/DESIGN.md`）<!-- monorepo-only:end -->，并使用 `@ant-design/cli`（`antd info / token / semantic`）核验 Ant Design v6 API，修改后执行 `pnpm run lint:antd` 确保零废弃用法。
 - **样式隔离**：Ant Design v6 必须包裹在 `<StyleProvider layer>` 中；全站 CSS 保持 `@layer theme, base, antd, components, utilities;` 顺序，避免 Tailwind v4 与 AntD 样式优先级冲突。
 - **暗黑模式、密度与多语言**：
   - 主题必须兼容三态（`system` / `light` / `dark`）与双密度（`comfortable` / `compact`），颜色优先使用 `DESIGN.md` 定义的语义化 CSS 变量（`eagle-surface` / `eagle-panel` / `eagle-subtle` / `eagle-border` / `eagle-text` / `eagle-muted` / `eagle-success` / `eagle-warning` / `eagle-danger`）或 AntD Token，严禁硬编码纯白/纯黑或裸色值（如 `bg-white`、`text-emerald-600`）。

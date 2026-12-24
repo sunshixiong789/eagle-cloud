@@ -2,24 +2,26 @@ name: Eagle Cloud Web CI
 
 on:
   push:
-    branches: [master, develop]
+    branches: [master]
     paths:
       - 'web/**'
       - 'docs/contracts/openapi/**'
+      - 'deploy/fullstack/**'
       - '.github/workflows/web-*.yml'
       - 'Makefile'
       - '.githooks/**'
   pull_request:
-    branches: [master, develop]
+    branches: [master]
     paths:
       - 'web/**'
       - 'docs/contracts/openapi/**'
+      - 'deploy/fullstack/**'
       - '.github/workflows/web-*.yml'
       - 'Makefile'
       - '.githooks/**'
   schedule:
-    # 每周一 UTC 02:00 定时安全巡检（对齐后端 eagle-cloud CI）
-    - cron: "0 2 * * 1"
+    # 每周一 UTC 02:15 定时安全巡检（与后端 CI 02:00 错峰）
+    - cron: "15 2 * * 1"
 
 concurrency:
   group: eagle-web-${{ github.ref }}
@@ -72,6 +74,9 @@ jobs:
 
       - name: Verify static publish cache plan (dry-run)
         run: node deploy/scripts/publish-static.mjs --dir=apps/shell/dist --dry-run
+
+      - name: Validate fullstack Compose overlay
+        run: EAGLE_ADMIN_PASSWORD=ci-syntax-check-only docker compose --env-file /dev/null -f ../eagle-services/docker-compose.yml -f ../deploy/fullstack/compose.yml config --quiet
 
       - name: Verify project template export & full check inside exported repo
         run: |

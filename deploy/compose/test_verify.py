@@ -50,6 +50,11 @@ class ProductionComposeTest(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertNotEqual(self.check_config(**{field: value}), 0)
 
+    def test_validates_fullstack_compose_overlay(self):
+        result = subprocess.run([sys.executable, "-B", Path(__file__).with_name("verify.py")],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

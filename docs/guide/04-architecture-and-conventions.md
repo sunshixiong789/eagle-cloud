@@ -72,7 +72,7 @@
 
 ## 七、AI 工具协作体系
 
-- 根目录 [AGENTS.md](../../AGENTS.md)（及 Claude Code 入口 [CLAUDE.md](../../CLAUDE.md)）为统一规则入口，按需路由至 `.agents/rules/00~09` 与 `.agents/skills/`。
+- 根目录 [AGENTS.md](../../AGENTS.md) 为统一规则入口，按需路由至 `.agents/rules/00~09` 与 `.agents/skills/`。
 - 详细专题规则：[.agents/rules/00-core.md](../../.agents/rules/00-core.md) ~ [09-gateway.md](../../.agents/rules/09-gateway.md)，底座 Starter 实战见 [.agents/skills/eagle-cloud/SKILL.md](../../.agents/skills/eagle-cloud/SKILL.md)。
 <!-- fullstack:start -->
 - 涉及前后端联动或前端开发时，结合 [web/AGENTS.md](../../web/AGENTS.md)、[.agents/skills/eagle-fullstack-feature/SKILL.md](../../.agents/skills/eagle-fullstack-feature/SKILL.md) 与 [web/contracts/API_INDEX.md](../../web/contracts/API_INDEX.md) 使用。

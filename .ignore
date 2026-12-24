@@ -4,5 +4,4 @@ docs/architecture/verification/
 
 # 前端冗余 OpenAPI 快照与锁文件（查接口请优先读 web/contracts/API_INDEX.md 与 domains/*.md）
 web/contracts/openapi/
-web/packages/contracts/openapi/
 web/pnpm-lock.yaml

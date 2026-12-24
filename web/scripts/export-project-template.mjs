@@ -192,15 +192,45 @@ if (!fs.existsSync(path.join(rootDir, '.github/workflows/ci.yml'))) {
       .replaceAll('package_json_file: web/', 'package_json_file: ')
       .replaceAll('cache-dependency-path: web/', 'cache-dependency-path: ')
       .replaceAll('path: web/', 'path: ')
-      .replaceAll('web-v', 'v')
-      .replaceAll('branches: [master, develop]', 'branches: [main, develop]')
+      .replaceAll('"web-v*.*.*"', '"v*.*.*"')
+      .replaceAll('GITHUB_REF_NAME#web-v', 'GITHUB_REF_NAME#v')
+      .replaceAll('without web-v prefix', 'without v prefix')
+      .replaceAll('branches: [master]', 'branches: [main]')
       .replace(/^ {4}paths:\n(?: {6}- .*\n)+/gm, '')
+      .replace(/\n {6}- name: Validate fullstack Compose overlay[\s\S]*?(?=\n {6}- name: )/, '')
       .replaceAll('          pnpm gen:api --from-backend --check\n', '');
     fs.writeFileSync(path.join(workflowDir, `${job}.yml`), standalone);
   }
   const config = path.join(targetDir, '.changeset/config.json');
   fs.writeFileSync(config, fs.readFileSync(config, 'utf8').replace('"master"', '"main"'));
 }
+
+// 剥离全栈单仓专属说明与指向父仓库的相对死链，保持独立前端仓文档自洽。
+function stripMonorepoRefsInMarkdown(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (SKIP_DIRS.has(entry.name)) continue;
+      stripMonorepoRefsInMarkdown(fullPath);
+      continue;
+    }
+    if (!entry.name.endsWith('.md')) continue;
+    const raw = fs.readFileSync(fullPath, 'utf8');
+    const cleaned = raw
+      .replace(/<!-- monorepo-only:start -->[\s\S]*?<!-- monorepo-only:end -->/g, '')
+      .replaceAll('[`eagle-cloud`](../README.md)', '`eagle-cloud`')
+      .replaceAll('[`eagle-cloud`](../../../README.md)', '`eagle-cloud`')
+      .replaceAll('../.github/workflows/web-ci.yml', '.github/workflows/ci.yml')
+      .replaceAll('../.github/workflows/', '.github/workflows/')
+      .replaceAll('在全栈仓库中先进入 `web/`；独立导出的项目在其根目录执行。', '在仓库根目录执行。')
+      .replace(/\n{3,}/g, '\n\n');
+    if (cleaned !== raw) {
+      fs.writeFileSync(fullPath, cleaned, 'utf8');
+    }
+  }
+}
+
+stripMonorepoRefsInMarkdown(targetDir);
 
 // 改写根 package.json 名称与描述
 const rootPkgPath = path.join(targetDir, 'package.json');

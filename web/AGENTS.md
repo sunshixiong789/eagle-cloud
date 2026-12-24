@@ -2,9 +2,9 @@
 
 本文件是团队成员与 AI 编程工具共用的前端工程规则入口。默认使用**简体中文**沟通。
 
-本规范作用于前端工程。下文路径和 pnpm 命令均以前端目录为基准。在全栈仓库根目录执行时请统一改用 `pnpm --dir web <cmd>` 或根 `Makefile` 目标（`make api`、`make test-web`、`make check`），先读上级 `AGENTS.md` 的跨端约定，再读目标目录的规则。独立模板可以只使用已提交快照。
+本规范作用于前端工程。下文路径和 pnpm 命令均以前端目录为基准。<!-- monorepo-only:start -->在全栈仓库根目录执行时请统一改用 `pnpm --dir web <cmd>` 或根 `Makefile` 目标（`make api`、`make test-web`、`make check`），先读上级 `AGENTS.md` 的跨端约定，再读目标目录的规则。<!-- monorepo-only:end -->独立模板可直接使用已提交快照。
 
-- 接口变更从仓库根目录执行 `make api` 和 `make api-check`。先查 `contracts/API_INDEX.md`，按需读域文档与生成类型，禁止手改快照或生成文件。
+- <!-- monorepo-only:start -->接口变更从仓库根目录执行 `make api` 和 `make api-check`。<!-- monorepo-only:end -->先查 `contracts/API_INDEX.md`，按需读域文档与生成类型，禁止手改快照或生成文件。
 - 新增页面按 `.agents/rules/06-feature-dod-checklist.md` 验收。MSW 测试和真实网关联调分开报告，禁止把跳过的测试计为通过。
 
 ## 架构基线与仓库地图

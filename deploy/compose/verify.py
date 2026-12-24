@@ -82,6 +82,39 @@ def verify(services, live_config, manifest=None):
             "必须限定可信前置代理范围")
 
 
+def render_fullstack():
+    overlay = ROOT.parent / "deploy/fullstack/compose.yml"
+    env = {key: os.environ[key] for key in ("PATH", "HOME", "DOCKER_CONFIG") if key in os.environ}
+    env.update(COMPOSE_PROJECT_NAME="eagle-fullstack", EAGLE_ADMIN_PASSWORD="fixture-admin-pass")
+    command = ["docker", "compose", "--env-file", os.devnull,
+               "-f", ROOT / "docker-compose.yml", "-f", overlay, "config", "--format", "json"]
+    result = subprocess.run(command, env=env, stdout=subprocess.PIPE, check=True)
+    return json.loads(result.stdout)["services"]
+
+
+def verify_fullstack(services=None):
+    overlay = ROOT.parent / "deploy/fullstack/compose.yml"
+    if services is None:
+        if not overlay.is_file():
+            return
+        services = render_fullstack()
+    gateway_ports = services["gateway"].get("ports", [])
+    require(len(gateway_ports) == 1 and gateway_ports[0].get("host_ip") == "127.0.0.1"
+            and int(gateway_ports[0]["target"]) == 8080,
+            "全栈联调 Compose 仅允许网关绑定 127.0.0.1:8080")
+    for name in ("postgres", "redis", "consul", "rabbitmq", "auth", "system"):
+        require(not services[name].get("ports"), f"全栈联调 Compose 不应向宿主机暴露 {name} 端口")
+    for name in ("auth", "system", "gateway"):
+        jar = next((v for v in services[name].get("volumes", []) if v.get("target") == "/app/application.jar"), None)
+        require(jar is not None and jar.get("type") == "bind" and jar.get("read_only"),
+                f"全栈联调 {name} 必须只读挂载 application.jar")
+    require("EAGLE_OAUTH_REDIRECT_URIS" in services["auth"]["environment"]
+            and "EAGLE_OAUTH_POST_LOGOUT_REDIRECT_URIS" in services["auth"]["environment"],
+            "全栈联调 auth 缺少前端 OAuth2 回调地址配置")
+    require("CORS_ALLOWED_ORIGINS" in services["gateway"]["environment"],
+            "全栈联调 gateway 缺少前端 CORS 白名单配置")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--env-file", type=Path, help="在目标宿主机上检查真实配置及挂载文件")
@@ -98,4 +131,5 @@ if __name__ == "__main__":
     verify(render(args.env_file), bool(args.env_file), manifest)
     if not args.env_file:
         verify(render(monitoring=True), False)
+        verify_fullstack()
     print("生产 Compose 配置校验通过")

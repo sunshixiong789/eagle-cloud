@@ -43,7 +43,7 @@
 
 ### 5. 我使用 AI 编程工具协作
 
-- **规则真源入口**：[AGENTS.md](../AGENTS.md)（兼容 Claude Code 的入口见 [CLAUDE.md](../CLAUDE.md)）
+- **规则真源入口**：[AGENTS.md](../AGENTS.md)
 - **按需规则库**：`.agents/rules/00-core.md` ~ `09-gateway.md`
 - **后端底座 Skill**：[.agents/skills/eagle-cloud/SKILL.md](../.agents/skills/eagle-cloud/SKILL.md)（涵盖 15 个 Starter 的按需 `references/*.md`）
 <!-- fullstack:start -->

@@ -33,10 +33,27 @@ class ProjectTemplateExporterTest {
         write(repo, "src/main/java/web/Controller.java", "class Controller {}");
         write(repo, "Makefile", "dev:");
         write(repo, ".github/workflows/web-ci.yml", "name: Web");
-        write(repo, ".github/workflows/ci.yml", "name: CI");
+        write(repo, ".github/workflows/ci.yml", """
+                on:
+                  push:
+                    branches: [master]
+                    paths-ignore:
+                      - '.idea/**'
+                      - 'web/**'
+                  pull_request:
+                    paths-ignore:
+                      - 'web/**'
+                jobs:
+                  security:
+                    steps:
+                      - with:
+                          scan-ref: '.'
+                          skip-dirs: 'web'
+                """);
+        write(repo, ".gitignore", "/.turbo/\n.gradle\n");
         write(repo, ".ignore", "web/pnpm-lock.yaml\n");
         write(repo, ".agents/skills/eagle-web-module/SKILL.md", "# web");
-        write(repo, "CLAUDE.md", "before<!-- fullstack:start -->\nweb\n<!-- fullstack:end -->after");
+        write(repo, "README.md", "| a | b |\n|---|---|\n| 1 | 2 |\n| web | 3 <!-- fullstack-line --> |\n");
         write(repo, "AGENTS.md", "before<!-- fullstack:start -->Web\n<!-- fullstack:end -->after");
 
         new ProjectTemplateExporter(repo).export(new ProjectTemplateSpec(SRC, DST, out, false, false));
@@ -49,7 +66,14 @@ class ProjectTemplateExporterTest {
         assertTrue(Files.exists(out.resolve(".github/workflows/ci.yml")));
         assertTrue(Files.exists(out.resolve("src/main/java/web/Controller.java")));
         assertEquals("beforeafter", Files.readString(out.resolve("AGENTS.md")));
-        assertEquals("beforeafter", Files.readString(out.resolve("CLAUDE.md")));
+        assertEquals("| a | b |\n|---|---|\n| 1 | 2 |\n", Files.readString(out.resolve("README.md")));
+        assertEquals(".gradle\n", Files.readString(out.resolve(".gitignore")));
+        String exportedCi = Files.readString(out.resolve(".github/workflows/ci.yml"));
+        assertFalse(exportedCi.contains("web/**"));
+        assertFalse(exportedCi.contains("skip-dirs: 'web'"));
+        assertTrue(exportedCi.contains("- '.idea/**'"));
+        assertTrue(exportedCi.contains("  pull_request:\n"));
+        assertFalse(exportedCi.contains("  pull_request:\n    paths-ignore:"));
     }
 
     @Test

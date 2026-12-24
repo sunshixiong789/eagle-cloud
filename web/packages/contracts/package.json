@@ -33,7 +33,7 @@
     }
   },
   "scripts": {
-    "build:pkg": "rslib build",
+    "build:pkg": "rslib build && node scripts/stage-assets.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {

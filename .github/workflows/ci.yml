@@ -108,6 +108,7 @@ jobs:
         with:
           scan-type: 'fs'
           scan-ref: '.'
+          skip-dirs: 'web'
           scanners: 'secret'
           format: 'table'
           exit-code: '1'
@@ -117,6 +118,7 @@ jobs:
         with:
           scan-type: 'fs'
           scan-ref: '.'
+          skip-dirs: 'web'
           scanners: 'vuln,misconfig'
           severity: 'HIGH,CRITICAL'
           format: 'sarif'

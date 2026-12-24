@@ -145,7 +145,14 @@ public final class ProjectTemplateExporter {
             } else {
                 String content = Files.readString(srcFile, StandardCharsets.UTF_8);
                 if (relUnixPath.endsWith(".md")) {
+                    content = content.replaceAll("(?m)^[^\\r\\n]*<!-- fullstack-line -->[^\\r\\n]*(?:\\r?\\n)?", "");
                     content = content.replaceAll("(?s)<!-- fullstack:start -->.*?<!-- fullstack:end -->", "");
+                } else if (relUnixPath.equals(".github/workflows/ci.yml")) {
+                    content = content.replaceAll("(?m)^    paths-ignore:\\r?\\n      - 'web/\\*\\*'\\r?\\n", "");
+                    content = content.replaceAll("(?m)^      - 'web/\\*\\*'\\r?\\n", "");
+                    content = content.replaceAll("(?m)^          skip-dirs: 'web'\\r?\\n", "");
+                } else if (relUnixPath.equals(".gitignore")) {
+                    content = content.replaceAll("(?m)^/\\.turbo/\\r?\\n", "");
                 }
                 String rewrittenContent = rewriteContent(content, src, dst);
                 Files.writeString(dstFile, rewrittenContent, StandardCharsets.UTF_8);

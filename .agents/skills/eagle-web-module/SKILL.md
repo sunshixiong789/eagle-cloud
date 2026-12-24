@@ -1,6 +1,6 @@
 ---
 name: eagle-web-module
-description: 在全栈仓库的 web/ 前端工程中新增或维护业务微模块（本地或 MF 2.0 远程）、遵循 FSD Lite 垂直切片规范、接入后端 OpenAPI 契约、编写 MSW Mock 与注册 @eagle/ai 上下文/工具时使用。
+description: 在全栈仓库的 web/ 前端工程中新增或维护业务微模块（本地或 MF 2.0 远程）、遵循 FSD Lite 垂直切片规范、接入后端 OpenAPI 契约、编写 MSW Mock 与注册 @eagle/ai 上下文/工具的标准流程。
 ---
 
 # Eagle Cloud Web 业务微模块开发入口（根目录代理）

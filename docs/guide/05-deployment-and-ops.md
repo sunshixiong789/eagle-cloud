@@ -17,10 +17,8 @@
 | 文档与发布专项校验 | `python3 -B deploy/release/quality.py checks` | Python 3 | 修改规则文档、缓存/Outbox 约定或覆盖率基线 |
 | 整仓模板导出回归 | `./gradlew verifyProjectTemplate` | 纯离线 | 修改 `ProjectTemplateExporter` 或品牌/目录结构 |
 | 容器端到端冒烟 | `./gradlew :eagle-services:eagle-smoke-test:monolithSmokeTest :eagle-services:eagle-smoke-test:monolithHaSmokeTest :eagle-services:eagle-smoke-test:smokeTest` | Docker | 发版前或修改认证/多租户/网关/事件核心链路 |
-<!-- fullstack:start -->
-| 全栈契约与双端全检 | `make api` / `make api-check` / `make check` | JDK 25 + Node 22 | 跨端接口或前后端联合变更 |
-| 浏览器 E2E 与真实联调 | `make test-e2e`（MSW）/ `make dev-backend && make test-live`（真实网关） | Node 22 / Docker | 前端主流程改动或全栈联调签收 |
-<!-- fullstack:end -->
+| 全栈契约与双端全检 | `make api` / `make api-check` / `make check` | JDK 25 + Node 22 | 跨端接口或前后端联合变更 <!-- fullstack-line --> |
+| 浏览器 E2E 与真实联调 | `make test-e2e`（MSW）/ `make dev-backend && make test-live`（真实网关） | Node 22 / Docker | 前端主流程改动或全栈联调签收 <!-- fullstack-line --> |
 
 ---
 

@@ -179,7 +179,8 @@ describe('Phase 3: MF Remote Origin Allowlist, Telemetry PII Scrubbing & Release
     ]);
     const ci = fs.readFileSync(path.join(output, '.github/workflows/ci.yml'), 'utf8');
     const release = fs.readFileSync(path.join(output, '.github/workflows/release.yml'), 'utf8');
-    expect(ci).toContain('branches: [main, develop]');
+    expect(ci).toContain('branches: [main]');
+    expect(ci).not.toContain('Validate fullstack Compose overlay');
     expect(release).toContain('"v*.*.*"');
     expect(release).toContain('GITHUB_REF_NAME#v');
     for (const workflow of [ci, release]) {
@@ -190,6 +191,41 @@ describe('Phase 3: MF Remote Origin Allowlist, Telemetry PII Scrubbing & Release
     }
     expect(fs.existsSync(path.join(output, 'contracts/openapi/auth.openapi.json'))).toBe(true);
     expect(fs.existsSync(path.join(output, 'gradlew'))).toBe(false);
+
+    // 导出后的独立前端仓文档与 AI 规范不得残留父仓库相对死链或全栈专属命令
+    for (const relDoc of [
+      'README.md',
+      'AGENTS.md',
+      '.agents/skills/eagle-web-module/SKILL.md',
+      'docs/architecture/foundation-roadmap.md',
+    ]) {
+      const content = fs.readFileSync(path.join(output, relDoc), 'utf8');
+      expect(content, relDoc).not.toContain('../README.md');
+      expect(content, relDoc).not.toContain('../../../README.md');
+      expect(content, relDoc).not.toContain('../.github/workflows/');
+      expect(content, relDoc).not.toContain('pnpm --dir web');
+      expect(content, relDoc).not.toContain('make api');
+    }
+  });
+
+  it('stages @eagle/contracts publishable openapi snapshots and API_INDEX.md from web/contracts', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eagle-contracts-stage-'));
+    tempDirs.push(tempDir);
+    execFileSync(process.execPath, [
+      path.join(rootDir, 'packages/contracts/scripts/stage-assets.mjs'),
+      `--out=${tempDir}`,
+    ]);
+    const pairs = [
+      ['contracts/openapi/auth.openapi.json', 'openapi/auth.openapi.json'],
+      ['contracts/openapi/system.openapi.json', 'openapi/system.openapi.json'],
+      ['contracts/openapi/error-codes.json', 'openapi/error-codes.json'],
+      ['contracts/API_INDEX.md', 'API_INDEX.md'],
+    ] as const;
+    for (const [srcRel, dstRel] of pairs) {
+      expect(fs.readFileSync(path.join(tempDir, dstRel), 'utf8')).toBe(
+        fs.readFileSync(path.join(rootDir, srcRel), 'utf8'),
+      );
+    }
   });
 
   it('defines release.yml with SemVer validation, SourceMap archival, Trivy scans, and rollback manifest', () => {

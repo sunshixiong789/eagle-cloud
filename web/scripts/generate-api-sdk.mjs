@@ -16,10 +16,9 @@
  *      PUBLIC_GATEWAY_URL=http://localhost:8080 pnpm gen:api --from-gateway --check
  *
  * 产物：
- *   - contracts/openapi/{auth,system}.openapi.json & error-codes.json
+ *   - contracts/openapi/{auth,system}.openapi.json & error-codes.json（前端唯一入库快照）
  *   - contracts/API_INDEX.md 与 contracts/domains/*.md（低 Token AI 契约导航索引）
- *   - packages/contracts/src/generated/{auth,system}.d.ts & error-codes.ts（唯一 TS 契约产物，由 @eagle/api-sdk 统一重导出）
- *   - packages/contracts/openapi/*.json & API_INDEX.md（可发布静态契约包源产物）
+ *   - packages/contracts/src/generated/{auth,system}.d.ts & error-codes.ts（唯一 TS 契约产物，由 @eagle/api-sdk 统一重导出；发包时由 build:pkg 暂存 openapi 与 API_INDEX.md）
  */
 
 import { execFileSync } from 'node:child_process';
@@ -529,24 +528,12 @@ async function main() {
     }
   }
 
-  // 5. 若存在 @eagle/contracts 静态契约包，同步其唯一生成产物与发布源快照
+  // 5. 若存在 @eagle/contracts 源码包，同步其唯一生成的 TS 契约产物（JSON 快照与索引在 build:pkg 发包时暂存）
   if (hasContractsPkg) {
-    for (const { name, file, snapshotPath } of loadedSpecs) {
-      compareOrWrite(
-        path.join(contractsPkgDir, 'openapi', file),
-        fs.readFileSync(snapshotPath, 'utf8'),
-        driftedFiles,
-      );
+    for (const { name } of loadedSpecs) {
       compareOrWrite(
         path.join(contractsPkgDir, 'src/generated', `${name}.d.ts`),
         generatedDtsContents.get(name),
-        driftedFiles,
-      );
-    }
-    if (fs.existsSync(errorCodesPath)) {
-      compareOrWrite(
-        path.join(contractsPkgDir, 'openapi', ERROR_CODES_FILE),
-        fs.readFileSync(errorCodesPath, 'utf8'),
         driftedFiles,
       );
     }
@@ -555,7 +542,6 @@ async function main() {
       errorCodesTs,
       driftedFiles,
     );
-    compareOrWrite(path.join(contractsPkgDir, 'API_INDEX.md'), masterIndex, driftedFiles);
   }
 
   if (checkOnly) {

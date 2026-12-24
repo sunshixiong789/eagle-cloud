@@ -30,9 +30,7 @@
 | 注册与配置 | HashiCorp Consul | Consul 1.20 | 微服务模式使用；单体模式自动关闭 |
 | 文档与存储 | SpringDoc OpenAPI / MinIO / XXL-JOB | `3.2.1` / `9.0.4` / `3.5.0` | 离线导出 OpenAPI 3.1 快照 |
 | 静态门禁 | NullAway / Checkstyle / ArchUnit / JaCoCo | `0.14.4` / `14.5.0` / `1.5.1` / `0.8.16` | Error Prone `2.53.0` |
-<!-- fullstack:start -->
-| 前端底座 | React / TypeScript / Rsbuild / AntD / Tailwind | React 19 / TS 5.9 / AntD v6 / Tailwind v4 | 位于 `web/`，预置 MF 2.0，独立构建发布 |
-<!-- fullstack:end -->
+| 前端底座 | React / TypeScript / Rsbuild / AntD / Tailwind | React 19 / TS 5.9 / AntD v6 / Tailwind v4 | 位于 `web/`，预置 MF 2.0，独立构建发布 <!-- fullstack-line --> |
 
 ---
 

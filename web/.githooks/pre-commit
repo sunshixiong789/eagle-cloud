@@ -20,11 +20,38 @@ fi
 
 # 统一入口也服务于独立前端模板。仅涉及后端实现时无需安装 Node。
 if [ -f web/pnpm-workspace.yaml ]; then
-  if git diff --cached --quiet -- web docs/contracts/openapi .github/workflows/web-ci.yml .github/workflows/web-release.yml; then
+  has_web=0
+  has_contracts=0
+  has_web_meta=0
+  if ! git diff --cached --quiet -- web; then
+    has_web=1
+  fi
+  if ! git diff --cached --quiet -- docs/contracts/openapi; then
+    has_contracts=1
+  fi
+  if ! git diff --cached --quiet -- .github/workflows/web-ci.yml .github/workflows/web-live.yml .github/workflows/web-release.yml Makefile .githooks/pre-commit; then
+    has_web_meta=1
+  fi
+  if [ "$has_web" -eq 0 ] && [ "$has_contracts" -eq 0 ] && [ "$has_web_meta" -eq 0 ]; then
+    exit 0
+  fi
+  if ! command -v pnpm >/dev/null 2>&1; then
+    if [ "$has_web" -eq 1 ]; then
+      echo "❌ [pre-commit] 暂存区包含 web/ 改动，但当前环境未找到 pnpm，请安装 Node/pnpm 后重试。" >&2
+      exit 1
+    fi
+    echo "⚠️  [pre-commit] 检测到跨端契约或工作流改动但当前环境未安装 pnpm，已跳过前端校验；请在全栈环境或 CI 执行 make api / make api-check。" >&2
     exit 0
   fi
   cd web
-  pnpm gen:api --from-backend --check
+  if [ "$has_web" -eq 1 ] || [ "$has_contracts" -eq 1 ]; then
+    pnpm gen:api --from-backend --check
+  fi
+  if [ "$has_web" -eq 1 ]; then
+    pnpm lint
+    pnpm test:arch
+  fi
+  exit 0
 else
   pnpm gen:api --check
 fi
