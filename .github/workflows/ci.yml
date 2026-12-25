@@ -68,7 +68,7 @@ jobs:
           ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" updateOpenApiContracts
           git diff --exit-code -- docs/contracts/openapi
       - name: Save ADR coverage comparison
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-tiers
           path: build/reports/coverage-tiers.md
@@ -84,7 +84,7 @@ jobs:
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" :eagle-services:eagle-smoke-test:smokeTest
       - name: Upload test reports on failure
         if: failure()
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: test-reports
           path: |
@@ -149,7 +149,7 @@ jobs:
         run: ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" verifyProjectTemplate
       - name: Save independent template gate reports
         if: always()
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: project-template-verification
           path: |
