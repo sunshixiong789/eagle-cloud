@@ -60,7 +60,7 @@ jobs:
           ./gradlew --no-daemon "-Dorg.gradle.java.home=$JAVA_HOME" "-PeagleVersion=${{ steps.meta.outputs.version }}" check jacocoTestCoverageVerification
       - name: Save independent template gate reports
         if: always()
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: project-template-verification
           path: |
@@ -72,7 +72,7 @@ jobs:
           retention-days: 30
       - name: Upload test reports on failure
         if: failure()
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: release-verify-test-reports
           path: |
@@ -183,7 +183,7 @@ jobs:
           python3 -B deploy/release/archive.py retain "ghcr.io/$GITHUB_REPOSITORY_OWNER" "${manifests[0]}" --sha "$GITHUB_SHA"
       - name: Archive image digests and per-mode evidence
         if: always()
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: candidate-evidence-${{ github.sha }}
           path: build/candidate/
