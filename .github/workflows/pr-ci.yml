@@ -1,0 +1,96 @@
+name: Pull Request CI
+
+on:
+  # 路径筛选在工作流内处理，确保必需检查始终为 PR 回报结果。
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+concurrency:
+  group: eagle-pr-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.paths.outputs.backend }}
+      web: ${{ steps.paths.outputs.web }}
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select CI by changed paths
+        id: paths
+        env:
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: |
+          changed() {
+            local status=0
+            git diff --quiet --no-renames HEAD^1 HEAD -- "$@" || status=$?
+            case "$status" in
+              0) echo false ;;
+              1) echo true ;;
+              *) return "$status" ;;
+            esac
+          }
+
+          backend=$(changed . ':(exclude,glob)web/**')
+          web=false
+          if [[ "$BASE_BRANCH" == master ]]; then
+            web=$(changed ':(glob)web/**' ':(glob)docs/contracts/openapi/**' \
+              ':(glob)deploy/fullstack/**' ':(glob).github/workflows/web-*.yml' \
+              ':(glob).githooks/**' Makefile .github/workflows/pr-ci.yml)
+          fi
+          printf 'backend=%s\nweb=%s\n' "$backend" "$web" >> "$GITHUB_OUTPUT"
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      security-events: write
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    uses: ./.github/workflows/web-ci.yml
+    permissions:
+      contents: read
+      security-events: write
+
+  required-ci:
+    name: Required CI
+    if: ${{ always() }}
+    needs: [changes, backend, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check selected CI results
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          BACKEND_SELECTED: ${{ needs.changes.outputs.backend }}
+          BACKEND_RESULT: ${{ needs.backend.result }}
+          WEB_SELECTED: ${{ needs.changes.outputs.web }}
+          WEB_RESULT: ${{ needs.web.result }}
+        run: |
+          if [[ "$CHANGES_RESULT" != success ]]; then
+            echo "Could not determine changed paths ($CHANGES_RESULT)." >&2
+            exit 1
+          fi
+
+          check_result() {
+            local name="$1" selected="$2" result="$3"
+            case "$selected:$result" in
+              true:success|false:skipped) printf '%s: %s\n' "$name" "$result" ;;
+              *) printf '%s: unexpected result %s (selected=%s)\n' "$name" "$result" "$selected" >&2; return 1 ;;
+            esac
+          }
+
+          check_result backend "$BACKEND_SELECTED" "$BACKEND_RESULT"
+          check_result web "$WEB_SELECTED" "$WEB_RESULT"

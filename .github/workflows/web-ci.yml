@@ -10,15 +10,7 @@ on:
       - '.github/workflows/web-*.yml'
       - 'Makefile'
       - '.githooks/**'
-  pull_request:
-    branches: [master]
-    paths:
-      - 'web/**'
-      - 'docs/contracts/openapi/**'
-      - 'deploy/fullstack/**'
-      - '.github/workflows/web-*.yml'
-      - 'Makefile'
-      - '.githooks/**'
+  workflow_call:
   schedule:
     # 每周一 UTC 02:15 定时安全巡检（与后端 CI 02:00 错峰）
     - cron: "15 2 * * 1"
@@ -116,8 +108,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
 
       - name: Run pnpm dependency audit (high/critical)
         run: pnpm audit --registry=https://registry.npmjs.org --audit-level=high

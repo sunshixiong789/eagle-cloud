@@ -33,6 +33,7 @@ class ProjectTemplateExporterTest {
         write(repo, "src/main/java/web/Controller.java", "class Controller {}");
         write(repo, "Makefile", "dev:");
         write(repo, ".github/workflows/web-ci.yml", "name: Web");
+        write(repo, ".github/workflows/pr-ci.yml", "name: Pull Request CI");
         write(repo, ".github/workflows/ci.yml", """
                 on:
                   push:
@@ -40,9 +41,7 @@ class ProjectTemplateExporterTest {
                     paths-ignore:
                       - '.idea/**'
                       - 'web/**'
-                  pull_request:
-                    paths-ignore:
-                      - 'web/**'
+                  workflow_call:
                 jobs:
                   security:
                     steps:
@@ -62,6 +61,7 @@ class ProjectTemplateExporterTest {
         assertFalse(Files.exists(out.resolve("Makefile")));
         assertFalse(Files.exists(out.resolve(".ignore")));
         assertFalse(Files.exists(out.resolve(".github/workflows/web-ci.yml")));
+        assertFalse(Files.exists(out.resolve(".github/workflows/pr-ci.yml")));
         assertFalse(Files.exists(out.resolve(".agents/skills/eagle-web-module/SKILL.md")));
         assertTrue(Files.exists(out.resolve(".github/workflows/ci.yml")));
         assertTrue(Files.exists(out.resolve("src/main/java/web/Controller.java")));
@@ -73,6 +73,7 @@ class ProjectTemplateExporterTest {
         assertFalse(exportedCi.contains("skip-dirs: 'web'"));
         assertTrue(exportedCi.contains("- '.idea/**'"));
         assertTrue(exportedCi.contains("  pull_request:\n"));
+        assertFalse(exportedCi.contains("  workflow_call:"));
         assertFalse(exportedCi.contains("  pull_request:\n    paths-ignore:"));
     }
 
