@@ -114,6 +114,7 @@ public final class ProjectTemplateExporter {
         for (String relUnixPath : relativePaths) {
             // 独立 Java 模板不携带前端工程或依赖两端的命令、工作流及 AI 规则。
             if (relUnixPath.startsWith("web/") || relUnixPath.startsWith(".github/workflows/web-")
+                    || relUnixPath.equals(".github/workflows/pr-ci.yml")
                     || relUnixPath.startsWith("deploy/fullstack/") || relUnixPath.equals("Makefile")
                     || relUnixPath.equals(".githooks/pre-commit") || relUnixPath.equals("docs/fullstack.md")
                     || relUnixPath.equals(".ignore")
@@ -148,6 +149,7 @@ public final class ProjectTemplateExporter {
                     content = content.replaceAll("(?m)^[^\\r\\n]*<!-- fullstack-line -->[^\\r\\n]*(?:\\r?\\n)?", "");
                     content = content.replaceAll("(?s)<!-- fullstack:start -->.*?<!-- fullstack:end -->", "");
                 } else if (relUnixPath.equals(".github/workflows/ci.yml")) {
+                    content = content.replaceAll("(?m)^  workflow_call:$", "  pull_request:");
                     content = content.replaceAll("(?m)^    paths-ignore:\\r?\\n      - 'web/\\*\\*'\\r?\\n", "");
                     content = content.replaceAll("(?m)^      - 'web/\\*\\*'\\r?\\n", "");
                     content = content.replaceAll("(?m)^          skip-dirs: 'web'\\r?\\n", "");
