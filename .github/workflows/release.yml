@@ -140,7 +140,7 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Log in for tag releases
         if: github.event_name == 'push'
-        uses: docker/login-action@v3.4.0
+        uses: docker/login-action@v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
