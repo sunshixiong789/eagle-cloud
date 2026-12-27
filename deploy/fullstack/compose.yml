@@ -4,13 +4,10 @@ networks:
     name: ${COMPOSE_PROJECT_NAME}-network
 
 x-private: &private
-  container_name: !reset null
-  ports: !reset []
   restart: "no"
 
 x-boot: &boot
   <<: *private
-  build: !reset null
   image: eclipse-temurin:25-jre-alpine
   pull_policy: missing
   working_dir: /app
@@ -21,20 +18,32 @@ x-boot: &boot
     start_period: 90s
 
 services:
+  # 直接声明 !reset，兼容无法从 YAML 合并锚点中识别重置标签的 Compose 版本。
   postgres:
     <<: *private
+    container_name: !reset null
+    ports: !reset []
   redis:
     <<: *private
+    container_name: !reset null
+    ports: !reset []
   rabbitmq:
     <<: *private
+    container_name: !reset null
+    ports: !reset []
     hostname: rabbitmq
     environment:
       RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2"
     restart: "on-failure:3"
   consul:
     <<: *private
+    container_name: !reset null
+    ports: !reset []
   auth:
     <<: *boot
+    build: !reset null
+    container_name: !reset null
+    ports: !reset []
     volumes:
       - ./eagle-auth-service/build/docker/application.jar:/app/application.jar:ro
     environment:
@@ -44,6 +53,9 @@ services:
       EAGLE_OAUTH_POST_LOGOUT_REDIRECT_URIS: http://localhost:${WEB_PORT:-3000}/login
   system:
     <<: *boot
+    build: !reset null
+    container_name: !reset null
+    ports: !reset []
     mem_limit: 1536m
     volumes:
       - ./eagle-system-service/build/docker/application.jar:/app/application.jar:ro
@@ -53,6 +65,8 @@ services:
       EAGLE_STORAGE_URL_PREFIX: http://localhost:${GATEWAY_SERVER_PORT:-8080}/system/api/files
   gateway:
     <<: *boot
+    build: !reset null
+    container_name: !reset null
     ports: !override
       - "127.0.0.1:${GATEWAY_SERVER_PORT:-8080}:8080"
     volumes:
