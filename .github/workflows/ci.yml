@@ -6,15 +6,13 @@ on:
     paths-ignore:
       - '.idea/**'
       - 'web/**'
-  pull_request:
-    paths-ignore:
-      - 'web/**'
+  workflow_call:
   schedule:
     # 每周一 UTC 02:00 定时安全巡检
     - cron: '0 2 * * 1'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: eagle-backend-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -45,6 +43,9 @@ jobs:
     if: ${{ github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # 复用验证手册中的 MinIO RELEASE.2025-04-22T22-12-26Z，并固定镜像摘要。
+      ORG_GRADLE_PROJECT_eagleSmokeMinioImage: docker.io/coollabsio/minio@sha256:a4938f37f1be1841b8e7b627ad0207b265345fd0d063e42d7410c78af0e63e68
 
     steps:
       - uses: actions/checkout@v6.0.2
