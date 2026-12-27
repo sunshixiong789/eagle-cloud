@@ -104,7 +104,10 @@ def verify_fullstack(services=None):
             "全栈联调 Compose 仅允许网关绑定 127.0.0.1:8080")
     for name in ("postgres", "redis", "consul", "rabbitmq", "auth", "system"):
         require(not services[name].get("ports"), f"全栈联调 Compose 不应向宿主机暴露 {name} 端口")
+    for name, service in services.items():
+        require(not service.get("container_name"), f"全栈联调 {name} 必须使用项目隔离的容器名称")
     for name in ("auth", "system", "gateway"):
+        require(not services[name].get("build"), f"全栈联调 {name} 应加载本地 JAR")
         jar = next((v for v in services[name].get("volumes", []) if v.get("target") == "/app/application.jar"), None)
         require(jar is not None and jar.get("type") == "bind" and jar.get("read_only"),
                 f"全栈联调 {name} 必须只读挂载 application.jar")
