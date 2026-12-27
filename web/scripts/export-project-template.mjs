@@ -196,6 +196,7 @@ if (!fs.existsSync(path.join(rootDir, '.github/workflows/ci.yml'))) {
       .replaceAll('GITHUB_REF_NAME#web-v', 'GITHUB_REF_NAME#v')
       .replaceAll('without web-v prefix', 'without v prefix')
       .replaceAll('branches: [master]', 'branches: [main]')
+      .replace(/^ {2}workflow_call:$/m, '  pull_request:\n    branches: [main]')
       .replace(/^ {4}paths:\n(?: {6}- .*\n)+/gm, '')
       .replace(/\n {6}- name: Validate fullstack Compose overlay[\s\S]*?(?=\n {6}- name: )/, '')
       .replaceAll('          pnpm gen:api --from-backend --check\n', '');
