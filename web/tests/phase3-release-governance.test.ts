@@ -179,7 +179,8 @@ describe('Phase 3: MF Remote Origin Allowlist, Telemetry PII Scrubbing & Release
     ]);
     const ci = fs.readFileSync(path.join(output, '.github/workflows/ci.yml'), 'utf8');
     const release = fs.readFileSync(path.join(output, '.github/workflows/release.yml'), 'utf8');
-    expect(ci).toContain('branches: [main]');
+    expect(ci).toContain('  pull_request:\n    branches: [main]\n');
+    expect(ci).not.toContain('  workflow_call:');
     expect(ci).not.toContain('Validate fullstack Compose overlay');
     expect(release).toContain('"v*.*.*"');
     expect(release).toContain('GITHUB_REF_NAME#v');
